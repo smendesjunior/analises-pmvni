@@ -49,7 +49,18 @@ public sealed partial class PaginaRelatorios : UserControl
     internal static Style EstiloDoTitulo(bool secao) =>
         (Style)Application.Current.Resources[secao ? "PmvniAjusteTitulo" : "PmvniTextoCorpo"];
 
-    internal int TotalItensFiltrados { get; set; }
+    (int Inicial, int Final, int Total)? faixaDoRodape;
+
+    internal int TotalItensFiltrados
+    {
+        get;
+        set
+        {
+            // Dois filtros podem ter o mesmo total, mas incluir cabeçalhos diferentes.
+            field = value;
+            faixaDoRodape = null;
+        }
+    }
 
     void AoDimensionarSecoes(object sender, SizeChangedEventArgs e)
     {
@@ -61,11 +72,16 @@ public sealed partial class PaginaRelatorios : UserControl
 
     void AtualizarRodape()
     {
-        if (Visibility != Visibility.Visible || ListaNavegacao.ItemsPanelRoot is not ItemsStackPanel painel || ListaNavegacao.Visibility != Visibility.Visible) return;
+        if (Visibility != Visibility.Visible || PainelNavegacao.Visibility != Visibility.Visible ||
+            ConteudoNavegacao.Visibility != Visibility.Visible || ListaNavegacao.Visibility != Visibility.Visible ||
+            ListaNavegacao.ItemsPanelRoot is not ItemsStackPanel painel) return;
         var total = ListaNavegacao.Items.Count;
+        var primeiro = Math.Max(0, painel.FirstVisibleIndex);
         var ultimo = Math.Min(total, painel.LastVisibleIndex + 1);
+        if (faixaDoRodape == (primeiro, ultimo, total)) return;
+        faixaDoRodape = (primeiro, ultimo, total);
         int primeiroItem = 0, ultimoItem = 0;
-        for (var i = Math.Max(0, painel.FirstVisibleIndex); i < ultimo; i++)
+        for (var i = primeiro; i < ultimo; i++)
         {
             if (ListaNavegacao.Items[i] is not ItemNavegacao { OrdemNoFiltro: > 0 } item) continue;
             if (primeiroItem == 0) primeiroItem = item.OrdemNoFiltro;

@@ -90,7 +90,7 @@ public sealed partial class MainWindow
 
     // ---------- acessores ----------
     internal PaginaNovoRelatorio NovoRelatorio => PaginaDeNovoRelatorio;
-    internal bool PaginaNovoRelatorioVisivel => PaginaDeNovoRelatorio.Visibility == Visibility.Visible;
+    internal bool PaginaNovoRelatorioVisivel => novoRelatorioCriado?.Visibility == Visibility.Visible;
     /// <summary>Quem inicia os agentes (o roteiro põe o cenário do agente falso e intervalos curtos).</summary>
     internal OrquestradorAnalise Orquestrador { get; set; } = new();
 
@@ -134,12 +134,17 @@ public sealed partial class MainWindow
 
     internal Task AguardarNovoRelatorioAsync() => tarefaListaNR;
 
-    void IniciarNovoRelatorio()
+    // A janela recebe comandos e acompanha execuções e retomadas mesmo sem abrir o formulário.
+    void IniciarSessaoNovoRelatorio()
     {
         sessaoNR = new SessaoNovoRelatorio(DispatcherQueue.GetForCurrentThread(), () => Orquestrador, () => pecasAgentes, PastaDados.Raiz, () => ajustes.RotaCodex);
         sessaoNR.Atualizada += e => { if (ReferenceEquals(e, execucaoMostrada)) RenderizarExecucao(e); };
         manipuladores[ComandosApp.RelatoriosNovo] = async () => await AbrirNovoRelatorioNaVezAsync();
+        IniciarIndicadorAnalise();
+    }
 
+    void IniciarNovoRelatorio()
+    {
         var n = NR;
         n.EvidenciasSolicitadas += (_, _) => AbrirEvidenciasDoMonitor();
         n.ParcelaSolicitada += (evidencia, recorte) =>
@@ -215,6 +220,11 @@ public sealed partial class MainWindow
         {
             if (execucaoMostrada is { Provedor: Provedor.ChatGpt } e) await MostrarUltimaMensagemAsync(e);
         };
+        AtualizarBotoesNR();
+    }
+
+    void IniciarIndicadorAnalise()
+    {
         BotaoAnalise.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
         {
             if (estadoPilula is EstadoPilulaAnalise.Concluida or EstadoPilulaAnalise.ConferenciaPendente or EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.Erro)
@@ -247,7 +257,6 @@ public sealed partial class MainWindow
                 _ = AtualizarAchadosAsync(e);
             }
         };
-        AtualizarBotoesNR();
     }
 
     // ---------- abrir e fechar a página ----------
@@ -302,15 +311,16 @@ public sealed partial class MainWindow
         var relatorios = moduloAtual == Modulo.Relatorios;
         R.Visibility = relatorios && !novoRelatorioAberto ? Visibility.Visible : Visibility.Collapsed;
         SincronizarRelogioRevisao();
-        NR.Visibility = relatorios && novoRelatorioAberto ? Visibility.Visible : Visibility.Collapsed;
+        if (relatorios && novoRelatorioAberto) NR.Visibility = Visibility.Visible;
+        else if (novoRelatorioCriado is { } pagina) pagina.Visibility = Visibility.Collapsed;
         AtualizarMolduraDasPaginas();
     }
 
     void AtualizarComandosNovoRelatorio()
     {
         Faixa.Habilitar(ComandosApp.RelatoriosNovo, visualizacaoDisponivel);
-        if (fechada) return;
-        NR.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
+        if (fechada || novoRelatorioCriado is not { } pagina) return;
+        pagina.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- processo ----------
@@ -819,7 +829,7 @@ public sealed partial class MainWindow
 
     void AtualizarBotoesNR()
     {
-        if (fechada) return;
+        if (fechada || novoRelatorioCriado is null) return;
         NR.CaixaFiltro.IsEnabled = NR.CaixaProcesso.IsEnabled = !SelecaoProcessoBloqueada;
         NR.BotaoCriarProcesso.IsEnabled = !FormularioOcupado;
         NR.CaixaPedido.IsEnabled = !FormularioOcupado && !ProcessoEmExecucao;
@@ -964,8 +974,11 @@ public sealed partial class MainWindow
         }
         finally
         {
-            NR.BotaoCancelarPartida.Click -= Cancelar;
-            NR.BotaoCancelarPartida.Visibility = Visibility.Collapsed;
+            if (enviados is { Count: > 0 })
+            {
+                NR.BotaoCancelarPartida.Click -= Cancelar;
+                NR.BotaoCancelarPartida.Visibility = Visibility.Collapsed;
+            }
             partindoNR = false;
             AtualizarBotoesNR();
         }

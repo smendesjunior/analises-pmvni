@@ -158,7 +158,7 @@ public sealed partial class MainWindow
             retornoCorreio.RegistrarSaida(new WeakReference(anterior), Environment.TickCount64);
         }
         AreaDeLeituraCorreio.Children.Clear();
-        PaginaDeAjustes.AreaPreferenciasCorreio.Children.Clear();
+        ajustesCriados?.AreaPreferenciasCorreio.Children.Clear();
         PainelDoCorreio.Visibility = ativo && moduloAtual == Modulo.Correio ? Visibility.Visible : Visibility.Collapsed;
         AtualizarVisibilidadeDaFaixa();
         aberturaEmail = ativo ? MontarPainelCorreioAsync(atual, PreferenciasCorreio) : null;

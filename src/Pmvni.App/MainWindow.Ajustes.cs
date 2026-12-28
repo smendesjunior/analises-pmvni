@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     // ---------- acessores ----------
     internal ElementTheme TemaAtual => Raiz.ActualTheme;
-    internal bool PaginaAjustesVisivel => PaginaDeAjustes.Visibility == Visibility.Visible;
+    internal bool PaginaAjustesVisivel => ajustesCriados?.Visibility == Visibility.Visible;
 
     /// <summary>As caixas de escolha da página: cada opção tem o texto e o valor guardado em ajustes.json.</summary>
     static readonly (string Valor, string Texto)[] TextosRotulos = [("automatico", "Automático"), ("sempre", "Sempre"), ("icones", "Só ícones")];
@@ -38,8 +38,6 @@ public sealed partial class MainWindow
 
     void IniciarAjustes()
     {
-        var p = PaginaDeAjustes;
-        IniciarGeminiWebNosAjustes();
         TrilhoModulos.ExpansaoAlterada += expandido =>
         {
             Raiz.ColumnDefinitions[0].Width = new GridLength(TrilhoModulos.LarguraReservada);
@@ -47,6 +45,32 @@ public sealed partial class MainWindow
             ajustes.TrilhoExpandido = expandido;
             SalvarAjustes();
         };
+        Faixa.ItensDinamicos = ItensDoMenuDaFaixa;
+        Faixa.ItemDinamicoEscolhido += async (menu, valor) =>
+        {
+            if (menu == ComandosApp.ArquivoRecentes && valor == ValorLimparRecentes) LimparListaDeRecentes();
+            else if (menu == ComandosApp.ArquivoRecentes) await AbrirRecenteAsync(valor);
+            else if (menu == ComandosApp.ProcessosAno) await DefinirAnoAsync(valor);
+            else if (menu == ComandosApp.FigurasAbrirEditor && valor == ValorAdicionarFigura) AbrirRecortePrancha(figuraSelecionada);
+            else if (menu == ComandosApp.FigurasAbrirEditor) AbrirEditorFigura(valor);
+        };
+        foreach (var t in Ajustes.Temas)
+        {
+            var tema = t;
+            manipuladores["exibir.tema." + tema] = () => { EscolherTema(tema); return Task.CompletedTask; };
+        }
+        manipuladores[ComandosApp.RevisaoComparar] = CompararAsync;
+        Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) AtualizarRecentes(); };
+        Closed += (_, _) => operacaoGeminiWeb?.Cancel();
+        IniciarServicoDeAtualizacoes();
+        SincronizarAjustes();
+        AtualizarRecentes();
+    }
+
+    void IniciarPaginaAjustes()
+    {
+        var p = PaginaDeAjustes;
+        IniciarGeminiWebNosAjustes();
         static void Preencher(ComboBox c, IEnumerable<(object Valor, string Texto)> itens)
         {
             foreach (var (valor, texto) in itens) c.Items.Add(new ComboBoxItem { Content = texto, Tag = valor });
@@ -214,31 +238,15 @@ public sealed partial class MainWindow
         p.BotaoRestaurarAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await RestaurarAjustesAsync()));
         p.TextoPerfilSoffice.Text = Path.Combine(PastaDados.Raiz, "lo");
 
-        Faixa.ItensDinamicos = ItensDoMenuDaFaixa;
-        Faixa.ItemDinamicoEscolhido += async (menu, valor) =>
-        {
-            if (menu == ComandosApp.ArquivoRecentes && valor == ValorLimparRecentes) LimparListaDeRecentes();
-            else if (menu == ComandosApp.ArquivoRecentes) await AbrirRecenteAsync(valor);
-            else if (menu == ComandosApp.ProcessosAno) await DefinirAnoAsync(valor);
-            else if (menu == ComandosApp.FigurasAbrirEditor && valor == ValorAdicionarFigura) AbrirRecortePrancha(figuraSelecionada);
-            else if (menu == ComandosApp.FigurasAbrirEditor) AbrirEditorFigura(valor);
-        };
-        foreach (var t in Ajustes.Temas)
-        {
-            var tema = t;
-            manipuladores["exibir.tema." + tema] = () => { EscolherTema(tema); return Task.CompletedTask; };
-        }
-        manipuladores[ComandosApp.RevisaoComparar] = CompararAsync;
-        Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) AtualizarRecentes(); };
         p.TextoPastaRecuperacao.Text = Path.Combine(PastaDados.Raiz, "recuperacao");
         IniciarSobre();
         SincronizarAjustes();
-        AtualizarRecentes();
     }
 
     /// <summary>Ajustes › Módulos › Arquivos do processo acompanha o Exibir da página do processo (sem gravar de novo).</summary>
     void MostrarArquivosNosAjustes()
     {
+        if (ajustesCriados is null) return;
         var anterior = atualizandoAjustes;
         atualizandoAjustes = true;
         try
@@ -266,11 +274,15 @@ public sealed partial class MainWindow
     /// <summary>Põe a faixa e a página Ajustes de acordo com os ajustes (cada caixa no valor guardado, cada chave ligada ou não).</summary>
     void SincronizarAjustes()
     {
+        foreach (var t in Ajustes.Temas) Faixa.MarcarItem("exibir.tema." + t, t == ajustes.Tema);
+        Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;
+        ItemNavegacao.Compacta = ajustes.ListaSecoes == "compacta";
+        TrilhoModulos.Expandido = ajustes.TrilhoExpandido;
+        if (ajustesCriados is null) return;
         atualizandoAjustes = true;
         try
         {
             var p = PaginaDeAjustes;
-            foreach (var t in Ajustes.Temas) Faixa.MarcarItem("exibir.tema." + t, t == ajustes.Tema);
             static void Escolher(ComboBox c, object valor)
             {
                 foreach (var item in c.Items.OfType<ComboBoxItem>())
@@ -281,11 +293,9 @@ public sealed partial class MainWindow
             Escolher(p.CaixaAbrirEm, ajustes.AbrirEm);
             Escolher(p.CaixaRecentes, ajustes.RecentesMax);
             Escolher(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
-            TrilhoModulos.Expandido = ajustes.TrilhoExpandido;
             Escolher(p.CaixaAvisosLayout, ajustes.AvisosLayout);
             Escolher(p.CaixaZoomInicial, ajustes.ZoomInicial);
             Escolher(p.CaixaListaSecoes, ajustes.ListaSecoes);
-            ItemNavegacao.Compacta = ajustes.ListaSecoes == "compacta";
             Escolher(p.CaixaRecuperacao, ajustes.RecuperacaoDias);
             Escolher(p.CaixaOrdemProcessos, ajustes.ProcessosOrdem);
             Escolher(p.CaixaAgruparDespachos, ajustes.DespachosAgrupar);
@@ -317,7 +327,6 @@ public sealed partial class MainWindow
             p.CaixaProfissionalProfissao.Text = ajustes.ProfissionalProfissao ?? "";
             p.CaixaProfissionalRegistro.Text = ajustes.ProfissionalRegistro ?? "";
             p.CaixaProfissionalMatricula.Text = ajustes.ProfissionalMatricula ?? "";
-            Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;
             AtualizarTextoSoffice();
             // PMVNI_KIT_RAIZ (testes, roteiro) manda no kit: a escolha da página não vale enquanto ela estiver definida.
             var env = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
@@ -477,6 +486,14 @@ public sealed partial class MainWindow
         };
         p.BotaoVerificarAtualizacoes.Click += async (_, _) => await Atualizador.VerificarAsync();
         p.BotaoReiniciarAtualizacao.Click += (_, _) => ReiniciarEditor();
+        MostrarEstadoAtualizacao(Atualizador.UltimoEstado ?? (Atualizador.Habilitado
+            ? new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Ainda não verificado nesta abertura.")
+            : new EstadoAtualizacao(EtapaAtualizacao.Desligada, "Compilação de desenvolvimento: a atualização automática fica desligada.")));
+        IniciarComponentesDoKit();
+    }
+
+    void IniciarServicoDeAtualizacoes()
+    {
         var fila = DispatcherQueue;
         Atualizador.SincronizarComponentes = entrega => SincronizarEntregaAsync(entrega, fila);
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
@@ -490,12 +507,7 @@ public sealed partial class MainWindow
             Atualizador.AutomaticaLigada = () => false;
             Atualizador.SincronizarComponentes = null;
         };
-        MostrarEstadoAtualizacao(Atualizador.UltimoEstado ?? (Atualizador.Habilitado
-            ? new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Ainda não verificado nesta abertura.")
-            : new EstadoAtualizacao(EtapaAtualizacao.Desligada, "Compilação de desenvolvimento: a atualização automática fica desligada.")));
         Atualizador.Iniciar();
-        IniciarComponentesDoKit();
-
     }
 
     async Task SincronizarEntregaAsync(ComponentesDaEntrega entrega, Microsoft.UI.Dispatching.DispatcherQueue fila)
@@ -828,7 +840,7 @@ public sealed partial class MainWindow
     /// ícone, nome, selo Disponível/Indisponível e o motivo quando falta algo. Chamado por MostrarKitNosAjustes (MainWindow.NovoDespacho.cs).</summary>
     void MostrarBibliotecaDeModelos()
     {
-        if (fechada) return;
+        if (fechada || ajustesCriados is null) return;
         var p = PaginaDeAjustes;
         var recursos = Application.Current.Resources;
         var padrao = string.IsNullOrWhiteSpace(ajustes.PastaKit);
@@ -1049,12 +1061,14 @@ public sealed partial class MainWindow
     void MostrarEstadoAtualizacao(EstadoAtualizacao e)
     {
         if (fechada) return;
-        var p = PaginaDeAjustes;
-        p.TextoEstadoAtualizacao.Text = e.Texto;
-        p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;
-        p.BotaoReiniciarAtualizacao.Visibility = e.Etapa == EtapaAtualizacao.Pronta ? Visibility.Visible : Visibility.Collapsed;
-        p.AlternarAtualizarSozinho.IsEnabled = Atualizador.Habilitado;
-        p.TextoOQueMudou.Text = string.IsNullOrWhiteSpace(e.Notas) ? "As notas aparecem aqui depois da primeira verificação." : e.Notas;
+        if (ajustesCriados is { } p)
+        {
+            p.TextoEstadoAtualizacao.Text = e.Texto;
+            p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;
+            p.BotaoReiniciarAtualizacao.Visibility = e.Etapa == EtapaAtualizacao.Pronta ? Visibility.Visible : Visibility.Collapsed;
+            p.AlternarAtualizarSozinho.IsEnabled = Atualizador.Habilitado;
+            p.TextoOQueMudou.Text = string.IsNullOrWhiteSpace(e.Notas) ? "As notas aparecem aqui depois da primeira verificação." : e.Notas;
+        }
         if (e.Etapa == EtapaAtualizacao.Pronta && !notificouAtualizacaoPronta)
         {
             notificouAtualizacaoPronta = true;
@@ -1272,12 +1286,16 @@ public sealed partial class MainWindow
                 ? Path.Combine(PastaDados.Raiz, "legislacao-ocr") : null, removerExemplos: perfilReal);
         legislacao.OcrConcluido += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarConsultaAposOcrAsync());
         legislacao.Mudou += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarListaLegislacaoAsync());
+    }
+
+    void IniciarLegislacaoNosAjustes()
+    {
         var a = PaginaDeAjustes;
         a.ListaAnexos.ItemsSource = linhasNaTela;
+        if (cancelarAnexo is not null) ComecarProgressoLegislacao();
         // Os manipuladores daqui são async void: nenhuma exceção sai deles (mensagem em português na InfoBar, detalhe no registro).
         a.BotaoAnexarLegislacao.Click += async (_, _) => await SemDerrubarAsync(() => AnexarLegislacaoAsync());
         a.BotaoCancelarLegislacao.Click += (_, _) => cancelarAnexo?.Cancel();
-        PaginaDeLegislacao.BotaoCancelarAnexo.Click += (_, _) => cancelarAnexo?.Cancel();
         a.TituloEditado = async (id, t) =>
         {
             try { return await RenomearAnexoAsync(id, t); }
@@ -1353,7 +1371,7 @@ public sealed partial class MainWindow
 
     void ReabilitarLegislacao()
     {
-        if (fechada) return;
+        if (fechada || ajustesCriados is null) return;
         var livre = !legislacao.Acervo.SomenteLeitura && cancelarAnexo is null;
         PaginaDeAjustes.BotaoAnexarLegislacao.IsEnabled = livre;
         PaginaDeAjustes.ConteudoAnexos.IsEnabled = livre;
@@ -1392,7 +1410,11 @@ public sealed partial class MainWindow
         }
         if (fechada) return;
         linhasLegislacao = linhas;
-        var a = PaginaDeAjustes;
+        if (ajustesCriados is not { } a)
+        {
+            LinhasLegislacaoMudaram(anexos);
+            return;
+        }
         // Com um título em edição, a tela espera o usuário sair da caixa (o texto digitado nunca se perde); os dados já estão novos.
         releituraAdiada = EditandoTituloDeAnexo();
         if (!releituraAdiada) SincronizarLinhas(linhas);
@@ -1420,9 +1442,9 @@ public sealed partial class MainWindow
     void MostrarAvisoLegislacao(InfoBarSeverity severidade, string titulo, string mensagem)
     {
         if (fechada) return;
-        foreach (var aviso in moduloAtual == Modulo.Legislacao
-                     ? new[] { PaginaDeAjustes.AvisoLegislacao, PaginaDeLegislacao.AvisoMensagem }
-                     : new[] { PaginaDeAjustes.AvisoLegislacao })
+        if (ajustesCriados is { } a) Mostrar(a.AvisoLegislacao);
+        if (moduloAtual == Modulo.Legislacao && legislacaoCriada is { } l) Mostrar(l.AvisoMensagem);
+        void Mostrar(InfoBar aviso)
         {
             aviso.Severity = severidade;
             aviso.Title = titulo;
@@ -1604,18 +1626,22 @@ public sealed partial class MainWindow
 
     void ComecarProgressoLegislacao()
     {
-        var a = PaginaDeAjustes;
-        a.AvisoLegislacao.IsOpen = false;
-        a.TextoProgressoLegislacao.Text = "Preparando…";
-        a.BarraProgressoLegislacao.IsIndeterminate = true;
-        a.ProgressoLegislacao.Visibility = Visibility.Visible;
-        a.BotaoAnexarLegislacao.IsEnabled = false;
-        a.ConteudoAnexos.IsEnabled = false;
-        var l = PaginaDeLegislacao;
-        l.AvisoMensagem.IsOpen = false;
-        l.TextoProgressoAnexo.Text = "Preparando…";
-        l.BarraProgressoAnexo.IsIndeterminate = true;
-        l.ProgressoAnexo.Visibility = Visibility.Visible;
+        if (ajustesCriados is { } a)
+        {
+            a.AvisoLegislacao.IsOpen = false;
+            a.TextoProgressoLegislacao.Text = "Preparando…";
+            a.BarraProgressoLegislacao.IsIndeterminate = true;
+            a.ProgressoLegislacao.Visibility = Visibility.Visible;
+            a.BotaoAnexarLegislacao.IsEnabled = false;
+            a.ConteudoAnexos.IsEnabled = false;
+        }
+        if (legislacaoCriada is { } l)
+        {
+            l.AvisoMensagem.IsOpen = false;
+            l.TextoProgressoAnexo.Text = "Preparando…";
+            l.BarraProgressoAnexo.IsIndeterminate = true;
+            l.ProgressoAnexo.Visibility = Visibility.Visible;
+        }
     }
 
     /// <summary>"Anexando “LEI 1.382-2020.pdf” — página 12 de 81".</summary>
@@ -1623,8 +1649,9 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         var texto = p.Total > 0 ? $"{acao} “{p.Nome}” — página {p.Pagina} de {p.Total}" : $"{acao} “{p.Nome}”…";
-        foreach (var (rotulo, barra) in new[] { (PaginaDeAjustes.TextoProgressoLegislacao, PaginaDeAjustes.BarraProgressoLegislacao),
-                                                (PaginaDeLegislacao.TextoProgressoAnexo, PaginaDeLegislacao.BarraProgressoAnexo) })
+        if (ajustesCriados is { } a) Mostrar(a.TextoProgressoLegislacao, a.BarraProgressoLegislacao);
+        if (legislacaoCriada is { } l) Mostrar(l.TextoProgressoAnexo, l.BarraProgressoAnexo);
+        void Mostrar(TextBlock rotulo, ProgressBar barra)
         {
             rotulo.Text = texto;
             barra.IsIndeterminate = p.Total <= 0;
@@ -1637,7 +1664,7 @@ public sealed partial class MainWindow
         if (ReferenceEquals(cancelarAnexo, cts)) cancelarAnexo = null;
         cts.Dispose();
         if (fechada) return;
-        PaginaDeAjustes.ProgressoLegislacao.Visibility = Visibility.Collapsed;
-        PaginaDeLegislacao.ProgressoAnexo.Visibility = Visibility.Collapsed;
+        ajustesCriados?.ProgressoLegislacao.Visibility = Visibility.Collapsed;
+        legislacaoCriada?.ProgressoAnexo.Visibility = Visibility.Collapsed;
     }
 }

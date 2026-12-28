@@ -34,6 +34,7 @@ public sealed partial class PaginaSites : Grid
     readonly DispatcherTimer guardar = new() { Interval = TimeSpan.FromMinutes(1) };
     readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
     Modulo? atual;
+    bool janelaVisivel = true, periodicosAtivos;
     Task? restauracaoCookies;
     readonly Dictionary<Modulo, NavegacaoSite> navegacoes = [];
 
@@ -95,8 +96,17 @@ public sealed partial class PaginaSites : Grid
 
     internal void AtivarPeriodicos(bool ativo)
     {
-        if (ativo) { renovar.Start(); guardar.Start(); }
+        periodicosAtivos = ativo;
+        if (ativo && janelaVisivel) { renovar.Start(); guardar.Start(); }
         else { renovar.Stop(); guardar.Stop(); }
+    }
+
+    internal void DefinirJanelaVisivel(bool visivel)
+    {
+        if (janelaVisivel == visivel) return;
+        janelaVisivel = visivel;
+        if (atual is { } m && navegadores.TryGetValue(m, out var navegador)) navegador.Exibir(true, visivel);
+        AtivarPeriodicos(periodicosAtivos);
     }
 
     internal void Ocultar()
@@ -108,12 +118,16 @@ public sealed partial class PaginaSites : Grid
     internal void FecharNavegadores()
     {
         AtivarPeriodicos(false);
-        foreach (var web in navegadores.Values.ToArray())
-            try { web.Dispose(); } catch (Exception e) { RegistroErros.Gravar("sites.fechar", e); }
+        var anteriores = navegadores.Values.ToArray();
         criando.Clear();
         navegadores.Clear();
         navegacoes.Clear();
         atual = null;
+        foreach (var web in anteriores)
+        {
+            Children.Remove(web.Web);
+            try { web.Dispose(); } catch (Exception e) { RegistroErros.Gravar("sites.fechar", e); }
+        }
     }
 
     HashSet<string> Hosts(Modulo m)
@@ -129,16 +143,19 @@ public sealed partial class PaginaSites : Grid
 
     /// <summary>Depois de cada página ou mudança de endereço: tenta entrar (o formulário dos sites de página única aparece depois do
     /// carregamento) e guarda os cookies.</summary>
-    async Task AposMudancaAsync(Modulo m, CoreWebView2 core)
-    {
-        Visto(m, core);
-        foreach (var espera in new[] { 0, 1500, 4000 })
+    Task AposMudancaAsync(Modulo m, NavegadorSite navegador, CoreWebView2 core, bool esperarRota = false) =>
+        navegador.VerificarMudancaAsync(async ct =>
         {
-            if (espera > 0) await Task.Delay(espera);
-            if (await EntrarSozinhoAsync(m, core)) return;
-        }
-        await GuardarCookiesAsync(m, core);
-    }
+            Visto(m, core);
+            if (esperarRota) await Task.Delay(2500, ct);
+            foreach (var espera in new[] { 0, 1500, 4000 })
+            {
+                if (espera > 0) await Task.Delay(espera, ct);
+                if (await EntrarSozinhoAsync(m, core)) return;
+                ct.ThrowIfCancellationRequested();
+            }
+            await GuardarCookiesAsync(m, core);
+        });
 
     static string Raiz => Pmvni.Composicao.Web.PastaDados.Raiz;
 
@@ -187,16 +204,17 @@ public sealed partial class PaginaSites : Grid
     {
         if (Argumentos.Atual is not { Captura: null, AnexarLeis: null }) return;
         atual = m;
-        foreach (var (mod, w) in navegadores) w.Exibir(mod == m);
+        foreach (var (mod, w) in navegadores) w.Exibir(mod == m, janelaVisivel);
         MostrarProgresso();
         MostrarErroDeNavegacao(m);
         try { await ObterAsync(m); }
+        catch (OperationCanceledException) when (!navegadores.ContainsKey(m)) { return; }
         catch (Exception e)
         {
             RegistroErros.Gravar("sites", e);
             OferecerNovaTentativa(m, "O navegador não abriu", e.Message);
         }
-        if (atual == m && navegadores.TryGetValue(m, out var web)) web.Exibir(true);
+        if (atual == m && navegadores.TryGetValue(m, out var web)) web.Exibir(true, janelaVisivel);
         EstadoMudou?.Invoke();
     }
 
@@ -262,29 +280,40 @@ public sealed partial class PaginaSites : Grid
     async Task<CoreWebView2> CriarAsync(Modulo m)
     {
         if (navegadores.Remove(m, out var velho)) { Children.Remove(velho.Web); try { velho.Dispose(); } catch (Exception) { } }
-        var web = new WebView2 { AllowDrop = true, Visibility = atual == m ? Visibility.Visible : Visibility.Collapsed };
+        var web = new WebView2 { AllowDrop = true, Visibility = atual == m && janelaVisivel ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         var navegacao = navegacoes[m] = new NavegacaoSite();
         var navegador = navegadores[m] = new NavegadorSite(web, () => navegacao.Carregando ||
             (web.CoreWebView2 is { } c && tentativasLogin.TryGetValue(c, out var login) && login.EmCurso));
+        void ConferirAberto()
+        {
+            if (navegadores.GetValueOrDefault(m) != navegador) throw new OperationCanceledException();
+        }
         EncaixarNaMoldura(this, web);
         try
         {
-            await web.EnsureCoreWebView2Async(await Ambiente());
+            var ambiente = await Ambiente();
+            ConferirAberto();
+            await web.EnsureCoreWebView2Async(ambiente);
+            ConferirAberto();
             var core = web.CoreWebView2;
             await CarregarExtensoesAsync(core.Profile);
+            ConferirAberto();
             await PrepararPerfilAsync(core);
+            ConferirAberto();
             core.Settings.AreDevToolsEnabled = false;
             // 2026-11-17 (correção, usuária Izabela): o preenchimento do próprio WebView2 trazia um login antigo ("izabelat") por cima do
             // login guardado em Ajustes. O único login que o app usa é o de Ajustes (CofreSites); sem ele, o campo fica vazio.
             core.Settings.IsPasswordAutosaveEnabled = ConfigSites.PreenchimentoDoNavegador;
             core.Settings.IsGeneralAutofillEnabled = ConfigSites.PreenchimentoDoNavegador;
             await LimparPreenchimentoAntigoAsync(core.Profile);
+            ConferirAberto();
             // 1.0.0: o quadro "Carregando" acompanha o site à vista; antes, uma página que terminava de carregar com outro site à vista
             // deixava o quadro (e o brilho dele) aceso para sempre.
             core.NavigationStarting += (_, e) =>
             {
                 if (navegacoes.GetValueOrDefault(m) != navegacao) return;
+                navegador.CancelarVerificacao();
                 navegacao.Iniciar(e.NavigationId);
                 MostrarProgresso();
                 MostrarErroDeNavegacao(m);
@@ -301,7 +330,7 @@ public sealed partial class PaginaSites : Grid
                 MostrarProgresso();
                 MostrarErroDeNavegacao(m);
                 if (atual == m) EstadoMudou?.Invoke();
-                if (e.IsSuccess) await AposMudancaAsync(m, core);
+                if (e.IsSuccess) await AposMudancaAsync(m, navegador, core);
             };
             core.ProcessFailed += (_, e) =>
             {
@@ -323,20 +352,24 @@ public sealed partial class PaginaSites : Grid
                 EstadoMudou?.Invoke();
             };
             core.HistoryChanged += (_, _) => { if (atual == m) EstadoMudou?.Invoke(); };
-            core.SourceChanged += async (_, _) =>
+            core.SourceChanged += async (_, e) =>
             {
-                try { await Task.Delay(2500); await AposMudancaAsync(m, core); }
-                catch (Exception e) { RegistroErros.Gravar("sites.endereco", e); }
+                // Uma página nova já será conferida em NavigationCompleted. Aqui
+                // restam as mudanças de rota dos portais de página única.
+                if (e.IsNewDocument || navegacoes.GetValueOrDefault(m) != navegacao) return;
+                try { await AposMudancaAsync(m, navegador, core, esperarRota: true); }
+                catch (Exception erro) { RegistroErros.Gravar("sites.endereco", erro); }
             };
             // 1.0.0: janela nova pedida pelo site = janela auxiliar de verdade (JanelaPopupSite), com window.opener e sessão preservados.
             // Antes o pedido navegava esta própria página para o endereço do popup, e o visualizador de documentos do Essencial abria cinza.
             core.NewWindowRequested += (s, e) => JanelaPopupSite.Atender(s, e, Modulos.Rotulo(m), ActualTheme, null);
             core.Navigate(Modulos.Endereco(m));
-            navegador.Exibir(atual == m);
+            navegador.Exibir(atual == m, janelaVisivel);
             return core;
         }
-        catch
+        catch (Exception erro)
         {
+            if (navegadores.GetValueOrDefault(m) != navegador) throw new OperationCanceledException(null, erro);
             navegacoes.Remove(m);
             MostrarProgresso();
             navegadores.Remove(m);
@@ -486,7 +519,7 @@ public sealed partial class PaginaSites : Grid
         {
             w.Retomar();
             tentativasLogin.Remove(core);
-            await AposMudancaAsync(m, core);
+            await AposMudancaAsync(m, w, core);
         }
     }
 
@@ -511,12 +544,12 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Ao fechar o app: guarda os cookies uma última vez (MainWindow.AoFecharJanela, 2026-11-28).</summary>
     public async Task GuardarTudoAsync()
     {
-        renovar.Stop();
-        guardar.Stop();
+        AtivarPeriodicos(false);
         JanelaPopupSite.FecharTodas();
         foreach (var (m, w) in navegadores.ToList())
             if (w.CoreWebView2 is { } core && !CofreSites.Saiu(Raiz, m))
             {
+                w.CancelarVerificacao();
                 w.Retomar();
                 await GuardarCookiesAsync(m, core);
             }
@@ -529,7 +562,9 @@ public sealed partial class PaginaSites : Grid
         WebView2? temporario = null;
         try
         {
-            CoreWebView2? core = navegadores.TryGetValue(m, out var w) ? w.CoreWebView2 : null;
+            var w = navegadores.GetValueOrDefault(m);
+            w?.CancelarVerificacao();
+            var core = w?.CoreWebView2;
             if (core is not null) tentativasLogin.Remove(core);
             core ??= navegadores.Values.Select(web => web.CoreWebView2).FirstOrDefault(c => c is not null);
             if (core is null && criando.TryGetValue(m, out var criacao)) core = await criacao;
@@ -544,8 +579,17 @@ public sealed partial class PaginaSites : Grid
                 core = temporario.CoreWebView2;
             }
             var hosts = Hosts(m).ToList();
-            foreach (var c in await core.CookieManager.GetCookiesAsync(null))
-                if (hosts.Any(h => CofreSites.DoSite(c.Domain, h))) core.CookieManager.DeleteCookie(c);
+            var gestor = core.CookieManager;
+            // DeleteCookie só enfileira a exclusão. Confirme no mesmo navegador
+            // antes de fechar o controle temporário ou recarregar o portal.
+            for (var tentativa = 0; ; tentativa++)
+            {
+                var cookies = (await gestor.GetCookiesAsync(null))
+                    .Where(c => hosts.Any(h => CofreSites.DoSite(c.Domain, h))).ToList();
+                if (cookies.Count == 0) break;
+                if (tentativa == 3) throw new InvalidOperationException("O navegador ainda mantém a sessão do site.");
+                foreach (var cookie in cookies) gestor.DeleteCookie(cookie);
+            }
             if (navegadores.TryGetValue(m, out var web) && web.CoreWebView2 is { } dele)
             {
                 web.Retomar();

@@ -16,8 +16,10 @@ internal static class MolduraFlutuante
         var entrada = InputNonClientPointerSource.GetForWindowId(app.Id);
         var sombra = new SombraDeJanela(hwnd);
         var raio = ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft;
-        (int L, int A, int R, int Base, int X, int Y, int Ltotal, int Atotal)? anterior = null;
-        bool encerrada = false, aplicando = false;
+        (int L, int A, int R, int Base, int X, int Y, int Ltotal, int Atotal, double Escala)? anterior = null;
+        bool encerrada = false, aplicando = false, medidaPendente = false;
+        XamlRoot? raizObservada = null;
+        double escalaObservada = 1;
 
         void Original()
         {
@@ -36,7 +38,7 @@ internal static class MolduraFlutuante
             bordasPendentes = false;
             if (encerrada || anterior is not { } forma) return;
             int w = forma.L, h = forma.A;
-            double escala = painel.XamlRoot?.RasterizationScale ?? 1;
+            double escala = forma.Escala;
             // As faixas se cruzam nos cantos. Sem alargar a extremidade de cada uma,
             // o arco recortaria a interseção que o Windows usa para o arraste diagonal.
             int c = Math.Min(forma.R / 2, (int)Math.Ceiling(12 * escala));
@@ -93,7 +95,7 @@ internal static class MolduraFlutuante
                     Original();
                     return;
                 }
-                var forma = (w, h, r, inferior, x, y, largura, altura);
+                var forma = (w, h, r, inferior, x, y, largura, altura, escala);
                 if (forma == anterior) return;
                 var area = Recorte(w, h - topo, r, inferior, x, y + topo);
                 if (area != 0 && SetWindowRgn(hwnd, area, true) != 0)
@@ -114,22 +116,76 @@ internal static class MolduraFlutuante
             finally { aplicando = false; }
         }
 
+        // O HWND e o XAML avisam da mesma mudança de tamanho, às vezes ainda com a escala
+        // do monitor anterior. Leia as medidas juntas e desenhe uma única DIB ao sair do layout.
+        void AgendarMedida()
+        {
+            if (encerrada || medidaPendente) return;
+            medidaPendente = painel.DispatcherQueue.TryEnqueue(() =>
+            {
+                medidaPendente = false;
+                Atualizar();
+            });
+        }
+
         void Mover(AppWindow _, AppWindowChangedEventArgs e)
         {
-            if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange || e.DidVisibilityChange) Atualizar();
+            if (encerrada || aplicando) return;
+            if (e.DidVisibilityChange || e.DidPresenterChange || ((e.DidSizeChange || e.DidPositionChange) && IsIconic(hwnd)))
+            {
+                Atualizar();
+                return;
+            }
+            if (e.DidSizeChange) AgendarMedida();
+            else if (e.DidPositionChange)
+            {
+                // O arraste simples acompanha o ponteiro mesmo antes da próxima passada do XAML.
+                Ponto origem = default;
+                if (anterior is not { } forma || !ClientToScreen(hwnd, ref origem) ||
+                    !sombra.Mover(origem.X, origem.Y + (janela.ExtendsContentIntoTitleBar && forma.Y == 0 ? 1 : 0)))
+                    AgendarMedida();
+            }
         }
-        void AoCarregar(object _, RoutedEventArgs e) => Atualizar();
+        void AoMudarRaiz(XamlRoot raiz, XamlRootChangedEventArgs args)
+        {
+            double escala = raiz.RasterizationScale;
+            if (escalaObservada.Equals(escala)) return;
+            escalaObservada = escala;
+            AgendarMedida();
+        }
+        void Observar(XamlRoot? raiz)
+        {
+            if (raizObservada == raiz) return;
+            if (raizObservada is not null) raizObservada.Changed -= AoMudarRaiz;
+            raizObservada = raiz;
+            escalaObservada = raiz?.RasterizationScale ?? 1;
+            if (raizObservada is not null) raizObservada.Changed += AoMudarRaiz;
+        }
+        void AoCarregar(object _, RoutedEventArgs e)
+        {
+            Observar(painel.XamlRoot);
+            AgendarMedida();
+        }
+        void AoDescarregar(object _, RoutedEventArgs e)
+        {
+            Observar(null);
+            sombra.Ocultar();
+        }
         void AoAtivar(object _, WindowActivatedEventArgs e) => Atualizar();
-        void AoMedir(object _, SizeChangedEventArgs e) => Atualizar();
+        void AoMedir(object _, SizeChangedEventArgs e) => AgendarMedida();
         painel.SizeChanged += AoMedir;
         painel.Loaded += AoCarregar;
+        painel.Unloaded += AoDescarregar;
+        Observar(painel.XamlRoot);
         app.Changed += Mover;
         janela.Activated += AoAtivar;
         janela.Closed += (_, _) =>
         {
             encerrada = true;
+            Observar(null);
             painel.SizeChanged -= AoMedir;
             painel.Loaded -= AoCarregar;
+            painel.Unloaded -= AoDescarregar;
             app.Changed -= Mover;
             janela.Activated -= AoAtivar;
             sombra.Dispose();

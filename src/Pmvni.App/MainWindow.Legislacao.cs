@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     internal IReadOnlyList<(string Lei, IReadOnlyList<string> Linhas)> ResultadosMostrados { get; private set; } = [];
     internal IReadOnlyList<ResultadoPesquisa> ResultadosDaPesquisa { get; private set; } = [];
 
-    void IniciarLegislacao()
+    void IniciarPaginaLegislacao()
     {
         IniciarLeituraPadronizada();
         IniciarListaDeLeis();
@@ -71,9 +71,15 @@ public sealed partial class MainWindow
             if (definindoPaginaLei || double.IsNaN(e.NewValue) || leiAberta is null) return;
             await IrPaginaLegislacaoAsync((int)Math.Round(e.NewValue));
         };
+        P.BotaoCancelarAnexo.Click += (_, _) => cancelarAnexo?.Cancel();
+        if (cancelarAnexo is not null) ComecarProgressoLegislacao();
+        if (anexosDoModulo.Count > 0) LinhasLegislacaoMudaram(anexosDoModulo);
+    }
 
+    void IniciarLegislacao()
+    {
         // Anexar PDFs… pela faixa: o seletor entra na fila, a leitura dos arquivos corre fora dela (como o botão dos Ajustes).
-        manipuladores[ComandosApp.LegislacaoConsultar] = P.AbrirConsultaAsync;
+        manipuladores[ComandosApp.LegislacaoConsultar] = () => P.AbrirConsultaAsync();
         manipuladores[ComandosApp.LegislacaoAnexar] = () => { DispatcherQueue.TryEnqueue(() => _ = AnexarLegislacaoAsync()); return Task.CompletedTask; };
         manipuladores[ComandosApp.LegislacaoGerenciar] = GerenciarAnexosAsync;
         manipuladores[ComandosApp.LegislacaoCopiar] = CopiarSelecaoNaVezAsync;
@@ -259,6 +265,7 @@ public sealed partial class MainWindow
     partial void LinhasLegislacaoMudaram(IReadOnlyList<Anexo> anexos)
     {
         anexosDoModulo = anexos;
+        if (legislacaoCriada is null) return;
         if (anexos.Count > 0) _ = TentarAsync(CarregarIndiceDaListaAsync);
         P.TotalAcervo.Text = anexos.Count == 1 ? "1 documento" : $"{anexos.Count} documentos";
         MontarListaDeLeis();
@@ -735,7 +742,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandosLegislacao()
     {
-        if (legislacao is null) return;
+        if (legislacao is null || legislacaoCriada is null) return;
         var lei = leiAberta is not null && leitorPdf is not null;
         var pesquisavel = leiAberta is { } anexo && (anexo.TemTexto || indiceDaLista?.TemOcr(anexo) == true);
         var selecaoVisivel = selecaoNaLei && !P.ConsultaVisivel;

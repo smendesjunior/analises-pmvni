@@ -1074,7 +1074,7 @@ public sealed partial class MainWindow
         var foco = Raiz.XamlRoot is null ? null : FocusManager.GetFocusedElement(Raiz.XamlRoot) as DependencyObject;
         var atual = regioes.FindIndex(r => Contem(r, foco));
         var proxima = regioes[(atual + 1) % regioes.Count];
-        if (ReferenceEquals(proxima, R.Navegador)) { R.Navegador.Focus(FocusState.Keyboard); return; }
+        if (ReferenceEquals(proxima, R.Navegador)) { FocoWeb.Tentar(R.Navegador, FocusState.Keyboard); return; }
         if (FocusManager.FindFirstFocusableElement(proxima) is { } alvo) await FocusManager.TryFocusAsync(alvo, FocusState.Keyboard);
     }
 

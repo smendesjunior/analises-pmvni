@@ -54,7 +54,7 @@ public sealed partial class MainWindow
     internal string PastaKitEfetiva => ajustes.PastaKitEfetiva;
     internal Entrega? UltimaEntrega => ultimaEntrega;
     internal Button BotaoAbrirPdfGravado => PaginaDeDespachos.BotaoAbrirPdfGravado;
-    internal bool PaginaNovoDespachoVisivel => PaginaDeNovoDespacho.Visibility == Visibility.Visible;
+    internal bool PaginaNovoDespachoVisivel => novoDespachoCriado?.Visibility == Visibility.Visible;
 
     void IniciarNovoDespacho()
     {
@@ -66,7 +66,16 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.DespachosNovoCorrecaoAutomatica] = async () => await AbrirCorrecaoAutomaticaAsync();
         manipuladores[ComandosApp.DespachosRascunhos] = MostrarRascunhosAsync;
         manipuladores[ComandosApp.DespachosGerarPdf] = async () => { if (docxSemPdf is { } d) await AbrirGerarPdfAsync(d); };
+        manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
+        {
+            if (PodeAdicionarExigencia)
+                AdicionarExigenciaNaFolha();
+            return Task.CompletedTask;
+        };
+    }
 
+    void IniciarPaginaNovoDespacho()
+    {
         var n = N;
         foreach (var t in RegistroModelos.TiposEmitidos)
             n.CaixaTipo.Items.Add(new ComboBoxItem { Content = RegistroModelos.Rotulo(t), Tag = t });
@@ -139,8 +148,10 @@ public sealed partial class MainWindow
         n.BotaoCancelar.Click += async (_, _) => await FecharPainel();
         n.FecharOrigem.Click += async (_, _) => await FecharPainel();
         n.BotaoMarcarTodas.Click += (_, _) => { foreach (var c in n.CaixasDasPaginas) c.IsChecked = true; };
+    }
 
-        var d = PaginaDeDespachos;
+    void LigarEntregaDoDespacho(PaginaDespachos d)
+    {
         d.BotaoAbrirDocxGravado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { AbrirNoPrograma(ultimaEntrega?.Docx); return Task.CompletedTask; }));
         d.BotaoAbrirPdfGravado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { AbrirNoPrograma(ultimaEntrega?.Pdf); return Task.CompletedTask; }));
         d.BotaoMostrarGravado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() =>
@@ -148,7 +159,10 @@ public sealed partial class MainWindow
             if (ultimaEntrega is { } e) AberturaExterna.MostrarNoExplorador(e.Docx);
             return Task.CompletedTask;
         }));
+    }
 
+    void IniciarKitNosAjustes()
+    {
         PaginaDeAjustes.BotaoEscolherKit.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
         {
             if (await Perguntas.Atual.EscolherPastaAsync() is { } pasta) DefinirPastaKit(pasta);
@@ -240,7 +254,7 @@ public sealed partial class MainWindow
         {
             var motivo = modelos is { } m ? FluxoNovoDespacho.MotivoDesabilitado(t, m, novo is { Gravando: true }) : "Lendo os modelos do kit…";
             Faixa.Habilitar(id, motivo is null);
-            PaginaDeDespachos.Vazio.HabilitarAcao(id, motivo); // auditoria 2026-11-28: os botões da tela vazia seguem a faixa
+            despachosCriados?.Vazio.HabilitarAcao(id, motivo); // os botões da tela vazia seguem a faixa
             Faixa.DefinirDica(id, motivo ?? (ComandosApp.EhCorrecaoAutomatica(id)
                 ? "Despacho de correção com todos os itens pendentes do relatório mais recente do processo, direto para a conferência"
                 : "Novo despacho de " + RegistroModelos.Rotulo(t).ToLower(Formatos.Cultura) + " a partir do relatório revisado"));
@@ -253,8 +267,10 @@ public sealed partial class MainWindow
     void AtualizarPaginasDeDespachos()
     {
         var despachos = moduloAtual == Modulo.Despachos;
-        PaginaDeDespachos.Visibility = despachos && novo is null ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeNovoDespacho.Visibility = despachos && novo is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (despachos && novo is null) PaginaDeDespachos.Visibility = Visibility.Visible;
+        else if (despachosCriados is { } lista) lista.Visibility = Visibility.Collapsed;
+        if (despachos && novo is not null) PaginaDeNovoDespacho.Visibility = Visibility.Visible;
+        else if (novoDespachoCriado is { } editor) editor.Visibility = Visibility.Collapsed;
         AtualizarMolduraDasPaginas();
         if (despachos) RegistrarPaginaVisitada();
     }

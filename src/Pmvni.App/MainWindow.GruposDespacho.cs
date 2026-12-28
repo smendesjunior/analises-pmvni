@@ -45,12 +45,6 @@ public sealed partial class MainWindow
                 AdicionarExigenciaNaFolha(depoisDe: origem);
         };
         n.RefazerPedido += () => DesfazerDespacho(desfazer: false);
-        manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
-        {
-            if (PodeAdicionarExigencia)
-                AdicionarExigenciaNaFolha();
-            return Task.CompletedTask;
-        };
     }
 
     void AdicionarExigenciaNaFolha(string? grupo = null, string? depoisDe = null)

@@ -45,8 +45,7 @@ public sealed partial class MainWindow
     /// <summary>A seção Assinatura digital como os ajustes dizem (também depois de "Restaurar os ajustes").</summary>
     internal void MostrarAssinaturaNosAjustes()
     {
-        if (fechada) return;
-        var p = PaginaDeAjustes;
+        if (fechada || ajustesCriados is not { } p) return;
         atualizandoAssinatura = true;
         try
         {
@@ -70,7 +69,7 @@ public sealed partial class MainWindow
             CofreSenhaCertificado.Remover(PastaDados.Raiz);
         certificadoConferido = info;
         SalvarAjustes();
-        PaginaDeAjustes.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
+        if (ajustesCriados is { } p) p.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
         MostrarAssinaturaNosAjustes();
     }
 
@@ -136,8 +135,8 @@ public sealed partial class MainWindow
 
     void MostrarConferencia(string texto)
     {
-        if (fechada) return;
-        var t = PaginaDeAjustes.TextoConferenciaCertificado;
+        if (fechada || ajustesCriados is not { } p) return;
+        var t = p.TextoConferenciaCertificado;
         t.Text = texto;
         t.Visibility = Visibility.Visible;
     }

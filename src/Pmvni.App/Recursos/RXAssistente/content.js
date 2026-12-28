@@ -84,6 +84,7 @@
     }
 
     settings = {...DEFAULTS, ...sync, ...local};
+    if (!settings.enabled) activeComposer = null;
     const list = Array.isArray(settings.attendants) ? settings.attendants.filter(x => String(x?.name || "").trim()) : [];
     settings.attendants = list.map(x => ({id:String(x.id || ""), name:String(x.name || "").trim()}));
     let active = settings.attendants.find(x => x.id === settings.activeAttendantId);
@@ -119,13 +120,15 @@
   }
 
   function findComposer() {
-    if (looksLikeComposer(activeComposer)) return activeComposer;
+    const current = activeComposer?.deref();
+    if (current?.isConnected && looksLikeComposer(current)) return current;
+    activeComposer = null;
     const candidates = [...document.querySelectorAll('[contenteditable="true"][role="textbox"], [contenteditable="true"][aria-placeholder], footer [contenteditable="true"]')]
       .filter(looksLikeComposer);
     if (!candidates.length) return null;
     candidates.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
-    activeComposer = candidates[0];
-    return activeComposer;
+    activeComposer = new WeakRef(candidates[0]);
+    return candidates[0];
   }
 
   function normalizeText(text) {
@@ -919,7 +922,9 @@
   }
 
   function buildToolbar() {
+    if (!document.body) return;
     if (document.getElementById("rxwa-toolbar")) { applyToolbarPosition(); return; }
+    observer.observe(document.body, {childList:true});
     const bar = document.createElement("div");
     bar.id = "rxwa-toolbar";
     bar.innerHTML = `
@@ -932,7 +937,7 @@
     applyToolbarPosition();
     enableToolbarDrag(bar);
 
-    bar.addEventListener("pointerdown", () => { const c = findComposer(); if (c) activeComposer = c; }, true);
+    bar.addEventListener("pointerdown", () => { if (settings.enabled) findComposer(); }, true);
     bar.querySelector("#rxwa-attendant").addEventListener("click", () => {
       if (!settings.enabled) return toast("Extensão desligada.", "error");
       toggleAttendants();
@@ -1057,7 +1062,6 @@
           shortcutSending = true;
           lastShortcutAction = { key: shortcutKey, at: now };
           b.disabled = true;
-          activeComposer = c;
           panel.remove();
 
           try {
@@ -1102,33 +1106,34 @@
     }
   }, true);
 
-  document.addEventListener("focusin", e => {
-    const c = composerFromTarget(e.target);
-    if (c) activeComposer = c;
-  }, true);
-
-  document.addEventListener("input", e => {
-    const c = composerFromTarget(e.target);
-    if (c) activeComposer = c;
-  }, true);
+  // Não prenda o histórico da conversa ao trocar de editor. Durante a digitação,
+  // só é necessário medir o campo quando o alvo muda. O envio sempre o revalida.
+  function rememberComposer(e) {
+    if (!settings.enabled) return;
+    const campo = e.target?.closest?.('[contenteditable="true"]');
+    if (campo && campo !== activeComposer?.deref() && looksLikeComposer(campo))
+      activeComposer = new WeakRef(campo);
+  }
+  document.addEventListener("focusin", rememberComposer, true);
+  document.addEventListener("input", rememberComposer, true);
 
   document.addEventListener("keydown", async e => {
-    if (e.defaultPrevented) return;
+    if (!settings.enabled || e.defaultPrevented) return;
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const composer = composerFromTarget(e.target);
-    if (!composer || !settings.enabled) return;
-    activeComposer = composer;
+    if (!composer) return;
+    activeComposer = new WeakRef(composer);
     e.preventDefault();
     e.stopImmediatePropagation();
     await handleSendAttempt(composer);
   }, true);
 
   document.addEventListener("click", async e => {
+    if (!settings.enabled) return;
     if (e.target.closest?.('#rxwa-toolbar, #rxwa-shortcut-panel, #rxwa-attendant-panel, #rxwa-toast')) return;
     const btn = e.target.closest?.('button,[role="button"]');
     if (!btn || btn === clickingSend || !isSendButton(btn)) return;
     if (!btn.closest?.('#main, [role="main"], footer')) return;
-    if (!settings.enabled) return;
     const composer = findComposer();
     if (!composer || !getText(composer) || !sendTarget(composer).root?.contains(btn)) return;
     e.preventDefault();
@@ -1136,12 +1141,12 @@
     await handleSendAttempt(composer);
   }, true);
 
+  // A barra é filha direta de body. Acompanhe só a remoção da barra ou a troca
+  // de body, sem percorrer a conversa a cada mensagem, animação ou rolagem.
   const observer = new MutationObserver(() => {
     if (!document.getElementById("rxwa-toolbar")) updateToolbarState();
-    const c = findComposer();
-    if (c && c !== activeComposer) activeComposer = c;
   });
-  observer.observe(document.documentElement, {childList:true, subtree:true});
+  observer.observe(document.documentElement, {childList:true});
 
   window.addEventListener("resize", () => {
     const bar = document.getElementById("rxwa-toolbar");
@@ -1160,5 +1165,5 @@
   });
 
   chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" || area === "sync") refreshState(); });
-  refreshState().then(() => buildToolbar());
+  refreshState();
 })();

@@ -50,7 +50,7 @@ public sealed partial class MainWindow
     static readonly double[] MinimosImoveis = [0, 110, 150, 72, 0, 0, 0];
     static readonly string[] TitulosImoveis = ["Inscrição municipal", "Contribuinte", "Endereço", "Bairro", "Situação", "Vínculo com o mapa", "Ações"];
 
-    void IniciarImoveis()
+    void IniciarPaginaImoveis()
     {
         foreach (var c in TextosConsulta.Condicoes) I.CaixaCondicao.Items.Add(new ComboBoxItem { Content = TextosConsulta.Rotulo(c), Tag = c });
         I.CaixaCondicao.SelectedIndex = 0;
@@ -92,7 +92,11 @@ public sealed partial class MainWindow
             if (registroAberto is not null || fichaDoRelatorio is not null)
                 await AbrirRelatorioDoImovelAsync(registroAberto, fichaDoRelatorio, relatorioSemBci, redesenhar: true);
         };
+        AtualizarDicasDaPaginacaoDeImoveis(null);
+    }
 
+    void IniciarImoveis()
+    {
         manipuladores[ComandosApp.ImoveisConfigurar] = ConfigurarPastaQgisAsync;
         manipuladores[ComandosApp.ImoveisRecarregar] = () => { InvalidarBaseImoveis(); return EntrarEmImoveisAsync(); };
         manipuladores[ComandosApp.ImoveisVoltar] = () => { VoltarAPesquisaDeImoveis(); return Task.CompletedTask; };
@@ -102,13 +106,16 @@ public sealed partial class MainWindow
             if (PodeDemarcarTerreno)
             {
                 CoreVisor?.PostWebMessageAsJson("""{"tipo":"demarcarTerreno"}""");
-                webVisor?.Focus(FocusState.Programmatic);
+                FocoWeb.Tentar(webVisor);
             }
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.ImoveisImprimir] = () => { ImprimirRelatorioImovel(); return Task.CompletedTask; };
 
-        // Ajustes › Pastas e fontes de dados
+    }
+
+    void IniciarImoveisNosAjustes()
+    {
         var a = PaginaDeAjustes;
         a.BotaoEscolherQgisRede.Click += async (_, _) => await EscolherOrigemAsync(qgis: true, rede: true);
         a.BotaoEscolherQgisAlternativa.Click += async (_, _) => await EscolherOrigemAsync(qgis: true, rede: false);
@@ -119,7 +126,6 @@ public sealed partial class MainWindow
         a.BotaoAbrirQgis.Click += async (_, _) => await ConferirOrigemAsync(true, abrir: true);
         a.BotaoAbrirAlfresco.Click += async (_, _) => await ConferirOrigemAsync(false, abrir: true);
         AtualizarAjustesDasBases();
-        AtualizarDicasDaPaginacaoDeImoveis(null);
     }
 
     static void MontarLinha(Grid g, FrameworkElement[] celulas)
@@ -1063,6 +1069,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandosDeImoveis()
     {
+        if (imoveisCriados is null) return;
         var comRelatorio = relatorioAberto is not null;
         Faixa.Habilitar(ComandosApp.ImoveisVoltar, comRelatorio && !gravandoPdfImoveis);
         Faixa.Habilitar(ComandosApp.ImoveisSalvarPdf, PodeExportarRelatorioImovel);
@@ -1080,7 +1087,7 @@ public sealed partial class MainWindow
 
     void AtualizarAjustesDasBases()
     {
-        var a = PaginaDeAjustes;
+        if (ajustesCriados is not { } a) return;
         var qgis = ajustes.PastasQgis;
         var alfresco = ajustes.PastasAlfresco;
         a.CaixaQgisRede.Text = qgis.Rede;

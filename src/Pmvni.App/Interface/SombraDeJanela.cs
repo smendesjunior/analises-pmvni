@@ -20,6 +20,10 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
     // O Windows pode ter destruído o popup junto com o dono antes de recebermos Closed.
     bool PertenceAoEditor => janela != 0 && hwnd != 0 && GetWindow(janela, 4 /* GW_OWNER */) == hwnd;
 
+    static bool CoordenadasValidas(int x, int y, int largura, int altura, int margem) =>
+        x >= int.MinValue + margem && y >= int.MinValue + margem &&
+        (long)x + largura + margem <= int.MaxValue && (long)y + altura + margem <= int.MaxValue;
+
     internal bool Posicionar(int x, int y, int largura, int altura, int raio, int raioInferior, double escala, bool escuro)
     {
         if (encerrada) return false;
@@ -32,8 +36,7 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
             int margem = (int)Math.Ceiling(Alcance * escala);
             // Até 256 MiB por DIB, inclusive ao arrastar a janela entre monitores.
             if ((largura + 2L * margem) * (altura + 2L * margem) > 64L * 1024 * 1024 ||
-                x < int.MinValue + margem || y < int.MinValue + margem ||
-                (long)x + largura + margem > int.MaxValue || (long)y + altura + margem > int.MaxValue)
+                !CoordenadasValidas(x, y, largura, altura, margem))
                 return Falhou();
 
             if (!PertenceAoEditor)
@@ -64,18 +67,33 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
                 textura = nova;
                 (esquerda, topo) = (x, y); // UpdateLayeredWindow já moveu a superfície.
             }
-            if (visivel && esquerda == x && topo == y) return true;
-            if (!SetWindowPos(janela, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
-                SWP_NOACTIVATE | SWP_SHOWWINDOW)) return Falhou();
-            (esquerda, topo) = (x, y);
-            visivel = true;
-            return true;
+            return Reposicionar(x, y);
         }
         catch (Exception erro) when (erro is ExternalException or OutOfMemoryException or
             DllNotFoundException or EntryPointNotFoundException)
         {
             return Falhou();
         }
+    }
+
+    // Só desloca a superfície existente. Não recrie nem reexiba uma sombra oculta durante o arraste.
+    internal bool Mover(int x, int y)
+    {
+        if (encerrada || !visivel || !PertenceAoEditor) return false;
+        int margem = (int)Math.Ceiling(Alcance * textura.Escala);
+        if (!CoordenadasValidas(x, y, textura.Largura, textura.Altura, margem)) return Falhou();
+        return Reposicionar(x - margem, y - margem);
+    }
+
+    bool Reposicionar(int x, int y)
+    {
+        if (visivel && esquerda == x && topo == y) return true;
+        uint flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE;
+        if (!visivel) flags |= SWP_SHOWWINDOW;
+        if (!SetWindowPos(janela, 0, x, y, 0, 0, flags)) return Falhou();
+        (esquerda, topo) = (x, y);
+        visivel = true;
+        return true;
     }
 
     bool Falhou()

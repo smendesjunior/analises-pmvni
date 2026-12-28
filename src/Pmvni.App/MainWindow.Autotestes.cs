@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Settings;
 using Microsoft.Web.WebView2.Core;
 using Pmvni.Legislacao;
 using System.Text.Json;
@@ -21,7 +22,13 @@ public sealed partial class MainWindow
             {
                 switch (nome)
                 {
-                    case "abertura": break;
+                    case "abertura":
+                        if (executados.Count == 0 && moduloAtual == Modulo.Relatorios)
+                            ConferirAberturaSemPaginasOcultas();
+                        break;
+                    case "paginas":
+                        ConferirCriacaoDasPaginas();
+                        break;
                     case "comandos":
                         ConferirComandos();
                         await ConferirAlternadorDaFaixaAsync();
@@ -165,7 +172,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A página isolada do Gemini não abriu na faixa esperada.");
             await core.ExecuteScriptAsync("document.querySelector('textarea').value = 'rascunho'");
             await MudarModuloAsync(Modulo.Relatorios);
-            if (AreaGemini.Visibility != Visibility.Collapsed || SiteAtual is not null || core.IsSuspended ||
+            if (AreaGemini.Visibility != Visibility.Collapsed || FocoWeb.Tentar(webGemini) || SiteAtual is not null || core.IsSuspended ||
                 core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Low)
                 throw new InvalidOperationException("O Gemini continuou ativo fora da sua página.");
             await MudarModuloAsync(Modulo.Gemini);
@@ -181,6 +188,41 @@ public sealed partial class MainWindow
             FecharPaginaGemini();
             await MudarModuloAsync(anterior);
         }
+    }
+
+    // O cenário de abertura mede apenas a página inicial, mesmo após criar o leitor de teste.
+    void ConferirAberturaSemPaginasOcultas()
+    {
+        var carregada = AreaPaginas.Children.OfType<FrameworkElement>()
+            .FirstOrDefault(p => p.Name?.StartsWith("PaginaDe", StringComparison.Ordinal) == true);
+        if (carregada is not null)
+            throw new InvalidOperationException($"{carregada.Name} foi criada na abertura de Relatórios.");
+    }
+
+    // Acessar uma página não deve criar as demais nem
+    // deixar uma segunda cópia na árvore quando o comando ou a navegação volta a ela.
+    void ConferirCriacaoDasPaginas()
+    {
+        void Conferir<T>(Func<T> obter, int linhas = 1) where T : FrameworkElement
+        {
+            var existente = AreaPaginas.Children.OfType<T>().SingleOrDefault();
+            int antes = AreaPaginas.Children.Count;
+            var pagina = obter();
+            if (!ReferenceEquals(pagina, obter()) || AreaPaginas.Children.Count != antes + (existente is null ? 1 : 0) ||
+                !AreaPaginas.Children.Contains(pagina) || Grid.GetRowSpan(pagina) != linhas ||
+                (existente is null ? pagina.Visibility != Visibility.Collapsed : !ReferenceEquals(existente, pagina)))
+                throw new InvalidOperationException($"Criação sob demanda inválida em {pagina.Name}.");
+        }
+        Conferir(() => PaginaDeNovoRelatorio);
+        Conferir(() => PaginaDeNovoDespacho, linhas: 2);
+        Conferir(() => PaginaDeProcessos);
+        Conferir(() => PaginaDeDespachos);
+        Conferir(() => PaginaDeLegislacao, linhas: 2);
+        Conferir(() => PaginaDeImoveis);
+        Conferir(() => PaginaDeAcompanhamento);
+        Conferir(() => PaginaDeAlvaras);
+        Conferir(() => PaginaDeSites);
+        Conferir(() => PaginaDeAjustes);
     }
 
     void ConferirMolduraDoDespacho()
@@ -590,6 +632,11 @@ public sealed partial class MainWindow
 
     void ConferirComandos()
     {
+        // Verifica no runtime do pacote, depois de os estilos e controles terem sido carregados.
+        foreach (var opcao in new[] { XamlChangeId.DefaultStyleOptimizations, XamlChangeId.OptimizeApplyStyles,
+            XamlChangeId.IconNoGridOptimization, XamlChangeId.DeferContextFlyoutInit })
+            if (!XamlOptionalChanges.IsChangeEnabled(opcao))
+                throw new InvalidOperationException($"A otimização de interface {opcao} não foi ativada.");
         ConferirMotorInterface();
         foreach (var (botao, glifo) in new[]
         {

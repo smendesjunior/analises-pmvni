@@ -51,7 +51,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        PaginaDeAjustes.InformarGravacao(null);
+        InformarGravacaoDosAjustes(null);
         try
         {
             if (plano.Muda("tema")) AplicarTemaDosAjustes();

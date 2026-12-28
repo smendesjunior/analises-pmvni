@@ -90,7 +90,7 @@ public sealed partial class MainWindow
 
     void MostrarModelosDaAnalise()
     {
-        if (fechada || PaginaDeAjustes.CategoriaAtual != CategoriasAjustes.Modelos || AguardarSeletoresDeModelo()) return;
+        if (fechada || ajustesCriados?.CategoriaAtual != CategoriasAjustes.Modelos || AguardarSeletoresDeModelo()) return;
         MostrarModelosPrancha();
         MostrarGruposDoPlugin(PaginaDeAjustes);
         MostrarComparativoDoPlugin(PaginaDeAjustes);

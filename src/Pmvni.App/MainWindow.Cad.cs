@@ -49,7 +49,7 @@ public sealed partial class MainWindow
                 EnviarCad(new { tipo = "comando", id = c.Id[4..] });
                 // O teclado segue para o desenho (Esc cancela, Enter conclui a polilinha) sem o usuário precisar clicar nele antes.
                 if (c.Id is not (ComandosApp.CadAbrir or ComandosApp.CadSalvar or ComandosApp.CadNovo or ComandosApp.CadFechar))
-                    webCad?.Focus(FocusState.Programmatic);
+                    FocoWeb.Tentar(webCad);
                 return Task.CompletedTask;
             };
         Faixa.ItemDinamicoEscolhido += (menu, valor) =>

@@ -10,6 +10,10 @@ const base = 'build-20261212012029';
 const repo = resolve(import.meta.dirname, '../..');
 const c = catalogo(repo);
 const plano = (...arquivos) => planejar(c,{base,arquivos});
+test('verifica as páginas sob demanda antes de qualquer cenário que navegue nos módulos', () => {
+    for (const p of [planejar(c, {base, arquivos:[], completa:true}), plano('src/Pmvni.App/MainWindow.Paginas.cs')])
+        assert.deepEqual(p.cenarios.slice(0,2), ['abertura','paginas']);
+});
 test('o módulo nativo testa contas, comandos, instalação e integração com os avisos', () => {
     for (const caminho of ['App/Correio/PaginaCorreio.xaml', 'Correio/Transporte/CorreioMailKit.cs',
         'App/MainWindow.Correio.cs', 'Revisao/Pastas/AnexosDoCorreio.cs', 'App/Logica/NotificacoesWindows.cs',

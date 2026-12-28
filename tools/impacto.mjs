@@ -66,7 +66,8 @@ export function catalogo(raiz) {
     return { testes, node:arquivos.filter(f => f.startsWith('tests/') && f.endsWith('js')) };
 }
 
-const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'correio-integracao', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
+// A conferência de construção sob demanda depende da janela ainda não ter navegado.
+const cenarios = ['paginas', 'comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'correio-integracao', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
 const emissorAprovacao = /^src\/(?:Pmvni\.App\/(?:VigiaDoSeletor|Perguntas)\.cs$|.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha))/;
@@ -151,6 +152,7 @@ const regras = [
     [/\/(?:PaginaNovoRelatorio|MainWindow\.ModelosDaAnalise)/,'agentes',{Revisao:/ModelosIa|FluxoNovoRelatorio/}],
     [/^tests\/corpus\/(?:[^/]+\.json$|img\/)/,'',{Web:/Paginador|Golden|Recomposicao/,Composicao:/Modelo|RelatorioRenderer/}],
     [/\/DicasComandos|\/DicasDoEditor/i, 'comandos', {Revisao:/Dicas|Faixas/}],
+    [/\/MainWindow\.(?:Paginas\.cs|xaml(?:\.cs)?)$/i, 'paginas comandos', {}],
     [/\/(?:MainWindow\.Autotestes|Autoteste\.cs)/i, cenarios.join(' '), {}],
     [/\/(?:MainWindow\.AutotesteEdicao)/i, 'edicao', {Revisao:/JanelaGrupo|IaAjusteTexto/}],
     [/^src\/Pmvni\.(?:Kit|Instalador)\//, 'comandos', {Revisao:/ComponentesDoKit|InstaladorNativo/}],

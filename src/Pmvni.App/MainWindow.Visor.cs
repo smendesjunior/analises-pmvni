@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             {
                 I.AlternarCamadasVisor.IsChecked = false;
                 DisporPaineisDoVisor();
-                webVisor?.Focus(FocusState.Programmatic);
+                FocoWeb.Tentar(webVisor);
             }
             e.Handled = true;
         };
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         I.FecharFichaVisor.Click += (_, _) =>
         {
             CoreVisor?.PostWebMessageAsJson("""{"tipo":"fecharFicha"}""");
-            webVisor?.Focus(FocusState.Programmatic);
+            FocoWeb.Tentar(webVisor);
         };
         I.RelatorioVia.Click += async (_, _) =>
         {

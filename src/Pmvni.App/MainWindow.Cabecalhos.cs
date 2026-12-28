@@ -12,20 +12,15 @@ public sealed partial class MainWindow
 {
     void IntegrarCabecalhos()
     {
-        foreach (var (origem, modulo) in new (Grid, Modulo)[] {
-            (Relatorios.TopoDaFaixa, Modulo.Relatorios), (PaginaDeNovoRelatorio.TopoDaFaixa, Modulo.Relatorios),
-            (PaginaDeNovoRelatorio.TopoMonitor, Modulo.Relatorios), (PaginaDeDespachos.TopoDaFaixa, Modulo.Despachos),
-            (PaginaDeProcessos.TopoDaFaixa, Modulo.Processos), (PaginaDeLegislacao.TopoDaFaixa, Modulo.Legislacao),
-            (PaginaDeImoveis.TopoDaFaixa, Modulo.Imoveis), (PaginaDeAlvaras.TopoDaFaixa, Modulo.Alvaras),
-            (PaginaDeAcompanhamento.TopoDaFaixa, Modulo.Acompanhamento), (PaginaDeAjustes.TopoDaFaixa, Modulo.Ajustes),
-            (PaginaDeNovoDespacho.TopoConferencia, Modulo.Despachos),
-            (TopoCad, Modulo.Cad), (TopoPdf, Modulo.Pdf), (TopoCorreio, Modulo.Correio) })
-            Faixa.Integrar(origem, modulo);
-        foreach (var estado in new FrameworkElement[] { PaginaDeNovoRelatorio, PaginaDeNovoRelatorio.MonitorNativo,
-            PaginaDeNovoDespacho, PaginaDeNovoDespacho.PainelConferencia, PaginaDeImoveis.CabecalhoImoveis, PaginaDeAjustes.Rolagem })
-            estado.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => SelecionarCabecalho());
+        Faixa.Integrar(Relatorios.TopoDaFaixa, Modulo.Relatorios);
+        Faixa.Integrar(TopoCad, Modulo.Cad);
+        Faixa.Integrar(TopoPdf, Modulo.Pdf);
+        Faixa.Integrar(TopoCorreio, Modulo.Correio);
         Faixa.SizeChanged += AoRedimensionarCabecalhoCorreio;
     }
+
+    void ObservarCabecalho(FrameworkElement estado) =>
+        estado.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => SelecionarCabecalho());
 
     void SelecionarCabecalho()
     {
@@ -38,20 +33,22 @@ public sealed partial class MainWindow
         Faixa.ApresentarTopo(TopoSelecionado());
     }
 
+    // Os eventos de visibilidade também ocorrem no meio de uma troca de módulo.
+    // Só apresentar cabeçalhos já montados, sem criar a página que está saindo.
     Grid? TopoSelecionado() => moduloAtual switch
     {
-        Modulo.Relatorios when PaginaDeNovoRelatorio.Visibility == Visibility.Visible =>
-            PaginaDeNovoRelatorio.MonitorNativo.Visibility == Visibility.Visible
-                ? PaginaDeNovoRelatorio.TopoMonitor : PaginaDeNovoRelatorio.TopoDaFaixa,
+        Modulo.Relatorios when novoRelatorioCriado?.Visibility == Visibility.Visible =>
+            novoRelatorioCriado.MonitorNativo.Visibility == Visibility.Visible
+                ? novoRelatorioCriado.TopoMonitor : novoRelatorioCriado.TopoDaFaixa,
         Modulo.Relatorios => Relatorios.TopoDaFaixa,
-        Modulo.Despachos when PaginaDeNovoDespacho.Visibility != Visibility.Visible => PaginaDeDespachos.TopoDaFaixa,
-        Modulo.Despachos when PaginaDeNovoDespacho.PainelConferencia.Visibility == Visibility.Visible => PaginaDeNovoDespacho.TopoConferencia,
-        Modulo.Processos => PaginaDeProcessos.TopoDaFaixa,
-        Modulo.Legislacao => PaginaDeLegislacao.TopoDaFaixa,
-        Modulo.Acompanhamento => PaginaDeAcompanhamento.TopoDaFaixa,
-        Modulo.Alvaras => PaginaDeAlvaras.TopoDaFaixa,
-        Modulo.Imoveis when PaginaDeImoveis.CabecalhoImoveis.Visibility == Visibility.Visible => PaginaDeImoveis.TopoDaFaixa,
-        Modulo.Ajustes when PaginaDeAjustes.Rolagem.Visibility == Visibility.Visible => PaginaDeAjustes.TopoDaFaixa,
+        Modulo.Despachos when novoDespachoCriado?.Visibility != Visibility.Visible => despachosCriados?.TopoDaFaixa,
+        Modulo.Despachos when novoDespachoCriado?.PainelConferencia.Visibility == Visibility.Visible => novoDespachoCriado.TopoConferencia,
+        Modulo.Processos => processosCriados?.TopoDaFaixa,
+        Modulo.Legislacao => legislacaoCriada?.TopoDaFaixa,
+        Modulo.Acompanhamento => acompanhamentoCriado?.TopoDaFaixa,
+        Modulo.Alvaras => alvarasCriados?.TopoDaFaixa,
+        Modulo.Imoveis when imoveisCriados?.CabecalhoImoveis.Visibility == Visibility.Visible => imoveisCriados.TopoDaFaixa,
+        Modulo.Ajustes when ajustesCriados?.Rolagem.Visibility == Visibility.Visible => ajustesCriados.TopoDaFaixa,
         Modulo.Correio => TopoCorreio,
         Modulo.Pdf => TopoPdf,
         Modulo.Cad => TopoCad,

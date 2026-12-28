@@ -87,7 +87,14 @@ public sealed partial class MainWindow
     }
     static Button CriarBotaoDaPrancha(Panel painel,string texto)
     {
-        var b=new Button { Content=texto,Padding=MotorInterface.RecuoBotaoLeitor };
+        var b=new Button { Padding=MotorInterface.RecuoBotaoLeitor };
+        RotularBotaoDaPrancha(b, texto);
+        painel.Children.Add(b);
+        return b;
+    }
+    static void RotularBotaoDaPrancha(Button b, string texto)
+    {
+        b.Content=texto;
         // Estes rótulos também aparecem com outras funções no restante do Editor.
         var descricao = texto switch
         {
@@ -103,8 +110,6 @@ public sealed partial class MainWindow
             _ => null,
         };
         if (descricao is not null) Dicas.Aplicar(b, texto, descricao);
-        painel.Children.Add(b);
-        return b;
     }
     void CopiarDaPrancha(string texto,string sucesso="Resposta copiada.")
     {
@@ -205,10 +210,15 @@ public sealed partial class MainWindow
 
     void ExibirConversaPdf()
     {
-        calculoAguardandoSelecaoPdf=null;
-        var painel=MensagensPdf;
+        calculoAguardandoSelecaoPdf = null;
+        bool tinhaCalculo = RodapeCalculoPdf.Child != null;
+        RodapeCalculoPdf.Child = null;
+        RodapeCalculoPdf.Visibility = Visibility.Collapsed;
+        int vista = VistaPdf.SelectedIndex;
+        AtualizarTurnosPdf(vista, tinhaCalculo);
+
+        var painel = ComplementosPdf;
         painel.Children.Clear();
-        int vista=VistaPdf.SelectedIndex;
         if (vista == 4)
         {
             BotaoDaPrancha(painel, "Voltar à conversa", () => VistaPdf.SelectedIndex = 0);
@@ -217,9 +227,8 @@ public sealed partial class MainWindow
             foreach (var item in resultadosBuscaPdf)
                 EvidenciaPdf(painel, item, item.GetProperty("measure").GetString()!);
             RolagemPdf.ChangeView(null, 0, null, true);
-            return;
         }
-        if(vista==3)
+        else if(vista==3)
         {
             foreach(var texto in preferenciasPdf.Favoritos)
             {
@@ -243,84 +252,81 @@ public sealed partial class MainWindow
                 painel.Children.Add(linha);
             }
         }
-        else
-        {
-            var lista=TurnosDaVistaPdf(vista);
-            if(vista is 1 or 2)
+        if (painel.Children.Count == 0 && turnosExibidosPdf.Count == 0)
+            painel.Children.Add(TextoDaPrancha(vista switch {
+                1 or 2 => "Nenhum item encontrado.",
+                3 => "Use Favoritos para fixar um pedido.",
+                _ => "Os comandos de análise da faixa consultam a IA ao clicar. Selecione uma região ou use a página atual. A calculadora usa os dados locais." }));
+        painel.Visibility = painel.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // O cartão pertence ao item só enquanto está na janela de virtualização.
+    // Atualizar a marca preserva a seleção de texto, o foco e os comandos da resposta.
+    Action PrepararCartaoPdf(Border cartao, TurnoPdf t, int vista)
+    {
+        var bloco = new StackPanel { Style = (Style)Application.Current.Resources["PmvniPainelCartaoCorpo"] };
+        var resposta = PdfConversaFormatada.Ler(t.Resposta);
+        bloco.Children.Add(RespostaDaConversaPdf(resposta));
+        bloco.Children.Add(CartoesDePainel.Separador());
+        var referencias = new PainelQuebra { CentrarNaLinha=true };
+        int n=0;
+        foreach(var item in t.Regioes) EvidenciaPdf(referencias,item,"Ver "+(char)('A'+n++));
+        foreach(var fonte in t.Fontes)
+            BotaoDaPranchaAsync(referencias,$"Fonte {fonte.Numero} · pág. {fonte.Pagina}",async ()=>
             {
-                var busca=new TextBox {PlaceholderText="Buscar no histórico e nos estados",Text=filtroDoHistoricoPdf};
-                busca.KeyDown+=(_,e)=>
+                if(fonte.Id.StartsWith("kit/",StringComparison.Ordinal))
                 {
-                    if(e.Key!=Windows.System.VirtualKey.Enter)return;
-                    e.Handled=true;
-                    filtroDoHistoricoPdf=busca.Text.Trim();
-                    ExibirConversaPdf();
-                };
-                painel.Children.Add(busca);
-                var botoes=new PainelQuebra { CentrarNaLinha=true };
-                BotaoDaPrancha(botoes,"Filtrar",()=>{filtroDoHistoricoPdf=busca.Text.Trim();ExibirConversaPdf();});
-                BotaoDaPrancha(botoes,"Limpar",()=>{filtroDoHistoricoPdf="";ExibirConversaPdf();});
-                painel.Children.Add(botoes);
-                if(!lista.Any())painel.Children.Add(TextoDaPrancha("Nenhum item encontrado."));
-            }
-            foreach(var t in vista==0?lista:lista.Reverse())
-            {
-                var bloco = new StackPanel { Style = (Style)Application.Current.Resources["PmvniPainelCartaoCorpo"] };
-                var resposta = PdfConversaFormatada.Ler(t.Resposta);
-                bloco.Children.Add(RespostaDaConversaPdf(resposta));
-                bloco.Children.Add(CartoesDePainel.Separador());
-                var referencias = new PainelQuebra { CentrarNaLinha=true };
-                int n=0;
-                foreach(var item in t.Regioes) EvidenciaPdf(referencias,item,"Ver "+(char)('A'+n++));
-                foreach(var fonte in t.Fontes)
-                    BotaoDaPranchaAsync(referencias,$"Fonte {fonte.Numero} · pág. {fonte.Pagina}",async ()=>
-                    {
-                        if(fonte.Id.StartsWith("kit/",StringComparison.Ordinal))
-                        {
-                            await MostrarFontePdfAsync(fonte);
-                            return;
-                        }
-                        await MudarModuloAsync(Modulo.Legislacao);
-                        await AbrirLeiAsync(fonte.Id,fonte.Pagina);
-                    });
-                if(referencias.Children.Count>0)bloco.Children.Add(referencias);
-                var linha=new PainelQuebra { CentrarNaLinha=true };
-                BotaoDaPrancha(linha,"Copiar",()=>CopiarDaPrancha(resposta.Texto));
-                if(t.Consulta)BotaoDaPrancha(linha,"Editar pergunta",()=>PreencherPdf(t.Pergunta));
-                if(t.ValoresCalculo is { } valores && CatalogoPdf.Acoes.Values.Any(a=>a.Grupo=="Calculadora" && a.Nome==t.Pergunta)
-                    && valores.Length==CalculadoraPdf.Campos(t.Pergunta).Length)
-                    BotaoDaPrancha(linha,"Ajustar valores",()=>FormularioCalculoPdf(t.Pergunta,
-                        valores.Select(v=>(double?)v).ToArray(),t.Regioes,"Revise os dados deste cálculo."));
-                BotaoDaPrancha(linha,t.Estado==""?"Marcar":"Desmarcar",()=>{t.Estado=t.Estado==""?"Revisar":"";SalvarPdf();ExibirConversaPdf();});
-                bloco.Children.Add(linha);
-                if(t.Estado!="")
-                {
-                    var estado=new ComboBox {Header="Acompanhamento",ItemsSource=new[]{"Revisar","Confirmar","Descartar","Aguardar correção","Correção parcial","Corrigido"},SelectedItem=t.Estado};
-                    estado.SelectionChanged+=(_,_)=>{if(estado.SelectedItem is string novo){t.Estado=novo;SalvarPdf();}};
-                    bloco.Children.Add(estado);
+                    await MostrarFontePdfAsync(fonte);
+                    return;
                 }
-                if(vista!=0)
-                {
-                    BotaoDaPrancha(bloco,"Retomar conversa",()=>TrocarConversaPdf(t.Conversa));
-                    BotaoDaPrancha(bloco,"Excluir do histórico",()=>{historicoPdf.Turnos.Remove(t);SalvarPdf();ExibirConversaPdf();HabilitarFaixaPdf();});
-                }
-                painel.Children.Add(new Border
-                {
-                    Style = (Style)Application.Current.Resources["PmvniPainelCartao"],
-                    Child = new StackPanel { Children = { CabecalhoDaConversaPdf(t, vista == 2), bloco } }
-                });
-            }
-        }
-        if(painel.Children.Count==0) painel.Children.Add(TextoDaPrancha(vista switch {
-            1=>"Marque uma resposta para consultá-la aqui.",2=>"Nenhuma consulta neste documento.",3=>"Use Favoritos para fixar um pedido.",
-            _=>"Os comandos de análise da faixa consultam a IA ao clicar. Selecione uma região ou use a página atual. A calculadora usa os dados locais." }));
-        // Em respostas longas, começar pela pergunta e pela conclusão, não pela última linha.
-        if (vista == 0 && painel.Children.LastOrDefault() is Border ultimo)
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (ultimo.Parent == painel && VistaPdf.SelectedIndex == 0)
-                    ultimo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+                await MudarModuloAsync(Modulo.Legislacao);
+                await AbrirLeiAsync(fonte.Id,fonte.Pagina);
             });
+        if(referencias.Children.Count>0)bloco.Children.Add(referencias);
+        var linha=new PainelQuebra { CentrarNaLinha=true };
+        BotaoDaPrancha(linha,"Copiar",()=>CopiarDaPrancha(resposta.Texto));
+        if(t.Consulta)BotaoDaPrancha(linha,"Editar pergunta",()=>PreencherPdf(t.Pergunta));
+        if(t.ValoresCalculo is { } valores && CatalogoPdf.Acoes.Values.Any(a=>a.Grupo=="Calculadora" && a.Nome==t.Pergunta)
+            && valores.Length==CalculadoraPdf.Campos(t.Pergunta).Length)
+            BotaoDaPrancha(linha,"Ajustar valores",()=>FormularioCalculoPdf(t.Pergunta,
+                valores.Select(v=>(double?)v).ToArray(),t.Regioes,"Revise os dados deste cálculo."));
+        var marcar = BotaoDaPrancha(linha,t.Estado==""?"Marcar":"Desmarcar",()=>{t.Estado=t.Estado==""?"Revisar":"";SalvarPdf();ExibirConversaPdf();});
+        bloco.Children.Add(linha);
+        int indiceEstado = bloco.Children.Count;
+        ComboBox? estado = null;
+        void AtualizarEstado()
+        {
+            var texto = t.Estado == "" ? "Marcar" : "Desmarcar";
+            if (!Equals(marcar.Content, texto)) RotularBotaoDaPrancha(marcar, texto);
+            if (t.Estado == "")
+            {
+                if (estado != null) bloco.Children.Remove(estado);
+                estado = null;
+                return;
+            }
+            if (estado == null)
+            {
+                estado = new ComboBox { Header = "Acompanhamento", ItemsSource = new[] { "Revisar", "Confirmar",
+                    "Descartar", "Aguardar correção", "Correção parcial", "Corrigido" } };
+                estado.SelectionChanged += (sender, _) =>
+                {
+                    if (((ComboBox)sender).SelectedItem is not string novo || novo == t.Estado) return;
+                    t.Estado = novo;
+                    SalvarPdf();
+                    if (vista is 1 or 2 && filtroDoHistoricoPdf.Length != 0) ExibirConversaPdf();
+                };
+                bloco.Children.Insert(indiceEstado, estado);
+            }
+            if (!Equals(estado.SelectedItem, t.Estado)) estado.SelectedItem = t.Estado;
+        }
+        AtualizarEstado();
+        if(vista!=0)
+        {
+            BotaoDaPrancha(bloco,"Retomar conversa",()=>TrocarConversaPdf(t.Conversa));
+            BotaoDaPrancha(bloco,"Excluir do histórico",()=>{historicoPdf.Turnos.RemoveAll(item => ReferenceEquals(item, t));SalvarPdf();ExibirConversaPdf();HabilitarFaixaPdf();});
+        }
+        cartao.Child = new StackPanel { Children = { CabecalhoDaConversaPdf(t, vista == 2), bloco } };
+        return AtualizarEstado;
     }
     void PreencherPdf(string texto)
     {

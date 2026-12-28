@@ -66,7 +66,6 @@ public sealed partial class MainWindow
         BotaoPesquisaAnterior.Click += async (_, _) => await TentarAsync(() => PercorrerPaginasAsync(-1));
         BotaoPesquisaProxima.Click += async (_, _) => await TentarAsync(() => PercorrerPaginasAsync(1));
         AtualizarSetasNavegacao();
-        PaginaDeAjustes.CategoriaMostrada += _ => RegistrarPaginaVisitada();
         manipuladores[ComandosApp.PesquisaFocar] = () =>
         {
             CaixaPesquisa.Focus(FocusState.Keyboard);
@@ -76,6 +75,9 @@ public sealed partial class MainWindow
         };
         IniciarPesquisaGeral();
     }
+
+    void IniciarPesquisaNosAjustes() =>
+        PaginaDeAjustes.CategoriaMostrada += _ => RegistrarPaginaVisitada();
 
     async void AoTeclarNaPesquisa(object sender, KeyRoutedEventArgs e)
     {
@@ -92,7 +94,7 @@ public sealed partial class MainWindow
             e.Handled = true;
             esperaPesquisa.Stop();
             if (CaixaPesquisa.Text.Length > 0) CaixaPesquisa.Text = ""; // o TextChanged limpa o realce
-            if (NaTelaDasFolhas && sessao?.Atual is not null) R.Navegador.Focus(FocusState.Programmatic);
+            if (NaTelaDasFolhas && sessao?.Atual is not null) FocoWeb.Tentar(R.Navegador);
         }
     }
 

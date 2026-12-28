@@ -9,7 +9,8 @@ internal sealed class NavegadorSite : IDisposable
 {
     readonly DispatcherTimer ocioso;
     readonly Func<bool> ocupado;
-    bool fechado, suspendendo;
+    bool fechado, suspendendo, selecionado;
+    CancellationTokenSource? verificacao;
     internal WebView2 Web { get; }
     internal CoreWebView2? CoreWebView2 => Web.CoreWebView2;
     internal bool Indisponivel
@@ -31,12 +32,30 @@ internal sealed class NavegadorSite : IDisposable
         ocioso.Tick += AoFicarOcioso;
     }
 
-    internal void Exibir(bool ativo)
+    internal void Exibir(bool ativo, bool janelaVisivel = true)
     {
         if (fechado) return;
-        Web.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
+        selecionado = ativo;
+        // Minimizando, dispense o desenho sem suspender os scripts da página
+        // selecionada. Um envio de arquivo pode estar em andamento.
+        Web.Visibility = ativo && janelaVisivel ? Visibility.Visible : Visibility.Collapsed;
         if (ativo) Retomar();
         else if (!ocioso.IsEnabled && !Indisponivel) ocioso.Start();
+    }
+
+    // Uma rota nova substitui as esperas de verificação da anterior. O login
+    // que já chegou ao servidor termina normalmente, sem reenviar credenciais.
+    internal void CancelarVerificacao() => verificacao?.Cancel();
+
+    internal async Task VerificarMudancaAsync(Func<CancellationToken, Task> conferir)
+    {
+        if (fechado) return;
+        CancelarVerificacao();
+        using var nova = new CancellationTokenSource();
+        verificacao = nova;
+        try { await conferir(nova.Token); }
+        catch (OperationCanceledException) when (nova.IsCancellationRequested) { }
+        finally { if (verificacao == nova) verificacao = null; }
     }
 
     // A saída, a gravação de cookies e o login manual também podem precisar da página oculta.
@@ -46,21 +65,22 @@ internal sealed class NavegadorSite : IDisposable
         ocioso.Stop();
         try { if (CoreWebView2 is { IsSuspended: true } core) core.Resume(); }
         catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.retomar", e); }
-        if (Web.Visibility == Visibility.Collapsed) ocioso.Start();
+        if (!selecionado) ocioso.Start();
     }
 
     async void AoFicarOcioso(object? sender, object e)
     {
-        if (fechado || suspendendo || Web.Visibility != Visibility.Collapsed) return;
+        if (fechado || suspendendo || selecionado || Web.Visibility != Visibility.Collapsed) return;
         try
         {
-            if (ocupado() || JanelaPopupSite.Abertas > 0 || CoreWebView2 is not { } core || core.IsDocumentPlayingAudio) return;
+            if (verificacao is not null || ocupado() || JanelaPopupSite.Abertas > 0 || CoreWebView2 is not { } core || core.IsDocumentPlayingAudio) return;
             suspendendo = true;
             ocioso.Stop();
             var aceitou = await core.TrySuspendAsync();
             if (fechado) return;
             // A troca de módulo pode ter ocorrido durante a chamada ao WebView2.
-            if (Web.Visibility == Visibility.Visible || ocioso.IsEnabled || ocupado() || JanelaPopupSite.Abertas > 0) Retomar();
+            if (selecionado || ocioso.IsEnabled || verificacao is not null || ocupado() ||
+                JanelaPopupSite.Abertas > 0 || core.IsDocumentPlayingAudio) Retomar();
             else if (!aceitou) ocioso.Start();
         }
         catch (Exception erro) when (erro is not OutOfMemoryException)
@@ -76,6 +96,7 @@ internal sealed class NavegadorSite : IDisposable
     {
         if (fechado) return;
         fechado = true;
+        CancelarVerificacao();
         ocioso.Stop();
         ocioso.Tick -= AoFicarOcioso;
         Web.Close();

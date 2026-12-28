@@ -163,7 +163,7 @@ public sealed partial class MainWindow
         VistaPdf.SelectedIndex = 2;
         PostPdf(new { type = "search", key = chavePdf, text = "PMVNI-AUTOTESTE-SEM-OCORRENCIA" });
         for (int i = 0; i < 120 && VistaPdf.SelectedIndex != 4; i++) await Task.Delay(100);
-        if (VistaPdf.SelectedIndex != 4 || resultadosBuscaPdf.Length != 0 || MensagensPdf.Children.Count < 2)
+        if (VistaPdf.SelectedIndex != 4 || resultadosBuscaPdf.Length != 0 || ComplementosPdf.Children.Count < 2)
             throw new InvalidOperationException("Vista de busca vazia não foi exibida. " + StatusPdf.Text);
         PreencherPdf("Teste de retorno à conversa");
         if (VistaPdf.SelectedIndex != 0 || !PedidoPdf.Text.Contains("Teste de retorno à conversa"))
@@ -197,7 +197,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Uma consulta de entorno sem seleção foi ampliada para a página.");
         // Calcular antes de selecionar deve pedir dados na lateral e usar a próxima seleção.
         await ComandoPdfAsync(new("Medir","Calculadora","Áreas"));
-        if(MensagensPdf.Children.LastOrDefault() is not Microsoft.UI.Xaml.Controls.StackPanel formulario ||
+        if(RodapeCalculoPdf.Child is not StackPanel formulario ||
             formulario.Children.OfType<Microsoft.UI.Xaml.Controls.TextBox>().Count()!=2)
             throw new InvalidOperationException("A calculadora não ofereceu os campos ausentes na lateral.");
         var medida=new {page=1,pts=regiao.pts,kind="Medir retângulo",closed=true,measure="2,5 m × 4 m",
@@ -242,7 +242,7 @@ public sealed partial class MainWindow
                 (acao.Nome=="Conferir escada" && !prompt.Contains("número de espelhos × altura")) ||
                 turno.Pergunta!=pergunta || turno.Resposta!="Resposta de teste "+chamadas || turno.Regioes.Length!=1 ||
                 PedidoPdf.Text!=rascunho || VistaPdf.SelectedIndex!=0 || LateralPdf.Visibility!=Visibility.Visible ||
-                MensagensPdf.Children.Count!=historicoPdf.Turnos.Count)
+                CartoesConversaPdf.ItemsSourceView.Count!=historicoPdf.Turnos.Count)
                 throw new InvalidOperationException("Falha na execução pela faixa de "+acao.Nome+". "+StatusPdf.Text);
         }
         // Mesmo após mudar o catálogo, Repetir deve enviar exatamente o pedido registrado.
@@ -336,7 +336,7 @@ public sealed partial class MainWindow
         var exemplo = ultimo with { Pergunta = "Confira a escada.", Resposta = "**Evidência:** planta A.\n\n- 18 degraus" };
         historicoPdf.Turnos.Add(exemplo);
         ExibirConversaPdf();
-        var cartao = MensagensPdf.Children.Last();
+        var cartao = await AguardarCartaoPdfAsync(CartoesConversaPdf.ItemsSourceView.Count - 1);
         if (cartao is not Border { Child: StackPanel grupos } ||
             grupos.Children.FirstOrDefault() is not Border { Child: StackPanel cabecalho } ||
             cabecalho.Children.FirstOrDefault() is not TextBlock { TextAlignment: TextAlignment.Left, IsTextSelectionEnabled: true } perguntaExibida ||
@@ -399,6 +399,7 @@ public sealed partial class MainWindow
         TrocarConversaPdf(outraConversa);
         TrocarConversaPdf(conversaInicial);
         if(alcancePdf!="Somente seleção")throw new InvalidOperationException("Retomar a conversa ampliou a seleção estrita.");
+        await ConferirVirtualizacaoConversaPdfAsync();
 
         // A ponte só deve substituir os bytes da referência ao confirmar a abertura.
         async Task TestarReferencia(byte[] dados)

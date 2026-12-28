@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
@@ -26,8 +27,8 @@ public sealed partial class MainWindow
 {
     PaginaAcompanhamento Ac => PaginaDeAcompanhamento;
     PlanilhaLida? planilha;
-    LinhaAc? LinhaEscolhida => Ac.Lista.SelectedItem as LinhaAc;
-    readonly Dictionary<SelectorItem, Grid> linhasMontadas = [];
+    LinhaAc? LinhaEscolhida => acompanhamentoCriado?.Lista.SelectedItem as LinhaAc;
+    readonly Dictionary<SelectorItem, LinhaDaTabela> linhasMontadas = [];
     LinhaAc? linhaEmEdicao;
     ChaveColuna? ordemChave = ChaveColuna.Processo;
     int ordemIndice = -1;
@@ -106,7 +107,7 @@ public sealed partial class MainWindow
         _ => 110,
     };
 
-    void IniciarAcompanhamento()
+    void IniciarPaginaAcompanhamento()
     {
         Ac.Unloaded += (_, _) => EncerrarArraste();
         Ac.BotaoEscolherVazio.Click += async (_, _) => await ImportarPlanilhaAsync();
@@ -168,26 +169,8 @@ public sealed partial class MainWindow
             m.ShowAt(alvo);
             e.Handled = true;
         };
-        // O ListView pede só a área visível e sua reserva. Ao reciclar, retire também as referências
-        // usadas para rolar e redimensionar as colunas fixas.
         Ac.Lista.ContainerContentChanging += (_, e) =>
-        {
-            var item = e.ItemContainer;
-            if (linhasMontadas.Remove(item, out var anterior))
-                celulasFixas.RemoveAll(b => ReferenceEquals(b.Parent, anterior));
-            if (item.ContentTemplateRoot is not Border host) return;
-            host.Child = null;
-            if (e.InRecycleQueue || e.Item is not LinhaAc l || planilha is null)
-            {
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, "");
-                return;
-            }
-            var linha = LinhaDaTabela(l);
-            linhasMontadas.Add(item, linha);
-            host.Child = linha;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, NomeAcessivelDaLinha(l));
-            if (Ac.RolagemTabela.HorizontalOffset > 0.5) FixarColunas(apenas: linha);
-        };
+            PrepararLinhaDaTabela(e.ItemContainer, e.InRecycleQueue ? null : e.Item as LinhaAc);
         Ac.RolagemTabela.ViewChanged += (_, _) => FixarColunas(soSeMudou: true);
         Ac.CaixaAba.SelectionChanged += async (_, _) =>
         {
@@ -204,7 +187,11 @@ public sealed partial class MainWindow
             LimparFiltros();
             await CarregarPlanilhaAsync();
         };
+        MostrarPendentes();
+    }
 
+    void IniciarAcompanhamento()
+    {
         manipuladores[ComandosApp.AcompanhamentoNovo] = NovoProcessoNaPlanilhaAsync;
         // Sem processo escolhido, Editar não faz nada (EditarProcessoAsync(null) é o "Novo processo").
         manipuladores[ComandosApp.AcompanhamentoEditar] = () => LinhaEscolhida is { } l ? EditarLinhaDoAcompanhamentoAsync(l) : Task.CompletedTask;
@@ -215,14 +202,16 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.AcompanhamentoDetectar] = () => DetectarLocalEAutorAsync(manual: true);
         manipuladores[ComandosApp.AcompanhamentoConfigurar] = ConfigurarPlanilhaAsync;
 
-        // Ajustes › Pastas e fontes de dados
+        CarregarPendentes();
+    }
+
+    void IniciarAcompanhamentoNosAjustes()
+    {
         var a = PaginaDeAjustes;
         a.BotaoEscolherPlanilha.Click += async (_, _) => await EscolherPlanilhaAsync(depoisAbrir: false);
         a.BotaoVerificarPlanilha.Click += async (_, _) => await VerificarPlanilhaAsync();
         a.BotaoAbrirPlanilha.Click += (_, _) => AbrirPlanilhaNoExcel();
         AtualizarAjustesPlanilha();
-        CarregarPendentes();
-        MostrarPendentes();
     }
 
     // Enter também pode gerar ItemClick. A janela em curso absorve a segunda ativação, inclusive no duplo clique.
@@ -391,8 +380,7 @@ public sealed partial class MainWindow
         Ac.Lista.SelectedItem = null;
         Ac.Lista.ItemsSource = null;
         processosNaTela = [];
-        linhasMontadas.Clear();
-        celulasFixas.RemoveAll(c => !ReferenceEquals(c.Parent, Ac.CabecalhoTabela));
+        DesvincularLinhasDaTabela();
         textoDeBusca.Clear();
         textoDeBuscaDe = null;
     }
@@ -725,7 +713,7 @@ public sealed partial class MainWindow
 
     /// <summary>As células das colunas fixas (cabeçalho e linhas): ao rolar a tabela para o lado, elas andam junto com a rolagem e ficam
     /// sempre à vista, com um fundo opaco por baixo (como "congelar painéis" do Excel).</summary>
-    readonly List<Border> celulasFixas = [];
+    readonly HashSet<Border> celulasFixas = [];
 
     /// <summary>Quantas colunas da frente são fixas (Nº e Processo); calculado junto com as colunas visíveis, não a cada célula.</summary>
     int ColunasFixas;
@@ -749,7 +737,7 @@ public sealed partial class MainWindow
             Tag = coluna,
         };
         Canvas.SetZIndex(b, 2);
-        celulasFixas.Add(b);
+        if (titulo) celulasFixas.Add(b);
         return b;
     }
 
@@ -808,7 +796,7 @@ public sealed partial class MainWindow
         Ac.MenuOrdenacao.Items.Clear();
         Ac.Ordenacao.Content = "Ordenar";
         var g = Ac.CabecalhoTabela;
-        celulasFixas.RemoveAll(b => ReferenceEquals(b.Parent, g));
+        celulasFixas.RemoveWhere(b => ReferenceEquals(b.Parent, g));
         g.Children.Clear();
         DefinirColunas(g);
         Ac.Tabela.Width = LarguraDaTabela;
@@ -913,7 +901,7 @@ public sealed partial class MainWindow
         if (origemMovimento is not { } origem || (celulasEmMovimento.Count == 0 && Math.Abs(x - origem.X) < 5)) return;
         if (celulasEmMovimento.Count == 0)
         {
-            foreach (var linha in linhasMontadas.Values.Prepend(Ac.CabecalhoTabela))
+            foreach (var linha in linhasMontadas.Values.Select(l => l.Grade).Prepend(Ac.CabecalhoTabela))
                 foreach (var celula in linha.Children.OfType<FrameworkElement>())
                 {
                     var coluna = Grid.GetColumn(celula);
@@ -991,8 +979,8 @@ public sealed partial class MainWindow
         Ac.CabecalhoTabela.ColumnDefinitions[indice].Width = nova;
         Ac.Tabela.Width += largura - antes;
         foreach (var linha in linhasMontadas.Values)
-            if (indice < linha.ColumnDefinitions.Count)
-                linha.ColumnDefinitions[indice].Width = nova;
+            if (indice < linha.Grade.ColumnDefinitions.Count)
+                linha.Grade.ColumnDefinitions[indice].Width = nova;
     }
 
     // ---------- escolher as colunas (botão "Colunas") ----------
@@ -1108,11 +1096,22 @@ public sealed partial class MainWindow
         var numero = busca.Replace(" ", "");
         var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca, numero));
         var chave = ChaveDeOrdenacao(p);
-        processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(chave) : filtrados.OrderBy(chave)).ThenBy(l => l.Linha).ToList();
+        var novos = (ordemDecrescente ? filtrados.OrderByDescending(chave) : filtrados.OrderBy(chave)).ThenBy(l => l.Linha).ToList();
         var escolhido = p.Reencontrar(LinhaEscolhida);
-        celulasFixas.RemoveAll(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
-        linhasMontadas.Clear();
-        Ac.Lista.ItemsSource = processosNaTela;
+        if (Ac.Lista.ItemsSource is not null && linhasMontadas.Values.All(l => l.MesmasColunas(ColunasVisiveis)) &&
+            processosNaTela.SequenceEqual(novos))
+        {
+            // A troca da fonte descarta até os contêineres da reserva. Com os mesmos processos e ordem,
+            // atualize apenas as linhas montadas. Nova aba ou personalização recria a estrutura.
+            foreach (var (item, linha) in linhasMontadas.ToArray())
+                PrepararLinhaDaTabela(item, linha.Grade.Tag as LinhaAc);
+        }
+        else
+        {
+            DesvincularLinhasDaTabela();
+            processosNaTela = novos;
+            Ac.Lista.ItemsSource = processosNaTela;
+        }
         Ac.Lista.SelectedItem = escolhido is not null && processosNaTela.Contains(escolhido) ? escolhido : null;
         var filtros = filtroStatus.Count + filtroPrioridade.Count + filtroAprovacao.Count + filtroProfissional.Count;
         Ac.StatusRapido.Content = filtroStatus.Count switch
@@ -1139,119 +1138,233 @@ public sealed partial class MainWindow
         FixarColunas();
     }
 
-    // Destaque igual ao de Alvarás, mantendo zeros à esquerda, separador e ano como vieram da planilha.
-    static Border SeloDoProcesso(string texto)
+    // O Border do DataTemplate acompanha o contêiner do ListView. Ele guarda somente os controles
+    // da linha, tanto na tela como na fila de reciclagem. Uma linha da planilha mantém a planilha
+    // inteira viva, por isso só os controles em uso podem referenciá-la.
+    sealed class LinhaDaTabela(IReadOnlyList<Coluna> colunas, bool editavel, bool temNumero)
     {
-        var rotulo = new TextBlock { Style = Estilo("PmvniNumeroProcesso"), MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
-        var barra = texto.LastIndexOf('/');
-        rotulo.Inlines.Add(new Run { Text = barra > 0 ? texto[..barra] : texto, FontSize = Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito });
-        if (barra > 0) rotulo.Inlines.Add(new Run { Text = texto[barra..], FontSize = Tipografia.Corpo });
-        var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima };
-        ToolTipService.SetToolTip(selo, texto);
-        return selo;
-    }
-
-    // Formato de Alvarás, com as cores das regras da aba. Sem regra ou em alto contraste, vale o tema.
-    Border SeloDaPlanilha(string texto, Cor? cor)
-    {
-        var rotulo = new TextBlock
+        public readonly Grid Grade = new() { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 58 };
+        public readonly CelulaDaTabela[] Celulas = new CelulaDaTabela[colunas.Count];
+        public readonly List<Border> Fixas = [];
+        public readonly Button Mais = new()
         {
-            Style = Estilo("PmvniTextoLegenda"), Text = texto, TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
+            Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = Estilo("PmvniIconeAcao") },
+            Style = Estilo("PmvniBarraButtonStyle"), Padding = MotorInterface.SemRecuo,
+            Width = MotorInterface.Altura, Height = MotorInterface.Altura,
         };
-        var selo = new Border { Style = Estilo("PmvniSeloNeutro"), Child = rotulo };
-        Pilulas.SetAdaptar(selo, true);
-        if (CoresEtiqueta(cor) is { } cores)
+        public Button? Editar;
+        public (bool Escuro, bool AltoContraste) Tema;
+        public bool MesmasColunas(IReadOnlyList<Coluna> atuais) => ReferenceEquals(colunas, atuais);
+
+        public bool Compativel(IReadOnlyList<Coluna> atuais, bool podeEditar, bool numero) =>
+            editavel == podeEditar && temNumero == numero &&
+            (MesmasColunas(atuais) || colunas.SequenceEqual(atuais));
+
+        public void Vincular(LinhaAc? linha)
         {
-            selo.Background = cores.Fundo;
-            rotulo.Foreground = cores.Texto;
+            Grade.Tag = Mais.Tag = linha;
+            if (Editar is not null) Editar.Tag = linha;
         }
-        ToolTipService.SetToolTip(selo, texto);
-        return selo;
     }
 
-    Grid LinhaDaTabela(LinhaAc l)
+    sealed class CelulaDaTabela(TextBlock texto, Border? selo = null, Run? numero = null, Run? ano = null)
     {
-        var p = planilha!;
-        var g = new Grid { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 58, Tag = l };
+        public readonly TextBlock Texto = texto;
+        public readonly Border? Selo = selo;
+        public readonly Run? Numero = numero;
+        public readonly Run? Ano = ano;
+        public string? Valor;
+    }
+
+    void DesvincularLinhasDaTabela()
+    {
+        foreach (var linha in linhasMontadas.Values) linha.Vincular(null);
+        linhasMontadas.Clear();
+        celulasFixas.RemoveWhere(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
+    }
+
+    void PrepararLinhaDaTabela(SelectorItem item, LinhaAc? processo)
+    {
+        if (linhasMontadas.Remove(item, out var anterior))
+        {
+            anterior.Vincular(null);
+            foreach (var fixa in anterior.Fixas) celulasFixas.Remove(fixa);
+        }
+        if (processo is null || planilha is not { } p || item.ContentTemplateRoot is not Border host)
+        {
+            AutomationProperties.SetName(item, "");
+            return;
+        }
+
+        var editavel = PodeEditarPlanilha(p);
+        var temNumero = processo.Processo.Length > 0;
+        if (host.Tag is not LinhaDaTabela linha || !linha.Compativel(ColunasVisiveis, editavel, temNumero))
+        {
+            linha = CriarLinhaDaTabela(editavel, temNumero);
+            host.Tag = linha;
+            host.Child = linha.Grade;
+        }
+        linha.Vincular(processo);
+        linhasMontadas.Add(item, linha);
+        foreach (var fixa in linha.Fixas) celulasFixas.Add(fixa);
+        var tema = (Escuro, acessibilidadeConsulta.HighContrast);
+        for (int i = 0; i < linha.Celulas.Length; i++)
+        {
+            // Uma coluna pode ter mudado de largura enquanto a linha estava fora da tela.
+            var largura = Ac.CabecalhoTabela.ColumnDefinitions[i].Width;
+            var definicao = linha.Grade.ColumnDefinitions[i];
+            if (definicao.Width.Value != largura.Value) definicao.Width = largura;
+
+            var coluna = ColunasVisiveis[i];
+            var celula = linha.Celulas[i];
+            var valor = p.TextoDe(processo, coluna);
+            if (valor == celula.Valor && linha.Tema == tema) continue;
+            AtualizarCelula(celula, coluna, valor);
+            celula.Valor = valor;
+        }
+        linha.Tema = tema;
+        AutomationProperties.SetName(item, NomeAcessivelDaLinha(processo));
+        AutomationProperties.SetName(linha.Mais, "Mais ações do processo " + processo.Processo);
+        if (linha.Editar is { } abrir) AutomationProperties.SetName(abrir, "Editar processo " + processo.Processo);
+        // Também ao voltar à origem: a linha reciclada pode ainda ter a translação e o fundo opaco.
+        if (linha.Fixas.Count > 0) FixarColunas(apenas: linha.Grade);
+    }
+
+    LinhaDaTabela CriarLinhaDaTabela(bool editavel, bool temNumero)
+    {
+        var linha = new LinhaDaTabela(ColunasVisiveis, editavel, temNumero);
+        var g = linha.Grade;
         DefinirColunas(g);
         var i = 0;
         foreach (var c in ColunasVisiveis)
         {
-            var texto = p.TextoDe(l, c);
             FrameworkElement el;
-            if (texto.Length > 0 && c.Chave == ChaveColuna.Processo)
+            if (c.Chave == ChaveColuna.Processo && temNumero)
             {
-                // O número oferece uma ação explícita aos leitores de tela. A linha inteira
-                // continua clicável e é o ponto de tabulação da lista.
-                var selo = SeloDoProcesso(texto);
-                if (PodeEditarPlanilha(p))
+                var rotulo = new TextBlock { Style = Estilo("PmvniNumeroProcesso"), MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
+                var numero = new Run { FontSize = Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito };
+                var ano = new Run { FontSize = Tipografia.Corpo };
+                rotulo.Inlines.Add(numero);
+                rotulo.Inlines.Add(ano);
+                var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima };
+                linha.Celulas[i] = new(rotulo, selo, numero, ano);
+                el = selo;
+                if (editavel)
                 {
-                    var abrir = new Button
+                    // O número oferece a ação ao Narrador. A linha continua sendo o ponto de tabulação.
+                    var abrir = linha.Editar = new Button
                     {
-                        Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = MotorInterface.SemRecuo,
-                        IsTabStop = false,
+                        Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = MotorInterface.SemRecuo, IsTabStop = false,
                     };
                     Pilulas.SetAdaptar(abrir, true);
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Editar processo " + texto);
-                    abrir.Click += async (_, _) =>
+                    abrir.Click += async (origem, _) =>
                     {
-                        if (!ReferenceEquals(p, planilha) || !PodeEditarPlanilha(p)) return;
-                        Ac.Lista.SelectedItem = l;
-                        await EditarLinhaDoAcompanhamentoAsync(l);
+                        if (((Button)origem).Tag is not LinhaAc atual || planilha is not { } p ||
+                            !PodeEditarPlanilha(p) || !p.Linhas.Contains(atual)) return;
+                        Ac.Lista.SelectedItem = atual;
+                        await EditarLinhaDoAcompanhamentoAsync(atual);
                     };
                     el = abrir;
                 }
-                else el = selo;
             }
-            else if (texto.Length > 0 && c.Chave == ChaveColuna.Requerente)
+            else if (c.Chave != ChaveColuna.Requerente && (c.Tipo == TipoColuna.Lista ||
+                c.Chave is ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao))
             {
-                el = TextoCelula(texto.ToUpper(CulturaPt));
-                el.Style = Estilo("PmvniRequerenteProcesso");
-            }
-            else if (texto.Length > 0 && (c.Tipo == TipoColuna.Lista || c.Chave is ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao))
-            {
-                var cor = c.CorDe(texto, double.TryParse(texto, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null);
-                var rotulo = c.Chave switch
-                {
-                    ChaveColuna.DiasSemAtualizacao => texto + (texto == "1" ? " dia" : " dias"),
-                    ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade => texto.ToUpper(CulturaPt),
-                    _ => texto,
-                };
-                el = SeloDaPlanilha(rotulo, cor);
+                var texto = TextoCelula("");
+                var selo = new Border { Child = texto };
+                Pilulas.SetAdaptar(selo, true);
+                linha.Celulas[i] = new(texto, selo);
+                el = selo;
             }
             else
             {
-                var valor = TextoCelula(texto);
-                valor.TextAlignment = TextAlignment.Left;
-                el = valor;
+                var texto = TextoCelula("");
+                texto.TextAlignment = Centralizada(c) ? TextAlignment.Center : TextAlignment.Left;
+                linha.Celulas[i] = new(texto);
+                el = texto;
             }
             el.VerticalAlignment = VerticalAlignment.Center;
-            if (Centralizada(c))
+            if (Centralizada(c)) el.HorizontalAlignment = HorizontalAlignment.Center;
+            if (i < ColunasFixas)
             {
-                el.HorizontalAlignment = HorizontalAlignment.Center;
-                if (el is TextBlock tb) tb.TextAlignment = TextAlignment.Center;
+                var fixa = CelulaFixa(el, i, g.Padding);
+                linha.Fixas.Add(fixa);
+                el = fixa;
             }
-            FrameworkElement celula = i < ColunasFixas ? CelulaFixa(el, i, g.Padding) : el;
-            Grid.SetColumn(celula, i++);
-            g.Children.Add(celula);
+            Grid.SetColumn(el, i++);
+            g.Children.Add(el);
         }
-        var mais = new Button { Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
-            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = MotorInterface.SemRecuo, Width = MotorInterface.Altura, Height = MotorInterface.Altura };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Mais ações do processo " + l.Processo);
+        var mais = linha.Mais;
         Dicas.Aplicar(mais, "Mais ações", "Abre o menu do processo: pasta, edição, status e exclusão.");
-        mais.Click += (origem, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt((Button)origem); };
+        mais.Click += (origem, _) =>
+        {
+            if (origem is not Button { Tag: LinhaAc atual } botao) return;
+            var menu = new MenuFlyout();
+            MontarMenuDoProcesso(menu, atual);
+            menu.ShowAt(botao);
+        };
         Grid.SetColumn(mais, i);
         g.Children.Add(mais);
         g.ContextRequested += (origem, e) =>
         {
-            var linha = (Grid)origem;
-            var m = new MenuFlyout();
-            MontarMenuDoProcesso(m, l);
-            if (e.TryGetPosition(linha, out var ponto)) m.ShowAt(linha, new FlyoutShowOptions { Position = ponto }); else m.ShowAt(linha);
+            if (origem is not Grid { Tag: LinhaAc atual } grade) return;
+            var menu = new MenuFlyout();
+            MontarMenuDoProcesso(menu, atual);
+            if (e.TryGetPosition(grade, out var ponto)) menu.ShowAt(grade, new FlyoutShowOptions { Position = ponto });
+            else menu.ShowAt(grade);
             e.Handled = true;
         };
-        return g;
+        return linha;
+    }
+
+    void AtualizarCelula(CelulaDaTabela celula, Coluna coluna, string valor)
+    {
+        var texto = celula.Texto;
+        if (celula.Numero is { } numero)
+        {
+            var barra = valor.LastIndexOf('/');
+            numero.Text = barra > 0 ? valor[..barra] : valor;
+            celula.Ano!.Text = barra > 0 ? valor[barra..] : "";
+            ToolTipService.SetToolTip(celula.Selo!, valor);
+            return;
+        }
+
+        var vazia = valor.Length == 0;
+        texto.Opacity = vazia ? .55 : 1;
+        if (celula.Selo is { } selo)
+        {
+            // Uma etiqueta sem valor volta ao traço simples, sem as cores ou a dica da linha anterior.
+            selo.Style = vazia ? null : Estilo("PmvniSeloNeutro");
+            texto.Style = vazia ? null : Estilo("PmvniTextoLegenda");
+            texto.TextAlignment = !vazia || Centralizada(coluna) ? TextAlignment.Center : TextAlignment.Left;
+            texto.Text = vazia ? "—" : coluna.Chave switch
+            {
+                ChaveColuna.DiasSemAtualizacao => valor + (valor == "1" ? " dia" : " dias"),
+                ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade => valor.ToUpper(CulturaPt),
+                _ => valor,
+            };
+            var cor = vazia ? null : coluna.CorDe(valor, double.TryParse(valor, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null);
+            if (CoresEtiqueta(cor) is { } cores)
+            {
+                selo.Background = cores.Fundo;
+                texto.Foreground = cores.Texto;
+            }
+            else
+            {
+                selo.ClearValue(Border.BackgroundProperty);
+                texto.ClearValue(TextBlock.ForegroundProperty);
+            }
+            ToolTipService.SetToolTip(selo, vazia ? null : texto.Text);
+            return;
+        }
+
+        if (coluna.Chave == ChaveColuna.Requerente)
+        {
+            texto.Style = vazia ? null : Estilo("PmvniRequerenteProcesso");
+            valor = valor.ToUpper(CulturaPt);
+        }
+        texto.Text = vazia ? "—" : valor;
+        ToolTipService.SetToolTip(texto, valor.Length > 28 ? valor : null);
     }
 
     /// <summary>O menu da linha (botão '…' e botão direito) é montado só quando é pedido: antes, cada redesenho montava dois menus completos por linha.</summary>
@@ -1359,6 +1472,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandosDoAcompanhamento()
     {
+        if (acompanhamentoCriado is null) return;
         var tem = !string.IsNullOrWhiteSpace(ajustes.PlanilhaAcompanhamento);
         var lida = planilha is not null;
         var selecionada = LinhaEscolhida is not null;
@@ -1921,7 +2035,7 @@ public sealed partial class MainWindow
 
     void AtualizarAjustesPlanilha()
     {
-        var a = PaginaDeAjustes;
+        if (ajustesCriados is not { } a) return;
         a.CaixaPlanilhaAcompanhamento.Text = ajustes.PlanilhaAcompanhamento ?? "";
         a.BotaoVerificarPlanilha.IsEnabled = a.BotaoAbrirPlanilha.IsEnabled = !string.IsNullOrWhiteSpace(ajustes.PlanilhaAcompanhamento);
     }

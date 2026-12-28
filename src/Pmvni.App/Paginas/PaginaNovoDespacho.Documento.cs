@@ -54,7 +54,7 @@ public sealed partial class PaginaNovoDespacho
         if (mensagem == "false")
         {
             MostrarAviso(InfoBarSeverity.Informational, "Parágrafo em edição", "Escolha Aplicar ou Cancelar na folha antes de continuar.");
-            DocumentoEditavel.Focus(FocusState.Programmatic);
+            FocoWeb.Tentar(DocumentoEditavel);
             return false;
         }
         ReceberDocumento(mensagem);
@@ -167,7 +167,7 @@ public sealed partial class PaginaNovoDespacho
     void AcaoBarra(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string acao }) return;
-        if (acao is "pendencia" or "contar") DocumentoEditavel.Focus(FocusState.Programmatic);
+        if (acao is "pendencia" or "contar") FocoWeb.Tentar(DocumentoEditavel);
         EnviarDocumento(new { tipo = "barra", versao = versaoFolha, acao });
     }
 

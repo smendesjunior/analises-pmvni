@@ -40,19 +40,26 @@ public sealed partial class MainWindow
         Raiz.RequestedTheme = ElementTheme.Light;
         await Task.Delay(500);
         var tempos = new List<double>();
+        var alocacoes = new List<long>();
         for (var rodada = 0; rodada < 3; rodada++)
         {
+            var memoria = GC.GetAllocatedBytesForCurrentThread();
             var relogio = System.Diagnostics.Stopwatch.StartNew();
             PreencherLista();
             Raiz.UpdateLayout();
             tempos.Add(relogio.Elapsed.TotalMilliseconds);
+            alocacoes.Add(GC.GetAllocatedBytesForCurrentThread() - memoria);
             await Task.Delay(100);
         }
         int LinhasConstruidas() => celulasFixas.Count(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela)) / Math.Max(1, ColunasFixas);
         await File.WriteAllTextAsync(Path.Combine(pasta, "medicao-lista.txt"),
-            $"Processos {p.Linhas.Count}, linhas montadas {LinhasConstruidas()}, mediana {tempos.Order().ElementAt(1):F2} ms.");
+            $"Processos {p.Linhas.Count}, linhas montadas {LinhasConstruidas()}, mediana {tempos.Order().ElementAt(1):F2} ms. " +
+            $"Mediana de alocações gerenciadas na thread da interface {alocacoes.Order().ElementAt(1)} bytes.");
         if (LinhasConstruidas() < 1 || p.Linhas.Count > 128 && LinhasConstruidas() >= p.Linhas.Count)
             throw new InvalidOperationException("A lista deve montar as linhas visíveis e a reserva do ListView.");
+        Ac.RolagemTabela.ChangeView(290, null, null, disableAnimation: true);
+        await ConferirReciclagemAcompanhamentoAsync(pasta);
+        Ac.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
 
         async Task Capturar(string nome)
         {

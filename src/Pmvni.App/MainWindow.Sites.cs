@@ -18,13 +18,13 @@ public sealed partial class MainWindow
 
     static readonly Modulo[] SitesDaPrefeitura = [Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco];
 
-    CoreWebView2? SiteAtual => moduloAtual == Modulo.Gemini ? webGemini?.CoreWebView2 : PaginaDeSites.Atual;
+    CoreWebView2? SiteAtual => moduloAtual == Modulo.Gemini ? webGemini?.CoreWebView2 : sitesCriados?.Atual;
 
     // Ao abrir no Windows, nunca leve os parâmetros de uma verificação da conta Google.
     string? EnderecoSiteExterno => moduloAtual == Modulo.Gemini
         ? ConfigSites.DestinoExterno(SiteAtual?.Source) is { Scheme: "https", Host: "gemini.google.com" } conversa
             ? conversa.AbsoluteUri : GeminiWebView.Endereco
-        : PaginaDeSites.Atual?.Source;
+        : sitesCriados?.Atual?.Source;
 
     async Task AbrirPaginaNoNavegadorAsync(string? endereco, Modulo origem)
     {

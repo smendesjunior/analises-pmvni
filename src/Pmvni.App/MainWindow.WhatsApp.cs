@@ -367,7 +367,7 @@ public sealed partial class MainWindow
         }
     }
 
-    bool WhatsAppEmFoco => janelaAtiva && moduloAtual == Modulo.WhatsApp;
+    bool WhatsAppEmFoco => !fechada && janelaAtiva && moduloAtual == Modulo.WhatsApp && JanelaDesenhada();
     bool MostrarPreviaWhatsApp => ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
 
     // Título e avisos continuam chegando por evento. Com o observador da página ativo,

@@ -34,9 +34,9 @@ public sealed partial class MainWindow
     readonly Dictionary<Modulo, string> termosPesquisa = new();
 
     // ---------- acessores ----------
-    internal IReadOnlyList<LinhaProcesso> ProcessosMostrados => PaginaDeProcessos.ListaProcessos.ItemsSource as IReadOnlyList<LinhaProcesso> ?? [];
-    internal IReadOnlyList<LinhaDetalhe> DetalheMostrado => PaginaDeProcessos.ListaDetalhe.ItemsSource as IReadOnlyList<LinhaDetalhe> ?? [];
-    internal IReadOnlyList<ItemDespacho> DespachosMostrados => PaginaDeDespachos.ListaDespachos.ItemsSource as IReadOnlyList<ItemDespacho> ?? [];
+    internal IReadOnlyList<LinhaProcesso> ProcessosMostrados => processosCriados?.ListaProcessos.ItemsSource as IReadOnlyList<LinhaProcesso> ?? [];
+    internal IReadOnlyList<LinhaDetalhe> DetalheMostrado => processosCriados?.ListaDetalhe.ItemsSource as IReadOnlyList<LinhaDetalhe> ?? [];
+    internal IReadOnlyList<ItemDespacho> DespachosMostrados => despachosCriados?.ListaDespachos.ItemsSource as IReadOnlyList<ItemDespacho> ?? [];
     internal string PastaProcessosEfetiva => ajustes.PastaProcessosEfetiva;
     internal PaginaProcessos PaginaDoProcesso => PaginaDeProcessos;
 
@@ -49,12 +49,9 @@ public sealed partial class MainWindow
         await tarefaDoRecibo;
     }
 
-    void IniciarPastas()
+    void IniciarPaginaProcessos()
     {
         var processos = PaginaDeProcessos;
-        var despachos = PaginaDeDespachos;
-        // Ajustes › Módulos: ordem e pastas de Processos, agrupar e ordenar Despachos (Exibir muda até fechar).
-        AplicarListasDosAjustes();
         processos.FiltroAcervo.TextChanged += (_, _) =>
         {
             if (moduloAtual == Modulo.Processos && processos.FiltroAcervo.Text != TermoDe(Modulo.Processos))
@@ -83,13 +80,28 @@ public sealed partial class MainWindow
             SalvarAjustes();
             MostrarArquivosNosAjustes();
         };
+        processos.BotaoAbrirAjustes.Click += async (_, _) => await AbrirAjustesAsync();
+    }
+
+    void IniciarPaginaDespachos()
+    {
+        var despachos = PaginaDeDespachos;
         despachos.ListaDespachos.SelectionChanged += (_, _) => AoEscolherDespacho();
         despachos.ListaDespachos.DoubleTapped += async (_, _) => { if (despachoEscolhido is not null) await ExecutarComandoAsync(ComandosApp.DespachosAbrir); };
-        processos.BotaoAbrirAjustes.Click += async (_, _) => await AbrirAjustesAsync();
         despachos.BotaoAbrirAjustes.Click += async (_, _) => await AbrirAjustesAsync();
+        LigarEntregaDoDespacho(despachos);
+    }
+
+    void IniciarPastasNosAjustes()
+    {
         PaginaDeAjustes.BotaoEscolherPasta.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EscolherPastaDeProcessosAsync));
         PaginaDeAjustes.BotaoPastaPadrao.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => TrocarPastaProcessosAsync(null)));
-        AtualizarPaginaDePastas();
+    }
+
+    void IniciarPastas()
+    {
+        // Os comandos também servem a outros módulos, antes de visitar as listas.
+        AplicarListasDosAjustes();
 
         manipuladores[ComandosApp.ProcessosAbrirRelatorio] = AbrirRelatorioDoProcessoAsync;
         manipuladores[ComandosApp.ProcessosImportarAnalise] = ImportarAnaliseDoProcessoAsync;
@@ -196,6 +208,8 @@ public sealed partial class MainWindow
             tarefaDaLista = CarregarListasAsync(comDespachos: !emProcessos);
             return;
         }
+        // A outra página pode ter lido a pasta antes de esta existir.
+        MostrarAvisoDePasta(ajustes.PastaProcessosEfetiva);
         RenderizarProcessos();
         RenderizarDespachos();
         if (emProcessos && processoEscolhido is { } p) tarefaDoDetalhe = CarregarDetalheAsync(p);
@@ -203,8 +217,8 @@ public sealed partial class MainWindow
 
     InfoBar? MensagemDe(Modulo m) => m switch
     {
-        Modulo.Processos => PaginaDeProcessos.AvisoMensagem,
-        Modulo.Despachos => PaginaDeDespachos.AvisoMensagem,
+        Modulo.Processos => processosCriados?.AvisoMensagem,
+        Modulo.Despachos => despachosCriados?.AvisoMensagem,
         _ => null,
     };
 
@@ -215,7 +229,21 @@ public sealed partial class MainWindow
     {
         leituraDaLista?.Cancel();
         leituraDoDetalhe?.Cancel();
-        PaginaDeProcessos.Anel.IsActive = PaginaDeDespachos.Anel.IsActive = false;
+        IndicarLeituraDePastas(false);
+    }
+
+    void IndicarLeituraDePastas(bool emCurso, string? texto = null)
+    {
+        if (processosCriados is { } processos)
+        {
+            processos.Anel.IsActive = emCurso && moduloAtual == Modulo.Processos;
+            if (texto is not null) processos.TextoContagem.Text = texto;
+        }
+        if (despachosCriados is { } despachos)
+        {
+            despachos.Anel.IsActive = emCurso && moduloAtual == Modulo.Despachos && novo is null;
+            if (texto is not null) despachos.TextoContagem.Text = texto;
+        }
     }
 
     /// <summary>A pasta de processos mudou nos Ajustes: o que estava lido não vale mais (e o processo escolhido, que era da outra pasta, sai).</summary>
@@ -254,18 +282,26 @@ public sealed partial class MainWindow
         atualizandoListas = true;
         try
         {
-            PaginaDeProcessos.ListaProcessos.ItemsSource = null;
-            PaginaDeProcessos.ListaDetalhe.ItemsSource = null;
-            PaginaDeDespachos.ListaDespachos.ItemsSource = null;
+            if (processosCriados is { } processos)
+            {
+                processos.ListaProcessos.ItemsSource = null;
+                processos.ListaDetalhe.ItemsSource = null;
+                processos.TextoTituloDetalhe.Text = "";
+                processos.MostrarProtocolo(null);
+                processos.TextoPastaDetalhe.Text = "";
+                processos.TextoSemProcesso.Text = "Escolha um processo na lista.";
+                processos.TextoSemProcesso.Visibility = Visibility.Visible;
+                processos.TextoContagem.Text = "";
+                processos.TextoListaVazia.Visibility = Visibility.Collapsed;
+            }
+            if (despachosCriados is { } despachos)
+            {
+                despachos.ListaDespachos.ItemsSource = null;
+                despachos.TextoContagem.Text = "";
+                despachos.TextoListaVazia.Visibility = Visibility.Collapsed;
+            }
         }
         finally { atualizandoListas = false; }
-        PaginaDeProcessos.TextoTituloDetalhe.Text = "";
-        PaginaDeProcessos.MostrarProtocolo(null);
-        PaginaDeProcessos.TextoPastaDetalhe.Text = "";
-        PaginaDeProcessos.TextoSemProcesso.Text = "Escolha um processo na lista.";
-        PaginaDeProcessos.TextoSemProcesso.Visibility = Visibility.Visible;
-        PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "";
-        PaginaDeProcessos.TextoListaVazia.Visibility = PaginaDeDespachos.TextoListaVazia.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Ajustes › Pasta de processos › Escolher pasta…: o seletor de pastas do Windows (o roteiro troca por uma resposta fixa).</summary>
@@ -286,8 +322,7 @@ public sealed partial class MainWindow
     /// <summary>Mostra na página Ajustes a pasta de processos em uso (e se ela é a padrão) e avisa, sem travar a tela, se ela não existe.</summary>
     void AtualizarPaginaDePastas()
     {
-        if (fechada) return;
-        var pagina = PaginaDeAjustes;
+        if (fechada || ajustesCriados is not { } pagina) return;
         var padrao = string.IsNullOrWhiteSpace(ajustes.PastaProcessos);
         pagina.TextoPastaProcessos.Text = ajustes.PastaProcessosEfetiva + (padrao ? "  (pasta padrão)" : "");
         pagina.BotaoPastaPadrao.IsEnabled = !padrao;
@@ -313,8 +348,7 @@ public sealed partial class MainWindow
         leituraDaLista = origem;
         var ct = origem.Token;
         var raiz = ajustes.PastaProcessosEfetiva;
-        PaginaDeProcessos.Anel.IsActive = PaginaDeDespachos.Anel.IsActive = true;
-        PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "Lendo a pasta de processos…";
+        IndicarLeituraDePastas(true, "Lendo a pasta de processos…");
         try
         {
             var r = await Task.Run(() => LerPastas(raiz, comDespachos, ct), ct);
@@ -336,7 +370,7 @@ public sealed partial class MainWindow
         catch (Exception e)
         {
             if (ct.IsCancellationRequested || fechada) return;
-            PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "Falha ao atualizar.";
+            IndicarLeituraDePastas(false, "Falha ao atualizar.");
             MostrarAvisoDeLeitura("Não foi possível ler a pasta de processos", Erro(e));
         }
         finally
@@ -344,7 +378,7 @@ public sealed partial class MainWindow
             if (ReferenceEquals(leituraDaLista, origem))
             {
                 leituraDaLista = null;
-                if (!fechada) PaginaDeProcessos.Anel.IsActive = PaginaDeDespachos.Anel.IsActive = false;
+                if (!fechada) IndicarLeituraDePastas(false);
             }
             if (!fechada) AtualizarComandos();
         }
@@ -434,7 +468,7 @@ public sealed partial class MainWindow
 
     void MostrarAvisoDeLeitura(string titulo, string mensagem)
     {
-        var aviso = moduloAtual == Modulo.Despachos ? PaginaDeDespachos.AvisoMensagem : PaginaDeProcessos.AvisoMensagem;
+        if (MensagemDe(moduloAtual) is not { } aviso) return;
         aviso.ActionButton = null;
         aviso.Severity = InfoBarSeverity.Warning;
         aviso.Title = titulo;
@@ -445,8 +479,9 @@ public sealed partial class MainWindow
     void MostrarAvisoDePasta(string raiz)
     {
         var texto = $"A pasta de processos não foi encontrada: {raiz}. Escolha a pasta em Ajustes.";
-        foreach (var aviso in new[] { PaginaDeProcessos.AvisoPasta, PaginaDeDespachos.AvisoPasta })
+        foreach (var aviso in new[] { processosCriados?.AvisoPasta, despachosCriados?.AvisoPasta })
         {
+            if (aviso is null) continue;
             aviso.Message = texto;
             aviso.IsOpen = pastaAusente;
         }
@@ -456,8 +491,7 @@ public sealed partial class MainWindow
 
     void RenderizarProcessos()
     {
-        if (fechada) return;
-        var pagina = PaginaDeProcessos;
+        if (fechada || processosCriados is not { } pagina) return;
         var termo = TermoDe(Modulo.Processos);
         if (pagina.FiltroAcervo.Text != termo) pagina.FiltroAcervo.Text = termo;
         var mostradas = ListasPastas.FiltrarProcessos(linhasProcessos, termo, anoProcessos, ordemProcessos);
@@ -486,8 +520,7 @@ public sealed partial class MainWindow
 
     void RenderizarDetalhe()
     {
-        if (fechada) return;
-        var pagina = PaginaDeProcessos;
+        if (fechada || processosCriados is not { } pagina) return;
         atualizandoListas = true;
         try
         {
@@ -517,8 +550,7 @@ public sealed partial class MainWindow
 
     void RenderizarDespachos()
     {
-        if (fechada) return;
-        var pagina = PaginaDeDespachos;
+        if (fechada || despachosCriados is not { } pagina) return;
         IEnumerable<Despacho> fonte = todosDespachos;
         if (despachosDoProcesso)
             fonte = processoEscolhido is { } p
@@ -728,7 +760,7 @@ public sealed partial class MainWindow
     void SincronizarPastas()
     {
         // A página do processo segue os Ajustes (ao abrir o app e depois de "Restaurar os ajustes"); igual ao que já mostra, nada muda.
-        PaginaDeProcessos.DefinirExibicao(
+        processosCriados?.DefinirExibicao(
             ExibicaoArquivos.DosAjustes(ajustes.ArquivosAgrupar, ajustes.ArquivosOrdenar, ajustes.ArquivosDecrescente), ajustes.ArquivosExibicao == "miniaturas");
         Faixa.MarcarItem(ComandosApp.ProcessosOrdenarNumero, ordemProcessos == OrdemProcessos.Numero);
         Faixa.MarcarItem(ComandosApp.ProcessosOrdenarData, ordemProcessos == OrdemProcessos.Data);

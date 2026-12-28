@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Settings;
 
 namespace Pmvni.App;
 
@@ -67,6 +68,11 @@ internal static class Program
         Autoteste.Configurar(args);
         Argumentos.Ler(args);
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // O WinUI fixa estas opções ao iniciar o XAML, inclusive para as janelas auxiliares.
+        XamlOptionalChanges.EnableChange(XamlChangeId.DefaultStyleOptimizations);
+        XamlOptionalChanges.EnableChange(XamlChangeId.OptimizeApplyStyles);
+        XamlOptionalChanges.EnableChange(XamlChangeId.IconNoGridOptimization);
+        XamlOptionalChanges.EnableChange(XamlChangeId.DeferContextFlyoutInit);
         Application.Start(parametros =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));

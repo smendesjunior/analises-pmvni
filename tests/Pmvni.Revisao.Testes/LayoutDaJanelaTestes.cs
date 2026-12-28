@@ -5,6 +5,37 @@ namespace Pmvni.Revisao.Testes;
 
 public class LayoutDaJanelaTestes
 {
+    [Fact]
+    public void Arrastar_e_mudar_de_monitor_agrupa_notificacoes_sem_perder_a_ultima_medida()
+    {
+        var agendamentos = 0;
+        var fila = new FilaDeLayout(() => { agendamentos++; return true; });
+        for (int i = 0; i < 100; i++)
+        {
+            fila.Solicitar(AjusteDeLayout.Margens | AjusteDeLayout.Regioes);
+            fila.Solicitar(AjusteDeLayout.Largura | AjusteDeLayout.Regioes);
+        }
+        fila.Solicitar(AjusteDeLayout.Pesquisa);
+        Assert.Equal(1, agendamentos);
+        Assert.Equal(AjusteDeLayout.Margens | AjusteDeLayout.Regioes | AjusteDeLayout.Largura | AjusteDeLayout.Pesquisa, fila.Retirar());
+        fila.Solicitar(AjusteDeLayout.Dica);
+        Assert.Equal(2, agendamentos);
+        Assert.Equal(AjusteDeLayout.Dica, fila.Retirar());
+        Assert.Equal(AjusteDeLayout.Nenhum, fila.Retirar());
+    }
+
+    [Fact]
+    public void Fila_recusada_nao_bloqueia_a_proxima_atualizacao()
+    {
+        var tentativas = 0;
+        var fila = new FilaDeLayout(() => ++tentativas > 1);
+        fila.Solicitar(AjusteDeLayout.Nenhum);
+        fila.Solicitar(AjusteDeLayout.Lista);
+        fila.Solicitar(AjusteDeLayout.Atalho);
+        Assert.Equal(2, tentativas);
+        Assert.Equal(AjusteDeLayout.Atalho, fila.Retirar());
+    }
+
     [Theory]
     [InlineData(-1, 207, 1.5)]
     [InlineData(12, -1, 1.5)]

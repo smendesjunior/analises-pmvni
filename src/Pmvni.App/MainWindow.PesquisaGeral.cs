@@ -104,7 +104,6 @@ public sealed partial class MainWindow
         Grid.SetRowSpan(molduraGeral, Raiz.RowDefinitions.Count);
         Canvas.SetZIndex(molduraGeral, 100);
         Raiz.Children.Add(molduraGeral);
-        Raiz.SizeChanged += (_, _) => { if (ListaGeralAberta) PosicionarListaGeral(); };
     }
 
     // ---------- digitação e teclado ----------

@@ -59,12 +59,17 @@ internal static class AutotesteJanelas
                 var host = new Uri(Modulos.Endereco(Modulo.Gpi)).Host;
                 gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_saida", "1", host, "/"));
                 gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_outro", "2", "outro.pmvni.invalid", "/"));
-                if (!(await gestor.GetCookiesAsync(null)).Any(c => c.Name == "teste_saida"))
+                var preparados = await gestor.GetCookiesAsync(null);
+                if (!preparados.Any(c => c.Name == "teste_saida") || !preparados.Any(c => c.Name == "teste_outro"))
                     throw new InvalidOperationException("Não foi possível preparar a saída de teste.");
                 await sites.SairAsync(Modulo.Gpi);
                 var restantes = await gestor.GetCookiesAsync(null);
-                if (sites.TemNavegadores || restantes.Any(c => c.Name == "teste_saida") || !restantes.Any(c => c.Name == "teste_outro"))
-                    throw new InvalidOperationException("A saída sem site aberto não isolou o perfil ou deixou um navegador aberto.");
+                if (sites.TemNavegadores || sites.Children.OfType<WebView2>().Any())
+                    throw new InvalidOperationException("A saída sem site aberto deixou um navegador aberto.");
+                if (restantes.Any(c => c.Name == "teste_saida"))
+                    throw new InvalidOperationException("A saída sem site aberto deixou o cookie do site no perfil.");
+                if (!restantes.Any(c => c.Name == "teste_outro"))
+                    throw new InvalidOperationException("A saída sem site aberto removeu o cookie de outro domínio.");
             }
             var pedidos = 0;
             core.NewWindowRequested += (s, e) => { pedidos++; JanelaPopupSite.Atender(s, e, "Autoteste", ElementTheme.Default, null); };
@@ -81,18 +86,32 @@ internal static class AutotesteJanelas
             var titulo = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.title")) ?? "";
             await core.ExecuteScriptAsync("document.body.innerHTML='<input>'; document.querySelector('input').value='rascunho'");
             var ocupado = true;
+            Task esperaAoFechar;
             using (var navegador = new NavegadorSite(web, () => ocupado, TimeSpan.FromMilliseconds(150)))
             {
                 navegador.Exibir(false);
                 await Task.Delay(400);
                 if (core.IsSuspended) throw new InvalidOperationException("O site foi suspenso durante uma operação.");
                 ocupado = false;
+                navegador.Exibir(true, janelaVisivel: false);
+                await Task.Delay(400);
+                if (web.Visibility != Visibility.Collapsed || core.IsSuspended || FocoWeb.Tentar(web))
+                    throw new InvalidOperationException("Ao minimizar, o site selecionado deve ficar oculto e sem foco, mas continuar ativo.");
+                var antiga = navegador.VerificarMudancaAsync(ct => Task.Delay(Timeout.Infinite, ct));
+                navegador.Exibir(false);
+                await Task.Delay(400);
+                if (core.IsSuspended) throw new InvalidOperationException("O site foi suspenso durante a verificação da rota.");
+                await navegador.VerificarMudancaAsync(_ => Task.CompletedTask);
+                await antiga.WaitAsync(TimeSpan.FromSeconds(2));
                 for (var i = 0; i < 50 && !core.IsSuspended; i++) await Task.Delay(100);
                 if (!core.IsSuspended || !navegador.Indisponivel) throw new InvalidOperationException("O site oculto não entrou em suspensão.");
                 navegador.Exibir(true);
                 if (navegador.Indisponivel || core.IsSuspended || await core.ExecuteScriptAsync("document.querySelector('input').value") != "\"rascunho\"")
                     throw new InvalidOperationException("O site não retomou o formulário preenchido.");
+                esperaAoFechar = navegador.VerificarMudancaAsync(ct => Task.Delay(Timeout.Infinite, ct));
             }
+            await esperaAoFechar.WaitAsync(TimeSpan.FromSeconds(2));
+            if (FocoWeb.Tentar(web)) throw new InvalidOperationException("O navegador fechado recebeu o foco.");
             r["pedidos_de_janela"] = pedidos;
             r["modelo_preenchido"] = S("nome") == Nome && S("paginas") == "3";
             r["texto_no_visualizador"] = S("nome");

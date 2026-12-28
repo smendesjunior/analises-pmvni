@@ -170,12 +170,15 @@ public class TrilhoTestes
         Assert.Single(XDocument.Load(faixa).Descendants(), e => e.Name.LocalName == "IconeDeModulo"
             && (string?)e.Attribute(X + "Name") == "IconePagina");
         Assert.Contains("IconePagina.Modulo = ativo.Modulo", File.ReadAllText(faixa + ".cs"));
-        var integracao = File.ReadAllText(Path.Combine(app, "MainWindow.Cabecalhos.cs"));
-        var cadastro = integracao[..integracao.IndexOf("Faixa.Integrar(origem, modulo)", StringComparison.Ordinal)];
+        // A faixa recebe os cabeçalhos permanentes na abertura e os demais na criação da página.
+        var cadastro = new[] { "MainWindow.Cabecalhos.cs", "MainWindow.Paginas.cs" }
+            .SelectMany(nome => File.ReadLines(Path.Combine(app, nome)))
+            .Where(linha => linha.TrimStart().StartsWith("Faixa.Integrar(", StringComparison.Ordinal))
+            .ToArray();
         foreach (var m in Enum.GetValues<Modulo>())
         {
             var temTopo = !Modulos.EhSite(m) && m is not (Modulo.WhatsApp or Modulo.Gemini);
-            Assert.Equal(temTopo, cadastro.Contains($", Modulo.{m})"));
+            Assert.Equal(temTopo, cadastro.Any(linha => linha.Contains($", Modulo.{m})", StringComparison.Ordinal)));
             if (!temTopo) Assert.DoesNotContain(m.ToString(), xaml);
         }
         var area = XDocument.Load(Path.Combine(app, "MainWindow.xaml")).Descendants()

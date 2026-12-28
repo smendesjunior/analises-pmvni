@@ -155,16 +155,23 @@
     }
 
     function ler(comparar) {
+        // Um recado do MessageChannel ainda pode chegar depois de recuperar o foco.
+        if (foco && pronto) return;
         const lista = document.querySelector("#pane-side") || document.querySelector('#side [role="grid"],#side [role="list"]');
         const atuais = new Map();
         for (const el of lista?.querySelectorAll(linha) || []) {
             if (el.parentElement.closest(linha)) continue;
             const nome = nomeDe(el);
             if (nome) atuais.set(nome,{el,n:naoLidas(el)});
+            if (foco && nome) break;
         }
         if (!pronto && atuais.size) {
             pronto = true;
             web.postMessage({tipo:"pmvni-whatsapp-pronto"});
+        }
+        if (foco) {
+            if (pronto) observador.disconnect();
+            return;
         }
         lerPainel(atuais,comparar);
         const total = Number(document.title.match(/^\s*\((\d+)\+?\)/)?.[1] || 0);
@@ -215,11 +222,18 @@
         if (iniciado && previa === novaPrevia && foco === novoFoco) return;
         previa = novaPrevia;
         foco = novoFoco;
-        recentes.length = 0;
-        ler(false);
-        if (iniciado) return;
         iniciado = true;
+        recentes.length = 0;
+        if (foco) {
+            // O Editor já lê o contador pelo título e pela conferência periódica.
+            // Libere os nós antigos e observe só até a primeira lista ficar pronta.
+            anteriores.clear();
+            listaAnterior = painelAnterior = possivelNova = null;
+            if (pronto) { observador.disconnect(); return; }
+        }
         observador.observe(document,{subtree:true,childList:true,characterData:true,
             attributes:true,attributeFilter:["aria-label","title","data-id"]});
+        // Ao sair da conversa, tome o conteúdo atual como base sem anunciar o histórico.
+        ler(false);
     });
 })();

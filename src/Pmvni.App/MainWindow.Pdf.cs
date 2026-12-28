@@ -215,6 +215,7 @@ public sealed partial class MainWindow
             e.Handled = true;
             await EnviarPedidoPdfAsync();
         };
+        PrepararConversaPdf();
         VistaPdf.SelectionChanged += (_,_) => { ExibirConversaPdf(); Movimento.Painel(MensagensPdf); };
         NovaPdf.Click += (_,_) => TrocarConversaPdf(
             historicoPdf.Turnos.Select(t=>t.Conversa).Append(historicoPdf.Conversa).Max()+1, nova:true);

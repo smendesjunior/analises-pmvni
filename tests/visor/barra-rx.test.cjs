@@ -279,6 +279,54 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         },texto);
         return p;
     }
+    await t.test("o RX ignora atualizações da conversa e não consulta o editor quando desligado", async () => {
+        const p = await prepararConversa("Texto em edição");
+        await p.locator("[contenteditable]").focus();
+        for (const ligado of [true, false]) {
+            await p.evaluate(valor => ativar(valor), ligado);
+            await quadro(p);
+            const leituras = await p.evaluate(async ligado => {
+                const campo = document.querySelector("[contenteditable]");
+                const painel = document.getElementById("outro");
+                const medir = campo.getBoundingClientRect;
+                let total = 0;
+                campo.getBoundingClientRect = () => { total++; return medir.call(campo); };
+                for (let n = 0; n < 40; n++) {
+                    painel.textContent = String(n);
+                    await Promise.resolve();
+                }
+                if (!ligado) {
+                    campo.dispatchEvent(new InputEvent("input", {bubbles:true}));
+                    campo.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",bubbles:true}));
+                    document.querySelector("footer button").click();
+                }
+                return total;
+            }, ligado);
+            assert.equal(leituras, 0);
+        }
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Texto em edição"]]);
+        await p.close();
+    });
+    await t.test("ao substituir a conversa o RX só consulta o novo editor no próximo comando", async () => {
+        const p = await prepararConversa("Rascunho antigo");
+        await p.evaluate(() => {
+            const antigo = document.querySelector("[contenteditable]");
+            antigo.focus();
+            window.consultasAntigas = 0;
+            antigo.getBoundingClientRect = () => { consultasAntigas++; return new DOMRect(); };
+            antigo.remove();
+        });
+        await quadro(p);
+        await p.evaluate(() => {
+            document.querySelector("footer").insertAdjacentHTML("afterbegin",
+                '<div contenteditable="true" role="textbox">Novo texto</div>');
+        });
+        await p.locator("footer button").click();
+        await p.waitForFunction(() => cliques.length > 0);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Novo texto\nAtendimento: Teste A |"]]);
+        assert.equal(await p.evaluate(() => consultasAntigas), 0);
+        await p.close();
+    });
     // O editor controlado desfaz mudanças diretas no DOM. A colagem de texto
     // simples passa pelo modelo e usa a última seleção que ele recebeu.
     async function conversaControlada(modo) {
@@ -476,18 +524,18 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
             selo.textContent=String(n);
         };
     });
-    const pagina=async(url="https://web.whatsapp.com/")=>{
+    const pagina=async(url="https://web.whatsapp.com/",iniciar=true)=>{
         const p=await contexto.newPage();
         p.setDefaultTimeout(3000);
         p.on("pageerror",e=>erros.push(e.message));
         await p.addInitScript({content:script});
         await p.goto(url);
-        await p.evaluate(async()=>{
+        await p.evaluate(async iniciar=>{
             const avatar=document.querySelector("img");
             avatar.src=document.createElement("canvas").toDataURL();
             await avatar.decode();
-            configurar();
-        });
+            if(iniciar) configurar();
+        },iniciar);
         return p;
     };
     await t.test("ignora páginas externas e iframes mesmo com a mesma lista",async()=>{
@@ -574,6 +622,46 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
         const avisos=await p.evaluate(()=>eventos.slice(1));
         assert.equal(avisos.length,1);
         assert.deepEqual(avisos[0],{tipo:"pmvni-whatsapp-aviso",id:avisos[0].id,nome:"",mensagem:"",foto:""});
+        await p.close();
+    });
+    await t.test("em foco avisa uma vez quando a primeira conversa fica pronta e ignora a carga inicial",async()=>{
+        const p=await pagina(undefined,false);
+        await p.evaluate(()=>{
+            const lista=document.querySelector("#pane-side");
+            lista.remove();
+            configurar(true,true);
+            document.body.prepend(lista);
+        });
+        await p.waitForFunction(()=>eventos.length>0);
+        await p.evaluate(()=>receber("Já lida",3));
+        await quadro(p);
+        assert.deepEqual(await p.evaluate(()=>eventos),[{tipo:"pmvni-whatsapp-pronto"}]);
+        await p.close();
+    });
+    await t.test("em foco dispensa as varreduras, ao sair captura a lista e o painel atuais antes de avisar",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            configurar(true,true);
+            window.varreduras=0;
+            const consultar=Element.prototype.querySelectorAll;
+            Element.prototype.querySelectorAll=function(...args) {
+                if (this.id==="pane-side" || this.id==="main") varreduras++;
+                return consultar.apply(this,args);
+            };
+            receber("Lida em foco",3);
+            document.querySelector("#main").insertAdjacentHTML("beforeend",
+                '<div class="message-in" data-id="false_chat_2"><span class="selectable-text">Em foco</span></div>');
+        });
+        await quadro(p);
+        await p.evaluate(()=>receber("Ainda em foco",4));
+        await quadro(p);
+        assert.equal(await p.evaluate(()=>varreduras),0);
+        await p.evaluate(()=>{configurar(true,false);receber("Chegou depois",5);});
+        await p.waitForFunction(()=>eventos.length===2);
+        await p.evaluate(()=>document.querySelector("#main").insertAdjacentHTML("beforeend",
+            '<div class="message-in" data-id="false_chat_3"><span class="selectable-text">Nova no painel</span></div>'));
+        await p.waitForFunction(()=>eventos.length===3);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["Chegou depois","Nova no painel"]);
         await p.close();
     });
     await t.test("reconhece contato novo abaixo de uma conversa fixada e o título pode chegar depois",async()=>{

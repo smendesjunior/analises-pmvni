@@ -31,7 +31,7 @@ public sealed partial class MainWindow
             : "Entre uma vez em Abrir Gemini Web ou ative o login automático acima.";
         p.SalvarLoginGemini.Click += (_, _) => SalvarLoginGemini();
         p.LoginGeminiWeb.Click += async (_, _) => await TentarAsync(() => MostrarGeminiWebAsync(analisar: false));
-        Closed += (_, _) => operacaoGeminiWeb?.Cancel();
+        p.LoginGeminiWeb.IsEnabled = operacaoGeminiWeb is null;
     }
 
     void SalvarLoginGemini()
@@ -75,9 +75,9 @@ public sealed partial class MainWindow
         operacaoGeminiWeb = cancelar;
         try
         {
-            PaginaDeAjustes.LoginGeminiWeb.IsEnabled = false;
-            NR.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
-            NR.DiagnosticoGeminiWeb.IsEnabled = false;
+            ajustesCriados?.LoginGeminiWeb.IsEnabled = false;
+            novoRelatorioCriado?.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
+            novoRelatorioCriado?.DiagnosticoGeminiWeb.IsEnabled = false;
             AtualizarBotoesNR();
             await AbrirSessaoGeminiWebAsync(analisar, cancelar);
         }
@@ -90,9 +90,9 @@ public sealed partial class MainWindow
             operacaoGeminiWeb = null;
             if (!fechada)
             {
-                PaginaDeAjustes.LoginGeminiWeb.IsEnabled = true;
-                NR.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
-                NR.DiagnosticoGeminiWeb.IsEnabled = true;
+                ajustesCriados?.LoginGeminiWeb.IsEnabled = true;
+                novoRelatorioCriado?.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
+                novoRelatorioCriado?.DiagnosticoGeminiWeb.IsEnabled = true;
                 AtualizarBotoesNR();
             }
         }
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
                 }
                 gemini.ConfirmarSessao();
                 estado.Text = "Gemini Web conectado.";
-                PaginaDeAjustes.SituacaoGeminiWeb.Text = "Sessão do Gemini Web ativa no Editor.";
+                ajustesCriados?.SituacaoGeminiWeb.Text = "Sessão do Gemini Web ativa no Editor.";
                 if (!analisar)
                 {
                     temporarios.EntregaCompleta = true;

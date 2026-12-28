@@ -281,14 +281,8 @@
         <InfoBar x:Name="AvisoDaPagina" IsClosable="True" IsOpen="False"/>
       </local:AreaDeAvisos>
       <Grid x:Name="AreaPaginas" Grid.Row="1" Margin="0,0,0,6" RowDefinitions="*,7">
+      <!-- As demais páginas de módulo entram neste Grid no primeiro uso (MainWindow.Paginas.cs). -->
       <local:PaginaRelatorios x:Name="Relatorios" Grid.RowSpan="2"/>
-      <local:PaginaNovoRelatorio x:Name="PaginaDeNovoRelatorio" Visibility="Collapsed"/>
-      <local:PaginaDespachos x:Name="PaginaDeDespachos" Visibility="Collapsed"/>
-      <local:PaginaNovoDespacho x:Name="PaginaDeNovoDespacho" Grid.RowSpan="2" Visibility="Collapsed"/>
-      <local:PaginaProcessos x:Name="PaginaDeProcessos" Visibility="Collapsed"/>
-      <local:PaginaLegislacao x:Name="PaginaDeLegislacao" Grid.RowSpan="2" Visibility="Collapsed"/>
-      <local:PaginaAjustes x:Name="PaginaDeAjustes" Visibility="Collapsed"/>
-      <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->
       <Grid x:Name="PainelPdf" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*">
         <Grid x:Name="TopoPdf" x:FieldModifier="internal" Visibility="Collapsed">
@@ -329,7 +323,24 @@
                       local:Dicas.Descricao="Inicia uma conversa e mantém a anterior no histórico."/>
             </Grid>
             <ScrollViewer Grid.Row="2" x:Name="RolagemPdf" Style="{StaticResource PmvniRolagemFlutuante}">
-              <StackPanel x:Name="MensagensPdf" Spacing="10"/>
+              <StackPanel x:Name="MensagensPdf" Spacing="10">
+                <StackPanel x:Name="FiltroConversaPdf" Spacing="10" Visibility="Collapsed">
+                  <TextBox x:Name="BuscaConversaPdf" PlaceholderText="Buscar no histórico e nos estados"/>
+                  <local:PainelQuebra x:Name="AcoesFiltroConversaPdf" CentrarNaLinha="True"/>
+                </StackPanel>
+                <StackPanel x:Name="ComplementosPdf" Spacing="10" Visibility="Collapsed"/>
+                <ItemsRepeater x:Name="CartoesConversaPdf" VerticalCacheLength="1" TabFocusNavigation="Local" Visibility="Collapsed">
+                  <ItemsRepeater.Layout>
+                    <StackLayout Orientation="Vertical" Spacing="10"/>
+                  </ItemsRepeater.Layout>
+                  <ItemsRepeater.ItemTemplate>
+                    <DataTemplate>
+                      <Border Style="{StaticResource PmvniPainelCartao}"/>
+                    </DataTemplate>
+                  </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <Border x:Name="RodapeCalculoPdf" Visibility="Collapsed"/>
+              </StackPanel>
             </ScrollViewer>
             <ScrollViewer Grid.Row="3" MaxHeight="128" Style="{StaticResource PmvniRolagemFlutuante}"><StackPanel Spacing="4">
               <TextBlock x:Name="StatusPdf" TextWrapping="Wrap" IsTextSelectionEnabled="True" MaxLines="5" AutomationProperties.LiveSetting="Polite"/>
@@ -360,8 +371,6 @@
                      Margin="12,4" local:Trabalhando.Automatico="False" AutomationProperties.Name="Carregando o Gemini"/>
         <InfoBar x:Name="AvisoGemini" VerticalAlignment="Top" Margin="12" Severity="Warning" IsOpen="False"/>
       </Grid>
-      <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
-      <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
       <Grid x:Name="PainelDoCorreio" Grid.RowSpan="2" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid x:Name="TopoCorreio" x:FieldModifier="internal" Visibility="Collapsed">
           <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
@@ -375,7 +384,6 @@
         </Grid>
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio"/>
       </Grid>
-      <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
       </Grid>
     </Grid>
     <!-- Na abertura lenta, acompanha somente a inicialização do visualizador. Não bloqueia o trabalho. -->

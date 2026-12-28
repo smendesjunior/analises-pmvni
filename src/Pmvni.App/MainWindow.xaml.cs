@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Input;
 using Windows.Graphics;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -20,7 +19,7 @@ using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 namespace Pmvni.App;
 
 /// <summary>Shell do app (desenho §5.5, §9, §9.1): barra de título (ícone, "Proc. NNNN/AAAA · Requerente", estado de gravação), faixa de
-/// opções do módulo (por dados: <see cref="Faixas"/>), trilho de módulos (<see cref="Faixas.Disponiveis"/>) e as páginas, criadas uma vez
+/// opções do módulo (por dados: <see cref="Faixas"/>), trilho de módulos (<see cref="Faixas.Disponiveis"/>) e as páginas, criadas no primeiro uso
 /// e trocadas por Visibility. Módulo Relatórios: o pacote <c>.rpmvni</c> (importar, abrir, salvar, salvar como, exportar, fechar) numa
 /// <see cref="SessaoEdicao"/> e as folhas A4 na <see cref="PaginaRelatorios"/>. Nada pesado roda na thread da interface: só os awaits
 /// voltam a ela.</summary>
@@ -33,6 +32,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     readonly ObservableCollection<ItemNavegacao> itensNavegacao = [];
     readonly DispatcherQueueTimer reajuste;
+    readonly FilaDeLayout filaDeLayout;
     readonly Dictionary<string, Func<Task>> manipuladores = new(StringComparer.Ordinal);
     readonly Ajustes ajustes;
     ModeloCarregado? modelo;
@@ -135,17 +135,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SetTitleBar(BarraTitulo);
         AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
-        // A altura do selo Ctrl + K acompanha a escala de texto do Windows.
-        // Deixe à direita a mesma folga que ele já tem acima e abaixo.
-        void AlinharAtalhoPesquisa(object sender, SizeChangedEventArgs args)
-        {
-            if (AtalhoPesquisa.ActualHeight <= 0 || MolduraPesquisa.ActualHeight <= 0) return;
-            var recuo = GeometriaDoMotor.Recuo(MolduraPesquisa.ActualHeight / 2,
-                AtalhoPesquisa.ActualHeight / 2, MolduraPesquisa.BorderThickness.Right);
-            if (AtalhoPesquisa.Margin.Right != recuo) AtalhoPesquisa.Margin = new(0, 0, recuo, 0);
-        }
-        MolduraPesquisa.SizeChanged += AlinharAtalhoPesquisa;
-        AtalhoPesquisa.SizeChanged += AlinharAtalhoPesquisa;
         // O realce é uma camada independente. A borda de repouso acompanha o tema
         // inclusive após a perda de foco, sem medir novamente o texto ou o atalho.
         bool sobrePesquisa = false;
@@ -160,19 +149,15 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         CaixaPesquisa.GotFocus += (_, _) => AtualizarBordaPesquisa();
         CaixaPesquisa.LostFocus += (_, _) => AtualizarBordaPesquisa();
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        BarraTitulo.Loaded += (_, _) =>
-        {
-            BarraTitulo.XamlRoot.Changed += (_, _) => AtualizarMargensDaBarraDeTitulo();
-            AtualizarMargensDaBarraDeTitulo();
-        };
-        BarraTitulo.LayoutUpdated += (_, _) => AtualizarRegioesDaBarraDeTitulo();
+        filaDeLayout = new(() => !fechada && DispatcherQueue.TryEnqueue(AplicarLayoutPendente));
+        ObservarLayoutDaJanela();
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
         if ((Autoteste.Ativo || Argumentos.Atual.Captura is not null) &&
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)))
             ajustes.IsolarFontesDeTeste(PastaDados.Raiz);
-        if (ajustes.SomenteLeitura) PaginaDeAjustes.InformarGravacao("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
-        else if (PastaDados.AjustesNaOrigem) PaginaDeAjustes.InformarGravacao("O Editor está usando os ajustes locais anteriores. Reabra o Editor para tentar copiá-los novamente.");
+        if (ajustes.SomenteLeitura) InformarGravacaoDosAjustes("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
+        else if (PastaDados.AjustesNaOrigem) InformarGravacaoDosAjustes("O Editor está usando os ajustes locais anteriores. Reabra o Editor para tentar copiá-los novamente.");
         // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
         AlcaDeLargura.LarguraGuardada = chave => ajustes.LargurasPaineis.TryGetValue(chave, out var l) ? l : null;
         AlcaDeLargura.LarguraMudou = (chave, largura) =>
@@ -183,31 +168,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;   // assinatura de despachos e relatórios (Ajustes)
         AplicarTemaDosAjustes();
         Raiz.Loaded += (_, _) => DimensionarJanela();
-        // Fora da passada de layout (2026-11-16): mexer em larguras dentro do SizeChanged, com a escala do monitor mudando, entrava em
-        // ciclo de layout e o editor fechava ao trocar de monitor.
-        Raiz.SizeChanged += (_, e) => { var l = e.NewSize.Width; DispatcherQueue.TryEnqueue(() => { if (!fechada) AplicarLargura(l); }); };
-        CabecalhoEsquerdo.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); }); // processo aberto/fechado muda o espaço da pesquisa
-        // Os grupos aparecem e somem conforme o módulo: o espaço da caixa é refeito (senão "Próxima" ficava cortado na borda).
-        GrupoOcorrencias.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
-        GrupoHistorico.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
-        GrupoHistorico.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
-            DispatcherQueue.TryEnqueue(() => { if (!fechada) AplicarLargura(Raiz.ActualWidth); }));
-        // A pílula da análise em andamento (2026-11-17: pesquisa e Anterior/Próxima cortavam na borda) muda de largura a cada minuto e ao
-        // aparecer/sumir: a pesquisa e os rótulos se refazem (AplicarLargura devolve os rótulos quando ela some).
-        BotaoAnalise.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
-        BotaoAnalise.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (fechada) return;
-            MolduraAnalise.Visibility = BotaoAnalise.Visibility;
-            AplicarLargura(Raiz.ActualWidth);
-        }));
-        // O resultado da pesquisa só ocupa lugar quando tem texto: vazio, deixava o espaço entre a caixa e Anterior/Próximo maior que o
-        // do outro lado (2026-11-16).
-        TextoPesquisa.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
-        {
-            TextoPesquisa.Visibility = string.IsNullOrEmpty(TextoPesquisa.Text) ? Visibility.Collapsed : Visibility.Visible;
-            DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
-        });
         R.ListaNavegacao.ItemsSource = itensNavegacao;
         R.ListaNavegacao.ItemClick += AoClicarItem;
         R.ControleZoom.ValueChanged += (_, e) =>
@@ -263,10 +223,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarAlvaras();
         IniciarPastas();
         IniciarNovoDespacho();
-        IniciarAssinatura();
         InstalarCertificadosDoKitEmSegundoPlano();
+        IniciarSessaoNovoRelatorio();
         IniciarAgentes();
-        IniciarNovoRelatorio();
         IniciarComparativo();
         IntegrarCabecalhos();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
@@ -289,6 +248,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange)
             {
                 GuardarRetanguloDaJanela();
+                if (e.DidPresenterChange) filaDeLayout.Solicitar(AjusteDeLayout.Margens | AjusteDeLayout.Regioes);
             }
         };
 
@@ -304,8 +264,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             SincronizarRelogioRevisao();
             Atualizador.Agendar(janelaAtiva);
             RelogioQuadros.Pausar(!janelaAtiva);
-            PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(moduloAtual));
-            if (janelaAtiva) AtualizarRegioesDaBarraDeTitulo();
+            sitesCriados?.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(moduloAtual));
+            if (janelaAtiva) filaDeLayout.Solicitar(AjusteDeLayout.Margens | AjusteDeLayout.Regioes);
             if (janelaAtiva) AtualizarTituloAnalise();
         };
         AppWindow.Closing += AoFecharJanela;
@@ -343,8 +303,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { LimparConsultaGpi(); } catch { }
             try { FecharGedOculto(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
-            try { I.NavegadorGoogleMaps.Close(); } catch { }
-            try { N.DocumentoEditavel.Close(); } catch { }
+            try { imoveisCriados?.NavegadorGoogleMaps.Close(); } catch { }
+            try { novoDespachoCriado?.DocumentoEditavel.Close(); } catch { }
             FecharPdf();
             vidaCad.Cancel();
             try { webCad?.Close(); } catch { }
@@ -353,9 +313,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
             FecharJanelasSoltas();
             try { R.Navegador.Close(); } catch { }
-            try { P.Leitor.Close(); } catch { }
-            try { P.FecharPortal(); } catch { }
-            PaginaDeSites.FecharNavegadores();
+            try { legislacaoCriada?.Leitor.Close(); } catch { }
+            try { legislacaoCriada?.FecharPortal(); } catch { }
+            sitesCriados?.FecharNavegadores();
             try { hostComposicao?.Dispose(); } catch { }
         };
         Raiz.Loaded += AoCarregar;
@@ -406,8 +366,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         try
         {
-            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-                ultimoRetangulo = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+            var janela = AppWindow;
+            if (janela.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            {
+                var posicao = janela.Position;
+                var tamanho = janela.Size;
+                ultimoRetangulo = new RectInt32(posicao.X, posicao.Y, tamanho.Width, tamanho.Height);
+            }
         }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[janela] " + e.Message); }
     }
@@ -428,140 +393,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[janela] " + e.Message); }
     }
 
-    /// <summary>Aplica os rótulos da faixa e reparte a largura entre os controles do cabeçalho.</summary>
-    void AplicarLargura(double largura)
-    {
-        if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
-        Faixa.Compacta = LayoutDaJanela.FaixaCompacta(largura, ajustes.FaixaRotulos, moduloAtual, compactoPdf);
-        if (moduloAtual == Modulo.Pdf)
-            Faixa.DefinirRotulo(IdRecolherFaixaPdf, Faixa.Compacta ? "Expandir faixa" : "Recolher faixa");
-        TextosAnalise.Visibility = Visibility.Visible;
-        BlocoProcesso.MaxWidth = BlocoCad.MaxWidth = largura < 1250 ? 180 : 300;
-        TextoRequerente.Visibility = largura < 1300 || string.IsNullOrEmpty(TextoRequerente.Text)
-            ? Visibility.Collapsed : Visibility.Visible;
-        // Auditoria de interface (2026-11-17): em 1366 px a 125% os rótulos cortavam ("Próxim", "Pes"); abaixo de 1300 ficam só os
-        // ícones (a dica e o Narrador continuam com o nome).
-        RotuloAnterior.Visibility = RotuloProximo.Visibility = largura < 1300 ? Visibility.Collapsed : Visibility.Visible;
-        // Ainda mais estreita: o selo fica só com o ícone (o texto vai na dica) e o requerente sai do cabeçalho (fica na dica do processo).
-        var seloCompacto = largura < 1300;
-        TextoGravacao.Visibility = seloCompacto ? Visibility.Collapsed : Visibility.Visible;
-        SeloGravacao.Width = seloCompacto ? 32 : double.NaN;
-        SeloGravacao.Padding = seloCompacto ? new Thickness(0) : new Thickness(10, 0, 10, 0);
-        AjustarPesquisa(largura);
-        if (sessao is not null) AjustarPropriedadesALargura();
-    }
-
-    bool margensDoTituloPendentes;
-
-    void AtualizarMargensDaBarraDeTitulo()
-    {
-        if (fechada || BarraTitulo.XamlRoot is not { } raiz) return;
-        var barra = AppWindow.TitleBar;
-        var medidas = LayoutDaJanela.MargensDoTitulo(barra.LeftInset, barra.RightInset, raiz.RasterizationScale);
-        margensDoTituloPendentes = medidas is null;
-        if (medidas is not { } margens) return;
-        MargemSistemaEsquerda.Width = new GridLength(margens.Esquerda);
-        MargemSistemaDireita.Width = new GridLength(margens.Direita);
-        AjustarPesquisa(Raiz.ActualWidth);
-    }
-
-    RectInt32[] regioesInterativas = [];
-    FrameworkElement[]? controlesDaBarraDeTitulo;
-
-    void AtualizarRegioesDaBarraDeTitulo()
-    {
-        if (!janelaAtiva || fechada || BarraTitulo.XamlRoot is not { } raiz) return;
-        var escala = raiz.RasterizationScale;
-        var barra = AppWindow.TitleBar;
-        var esquerda = barra.LeftInset;
-        var reservaDireita = barra.RightInset;
-        if (LayoutDaJanela.MargensDoTitulo(esquerda, reservaDireita, escala) is null) return;
-        // XamlRoot.Changed pode ter recebido medidas inválidas. Releia fora da passada de layout.
-        if (margensDoTituloPendentes)
-            margensDoTituloPendentes = !DispatcherQueue.TryEnqueue(AtualizarMargensDaBarraDeTitulo);
-        var direita = (int)Math.Floor(BarraTitulo.ActualWidth * escala) - reservaDireita;
-        if (direita <= esquerda) return;
-
-        controlesDaBarraDeTitulo ??= [BlocoProcesso, BlocoCad, SeloGravacao, BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa e os selos recebem o cursor (pausa e dicas)
-        var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
-        foreach (var controle in controlesDaBarraDeTitulo)
-        {
-            if (GrupoHistorico.Visibility != Visibility.Visible && (controle == BotaoDesfazer || controle == BotaoRefazer)) continue;
-            if (controle.Visibility != Visibility.Visible || controle.ActualWidth <= 0 || controle.ActualHeight <= 0) continue;
-            var origem = controle.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
-            var x = Math.Max(esquerda, (int)Math.Floor(origem.X * escala));
-            var y = (int)Math.Floor(origem.Y * escala);
-            var fimX = Math.Min(direita, (int)Math.Ceiling((origem.X + controle.ActualWidth) * escala));
-            var fimY = (int)Math.Ceiling((origem.Y + controle.ActualHeight) * escala);
-            if (fimX > x && fimY > y) regioes.Add(new RectInt32(x, y, fimX - x, fimY - y));
-        }
-        if (regioesInterativas.SequenceEqual(regioes)) return;
-        regioesInterativas = regioes.ToArray();
-        InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
-            .SetRegionRects(NonClientRegionKind.Passthrough, regioesInterativas);
-        // O cabeçalho também muda ao abrir uma análise ou processo, sem redimensionar a janela.
-        if (ListaGeralAberta) PosicionarListaGeral();
-    }
-
-    void AjustarPesquisa(double largura)
-    {
-        if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
-        if (largura <= 0) return;
-        RotuloDesfazer.Visibility = RotuloRefazer.Visibility = largura >= 1240 ? Visibility.Visible : Visibility.Collapsed;
-        double Largura(FrameworkElement e) => e.Visibility == Visibility.Visible ? e.ActualWidth + e.Margin.Left + e.Margin.Right : 0;
-        var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias);
-        var botoesDaJanelaEFolgas = MargemSistemaEsquerda.Width.Value + MargemSistemaDireita.Width.Value + 84;
-        var sobra = largura - ocupado - botoesDaJanelaEFolgas;
-        // Sem espaço para a caixa (2026-11-17: "Próxima" cortado na borda): primeiro os rótulos de Anterior/Próxima saem (ficam os ícones,
-        // com a dica e o nome para o Narrador); depois os textos da pílula da análise (fica o anel, com o texto na dica); a caixa de pesquisa usa o espaço liberado.
-        if (sobra < 220 && RotuloProximo.Visibility == Visibility.Visible)
-        {
-            var rotulos = new FrameworkElement[] { RotuloAnterior, RotuloProximo };
-            sobra += rotulos.Where(r => r.Visibility == Visibility.Visible).Sum(r => r.ActualWidth + 8);
-            foreach (var r in rotulos) r.Visibility = Visibility.Collapsed;
-        }
-        if (sobra < 180 && MolduraAnalise.Visibility == Visibility.Visible && TextosAnalise.Visibility == Visibility.Visible)
-        {
-            sobra += TextosAnalise.ActualWidth + 12;
-            TextosAnalise.Visibility = Visibility.Collapsed;
-        }
-        AjustarBotaoDoCabecalho(BotaoPesquisaAnterior, RotuloAnterior);
-        AjustarBotaoDoCabecalho(BotaoPesquisaProxima, RotuloProximo);
-        AjustarBotaoDoCabecalho(BotaoDesfazer, RotuloDesfazer);
-        AjustarBotaoDoCabecalho(BotaoRefazer, RotuloRefazer);
-        var analiseCompacta = TextosAnalise.Visibility == Visibility.Collapsed;
-        BotaoAnalise.Width = analiseCompacta ? 32 : double.NaN;
-        BotaoAnalise.MinWidth = analiseCompacta ? 32 : 0;
-        BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
-        // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
-        // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
-        var limiteMarca = largura < 1100 ? 369d : 492d;
-        var disponivel = Math.Floor(MarcaPrefeitura.ActualWidth + sobra - 180);
-        const double minimoMarca = 300d;
-        var compacta = disponivel < minimoMarca;
-        MarcaCompacta.Visibility = compacta ? Visibility.Visible : Visibility.Collapsed;
-        ArteCabecalho.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
-        var marca = Math.Clamp(disponivel, minimoMarca, limiteMarca);
-        if (!compacta && Math.Abs(ArteCabecalho.Width - marca) >= 1)
-        {
-            ArteCabecalho.Width = marca;
-            ArteCabecalho.Height = marca * 80 / 492;
-        }
-        var nova = Math.Round(Math.Clamp(sobra, 140, 640));
-        TextoPesquisa.MaxWidth = LayoutDaJanela.LimiteResultado(nova);
-        CaixaPesquisa.PlaceholderText = nova >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
-        // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
-        ExibirAtalhoPesquisa(moduloAtual, nova);
-        if (Math.Abs(MolduraPesquisa.Width - nova) >= 1) MolduraPesquisa.Width = nova;
-    }
-
-    static void AjustarBotaoDoCabecalho(Button botao, TextBlock rotulo)
-    {
-        var compacto = rotulo.Visibility == Visibility.Collapsed;
-        botao.Width = compacto ? 32 : double.NaN;
-        if (compacto) botao.Padding = MotorInterface.SemRecuo; else botao.ClearValue(Control.PaddingProperty);
-    }
 
     /// <summary>Ajustes › Relatórios e revisão › "Painéis ao abrir": com "Lembrar", o painel lateral como ficou. (O painel Propriedades
     /// deu lugar à janela do grupo em 28/11/2026, que abre ao clicar num grupo; <c>PainelPropriedades</c> fica nos ajustes só por
@@ -1076,7 +907,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (R.Navegador.CoreWebView2 is { } web)
             await AplicarTemaWebViewAsync(web, Raiz.ActualTheme == ElementTheme.Dark);
         AplicarTemaLeitor();
-        PaginaDeNovoDespacho.AplicarTemaDocumento();
+        novoDespachoCriado?.AplicarTemaDocumento();
         AplicarTemaVisor();
     }
 
@@ -1110,13 +941,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         try
         {
             if (await ajustes.SalvarNavegacaoAsync(PastaDados.Itinerante) && !fechada)
-                PaginaDeAjustes.InformarGravacao(null);
+                InformarGravacaoDosAjustes(null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             RegistroErros.Gravar("ajustes.navegacao", e);
             if (!fechada && ajustes.NavegacaoPendente)
-                PaginaDeAjustes.InformarGravacao("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
+                InformarGravacaoDosAjustes("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
         }
     }
 
@@ -1126,13 +957,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         try
         {
             ajustes.Salvar(PastaDados.Itinerante, restaurar);
-            if (!fechada) PaginaDeAjustes.InformarGravacao(null);
+            if (!fechada) InformarGravacaoDosAjustes(null);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             RegistroErros.Gravar("ajustes.salvar", e);
-            if (!fechada) PaginaDeAjustes.InformarGravacao("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
+            if (!fechada) InformarGravacaoDosAjustes("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
             return false;
         }
     }
@@ -1212,23 +1043,30 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AtualizarMemoriaWeb();
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
-        PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));
 
         AtualizarPaginasDeRelatorios();
         AtualizarPaginasDeDespachos();
-        PaginaDeProcessos.Visibility = m == Modulo.Processos ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeLegislacao.Visibility = m == Modulo.Legislacao ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeAjustes.Visibility = m == Modulo.Ajustes ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
-        if (!Modulos.EhSite(m)) PaginaDeSites.Ocultar();
+        if (m == Modulo.Processos) PaginaDeProcessos.Visibility = Visibility.Visible;
+        else processosCriados?.Visibility = Visibility.Collapsed;
+        if (m == Modulo.Legislacao) PaginaDeLegislacao.Visibility = Visibility.Visible;
+        else legislacaoCriada?.Visibility = Visibility.Collapsed;
+        if (m == Modulo.Ajustes) PaginaDeAjustes.Visibility = Visibility.Visible;
+        else ajustesCriados?.Visibility = Visibility.Collapsed;
+        if (Modulos.EhSite(m)) PaginaDeSites.Visibility = Visibility.Visible;
+        else sitesCriados?.Visibility = Visibility.Collapsed;
+        sitesCriados?.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));
+        if (!Modulos.EhSite(m)) sitesCriados?.Ocultar();
         PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         AreaWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
         AreaGemini.Visibility = m == Modulo.Gemini ? Visibility.Visible : Visibility.Collapsed;
         if (m == Modulo.WhatsApp || anterior == Modulo.WhatsApp) ConfigurarAvisosWhatsApp();
-        PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
-        PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
+        if (m == Modulo.Imoveis) PaginaDeImoveis.Visibility = Visibility.Visible;
+        else imoveisCriados?.Visibility = Visibility.Collapsed;
+        if (m == Modulo.Acompanhamento) PaginaDeAcompanhamento.Visibility = Visibility.Visible;
+        else acompanhamentoCriado?.Visibility = Visibility.Collapsed;
+        if (m == Modulo.Alvaras) PaginaDeAlvaras.Visibility = Visibility.Visible;
+        else alvarasCriados?.Visibility = Visibility.Collapsed;
         if (Modulos.EhSite(m) && TravaDeProgramas.Permitidos is null) Soltar(() => PaginaDeSites.MostrarAsync(m));
         if (m == Modulo.Ajustes)
         {
@@ -1294,7 +1132,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         };
         manipuladores[ComandosApp.SiteInicio] = () => { SiteAtual?.Navigate(Modulos.Endereco(moduloAtual)); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteNavegador] = () => AbrirPaginaNoNavegadorAsync(EnderecoSiteExterno, moduloAtual);
-        PaginaDeSites.EstadoMudou += AtualizarComandos;
         manipuladores[ComandosApp.ArquivoImportar] = ImportarPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoAbrir] = AbrirPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoSalvar] = SalvarAsync;
@@ -1534,9 +1371,18 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         R.TextoVazio.DefinirRodape("Os relatórios são abertos no editor para consulta e edição.");
         R.TextoVazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
         R.TextoVazio.RecenteEscolhido += async caminho => await AbrirRecenteAsync(caminho);
+    }
+
+    void IniciarVazioProcessos()
+    {
+        PaginaDeProcessos.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
         // Processos (M5 completo): título, frase (o texto da lista vazia) e os botões de atualizar e de onde vêm os itens.
         PaginaDeProcessos.Vazio.Definir(Modulo.Processos, "Nenhum processo", "",
             ("Atualizar lista", Glifos.Atualizar, ComandosApp.ProcessosAtualizar), ("Abrir Ajustes", ComandosApp.ModuloAjustes));
+    }
+
+    void IniciarVazioDespachos()
+    {
         // Despachos: os tipos do menu Novo despacho da faixa (os mesmos ids e rótulos), agrupados como no protótipo; a correção automática
         // continua só no menu. Correção e Aprovação mantêm a escolha do relatório anexado no fluxo do Novo despacho.
         var d = PaginaDeDespachos.Vazio;
@@ -1560,7 +1406,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         ], maxColunas: 1, larguraMinima: 300);
         d.DefinirRodape("Os despachos emitidos ficam disponíveis nas respectivas pastas dos processos.",
             ("Consultar em Processos", Glifos.Avancar, ComandosApp.ModuloProcessos));
-        PaginaDeProcessos.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
         d.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
     }
 
@@ -1724,7 +1569,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
-            if (sitesGuardados || !PaginaDeSites.TemNavegadores)
+            if (sitesGuardados || sitesCriados?.TemNavegadores != true)
             {
                 if (correioEncerrado || inicioCorreio == null) return;
                 args.Cancel = true;

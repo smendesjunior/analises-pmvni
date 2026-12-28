@@ -164,7 +164,8 @@ public sealed partial class MainWindow
                 "Calcule somente com dados legíveis e compatíveis. Mostre fórmula, unidades e localização. Sinalize ambiguidades."));
         BotaoDaPrancha(linha,"Fechar",ExibirConversaPdf);
         painel.Children.Add(linha);
-        MensagensPdf.Children.Add(painel);
-        DispatcherQueue.TryEnqueue(()=>RolagemPdf.ChangeView(null,RolagemPdf.ScrollableHeight,null,true));
+        RodapeCalculoPdf.Child = painel;
+        RodapeCalculoPdf.Visibility = Visibility.Visible;
+        AlinharConversaPdf();
     }
 }

@@ -1,5 +1,34 @@
 namespace Pmvni.App;
 
+[Flags]
+internal enum AjusteDeLayout
+{
+    Nenhum = 0, Margens = 1, Largura = 2, Pesquisa = 4, Atalho = 8, Dica = 16,
+    Regioes = 32, Lista = 64, JanelaGrupo = 128,
+}
+
+/// <summary>Só na thread da interface. Guarde os motivos, nunca medidas intermediárias do arraste.</summary>
+internal sealed class FilaDeLayout(Func<bool> agendar)
+{
+    AjusteDeLayout pendentes;
+
+    internal void Solicitar(AjusteDeLayout ajuste)
+    {
+        if (ajuste == AjusteDeLayout.Nenhum) return;
+        var primeiro = pendentes == AjusteDeLayout.Nenhum;
+        pendentes |= ajuste;
+        if (primeiro && !agendar()) pendentes = AjusteDeLayout.Nenhum;
+    }
+
+    internal AjusteDeLayout Retirar()
+    {
+        // Libere a fila antes de aplicar. Uma nova medição pode pedir outra passada.
+        var ajustes = pendentes;
+        pendentes = AjusteDeLayout.Nenhum;
+        return ajustes;
+    }
+}
+
 /// <summary>Medidas da janela em pixels da tela e dos controles em DIPs.</summary>
 internal static class LayoutDaJanela
 {

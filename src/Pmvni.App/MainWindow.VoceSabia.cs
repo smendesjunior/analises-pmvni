@@ -66,24 +66,22 @@ public sealed partial class MainWindow
         sequenciaDeDicas = new SequenciaDeDicas(DicasDoEditor.Todas);
         MostrarDica(sequenciaDeDicas.Proxima());   // cada abertura começa por uma curiosidade sorteada
 
-        // Fora da passada de layout, como as outras larguras do cabeçalho (ver Raiz.SizeChanged).
-        GruposDoCabecalho.SizeChanged += (_, e) =>
-        {
-            var largura = e.NewSize.Width;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (fechada || Math.Abs(FaixaVoceSabia.Width - largura) < 0.5) return;
-                FaixaVoceSabia.Width = largura;
-                RotuloVoceSabia.Visibility = largura < 420 ? Visibility.Collapsed : Visibility.Visible;
-                SeloVoceSabia.Padding = largura < 420 ? new Thickness(6, 0, 6, 0) : new Thickness(11, 0, 13, 0);
-            });
-        };
+        GruposDoCabecalho.SizeChanged += (_, _) => filaDeLayout.Solicitar(AjusteDeLayout.Dica | AjusteDeLayout.Regioes);
 
         // 5.5.2: System.Threading.Timer (o DispatcherQueueTimer do WinUI não bate com a janela minimizada); cada batida vai para a
         // thread da interface pela fila do despachante, que continua atendendo com a janela minimizada.
         var fila = DispatcherQueue;
         relogioDasDicas = new System.Threading.Timer(_ => fila.TryEnqueue(AoBaterRelogioDasDicas), null, IntervaloDasDicas, IntervaloDasDicas);
         Closed += (_, _) => { relogioDasDicas?.Dispose(); rolagemAutomatica.Stop(); };
+    }
+
+    void AjustarLarguraDaDica()
+    {
+        var largura = GruposDoCabecalho.ActualWidth;
+        if (Math.Abs(FaixaVoceSabia.Width - largura) < 0.5) return;
+        FaixaVoceSabia.Width = largura;
+        RotuloVoceSabia.Visibility = largura < 420 ? Visibility.Collapsed : Visibility.Visible;
+        SeloVoceSabia.Padding = largura < 420 ? new Thickness(6, 0, 6, 0) : new Thickness(11, 0, 13, 0);
     }
 
     void AoAvancarDica(object sender, RoutedEventArgs e)

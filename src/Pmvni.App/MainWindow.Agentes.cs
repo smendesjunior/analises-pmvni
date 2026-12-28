@@ -136,7 +136,7 @@ public sealed partial class MainWindow
     internal Func<OpcoesLocalizacao> OpcoesAgentes { get; set; } = null!;
 
     /// <summary>A página de IA está à vista (Ajustes aberto nessa categoria): ler as peças ali também testa sozinho e registra as versões dos plugins.</summary>
-    bool IaVisivel => PaginaAjustesVisivel && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Ia;
+    bool IaVisivel => ajustesCriados is { Visibility: Visibility.Visible, CategoriaAtual: CategoriasAjustes.Ia };
 
     internal CartaoAgente CartaoDoAgente(Provedor p) =>
         p switch { Provedor.ChatGpt => PaginaDeAjustes.CartaoChatGpt, _ => PaginaDeAjustes.CartaoClaude };
@@ -212,6 +212,10 @@ public sealed partial class MainWindow
     {
         OpcoesAgentes = () =>
             OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel) with { PastaKitAnalise = ajustes.PastaKit };
+    }
+
+    void IniciarAgentesNosAjustes()
+    {
         // A página de IA se consulta sozinha ao ser vista (sem clicar em Testar); ao voltar de um Entrar/Sair, relê a conta e testa aquele agente de novo.
         PaginaDeAjustes.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Ia && PaginaAjustesVisivel) AtualizarAgentes(); };
         Activated += (_, e) =>
@@ -431,7 +435,9 @@ public sealed partial class MainWindow
 
     void MostrarAgentes()
     {
-        if (fechada) return;
+        // Uma análise pode ter atualizado a conta antes de o usuário abrir Ajustes.
+        // Os cartões lerão o estado mais recente em IniciarAgentesNosAjustes.
+        if (fechada || ajustesCriados is null) return;
         foreach (var p in Provedores.Ativos) MostrarCartao(p);
         MostrarModelosIa();   // a chave guardada ou o programa achado mudam as fontes de Modelos de IA
     }

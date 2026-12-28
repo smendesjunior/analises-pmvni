@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.1.0
+
+- O Editor cria as páginas dos módulos no primeiro acesso. A janela principal usa as otimizações de estilos, ícones e menus de contexto do WinUI.
+- A lista de Acompanhamento reaproveita as células ao rolar. A conversa do PDF carrega os cartões conforme entram na área de leitura.
+- O Editor agrupa os ajustes da barra de título ao redimensionar a janela ou mudar de monitor. As janelas auxiliares reutilizam a sombra ao serem arrastadas.
+- As páginas internas verificam o foco ao voltar ao desenho ou documento. O WhatsApp reduz as consultas à página durante a digitação e a leitura de conversas.
+
 ## 9.0.18
 
 - O leitor de PDF e a busca em leis usam o PDF.js 6.5.438. Os arquivos do leitor continuam no executável e funcionam sem acesso à internet.

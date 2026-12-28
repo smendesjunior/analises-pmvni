@@ -38,7 +38,7 @@ public sealed partial class MainWindow
     bool escolhendoFiltrosAlvaras;
     readonly Dictionary<(int Numero, int Ano), IReadOnlyList<string>> titulosGedAlvaras = [];
 
-    void IniciarAlvaras()
+    void IniciarPaginaAlvaras()
     {
         var p = Al;
         p.BotaoPesquisar.Click += (_, _) => FiltrarAlvaras();
@@ -81,6 +81,10 @@ public sealed partial class MainWindow
         p.PdfEscolhido += caminho => Soltar(() => AbrirPdfAlvaraAsync(caminho));
         Closed += (_, _) => leituraDoIndice?.Cancel();
         p.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
+    }
+
+    void IniciarAlvaras()
+    {
         manipuladores[ComandosApp.AlvarasRecarregar] = () => AtualizarConsultaAlvarasAsync(forcar: true);
         manipuladores[ComandosApp.AlvarasAbrirExcel] = () =>
         {

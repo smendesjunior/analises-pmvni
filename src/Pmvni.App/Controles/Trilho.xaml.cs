@@ -61,9 +61,17 @@ public sealed partial class Trilho : UserControl
             EmPrevia = false;
             ConcluirTransicao(Expandido);
         };
-        Rolagem.SizeChanged += (_, _) => AjustarBotoes();
+        Rolagem.SizeChanged += (_, _) =>
+        {
+            AjustarBotoes();
+            AgendarDestaque();
+        };
         DestaqueDaSelecao.Clip = recorteDaSelecao;
-        Raiz.LayoutUpdated += (_, _) => PosicionarDestaque(animar: false);
+        // Alterações no documento ou nas listas não movem o trilho. Recalcular só
+        // quando o espaço ocupado por um de seus grupos ou botões tiver mudado.
+        CamadaDaSelecao.SizeChanged += (_, _) => AgendarDestaque();
+        Cima.SizeChanged += (_, _) => AgendarDestaque();
+        Baixo.SizeChanged += (_, _) => AgendarDestaque();
         Rolagem.ViewChanged += (_, _) =>
         {
             Baloes.FecharAoRolar(Rolagem);
@@ -325,8 +333,17 @@ public sealed partial class Trilho : UserControl
             if (Pmvni.App.Modulos.TemAtalho(m))
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
             Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
-            botao.SizeChanged += (_, e) => AjustarArcos(botao, fundo, e.NewSize);
-            botao.Loaded += (_, _) => { if (atual == m) MostrarModuloAtivo(); };
+            botao.SizeChanged += (_, e) =>
+            {
+                AjustarArcos(botao, fundo, e.NewSize);
+                AgendarDestaque();
+            };
+            botao.Loaded += (_, _) =>
+            {
+                if (atual != m) return;
+                MostrarModuloAtivo();
+                AgendarDestaque();
+            };
             botao.Click += (_, _) =>
             {
                 FecharPrevia();
@@ -407,6 +424,18 @@ public sealed partial class Trilho : UserControl
     {
         if (atual is { } ativo && !Pmvni.App.Modulos.Embaixo(ativo) && Botao(ativo) is { IsLoaded: true } botao)
             botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+    }
+
+    bool destaquePendente;
+
+    void AgendarDestaque()
+    {
+        if (destaquePendente) return;
+        destaquePendente = DispatcherQueue.TryEnqueue(() =>
+        {
+            destaquePendente = false;
+            if (IsLoaded) PosicionarDestaque(animar: false);
+        });
     }
 
     void PosicionarDestaque(bool animar)

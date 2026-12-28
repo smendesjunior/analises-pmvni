@@ -556,13 +556,13 @@ public sealed partial class MainWindow
         R.AreaCentral.SizeChanged += (_, _) =>
         {
             if (!JanelaGrupoAberta) return;
-            PosicionarJanelaGrupo();
+            filaDeLayout.Solicitar(AjusteDeLayout.JanelaGrupo);
             AgendarCoresDaFolha();
         };
         R.JanelaGrupo.SizeChanged += (_, _) =>
         {
             Movimento.CentralizarZoom(R.JanelaGrupo);
-            if (JanelaGrupoAberta) PosicionarJanelaGrupo();
+            if (JanelaGrupoAberta) filaDeLayout.Solicitar(AjusteDeLayout.JanelaGrupo);
         };
         R.JanelaGrupo.KeyDown += async (_, e) =>
         {

@@ -38,12 +38,15 @@ public sealed partial class AlcaDeLargura : Grid
     internal double? LimiteAoPressionar { get; private set; }
     internal void Ligar(FrameworkElement painel, double padrao, Action atualizar, double? inicial = null)
     {
+        // Nas páginas sob demanda o primeiro layout pode ser síncrono, antes de Loaded.
+        PosicionarNaBorda();
         Alvo = painel;
         dispor = atualizar;
         larguraDeFabrica = padrao;
         larguraPreferida = Math.Clamp(inicial ?? LarguraGuardada?.Invoke(Chave) ?? padrao, Minimo, Maximo);
     }
 
+    readonly Border traco;
     double antesDoArraste;
     double inicioX, inicioLargura, larguraDeFabrica = double.NaN, larguraPreferida = double.NaN;
     XamlRoot? raizObservada;
@@ -54,7 +57,7 @@ public sealed partial class AlcaDeLargura : Grid
     {
         Width = 10;
         Height = 72;
-        var traco = new Border { Style = (Style)Application.Current.Resources["PmvniIndicadorLargura"], Margin = new Thickness(2, 0, 2, 0) };
+        traco = new Border { Style = (Style)Application.Current.Resources["PmvniIndicadorLargura"], Margin = new Thickness(2, 0, 2, 0) };
         Children.Add(traco);
         IsTabStop = true;
         UseSystemFocusVisuals = true;
@@ -78,18 +81,7 @@ public sealed partial class AlcaDeLargura : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, "Ajustar a largura do painel");
         Loaded += (_, _) =>
         {
-            Canvas.SetZIndex(this, 100);
-            HorizontalAlignment = traco.HorizontalAlignment = Borda;
-            Grid.SetRowSpan(this, 99);
-            Grid.SetColumnSpan(this, 99);
-            // A faixa de toque ocupa os primeiros 10 DIPs internos, inclusive quando há padding.
-            if (Parent is Grid grade)
-            {
-                var recuo = grade.Padding;
-                Margin = Borda == HorizontalAlignment.Left
-                    ? new Thickness(-recuo.Left, 0, 0, 0)
-                    : new Thickness(0, 0, -recuo.Right, 0);
-            }
+            PosicionarNaBorda();
             if (dispor is not null || Painel is not { } p) return;
             if (double.IsNaN(larguraDeFabrica)) larguraDeFabrica = p.Width;
             if (double.IsNaN(larguraPreferida)) larguraPreferida = larguraDeFabrica;
@@ -118,6 +110,22 @@ public sealed partial class AlcaDeLargura : Grid
             Restaurar(p);
             e.Handled = true;
         };
+    }
+
+    void PosicionarNaBorda()
+    {
+        Canvas.SetZIndex(this, 100);
+        HorizontalAlignment = traco.HorizontalAlignment = Borda;
+        Grid.SetRowSpan(this, 99);
+        Grid.SetColumnSpan(this, 99);
+        // A faixa de toque ocupa os primeiros 10 DIPs internos, inclusive quando há padding.
+        if (Parent is Grid grade)
+        {
+            var recuo = grade.Padding;
+            Margin = Borda == HorizontalAlignment.Left
+                ? new Thickness(-recuo.Left, 0, 0, 0)
+                : new Thickness(0, 0, -recuo.Right, 0);
+        }
     }
 
     void Restaurar(FrameworkElement p)
