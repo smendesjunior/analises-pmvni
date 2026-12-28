@@ -362,8 +362,8 @@
                       <StackPanel Grid.Column="1" x:Name="AcoesDaLinha" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                         <local:EstiloEmailEtiquetaRapida Style="{StaticResource AtalhoEmail}" Width="24"
                                 Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"
-                                AutomationProperties.Name="Adicionar etiqueta a esta mensagem" AutomationProperties.AutomationId="EmailEtiquetaRapida"
-                                ToolTipService.ToolTip="Adicionar etiqueta a esta mensagem">
+                                AutomationProperties.Name="{Binding DescricaoEtiqueta}" AutomationProperties.AutomationId="EmailEtiquetaRapida"
+                                IsEnabled="{Binding PodeEtiquetar}" ToolTipService.ToolTip="{Binding DescricaoEtiqueta}">
                           <FontIcon Glyph="{Binding IconeEtiqueta}" FontSize="{StaticResource PmvniGlifo14}" Foreground="{ThemeResource PmvniTonalTexto}"/>
                         </local:EstiloEmailEtiquetaRapida>
                         <FontIcon Glyph="{Binding IconeAnexo}" FontSize="{StaticResource PmvniGlifo13}" Visibility="{Binding Anexos}"
@@ -413,8 +413,20 @@
               </DataTemplate>
             </ListView.ItemTemplate>
           </ListView>
-          <TextBlock x:Name="ListaVazia" Grid.Row="1" Style="{StaticResource PmvniSecondaryTextStyle}" Margin="18"
-             HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Margin="18">
+            <TextBlock x:Name="ListaVazia" Style="{StaticResource PmvniSecondaryTextStyle}"
+                       TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <local:EstiloEmailFaixa HorizontalAlignment="Center">
+              <Button x:Name="AnalistaDoPrazo" Visibility="Collapsed" Click="EscolherAnalistaDoPrazo" Content="Escolher analista"
+                      Style="{StaticResource PmvniBaseDestaque}" Margin="0,0,4,0"
+                      local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pessoas, Mode=OneTime}"
+                      AutomationProperties.Name="Escolher analista para acompanhar Meus processos"/>
+              <Button x:Name="EntradaDoPrazo" Visibility="Collapsed" Click="IrEntrada" Content="Abrir Entrada"
+                      Style="{StaticResource BotaoCantoCorreio}"
+                      local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho, Mode=OneTime}"
+                      AutomationProperties.Name="Abrir Entrada para escolher uma mensagem"/>
+            </local:EstiloEmailFaixa>
+          </StackPanel>
           <Button Grid.Row="2" x:Name="Mais" Content="Carregar mais" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="ProximaPagina" Visibility="Collapsed"
                   HorizontalAlignment="Stretch" Margin="3,0,3,3" Style="{StaticResource BotaoCantoCorreio}"/>
         </Grid>

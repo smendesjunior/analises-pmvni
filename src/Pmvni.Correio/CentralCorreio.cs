@@ -18,6 +18,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         internal Task Trabalho { get; set; } = Task.CompletedTask;
         internal SemaphoreSlim Catalogo { get; } = new(1, 1);
         internal Channel<bool> AtualizarEtiquetas { get; } = Channel.CreateBounded<bool>(1);
+        internal Channel<bool> ReverProcessos { get; } = Channel.CreateBounded<bool>(1);
     }
     readonly ConcurrentDictionary<string, CicloConta> ciclos = new();
     readonly ConcurrentDictionary<string, AvisoCaixa> estados = new();
@@ -103,6 +104,10 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         this.fabrica = fabrica;
         Entrega = new(cofre, Sessao, ConferirIdentidade);
         Entrega.Aviso += Informar;
+        Entrega.Arquivada += m =>
+        {
+            if (ciclos.TryGetValue(m.Chave.ContaId, out var ciclo)) ciclo.ReverProcessos.Writer.TryWrite(false);
+        };
     }
 
     void Informar(string mensagem) => Aviso?.Invoke(mensagem);
@@ -148,18 +153,28 @@ public sealed partial class CentralCorreio : IAsyncDisposable
 
     public async Task AlterarAsync(Func<Preferencias, Preferencias> alterar, CancellationToken ct = default)
     {
+        bool mudouFiltro;
         await gravacao.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ExigirAberta();
             await LerConfiguracaoAsync(ct).ConfigureAwait(false);
             var nova = alterar(preferencias);
+            if (ReferenceEquals(nova, preferencias)) return;
+            mudouFiltro = nova.AcompanhamentoAutomatico != preferencias.AcompanhamentoAutomatico ||
+                !nova.AnalistasDosProcessos.SequenceEqual(preferencias.AnalistasDosProcessos);
+            if (mudouFiltro) nova = AtualizarFiltros(preferencias, nova);
             await Cofre.GravarAsync(Configuracao, nova, ct).ConfigureAwait(false);
             var reverPrazos = preferencias.Conversas != nova.Conversas || preferencias.Contas != nova.Contas;
             preferencias = nova;
             if (reverPrazos) reagendar.Writer.TryWrite(true);
         }
         finally { gravacao.Release(); }
+        if (mudouFiltro)
+        {
+            foreach (var ciclo in ciclos.Values) ciclo.ReverProcessos.Writer.TryWrite(true);
+            AcompanhamentoAlterado?.Invoke([]);
+        }
     }
 
     static string Segredo(Conta c) => "auth/" + Conversas.ChaveLocal(c.Id,
@@ -294,7 +309,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         ciclos[id] = ciclo;
         sessoes[id] = remoto;
         ciclo.Trabalho = Task.Run(() => Task.WhenAll(MonitorarAsync(remoto, token), RetomarAsync(remoto, token),
-            AcompanharEtiquetasAsync(ciclo, token)));
+            AcompanharEtiquetasAsync(ciclo, token), MonitorarProcessosAsync(ciclo, token)));
     }
 
     async Task RetomarAsync(ICorreioRemoto remoto, CancellationToken ct)
@@ -336,7 +351,10 @@ public sealed partial class CentralCorreio : IAsyncDisposable
             bool conectou = aviso.Online && estados.GetValueOrDefault(id)?.Online != true;
             estados[id] = aviso;
             if (conectou && ciclos.TryGetValue(id, out var ciclo) && ReferenceEquals(ciclo.Remoto, remoto))
+            {
                 ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
+                ciclo.ReverProcessos.Writer.TryWrite(true);
+            }
             if (controle.Registrar(aviso) != null && aviso.ProximoUid is { } fim)
                 avisos.Writer.TryWrite((aviso.UidValidity, controle.PrimeiroUid, fim));
             EstadoAlterado?.Invoke(new(id, aviso, NaoLidas));
@@ -429,12 +447,19 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         {
             var conversa = Conversas.Agrupar([atual], []).Single();
             pref = opcoes.Configurada(conversa);
-            if (pref != null && (pref.Aguardando || pref.Referencia != atual.Chave))
+            if (pref != null && (pref.EmEspera || pref.Referencia != atual.Chave))
             {
                 // Guarde o elo recém-confirmado para In-Reply-To sem References.
                 // Não recrie uma preferência removida enquanto a gravação aguardava.
+                bool encerrou = false;
                 await AlterarAsync(p => p.Configurada(conversa) == null ? p :
-                    p.Alterar(conversa, x => x with { Aguardando = false }), ct).ConfigureAwait(false);
+                    p.Alterar(conversa, x =>
+                    {
+                        encerrou = x.EmEspera && !(x.EnvioAutomatico > atual.Data) &&
+                            EsperaDeProcesso.Resposta(remoto.Conta, atual);
+                        return encerrou ? x with { Aguardando = false, PrazoAutomatico = null } : x;
+                    }), ct).ConfigureAwait(false);
+                if (encerrou) AcompanhamentoAlterado?.Invoke([]);
                 opcoes = Opcoes;
                 pref = opcoes.Configurada(conversa);
             }

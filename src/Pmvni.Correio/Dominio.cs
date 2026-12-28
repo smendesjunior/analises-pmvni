@@ -56,6 +56,7 @@ public sealed record Resumo(Chave Chave, string Assunto, string De, DateTimeOffs
     public bool Lida { get; init; }
     public bool Estrela { get; init; }
     public bool Rascunho { get; init; }
+    internal bool Automatica { get; init; }
     public bool Respondida { get; init; }
     public long Bytes { get; init; }
     public ulong? ModSeq { get; init; }
@@ -83,6 +84,8 @@ public sealed record ConsultaRemota(string? Texto = null, string? De = null, str
     string? MessageId = null)
 {
     public const int MaximoChavesEtiquetas = 16;
+    // Limite inclusivo da retomada de Enviados, restrito a uma geração da pasta.
+    internal uint? UidMinimo { get; init; }
     // O dicionário pertence apenas à execução corrente de EtapasHistoricoAsync.
     internal (Chave Alvo, IReadOnlyDictionary<Chave, Resumo> Lidos)? Historico { get; init; }
     // Reserve tag, UID SEARCH, CHARSET, paginação, predicados comuns e parênteses.

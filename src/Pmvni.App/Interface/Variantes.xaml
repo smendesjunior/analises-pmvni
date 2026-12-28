@@ -73,10 +73,9 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="PmvniVarEfeitoDeTexto" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoEfeitoDeTexto}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Width" Value="30"/>
+    <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="Padding" Value="0"/>
     <Setter Property="AllowFocusOnInteraction" Value="False"/>

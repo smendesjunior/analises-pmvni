@@ -35,6 +35,18 @@ public sealed partial class CorreioMailKit
     static bool Selecionavel(IMailFolder pasta) =>
         (pasta.Attributes & (FolderAttributes.NonExistent | FolderAttributes.NoSelect)) == 0;
 
+    // No Gmail, a pasta selecionada já representa uma etiqueta e pode ser
+    // omitida em X-GM-LABELS. Só vale a chave completa de uma pasta pessoal.
+    string? MarcadorDaPasta(IMailFolder pasta)
+    {
+        if (_cliente is not { } cliente || !Gmail(cliente) || pasta.IsNamespace || !Selecionavel(pasta) ||
+            (pasta.Attributes & (FolderAttributes.Important | FolderAttributes.Flagged | FolderAttributes.Remote)) != 0 ||
+            !ChaveValida(pasta.FullName, true) || Compartilhada(cliente, pasta.FullName) ||
+            Classificar(pasta).Funcao != FuncaoPasta.Comum || pasta.Name == NomeCatalogo)
+            return null;
+        return pasta.FullName;
+    }
+
     static string Prefixo(FolderNamespace espaco) =>
         espaco.Path.Length == 0 || espaco.DirectorySeparator == '\0' || espaco.Path.EndsWith(espaco.DirectorySeparator)
             ? espaco.Path : espaco.Path + espaco.DirectorySeparator;

@@ -17,6 +17,13 @@ public static class LinhaAjuste
         var estreita = largura < LarguraMinima;
         linha.ColumnDefinitions[1].Width = estreita ? new GridLength(0) : new GridLength(LarguraDoControle);
         linha.ColumnSpacing = estreita ? 0 : 20;
+        // O Grid reserva espaço até para a segunda linha vazia. Use o intervalo
+        // do estilo só ao empilhar. A grade de anexos tem outras linhas ocupadas.
+        if (linha.RowDefinitions.Count == 2)
+        {
+            if (estreita) linha.ClearValue(Grid.RowSpacingProperty);
+            else linha.RowSpacing = 0;
+        }
         foreach (var filho in linha.Children.OfType<FrameworkElement>())
         {
             // O controle é o filho que não está na coluna 0 da linha 0 (o texto); ele tem a marca "controle" depois da primeira passada.

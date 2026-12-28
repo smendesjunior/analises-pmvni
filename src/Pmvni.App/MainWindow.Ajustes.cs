@@ -1061,7 +1061,7 @@ public sealed partial class MainWindow
             p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;
             p.BotaoReiniciarAtualizacao.Visibility = e.Etapa == EtapaAtualizacao.Pronta ? Visibility.Visible : Visibility.Collapsed;
             p.AlternarAtualizarSozinho.IsEnabled = Atualizador.Habilitado;
-            p.TextoOQueMudou.Text = string.IsNullOrWhiteSpace(e.Notas) ? "As notas aparecem aqui depois da primeira verificação." : e.Notas;
+            VisualDialogos.MostrarNovidades(p.TextoOQueMudou, e.Notas);
         }
         if (e.Etapa == EtapaAtualizacao.Pronta && !notificouAtualizacaoPronta)
         {

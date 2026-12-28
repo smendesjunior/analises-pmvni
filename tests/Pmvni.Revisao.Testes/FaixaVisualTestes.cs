@@ -11,6 +11,34 @@ public class FaixaVisualTestes
     static XElement Recurso(XElement raiz, string chave) =>
         raiz.Elements().Single(e => (string?)e.Attribute(X + "Key") == chave);
 
+    [Theory]
+    [InlineData("PmvniBaseButton", "Button")]
+    [InlineData("PmvniBaseDiscreto", "SubtleButton")]
+    [InlineData("PmvniBaseDropDownButton", "Button")]
+    [InlineData("PmvniBaseDestaque", "AccentButton")]
+    [InlineData("PmvniBaseToggleButton", "ToggleButton")]
+    public void motor_compartilha_contorno_e_preserva_as_cores_dos_estados(string nome, string tema)
+    {
+        var estilo = Recurso(Ler("Interface/Motor.xaml"), nome);
+        var modelo = estilo.Elements().Single(e => (string?)e.Attribute("Property") == "Template");
+        var chave = modelo.Attribute("Value")!.Value.Split(' ')[1].TrimEnd('}');
+        var xaml = Recurso(Ler("Interface/BotoesDoMotor.xaml"), chave);
+        var contorno = xaml.Descendants().Single(e => e.Name.LocalName == "ContornoDoBotao");
+        Assert.Equal("{TemplateBinding CornerRadius}", (string?)contorno.Attribute("Raio"));
+        Assert.Equal("{TemplateBinding BorderThickness}", (string?)contorno.Attribute("Espessura"));
+        var prefixos = tema == "ToggleButton" ? new[] { "", "Checked", "Indeterminate" } : new[] { "" };
+        foreach (var prefixo in prefixos)
+        foreach (var sufixo in new[] { "", "PointerOver", "Pressed", "Disabled" })
+        {
+            var estado = prefixo + sufixo;
+            if (estado == "") estado = "Normal";
+            var visual = xaml.Descendants().Single(e => (string?)e.Attribute(X + "Name") == estado);
+            if (estado == "Normal") continue;
+            foreach (var cor in new[] { "Background", "Foreground", "BorderBrush" })
+                Assert.Contains(visual.Descendants(), e => (string?)e.Attribute("Value") == $"{{ThemeResource {tema}{cor}{estado}}}");
+        }
+    }
+
     [Fact]
     public void faixa_e_mais_comandos_usam_o_modelo_com_borda_arredondada()
     {

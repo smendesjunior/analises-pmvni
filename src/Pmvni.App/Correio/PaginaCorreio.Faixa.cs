@@ -21,11 +21,26 @@ public sealed partial class PaginaCorreio
 
     Resumo[] Selecionadas()
     {
-        if (!DestinoDaFaixaVisivel()) return [];
+        if (!Ativa || !DestinoDaFaixaVisivel()) return [];
         if (alvo is { } c)
             return conversa?.Cartoes.SelectMany(a => a.Ocorrencias).FirstOrDefault(r => r.Chave == c) is { } m ? [m] : [];
+        return MensagensDaLista();
+    }
+
+    // A seleção representa as mensagens das linhas marcadas. Não inclua as outras
+    // mensagens da conversa ou cópias da mesma mensagem em outras pastas.
+    static Resumo[] MensagensDasLinhas(IEnumerable<LinhaMensagemEmail> itens) =>
+        itens.Select(l => l.Mensagem).DistinctBy(m => m.Chave).ToArray();
+
+    Resumo[] MensagensDaLista(Resumo? acionada = null)
+    {
         if (Lista.SelectionMode == ListViewSelectionMode.Multiple)
-            return Lista.SelectedItems.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem).ToArray();
+        {
+            var marcadas = MensagensDasLinhas(Lista.SelectedItems.OfType<LinhaMensagemEmail>());
+            if (acionada == null || marcadas.Any(m => m.Chave == acionada.Chave)) return marcadas;
+        }
+        // O menu e os botões de uma linha fora do lote atuam só nessa linha.
+        if (acionada != null) return [acionada];
         return Lista.SelectedItem is LinhaMensagemEmail linha ? [linha.Mensagem] : [];
     }
 
@@ -99,10 +114,11 @@ public sealed partial class PaginaCorreio
         _ => false
     };
 
-    internal async Task ExecutarAsync(string id)
+    internal Task ExecutarAsync(string id) => ExecutarComSelecaoAsync(id, Selecionadas());
+
+    async Task ExecutarComSelecaoAsync(string id, Resumo[] itens)
     {
-        if (!Habilitado(id)) { faixa(); return; }
-        var itens = Selecionadas();
+        if (!HabilitadoPara(id, itens)) { faixa(); return; }
         try
         {
             switch (id)
@@ -127,8 +143,8 @@ public sealed partial class PaginaCorreio
                 case "correio.spam": await EspecialAsync(itens, FuncaoPasta.Spam); break;
                 case "correio.copiar": case "correio.mover":
                     await EscolherDestinoAsync(itens, id == "correio.copiar"); break;
-                case "correio.lida": await AlterarAsync(itens, new(Lida: !Ligado(id))); break;
-                case "correio.estrela": await AlterarAsync(itens, new(Estrela: !Ligado(id))); break;
+                case "correio.lida": await AlterarAsync(itens, new(Lida: !LigadoPara(id, itens))); break;
+                case "correio.estrela": await AlterarAsync(itens, new(Estrela: !LigadoPara(id, itens))); break;
                 case "correio.etiquetas":
                     if (itens.Length == 0) await CatalogoAsync(ContaId);
                     else await EtiquetarAsync(itens);
@@ -182,65 +198,105 @@ public sealed partial class PaginaCorreio
 
     internal void MenuMensagem(FrameworkElement elemento, Cartao item, RightTappedRoutedEventArgs? e = null, Conversa? grupo = null)
     {
+        if (!Ativa || grupo != null && (alvo != null || PainelLista.Visibility != Visibility.Visible)) return;
         var m = item.Mensagem;
         var c = grupo ?? conversa;
         var menu = new MenuFlyout();
-        void Acao(string rotulo, string glifo, Func<Task> executar) => menu.Items.Add(Item(rotulo, glifo, executar));
-        var etiquetas = Item("Etiquetas desta mensagem…", Glifos.Etiqueta, () => EtiquetarAsync([m]));
-        AutomationProperties.SetAutomationId(etiquetas, "EmailMenuEtiquetas");
-        AutomationProperties.SetHelpText(etiquetas, "Adicionar ou remover etiquetas desta mensagem");
-        menu.Items.Add(etiquetas);
-        if (grupo != null && PainelLista.Visibility == Visibility.Visible && Lista.SelectionMode == ListViewSelectionMode.Multiple)
+        var origem = transicao;
+        Resumo[] itens = grupo == null ? [m] : MensagensDaLista(m);
+        bool varias = itens.Length > 1;
+        bool mesmaConta = itens.All(r => r.Chave.ContaId == m.Chave.ContaId);
+        string quantidade = varias ? $" ({itens.Length})" : "";
+        Task ExecutarDoMenuAsync(string id)
         {
-            var selecionadas = Selecionadas();
-            if (selecionadas.Length > 1 && selecionadas.Any(r => r.Chave == m.Chave))
+            if (!Ativa || origem != transicao || !DestinoDaFaixaVisivel()) return Task.CompletedTask;
+            if (grupo != null && (!linhas.Any(l => l.Mensagem.Chave == m.Chave) ||
+                !itens.Select(r => r.Chave).ToHashSet().SetEquals(MensagensDaLista(m).Select(r => r.Chave))))
             {
-                bool mesmaConta = selecionadas.All(r => r.Chave.ContaId == m.Chave.ContaId);
-                var lote = Item($"Etiquetas das mensagens marcadas ({selecionadas.Length})…", Glifos.Etiqueta,
-                    () => EtiquetarAsync(selecionadas), mesmaConta);
-                AutomationProperties.SetHelpText(lote, mesmaConta ? "Aplicar às mensagens marcadas" :
-                    "Marque mensagens de uma única conta para alterar as etiquetas em conjunto");
-                menu.Items.Add(lote);
+                Informar("A seleção mudou. Confira as mensagens e abra o menu novamente.");
+                return Task.CompletedTask;
             }
+            return ExecutarComSelecaoAsync(id, itens);
         }
-        if (c != null && c.Cartoes.Count > 1)
-            Acao("Etiquetas da conversa inteira…", Glifos.Comentario, () => EtiquetarConversaAsync(m));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        if (grupo != null)
+        MenuFlyoutItem Comando(string id, string rotulo, string glifo, string automacao)
         {
-            Acao("Abrir conversa", Glifos.Comentario, () => AbrirResumoAsync(m));
-            Acao("Só esta mensagem", Glifos.Despacho, () => AbrirResumoAsync(m, true));
-            Acao("Localizar na pasta", Glifos.AbrirPasta, () => LocalizarNaPastaAsync(ConferirAsync(m, vida.Token)));
+            var texto = rotulo + quantidade + (id == "correio.etiquetas" ? "…" : "");
+            var botao = Item(texto, glifo, () => ExecutarDoMenuAsync(id), DestinoDaFaixaVisivel() && HabilitadoPara(id, itens));
+            AutomationProperties.SetAutomationId(botao, "EmailMenu" + automacao);
+            if (!mesmaConta && !botao.IsEnabled)
+                AutomationProperties.SetHelpText(botao, "Marque mensagens de uma única conta para esta ação.");
+            else if (varias)
+                AutomationProperties.SetHelpText(botao, $"Aplicar às {itens.Length} mensagens marcadas.");
+            return botao;
         }
-        if (EdicaoDaMensagem(m) is { } edicao)
-            Acao(edicao.Menu, Glifos.Editar, () => EditarAsync(m, edicao));
-        Acao("Responder", Glifos.Responder, () => ResponderAsync(m));
-        Acao("Responder a todos", Glifos.ResponderATodos, () => ResponderAsync(m, true));
-        Acao("Encaminhar", Glifos.Avancar, () => ResponderAsync(m, encaminhar: true));
+        void Acao(string rotulo, string glifo, Func<Task> executar) => menu.Items.Add(Item(rotulo, glifo, executar));
+        var etiquetas = Comando("correio.etiquetas", varias ? "Etiquetas das mensagens marcadas" : "Etiquetas desta mensagem",
+            Glifos.Etiqueta, "Etiquetas");
+        if (!varias) AutomationProperties.SetHelpText(etiquetas, "Adicionar ou remover etiquetas desta mensagem");
+        menu.Items.Add(etiquetas);
+        if (!varias)
+        {
+            if (c != null && c.Cartoes.Count > 1)
+                Acao("Etiquetas da conversa inteira…", Glifos.Comentario, () => EtiquetarConversaAsync(m));
+            // O prazo vale para a conversa clicada, mesmo se outra linha estiver selecionada.
+            if (c != null)
+            {
+                var prazo = Item("Acompanhar com prazo", Glifos.Ano, () => PrazoAsync(c, false));
+                AutomationProperties.SetAutomationId(prazo, "EmailMenuAcompanhar");
+                AutomationProperties.SetHelpText(prazo, "Escolher a data e a hora do lembrete desta conversa neste computador");
+                menu.Items.Add(prazo);
+            }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            if (grupo != null)
+            {
+                Acao("Abrir conversa", Glifos.Comentario, () => AbrirResumoAsync(m));
+                Acao("Só esta mensagem", Glifos.Despacho, () => AbrirResumoAsync(m, true));
+                Acao("Localizar na pasta", Glifos.AbrirPasta, () => LocalizarNaPastaAsync(ConferirAsync(m, vida.Token)));
+            }
+            if (EdicaoDaMensagem(m) is { } edicao)
+                Acao(edicao.Menu, Glifos.Editar, () => EditarAsync(m, edicao));
+            Acao("Responder", Glifos.Responder, () => ResponderAsync(m));
+            Acao("Responder a todos", Glifos.ResponderATodos, () => ResponderAsync(m, true));
+            Acao("Encaminhar", Glifos.Avancar, () => ResponderAsync(m, encaminhar: true));
+        }
         menu.Items.Add(new MenuFlyoutSeparator());
-        Acao(m.Lida ? "Marcar como não lida" : "Marcar como lida", Glifos.Despacho, () => AlterarAsync([m], new(Lida: !m.Lida)));
-        Acao(m.Estrela ? "Remover estrela" : "Marcar com estrela", Glifos.Favoritar, () => AlterarAsync([m], new(Estrela: !m.Estrela)));
-        if (c != null) menu.Items.Add(MenuOpcoesConversa(c));
+        var leitura = LigadoPara("correio.lida", itens) ? "Marcar como não lida" : "Marcar como lida";
+        menu.Items.Add(Comando("correio.lida", varias ? leitura + "s" : leitura, Glifos.Despacho, "Lida"));
+        menu.Items.Add(Comando("correio.estrela", LigadoPara("correio.estrela", itens) ? "Remover estrela" : "Marcar com estrela",
+            Glifos.Favoritar, "Estrela"));
+        if (!varias && c != null) menu.Items.Add(MenuOpcoesConversa(c));
         var mover = new MenuFlyoutSubItem { Text = "Mover ou copiar", Icon = new FontIcon { Glyph = Glifos.Mover } };
-        mover.Items.Add(Item("Mover para pasta", Glifos.Mover, () => EscolherDestinoAsync([m], false)));
-        mover.Items.Add(Item("Copiar para pasta", Glifos.Copiar, () => EscolherDestinoAsync([m], true)));
-        foreach (var especial in new[] { FuncaoPasta.Entrada, FuncaoPasta.Arquivo, FuncaoPasta.Spam }.Where(p => p != Funcao(m.Chave)))
-            mover.Items.Add(Item(especial == FuncaoPasta.Entrada ? "Restaurar na Entrada" : especial == FuncaoPasta.Arquivo ? "Arquivar" : "Marcar spam",
-                IconePasta(especial), () => EspecialAsync([m], especial)));
+        mover.Items.Add(Comando("correio.mover", "Mover para pasta", Glifos.Mover, "Mover"));
+        mover.Items.Add(Comando("correio.copiar", "Copiar para pasta", Glifos.Copiar, "Copiar"));
+        foreach (var especial in new[] { FuncaoPasta.Entrada, FuncaoPasta.Arquivo, FuncaoPasta.Spam })
+        {
+            if (itens.All(r => Funcao(r.Chave) == especial)) continue;
+            var (id, texto, automacao) = especial switch
+            {
+                FuncaoPasta.Entrada => ("correio.restaurar", "Restaurar na Entrada", "Restaurar"),
+                FuncaoPasta.Arquivo => (ComandosApp.CorreioArquivar, "Arquivar", "Arquivar"),
+                _ => ("correio.spam", "Marcar spam", "Spam")
+            };
+            mover.Items.Add(Comando(id, texto, IconePasta(especial), automacao));
+        }
         menu.Items.Add(mover);
-        if (m.Anexos.Length > 0) Acao("Salvar anexos no processo", Glifos.Pasta, () => EscolherAnexosAsync(m));
-        var detalhes = new MenuFlyoutSubItem { Text = "Mensagem", Icon = new FontIcon { Glyph = Glifos.Documento } };
-        detalhes.Items.Add(Item("Detalhes e cabeçalhos", Glifos.Propriedades, () => DetalhesAsync(m)));
-        detalhes.Items.Add(Item("Ver original", Glifos.Original, () => DetalhesAsync(m, original: true)));
-        detalhes.Items.Add(Item("Verificar ou abrir S/MIME e OpenPGP", Glifos.Certificado, () => VerificarAssinaturaAsync(m)));
-        detalhes.Items.Add(Item("Copiar texto", Glifos.Copiar, () => CopiarTextoAsync(m)));
-        detalhes.Items.Add(Item("Imprimir", Glifos.Imprimir, () => ImprimirAsync(m)));
-        detalhes.Items.Add(Item("Salvar como EML", Glifos.SalvarComo, () => SalvarEmlAsync(m)));
-        foreach (var outra in item.Ocorrencias.Where(o => o.Chave != m.Chave))
-            detalhes.Items.Add(Item("Abrir cópia em " + outra.Chave.Pasta, Glifos.Pasta, () => AbrirResumoAsync(outra)));
-        menu.Items.Add(detalhes);
-        Acao(Funcao(m.Chave) == FuncaoPasta.Lixeira ? "Excluir definitivamente" : "Mover para a Lixeira",
-            Glifos.Excluir, () => ExcluirAsync([m]));
+        if (!varias)
+        {
+            if (m.Anexos.Length > 0) Acao("Salvar anexos no processo", Glifos.Pasta, () => EscolherAnexosAsync(m));
+            var detalhes = new MenuFlyoutSubItem { Text = "Mensagem", Icon = new FontIcon { Glyph = Glifos.Documento } };
+            detalhes.Items.Add(Item("Detalhes e cabeçalhos", Glifos.Propriedades, () => DetalhesAsync(m)));
+            detalhes.Items.Add(Item("Ver original", Glifos.Original, () => DetalhesAsync(m, original: true)));
+            detalhes.Items.Add(Item("Verificar ou abrir S/MIME e OpenPGP", Glifos.Certificado, () => VerificarAssinaturaAsync(m)));
+            detalhes.Items.Add(Item("Copiar texto", Glifos.Copiar, () => CopiarTextoAsync(m)));
+            detalhes.Items.Add(Item("Imprimir", Glifos.Imprimir, () => ImprimirAsync(m)));
+            detalhes.Items.Add(Item("Salvar como EML", Glifos.SalvarComo, () => SalvarEmlAsync(m)));
+            foreach (var outra in item.Ocorrencias.Where(o => o.Chave != m.Chave))
+                detalhes.Items.Add(Item("Abrir cópia em " + outra.Chave.Pasta, Glifos.Pasta, () => AbrirResumoAsync(outra)));
+            menu.Items.Add(detalhes);
+        }
+        var exclusao = itens.All(r => Funcao(r.Chave) == FuncaoPasta.Lixeira)
+            ? "Excluir definitivamente" : itens.Any(r => Funcao(r.Chave) == FuncaoPasta.Lixeira) ? "Excluir" : "Mover para a Lixeira";
+        menu.Items.Add(Comando(ComandosApp.CorreioExcluir, exclusao, Glifos.Excluir, "Excluir"));
         MostrarMenu(menu, elemento, e);
     }
 

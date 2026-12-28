@@ -163,19 +163,16 @@ public sealed partial class PaginaCorreio
         await ModificarAsync(async ct => await ExibirResultadoAsync(await Operador.ExcluirAsync(mensagens, ct)));
     }
 
-    void EtiquetaRapida(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: LinhaMensagemEmail linha }) return;
-        var alvo = linha.Mensagem;
-        Fazer(() => EtiquetarAsync([alvo]));
-    }
+    void EtiquetaRapida(object sender, RoutedEventArgs e) => AcaoDaLinha(sender, "correio.etiquetas");
+    void EstrelaRapida(object sender, RoutedEventArgs e) => AcaoDaLinha(sender, "correio.estrela");
 
-    void EstrelaRapida(object sender, RoutedEventArgs e)
+    void AcaoDaLinha(object sender, string id)
     {
-        if (sender is FrameworkElement { DataContext: LinhaMensagemEmail l })
-        {
-            Fazer(() => AlterarAsync([l.Mensagem], new(Estrela: !l.Mensagem.Estrela)));
-        }
+        if (!Ativa || alvo != null || !DestinoDaFaixaVisivel() ||
+            sender is not FrameworkElement { DataContext: LinhaMensagemEmail linha } ||
+            !ReferenceEquals(LinhaDoEvento(Lista, sender)?.Content, linha)) return;
+        var itens = MensagensDaLista(linha.Mensagem);
+        Fazer(() => ExecutarComSelecaoAsync(id, itens));
     }
 
     void AtalhoDireto(object sender, RoutedEventArgs e)
@@ -195,10 +192,12 @@ public sealed partial class PaginaCorreio
             sub.Items.Add(Item(texto, glifo, () => PreferirAsync(c, mudar)));
         Opcao(p.Fixada ? "Desafixar" : "Fixar no topo", Glifos.Favoritar, x => x with { Fixada = !p.Fixada });
         Opcao(p.Silenciada ? "Reativar avisos" : "Silenciar avisos", Glifos.Avisos, x => x with { Silenciada = !p.Silenciada });
-        Opcao(p.Aguardando ? "Não aguardo resposta" : "Aguardando resposta", Glifos.Responder,
-            x => x with { Aguardando = !p.Aguardando });
+        Opcao(p.EmEspera ? "Não aguardo resposta" : "Aguardando resposta", Glifos.Responder,
+            x => p.EmEspera ? x with { Aguardando = false, PrazoAutomatico = null } : x with { Aguardando = true });
+        if (p.PrazoAutomatico != null)
+            Opcao("Encerrar acompanhamento automático", Glifos.Pausado, x => x with { PrazoAutomatico = null });
         sub.Items.Add(Item("Acompanhar com prazo", Glifos.Ano, () => PrazoAsync(c, false)));
-        if (p.Prazo != null) Opcao("Remover prazo", Glifos.Excluir, x => x with { Prazo = null });
+        if (p.Prazo != null) Opcao(p.PrazoAutomatico == null ? "Remover prazo" : "Remover prazo manual", Glifos.Excluir, x => x with { Prazo = null });
         sub.Items.Add(Item("Adiar até…", Glifos.Pausado, () => PrazoAsync(c, true)));
         if (p.Adiada != null) Opcao("Cancelar adiamento", Glifos.Restaurar, x => x with { Adiada = null });
         return sub;
@@ -214,14 +213,23 @@ public sealed partial class PaginaCorreio
     async Task PrazoAsync(Conversa c, bool adiar)
     {
         var p = Opcoes.DaConversa(c);
-        var sugestao = ((adiar ? p.Adiada : p.Prazo) ?? DateTimeOffset.Now.AddDays(1)).LocalDateTime;
+        var atual = adiar ? p.Adiada : p.PrazoEfetivo;
+        var agora = DateTimeOffset.Now;
+        var sugestao = (atual is { } salvo && salvo > agora ? salvo : agora.AddDays(1)).LocalDateTime;
         var data = new CalendarDatePicker { Header = "Data", Date = sugestao, MinDate = DateTime.Today };
         var horario = new TimePicker { Header = "Hora local", ClockIdentifier = "24HourClock", Time = sugestao.TimeOfDay };
+        var prioridade = !adiar && p.PrazoAutomatico != null ? "O prazo escolhido terá prioridade sobre o automático. " : "";
         if (!await PerguntarAsync(adiar ? "Adiar conversa" : "Acompanhar com prazo", Campos(data, horario,
-            Legenda($"Fuso {TimeZoneInfo.Local.DisplayName}. Preferência local. Os lembretes dependem do Editor aberto.")),
-            adiar ? "Adiar" : "Acompanhar", glifo: Glifos.Ano) || data.Date is not { } dia) return;
+            Legenda($"{prioridade}Fuso {TimeZoneInfo.Local.DisplayName}. O lembrete é local. Mantenha o Editor aberto para recebê-lo.")),
+            adiar ? "Adiar" : "Acompanhar", glifo: Glifos.Ano, destacarAplicar: !adiar) || data.Date is not { } dia) return;
         var alvo = new DateTimeOffset(dia.LocalDateTime.Date + horario.Time);
         if (alvo <= DateTimeOffset.Now) throw new ArgumentException("Escolha uma data e hora futuras.");
         await PreferirAsync(c, x => adiar ? x with { Adiada = alvo } : x with { Prazo = alvo });
+        if (!adiar)
+        {
+            var vista = Opcoes.Vistas.FirstOrDefault(v => v.Consulta == "estado:prazo");
+            var onde = vista == null ? "" : $" Veja a conversa em Favoritos → {vista.Nome}.";
+            Informar($"Prazo salvo para {alvo:dd/MM/yyyy} às {alvo:HH:mm}.{onde}", InfoBarSeverity.Success);
+        }
     }
 }

@@ -4,6 +4,12 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- Os cartões de **Ajustes** centralizam o texto na vertical e mantêm o espaço entre as linhas em janelas estreitas. Em **Sistema › O que mudou**, os destaques aparecem em negrito, sem asteriscos.
+- O menu de uma mensagem marcada e o atalho **Shift+F10** respeitam a seleção da lista. Confira o total de mensagens antes de mover ou copiar. Ao clicar com o botão direito fora da seleção, o comando vale apenas para a linha clicada.
+- **Acompanhar** calcula o prazo dos envios de **Meus processos** e avisa após 5 dias úteis sem resposta. Selecione o analista em **Ajustes › E-mail › Meus processos**. O Editor confere as respostas ao reconectar e antes de avisar. Você pode definir seu próprio prazo pelo menu da mensagem.
+- Corrigido o aviso indevido de que a pasta mudou quando o Gmail omitia a própria etiqueta da pasta na pesquisa.
+- Os botões arredondados têm contornos mais suaves em telas de baixa resolução. Os botões de alinhamento da escrita voltaram a ser circulares.
+- Os cartões institucionais de assinatura ficaram 20% maiores em todas as contas e identidades. O tamanho se adapta à largura disponível.
 - **Meus processos** mostra os resultados de cada conta à medida que chegam. A demora na Entrada já não reduz o tempo disponível para pesquisar em Enviados. O Editor avança pelas pastas vazias e guarda onde parou para continuar a busca.
 - As listas vazias de **Aguardando resposta** e **Acompanhar** mostram como marcar uma conversa neste computador. A linha da mensagem indica quando você está aguardando resposta.
 - A atualização do kit agora protege arquivos com caminhos longos durante o reparo, inclusive em computadores com a pasta Documentos redirecionada. O instalador confere a cópia de segurança antes de substituir arquivos.
@@ -18,7 +24,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Ao detectar diferenças entre as fontes do kit, **Ajustes** oferece a atualização das fontes ou do kit completo e volta a conferir os arquivos.
 - Os cartões de **Despachos** e **Relatórios** voltaram a responder ao clique, inclusive com as animações do Windows ativas. Também foram corrigidos os cantos dos sites, as margens do visualizador QGIS e o realce de **Atalhos**.
 - No **E-mail**, um clique seleciona e dois cliques ou **Enter** abrem a mensagem. Os títulos dos grupos ficam fora da seleção. A lista destaca contato e processo, e a barra de pastas mostra os contadores em vermelho.
-- Em **De**, escolha entre todas as contas e identidades cadastradas. O cartão da assinatura usa a imagem original, com altura de referência de 5 cm e largura proporcional. Ao trocar de conta, o rascunho já salvo na conta anterior continua disponível nela.
+- Em **De**, escolha entre todas as contas e identidades cadastradas. O cartão da assinatura usa a imagem original, com altura de referência de 6 cm e largura proporcional. Ao trocar de conta, o rascunho já salvo na conta anterior continua disponível nela.
 
 - Na janela de escrita, **De** e **Para** ficam juntos no bloco de endereços. A assinatura padrão deste computador aparece no corpo da mensagem. Digite acima dela ou edite a assinatura apenas para o e-mail atual. Os cantos da janela também ficaram mais suaves.
 - Você já pode abrir as caixas configuradas enquanto o Editor copia o perfil anterior. O andamento aparece no E-mail. A lista exibe a primeira página enquanto busca as mensagens antigas ainda não lidas.

@@ -194,13 +194,18 @@ public sealed partial class MainWindow
         {
             if (!fechada && !encerrandoCorreio) paginaEmail?.Receber(mensagem);
         });
+        central.AcompanhamentoAlterado += envios => fila.TryEnqueue(() =>
+        {
+            if (!fechada && !encerrandoCorreio) paginaEmail?.AtualizarAcompanhamento(envios);
+        });
         central.Lembrete += lembrete => fila.TryEnqueue(() =>
         {
             if (fechada) return;
             paginaEmail?.AtualizarPrazos();
             if (lembrete.Token.Length == 0) return;
             var titulo = lembrete.Prazo ? "Prazo de acompanhamento" : "Conversa adiada";
-            var corpo = lembrete.Prazo ? "Chegou a hora de acompanhar uma conversa." : "Uma conversa voltou à sua lista de mensagens.";
+            var corpo = lembrete.Automatico ? "Um envio de Meus processos está há 5 dias úteis sem resposta." :
+                lembrete.Prazo ? "Chegou a hora de acompanhar uma conversa." : "Uma conversa voltou à sua lista de mensagens.";
             var aviso = AvisoDoSistema.Criar(AssuntoAviso.Correio, titulo, corpo);
             if (NotificacoesWindows.Enviar(aviso, lembrete.Silenciosa, lembrete.Token, lembrete.Token) == null && !Autoteste.Ativo)
                 InformarCorreio(corpo);

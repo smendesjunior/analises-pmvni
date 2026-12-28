@@ -14,6 +14,13 @@ public sealed record PreferenciaConversa(string Id, bool Fixada = false, bool Si
     Chave? Referencia = null, string[]? Vinculos = null)
 {
     public DateTimeOffset? PrazoAvisado { get; init; }
+    public DateTimeOffset? PrazoAutomatico { get; init; }
+    public DateTimeOffset? EnvioAutomatico { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? PrazoEfetivo => Prazo ?? PrazoAutomatico;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EmEspera => Aguardando || PrazoAutomatico != null;
+    internal bool Manter => Fixada || Silenciada || PrazoEfetivo != null || Adiada != null || Aguardando;
     public ulong? GmailThreadId { get; init; }
 
     public bool Localizar(Conversa c)
@@ -127,6 +134,9 @@ public sealed record Preferencias
     public string? ImportacaoCorreio { get; init; }
     public bool ImportacaoRevertida { get; init; }
     public EtiquetaAnalista[] AnalistasDosProcessos { get; init; } = [];
+    public bool AcompanhamentoAutomatico { get; init; } = true;
+    [System.Text.Json.Serialization.JsonInclude]
+    internal Dictionary<string, PosicaoEnvios> EnviosConferidos { get; init; } = [];
     public VistaSalva[] Vistas { get; init; } = [
         new("Aguardando resposta", "estado:aguardando"), new("Com anexos", "tem:anexo"),
         VistaSalva.MeusProcessos, new("Acompanhar", "estado:prazo"), new("Adiados", "estado:adiado")];
@@ -169,22 +179,23 @@ public sealed record Preferencias
     {
         var existente = DaConversa(c);
         var nova = alterar(existente);
-        if (nova.Prazo != existente.Prazo) nova = nova with { PrazoAvisado = null };
+        if (nova.PrazoEfetivo != existente.PrazoEfetivo) nova = nova with { PrazoAvisado = null };
+        if (nova.PrazoAutomatico == null) nova = nova with { EnvioAutomatico = null };
         var vinculos = PreferenciaConversa.Criar(c);
         var anteriores = nova.Vinculos ?? [];
-        nova = nova with { Referencia = vinculos.Referencia, GmailThreadId = vinculos.GmailThreadId ?? existente.GmailThreadId,
+        nova = nova with { Referencia = nova.PrazoAutomatico != null ? nova.Referencia ?? vinculos.Referencia : vinculos.Referencia,
+            GmailThreadId = vinculos.GmailThreadId ?? existente.GmailThreadId,
             Vinculos = anteriores.Take(1).Concat(vinculos.Vinculos ?? []).Concat(anteriores).Distinct().Take(64).ToArray() };
         var atuais = Conversas.Where(p => !p.Localizar(c));
-        if (nova.Fixada || nova.Silenciada || nova.Prazo != null || nova.Adiada != null || nova.Aguardando)
-            atuais = atuais.Append(nova);
+        if (nova.Manter) atuais = atuais.Append(nova);
         return this with { Conversas = atuais.ToArray() };
     }
 
     internal static bool? CorrespondeAoEstado(PreferenciaConversa? p, string? estado, DateTimeOffset agora) =>
         estado switch
         {
-            "aguardando" => p?.Aguardando == true,
-            "prazo" => p?.Prazo != null,
+            "aguardando" => p?.EmEspera == true,
+            "prazo" => p?.PrazoEfetivo != null,
             "adiado" => p?.Adiada > agora,
             "fixada" => p?.Fixada == true,
             "silenciada" => p?.Silenciada == true,

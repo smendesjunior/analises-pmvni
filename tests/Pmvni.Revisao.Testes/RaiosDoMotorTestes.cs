@@ -96,20 +96,65 @@ public class RaiosDoMotorTestes
         }
     }
 
-    [Theory]
-    [InlineData("PmvniVarComandoCartao", "Height")]
-    [InlineData("PmvniVarEfeitoDeTexto", "Width")]
-    public void botao_reduzido_usa_raio_da_menor_dimensao(string nome, string dimensao)
+    [Fact]
+    public void botao_reduzido_usa_raio_da_menor_dimensao()
     {
         var pasta = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Interface");
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         XElement Recurso(string arquivo, string chave) => XDocument.Load(Path.Combine(pasta, arquivo))
             .Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == chave);
-        var estilo = Recurso("Variantes.xaml", nome);
+        var estilo = Recurso("Variantes.xaml", "PmvniVarComandoCartao");
         string Valor(string propriedade) => estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade)
             .Attribute("Value")!.Value;
         var chave = Valor("CornerRadius").Split(' ')[1].TrimEnd('}');
         var raio = (double)Recurso("FormasDoMotor.xaml", chave);
-        Assert.Equal(int.Parse(Valor(dimensao)) / 2d, raio);
+        Assert.Equal(int.Parse(Valor("Height")) / 2d, raio);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(1.75)]
+    [InlineData(2)]
+    public void arco_do_botao_acompanha_a_circunferencia_sem_degrau_na_tangente(double escala)
+    {
+        var arco = GeometriaDoMotor.ArcoDoBotao;
+        Assert.Equal((1d, 0d), arco[0]);
+        Assert.Equal(0, arco[^1].X, 12);
+        Assert.Equal(1, arco[^1].Y, 12);
+        for (int i = 1; i < arco.Length; i++)
+        {
+            var (x, y) = arco[i];
+            var (u, v) = arco[i - 1];
+            Assert.True(x < u && y > v);
+            Assert.Equal(1, x * x + y * y, 12);
+            // A maior distância ao círculo ocorre no meio de cada segmento.
+            var distancia = 1 - Math.Sqrt((x + u) * (x + u) + (y + v) * (y + v)) / 2;
+            Assert.InRange(distancia * 16 * escala, 0, .01);
+        }
+    }
+
+    [Fact]
+    public void alinhamento_cores_e_mais_formatos_usam_o_diametro_inteiro_do_motor()
+    {
+        var pasta = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Recurso(string arquivo, string chave) => XDocument.Load(Path.Combine(pasta, "Interface", arquivo))
+            .Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == chave);
+        var altura = (double)Recurso("Motor.xaml", "PmvniAlturaControle");
+        Assert.Equal(altura / 2, (double)Recurso("FormasDoMotor.xaml", "PmvniRaioBotaoPadrao"));
+        foreach (var nome in new[] { "PmvniVarEfeitoDeTexto", "PmvniVarAcaoDiscreta" })
+        {
+            var estilo = Recurso("Variantes.xaml", nome);
+            foreach (var medida in new[] { "Width", "Height" })
+                Assert.Equal("{StaticResource PmvniAlturaControle}", estilo.Elements().Single(e =>
+                    (string?)e.Attribute("Property") == medida).Attribute("Value")!.Value);
+        }
+        var painel = Path.Combine(pasta, "Correio", "Composicao", "PainelDeEscrita");
+        var mais = XDocument.Load(painel + ".xaml").Descendants().Single(e => (string?)e.Attribute(x + "Name") == "MaisFormato");
+        Assert.Null(mais.Attribute("Width"));
+        foreach (var arquivo in new[] { ".Formatacao.cs", ".Cores.cs" })
+            Assert.DoesNotMatch(@"\bWidth\s*=\s*30\b", File.ReadAllText(painel + arquivo));
     }
 }

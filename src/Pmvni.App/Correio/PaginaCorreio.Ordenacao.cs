@@ -121,7 +121,8 @@ public sealed partial class PaginaCorreio
         if (sender is not CheckBox { DataContext: LinhaMensagemEmail linha } caixa || !Ativa) return;
         // Durante a reciclagem, uma caixa ainda pode exibir a mensagem anterior.
         // Não aplique comandos a outra mensagem que passou a ocupar a mesma posição.
-        if (LinhaDoEvento(Lista, caixa) is not { } item || !ReferenceEquals(item.Content, linha) ||
+        if (alvo != null || PainelLista.Visibility != Visibility.Visible ||
+            LinhaDoEvento(Lista, caixa) is not { } item || !ReferenceEquals(item.Content, linha) ||
             !ReferenceEquals(Lista.ItemFromContainer(item), linha) || !linhas.Contains(linha))
         {
             caixa.IsChecked = linha.SelecionadaEmLote;
@@ -154,7 +155,10 @@ public sealed partial class PaginaCorreio
         var lote = Lista.SelectionMode == ListViewSelectionMode.Multiple
             ? Lista.SelectedItems.OfType<LinhaMensagemEmail>().ToHashSet() : null;
         var quantidade = lote?.Count ?? 0;
-        foreach (var linha in linhas) linha.MostrarSelecao(lote?.Contains(linha) == true);
+        var estrelas = lote is { Count: > 1 } && lote.All(l => l.Mensagem.Estrela);
+        var mesmaConta = lote is not { Count: > 1 } || lote.Select(l => l.Conta.Id).Distinct().Take(2).Count() == 1;
+        foreach (var linha in linhas)
+            linha.MostrarSelecao(lote?.Contains(linha) == true ? quantidade : 0, estrelas, mesmaConta);
         MarcarLista.IsChecked = quantidade == 0 ? false : quantidade == linhas.Count ? true : null;
     }
 }

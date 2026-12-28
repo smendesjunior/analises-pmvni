@@ -89,7 +89,35 @@ internal static class VisualDialogos
         Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap, Style = Estilo(estilo)
     };
 
-    // As notas são texto do manifesto. Interpretar só a ênfase delimitada, nunca XAML, HTML ou links.
+    static void InserirNota(TextBlock texto, string linha)
+    {
+        foreach (var (parte, negrito) in NotasAtualizacao.Trechos(linha))
+        {
+            var trecho = new Run { Text = parte };
+            if (negrito) trecho.FontWeight = Tipografia.PesoNegrito;
+            texto.Inlines.Add(trecho);
+        }
+    }
+
+    internal static void MostrarNovidades(TextBlock texto, string? notas)
+    {
+        // O download publica progresso várias vezes com as mesmas notas.
+        if (texto.Tag is string ultima && ultima == notas) return;
+        texto.Inlines.Clear();
+        texto.Tag = notas;
+        if (string.IsNullOrWhiteSpace(notas))
+        {
+            texto.Inlines.Add(new Run { Text = "As notas aparecem aqui depois da primeira verificação." });
+            return;
+        }
+        foreach (var linha in NotasAtualizacao.Linhas(notas))
+        {
+            if (texto.Inlines.Count != 0) texto.Inlines.Add(new LineBreak());
+            texto.Inlines.Add(new Run { Text = "• " });
+            InserirNota(texto, linha);
+        }
+    }
+
     internal static ContentDialog Atualizacao(EstadoAtualizacao estado)
     {
         var painel = new StackPanel { Spacing = 16, MaxWidth = 490 };
@@ -99,21 +127,11 @@ internal static class VisualDialogos
         if (!string.IsNullOrWhiteSpace(estado.Notas))
         {
             var itens = new StackPanel { Spacing = 10 };
-            foreach (var item in estado.Notas.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var linha in NotasAtualizacao.Linhas(estado.Notas))
             {
-                var linha = item.StartsWith("- ") || item.StartsWith("* ") ? item[2..] : item;
                 var texto = Texto("", "PmvniTextoCorpo");
                 texto.IsTextSelectionEnabled = true;
-                var pos = 0;
-                while (linha.IndexOf("**", pos, StringComparison.Ordinal) is int inicio && inicio >= 0)
-                {
-                    var fim = linha.IndexOf("**", inicio + 2, StringComparison.Ordinal);
-                    if (fim < 0) break;
-                    if (inicio > pos) texto.Inlines.Add(new Run { Text = linha[pos..inicio] });
-                    texto.Inlines.Add(new Run { Text = linha[(inicio + 2)..fim], FontWeight = Tipografia.PesoForte });
-                    pos = fim + 2;
-                }
-                if (pos < linha.Length) texto.Inlines.Add(new Run { Text = linha[pos..] });
+                InserirNota(texto, linha);
                 itens.Children.Add(texto);
             }
             var grupo = new StackPanel { Spacing = 8 };

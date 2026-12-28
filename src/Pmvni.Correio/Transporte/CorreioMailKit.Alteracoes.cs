@@ -24,6 +24,7 @@ public sealed partial class CorreioMailKit
             }
             return !chave.StartsWith('\\') && !Entrada(chave) &&
                 !chave.StartsWith("[Gmail]", StringComparison.OrdinalIgnoreCase) &&
+                !chave.StartsWith("[GoogleMail]", StringComparison.OrdinalIgnoreCase) &&
                 !chave.StartsWith("[Google Mail]", StringComparison.OrdinalIgnoreCase);
         }
         return chave.All(c => c is > ' ' and < '\u007f' && !"(){%*\"\\]".Contains(c));
@@ -58,6 +59,13 @@ public sealed partial class CorreioMailKit
                 throw new ArgumentException("Uma mesma etiqueta não pode ser incluída e removida ao mesmo tempo.");
             if (incluir.Concat(retirar).Any(k => !ChaveValida(k, gmail)))
                 throw new ArgumentException("A chave é inválida ou corresponde a um marcador de sistema.");
+            if (MarcadorDaPasta(pasta) is { } propria)
+            {
+                // Remover a etiqueta da pasta selecionada invalida o UID usado para confirmar o STORE.
+                if (retirar.Contains(propria, comparador))
+                    throw new InvalidOperationException("Para remover a etiqueta desta pasta, abra a mensagem em outra pasta, como Todos os e-mails.");
+                presentes.Add(propria);
+            }
             incluir = incluir.Where(k => !presentes.Contains(k)).ToArray();
             retirar = retirar.Where(presentes.Contains).ToArray();
             if (!gmail && incluir.Concat(retirar).Any(k => !PodeGravar(k, pasta.PermanentFlags, pasta.PermanentKeywords)))

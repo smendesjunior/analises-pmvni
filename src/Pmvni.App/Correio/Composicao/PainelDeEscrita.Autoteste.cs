@@ -116,8 +116,8 @@ public sealed partial class PainelDeEscrita
         using var rascunho = comCartao.Montar(true);
         if (comCartao.Corpo.Texto != "Antes da assinatura" || comCartao.Assinatura?.Cid != imagem.Cid ||
             !ArquivoDaMensagem.Referido(rascunho.HtmlBody, imagem.Cid) ||
-            rascunho.HtmlBody?.Contains("height=\"189\"", StringComparison.Ordinal) != true)
-            throw new InvalidOperationException("A assinatura no corpo perdeu a imagem ou a altura de 5 cm.");
+            rascunho.HtmlBody?.Contains("height=\"227\"", StringComparison.Ordinal) != true)
+            throw new InvalidOperationException("A assinatura no corpo perdeu a imagem ou a altura de 6 cm.");
         origem.Position = 0;
         var segunda = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "assinatura.png", "image/png",
             ArquivoDaMensagem.NovoCid(), null, ct);

@@ -2,7 +2,10 @@ using System.Threading.Channels;
 
 namespace Pmvni.Correio;
 
-public sealed record LembreteConversa(Chave Destino, bool Prazo, string Token, bool Silenciosa);
+public sealed record LembreteConversa(Chave Destino, bool Prazo, string Token, bool Silenciosa)
+{
+    public bool Automatico { get; init; }
+}
 
 public sealed partial class CentralCorreio
 {
@@ -21,6 +24,7 @@ public sealed partial class CentralCorreio
     // repetir o aviso após reabrir o aplicativo. Um prazo cumprido continua na vista Acompanhar.
     internal static DateTimeOffset? ProximoLembrete(PreferenciaConversa p)
     {
+        // O prazo automático exige confirmação remota antes do aviso.
         var prazo = p.Prazo == p.PrazoAvisado ? null : p.Prazo;
         return prazo == null ? p.Adiada : p.Adiada == null || prazo <= p.Adiada ? prazo : p.Adiada;
     }
@@ -63,11 +67,15 @@ public sealed partial class CentralCorreio
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    async Task LembrarAsync(PreferenciaConversa anterior, CancellationToken ct)
+    async Task LembrarAsync(PreferenciaConversa anterior, CancellationToken ct, DateTimeOffset? conferencia = null)
     {
         if (anterior.Referencia is not { } destino) return;
-        var agora = DateTimeOffset.Now;
-        bool prazo = anterior.Prazo <= agora && anterior.Prazo != anterior.PrazoAvisado;
+        var agora = conferencia ?? DateTimeOffset.Now;
+        bool automatico = conferencia.HasValue;
+        if (automatico && anterior.Prazo != null) return;
+        var vencimento = automatico ? anterior.PrazoAutomatico : anterior.Prazo;
+        bool prazo = vencimento <= agora && vencimento != anterior.PrazoAvisado;
+        if (automatico && !prazo) return;
         if (!prazo && !(anterior.Adiada <= agora)) return;
         string token = Opcoes.Notificar && !anterior.Silenciada
             ? await RegistrarDestinoAsync(destino, ct).ConfigureAwait(false) : "";
@@ -79,13 +87,13 @@ public sealed partial class CentralCorreio
             vigente = true;
             var atual = anterior with
             {
-                PrazoAvisado = prazo ? anterior.Prazo : anterior.PrazoAvisado,
+                PrazoAvisado = prazo ? vencimento : anterior.PrazoAvisado,
                 Adiada = anterior.Adiada <= agora ? null : anterior.Adiada
             };
             return p with { Conversas = p.Conversas.Select(c => ReferenceEquals(c, anterior) ? atual : c)
-                .Where(c => c.Fixada || c.Silenciada || c.Prazo != null || c.Adiada != null || c.Aguardando).ToArray() };
+                .Where(c => c.Manter).ToArray() };
         }, ct).ConfigureAwait(false);
         if (vigente && !ct.IsCancellationRequested)
-            Lembrete?.Invoke(new(destino, prazo, Opcoes.Notificar ? token : "", Opcoes.Silenciosa));
+            Lembrete?.Invoke(new(destino, prazo, Opcoes.Notificar ? token : "", Opcoes.Silenciosa) { Automatico = automatico });
     }
 }

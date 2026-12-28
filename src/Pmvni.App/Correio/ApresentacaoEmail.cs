@@ -86,17 +86,27 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public bool Compacta { get; } = compacta;
     public bool Unificada { get; } = unificada;
     public PreferenciaConversa Opcoes { get; } = opcoes;
+    internal bool PrazoVencido { get; } = opcoes.PrazoEfetivo is { } prazo && prazo <= DateTimeOffset.Now;
     public AcaoRapida? Acao { get; } = acao;
     public bool MeusProcessos { get; } = meusProcessos;
     public Resumo Mensagem => Alvo.Mensagem;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string RotuloSelecao => $"Selecionar mensagem de {Autor}, {Assunto}";
-    public bool SelecionadaEmLote { get; private set; }
-    internal void MostrarSelecao(bool marcada)
+    (int Quantidade, bool Estrelas, bool MesmaConta) selecao;
+    public bool SelecionadaEmLote => selecao.Quantidade > 0;
+    public bool PodeEtiquetar => selecao.Quantidade <= 1 || selecao.MesmaConta;
+    public string DescricaoEtiqueta => !PodeEtiquetar ? "Marque mensagens de uma única conta para alterar etiquetas." :
+        selecao.Quantidade > 1 ? $"Editar etiquetas das {selecao.Quantidade} mensagens marcadas" : "Adicionar etiqueta a esta mensagem";
+    internal void MostrarSelecao(int quantidade, bool estrelas, bool mesmaConta)
     {
-        if (SelecionadaEmLote == marcada) return;
-        SelecionadaEmLote = marcada;
-        PropertyChanged?.Invoke(this, new(nameof(SelecionadaEmLote)));
+        var estado = quantidade == 0 ? default : (quantidade, estrelas, mesmaConta);
+        if (selecao == estado) return;
+        var marcada = SelecionadaEmLote;
+        selecao = estado;
+        if (marcada != SelecionadaEmLote) PropertyChanged?.Invoke(this, new(nameof(SelecionadaEmLote)));
+        PropertyChanged?.Invoke(this, new(nameof(PodeEtiquetar)));
+        PropertyChanged?.Invoke(this, new(nameof(DescricaoEtiqueta)));
+        PropertyChanged?.Invoke(this, new(nameof(DescricaoEstrela)));
     }
     public void AtualizarPrevia()
     {
@@ -132,7 +142,9 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     };
     public bool TemNaoLidas => indicadores.NaoLidas > 0;
     public string DescricaoLeitura => indicadores.NaoLidas switch { 0 => "Lida", 1 => "Uma mensagem não lida", var n => $"{n} não lidas" };
-    public string DescricaoEstrela => Mensagem.Estrela ? "Remover estrela" : "Adicionar estrela";
+    public string DescricaoEstrela => selecao.Quantidade > 1
+        ? selecao.Estrelas ? $"Remover estrela das {selecao.Quantidade} mensagens" : $"Adicionar estrela às {selecao.Quantidade} mensagens"
+        : Mensagem.Estrela ? "Remover estrela" : "Adicionar estrela";
     public string Periodo { get; set; } = "";
     public Visibility MostrarPeriodo => Visivel(Periodo.Length > 0);
     public bool Destaque => Mensagem.Estrela || Opcoes.Fixada || Alvo.Marcas.Count != 0 || Alvo.Processo != null;
@@ -150,12 +162,22 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
             return Mensagem.Para.Length > 0 ? "Para " + Mensagem.Para : "De " + Mensagem.De;
         }
     }
+    string DescricaoPrazo
+    {
+        get
+        {
+            if (Opcoes.PrazoEfetivo is not { } prazo) return "";
+            bool automatico = Opcoes.Prazo == null;
+            var tipo = automatico ? "Prazo automático" : "Prazo";
+            var atraso = PrazoVencido ? " atrasado" : "";
+            return $"{tipo}{atraso} · {prazo.LocalDateTime:dd/MM HH:mm}" + (automatico ? " · 5 dias úteis" : "");
+        }
+    }
     public string Complemento => string.Join(" · ", new[]
     {
+        DescricaoPrazo, Opcoes.EmEspera ? "Aguardando resposta" : "",
         Unificada ? Conta.Endereco : "", Opcoes.Silenciada ? "Silenciada" : "",
-        Opcoes.Aguardando ? "Aguardando resposta" : "",
-        Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
-        Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
+        Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : ""
     }.Where(s => s.Length > 0));
     public FontWeight Peso => TemNaoLidas ? Tipografia.PesoNegrito : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);

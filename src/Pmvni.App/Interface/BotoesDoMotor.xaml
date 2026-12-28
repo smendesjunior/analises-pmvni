@@ -1,0 +1,278 @@
+<ResourceDictionary
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+  xmlns:animated="using:Microsoft.UI.Xaml.Controls.AnimatedVisuals"
+  xmlns:local="using:Pmvni.App">
+  <!-- O motor desenha fundo e borda numa camada independente da medida do conteúdo.
+       Os estados conservam os pincéis de tema do WinUI, inclusive em alto contraste. -->
+  <ControlTemplate x:Key="PmvniModeloBotao" TargetType="Button">
+    <Grid Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPointerOver}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPressed}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                        CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw"/>
+    </Grid>
+  </ControlTemplate>
+  <ControlTemplate x:Key="PmvniModeloDestaque" TargetType="Button">
+    <Grid Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                        CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw"/>
+    </Grid>
+  </ControlTemplate>
+  <ControlTemplate x:Key="PmvniModeloDiscreto" TargetType="Button">
+    <Grid Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource SubtleButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource SubtleButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource SubtleButtonForegroundPointerOver}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource SubtleButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource SubtleButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource SubtleButtonForegroundPressed}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource SubtleButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource SubtleButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource SubtleButtonForegroundDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                        CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw"/>
+    </Grid>
+  </ControlTemplate>
+  <ControlTemplate x:Key="PmvniModeloAlternador" TargetType="ToggleButton">
+    <Grid Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundPointerOver}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundPressed}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Checked">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundChecked}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushChecked}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundChecked}"/>
+              <Setter Target="Contorno.Preenchimento" Value="{ThemeResource ToggleButtonCheckedStateBackgroundSizing}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="CheckedPointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundCheckedPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushCheckedPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundCheckedPointerOver}"/>
+              <Setter Target="Contorno.Preenchimento" Value="{ThemeResource ToggleButtonCheckedStateBackgroundSizing}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="CheckedPressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundCheckedPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushCheckedPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundCheckedPressed}"/>
+              <Setter Target="Contorno.Preenchimento" Value="{ThemeResource ToggleButtonCheckedStateBackgroundSizing}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="CheckedDisabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundCheckedDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushCheckedDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundCheckedDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Indeterminate">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundIndeterminate}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushIndeterminate}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundIndeterminate}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="IndeterminatePointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundIndeterminatePointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushIndeterminatePointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundIndeterminatePointerOver}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="IndeterminatePressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundIndeterminatePressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushIndeterminatePressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundIndeterminatePressed}"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="IndeterminateDisabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ToggleButtonBackgroundIndeterminateDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ToggleButtonBorderBrushIndeterminateDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleButtonForegroundIndeterminateDisabled}"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                        CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" AutomationProperties.AccessibilityView="Raw"/>
+    </Grid>
+  </ControlTemplate>
+  <ControlTemplate x:Key="PmvniModeloMenu" TargetType="Button">
+    <Grid x:Name="RootGrid" Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPointerOver}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource DropDownButtonForegroundSecondaryPointerOver}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="PointerOver"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPressed}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource DropDownButtonForegroundSecondaryPressed}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="Pressed"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource ButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource ButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource ButtonForegroundDisabled}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="Normal"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <Grid ColumnDefinitions="*,Auto" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+        <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}"
+                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                          AutomationProperties.AccessibilityView="Raw"/>
+        <AnimatedIcon x:Name="ChevronIcon" Grid.Column="1" Margin="8,0,0,0" Width="12" Height="12"
+                      Foreground="{ThemeResource DropDownButtonForegroundSecondary}" AutomationProperties.AccessibilityView="Raw" controls:AnimatedIcon.State="Normal">
+          <animated:AnimatedChevronDownSmallVisualSource/>
+          <AnimatedIcon.FallbackIconSource>
+            <PathIconSource Data="M0,1 L1,0 5,4 9,0 10,1 5,6 Z"/>
+          </AnimatedIcon.FallbackIconSource>
+        </AnimatedIcon>
+      </Grid>
+    </Grid>
+  </ControlTemplate>
+</ResourceDictionary>

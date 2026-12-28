@@ -11,6 +11,7 @@
         <ResourceDictionary Source="Recursos/IconesMarcas.xaml"/>
         <ResourceDictionary Source="Interface/Tipografia.xaml"/>
         <local:FormasDoMotor/>
+        <ResourceDictionary Source="Interface/BotoesDoMotor.xaml"/>
         <ResourceDictionary Source="Interface/Motor.xaml"/>
         <ResourceDictionary Source="Estilos.xaml"/>
         <ResourceDictionary Source="Interface/Variantes.xaml"/>

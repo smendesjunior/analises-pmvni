@@ -992,7 +992,7 @@
                  estado embaixo, a chave da consulta automática e "O que mudou" (as notas da versão publicada). Quem preenche é
                  MainWindow.Ajustes.cs (Atualizador). -->
             <TextBlock TextAlignment="Left" Text="Atualizações" Style="{StaticResource PmvniTituloSecao}"/>
-            <local:PainelCartoesAjustes>
+            <local:PainelCartoesAjustes x:Name="CartoesDeAtualizacao" x:FieldModifier="internal">
               <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">

@@ -418,6 +418,7 @@ public sealed partial class MainWindow
         await ConferirResponsaveisAsync();
         await ConferirEdicaoAsync("Drafts", false, EdicaoMensagemEmail.Rascunho);
         await ConferirEdicaoAsync("Templates", true, EdicaoMensagemEmail.Modelo);
+        await ConferirMovimentoEmLoteAsync();
         await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
 
         static void Invocar(MenuFlyoutItem item) => ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(item)).Invoke();
@@ -548,6 +549,101 @@ public sealed partial class MainWindow
             await pagina.FecharAbaAtualAsync();
         }
 
+        async Task ConferirMovimentoEmLoteAsync()
+        {
+            // Duas pastas inicialmente vazias do laboratório. A segunda sessão confere
+            // os IDs após mover e desfazer, pois os UIDs mudam a cada transferência.
+            const string origem = "Junk", destino = "Archives";
+            string[] ids = ["lote-1@laboratorio.invalid", "lote-2@laboratorio.invalid", "lote-3@laboratorio.invalid"];
+            foreach (var id in ids)
+            {
+                using var mime = new MimeKit.MimeMessage
+                {
+                    MessageId = id, Subject = "Ensaio " + id.Split('@')[0], Date = DateTimeOffset.Now,
+                    Body = new MimeKit.TextPart("plain") { Text = "Movimentação em lote." }
+                };
+                mime.From.Add(MimeKit.MailboxAddress.Parse(lab.Contas[1]));
+                mime.To.Add(MimeKit.MailboxAddress.Parse(lab.Contas[0]));
+                if (await prova.AnexarAsync(origem, mime, false, ct) == null)
+                    throw new InvalidOperationException("O laboratório não confirmou a mensagem do lote.");
+            }
+            async Task ConferirPastaAsync(string nome, params string[] esperadas)
+            {
+                var atuais = await prova.PaginaAsync(nome, null, 10, ct);
+                if (atuais.HaMais || !atuais.Itens.Select(r => r.MessageId).Order().SequenceEqual(esperadas.Order()))
+                    throw new InvalidOperationException($"O servidor não confirmou as {esperadas.Length} mensagens em {nome}.");
+            }
+            async Task<ContentDialog> ConferirDestinoAsync(string esperado)
+            {
+                var d = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O destino da operação não abriu.");
+                await Aguardar(() => NosDe(d).OfType<ComboBox>().Any() &&
+                    NosDe(d).OfType<TextBlock>().Any(t => t.Text.Contains(esperado)),
+                    $"A escolha do destino não indicou o alvo correto ({esperado}).");
+                return d;
+            }
+            async Task<ContentDialog> PeloMenuAsync(string id, string esperado, bool copiar = false)
+            {
+                var registro = Linhas().Single(l => l.Mensagem.MessageId == id);
+                lista.ScrollIntoView(registro);
+                lista.UpdateLayout();
+                if (lista.ContainerFromItem(registro) is not ListViewItem item || !pagina.AbrirMenuDoFoco(item))
+                    throw new InvalidOperationException("O menu da linha não abriu com a seleção múltipla.");
+                await Aguardar(() => Popups().OfType<MenuFlyoutSubItem>().Any(m => m.Text == "Mover ou copiar"),
+                    "Falta o submenu de movimentação.");
+                var submenu = Popups().OfType<MenuFlyoutSubItem>().First(m => m.Text == "Mover ou copiar");
+                if (FrameworkElementAutomationPeer.CreatePeerForElement(submenu)?.GetPattern(PatternInterface.ExpandCollapse)
+                    is not IExpandCollapseProvider expandir)
+                    throw new InvalidOperationException("O submenu de movimentação não permite expansão por acessibilidade.");
+                expandir.Expand();
+                string comando = copiar ? "EmailMenuCopiar" : "EmailMenuMover";
+                bool Acao(MenuFlyoutItem m) => AutomationProperties.GetAutomationId(m) == comando && m.IsEnabled;
+                var painel = await AguardarMenu(Acao, "Não foi possível acionar " + comando);
+                Invocar(NosDe(painel).OfType<MenuFlyoutItem>().Single(Acao));
+                return await ConferirDestinoAsync(esperado);
+            }
+            async Task CancelarAsync(ContentDialog d)
+            {
+                d.Hide();
+                await Aguardar(() => !Popups().OfType<ContentDialog>().Any(), "A escolha do destino ficou aberta.");
+            }
+
+            await pagina.AbrirPastaAsync("ana", origem, reiniciar: true);
+            var geral = (CheckBox)pagina.FindName("MarcarLista");
+            ((IToggleProvider)new CheckBoxAutomationPeer(geral)).Toggle();
+            await Aguardar(() => geral.IsChecked == true && lista.SelectedItems.Count == 3 &&
+                Linhas().All(l => l.SelecionadaEmLote) && pagina.Habilitado("correio.mover"),
+                "A caixa do cabeçalho não selecionou as três mensagens.");
+            var faixa = pagina.ExecutarAsync("correio.mover");
+            await CancelarAsync(await ConferirDestinoAsync("3 mensagens selecionadas"));
+            await faixa;
+            var todas = await PeloMenuAsync(ids[0], "3 mensagens selecionadas");
+            await Foto(todas, "mover-todas");
+            await CancelarAsync(todas);
+            await CancelarAsync(await PeloMenuAsync(ids[1], "3 mensagens selecionadas", copiar: true));
+
+            // O menu de uma linha fora do lote atua só nela e não muda as duas seleções.
+            var fora = Linhas().Single(l => l.Mensagem.MessageId == ids[2]);
+            lista.SelectedItems.Remove(fora);
+            await CancelarAsync(await PeloMenuAsync(ids[2], fora.Assunto));
+            if (geral.IsChecked != null || lista.SelectedItems.Count != 2 || Linhas().Any(l =>
+                l.SelecionadaEmLote != (l.Mensagem.MessageId != ids[2])))
+                throw new InvalidOperationException("O menu de uma linha desmarcada mudou o lote.");
+            var mover = await PeloMenuAsync(ids[0], "2 mensagens selecionadas");
+            var escolha = NosDe(mover).OfType<ComboBox>().Single();
+            escolha.SelectedItem = destino;
+            if (!Equals(escolha.SelectedItem, destino)) throw new InvalidOperationException("Destino de ensaio indisponível.");
+            await Foto(mover, "mover-lote");
+            Aplicar(mover);
+            await Aguardar(() => Linhas().ToArray() is [var restante] && restante.Mensagem.MessageId == ids[2] &&
+                pagina.Habilitado("correio.desfazer"), "Mover não deixou só a mensagem desmarcada.");
+            await ConferirPastaAsync(origem, ids[2]);
+            await ConferirPastaAsync(destino, ids[0], ids[1]);
+            await pagina.ExecutarAsync("correio.desfazer");
+            await ConferirPastaAsync(origem, ids);
+            await ConferirPastaAsync(destino);
+            if (Linhas().Count() != 3) throw new InvalidOperationException("Desfazer não restaurou as três linhas.");
+        }
+
         await prova.AlterarAsync(alvo.Chave, new(Remover: ["equipeA", "equipeB"]), ct);
         await prova.AlterarAsync(original.Chave, new(Adicionar: ["equipeB"], Remover: ["equipeA"]), ct);
         await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
@@ -590,7 +686,12 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A alteração não atingiu exclusivamente o item do menu.");
 
         await central.AlterarAsync(p => p with { AnalistasDosProcessos = [] }, ct);
-        var configurar = pagina.ConfigurarAnalistaAsync();
+        var acompanhar = central.Opcoes.Vistas.Single(v => v.Consulta == "estado:prazo");
+        await pagina.AbrirVistaAsync(acompanhar);
+        if (pagina.FindName("AnalistaDoPrazo") is not Button { Visibility: Visibility.Visible } escolherAnalista)
+            throw new InvalidOperationException("Falta o acesso ao seletor de analista em Acompanhar.");
+        await Foto(Raiz, "acompanhar-configurar");
+        ((IInvokeProvider)new ButtonAutomationPeer(escolherAnalista)).Invoke();
         var tela = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A escolha do analista não abriu.");
         await Aguardar(() => NosDe(tela).OfType<ListView>().Any(), "Lista de analistas ausente.");
         var opcoes = NosDe(tela).OfType<ListView>().Single(l => AutomationProperties.GetAutomationId(l) == "EmailAnalistaEtiquetas");
@@ -602,7 +703,9 @@ public sealed partial class MainWindow
         campo.Text = "";
         await Foto(tela, "escolher-analista");
         Aplicar(tela);
-        await configurar.WaitAsync(TimeSpan.FromSeconds(12), ct);
+        await Aguardar(() => escolherAnalista.Visibility == Visibility.Collapsed &&
+            ((TextBlock)pagina.FindName("ListaVazia")).Text.Contains("5 dias úteis"),
+            "Acompanhar não indicou a ativação do lembrete após selecionar o analista.");
         if (central.Opcoes.AnalistasDosProcessos is not [{ ContaId: "ana", Chave: "equipeA" }])
             throw new InvalidOperationException("O filtro de conta e chave não foi conservado.");
         await pagina.AbrirVistaAsync(central.Opcoes.Vistas.Single(v => v.PorAnalista));
@@ -627,33 +730,98 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A mensagem reaberta não voltou à pesquisa mais recente.");
 
         var espera = central.Opcoes.Vistas.Single(v => v.Consulta == "estado:aguardando");
-        var acompanhar = central.Opcoes.Vistas.Single(v => v.Consulta == "estado:prazo");
         async Task ConferirVaziaAsync(VistaSalva vista, string acao)
         {
             await pagina.AbrirVistaAsync(vista);
             var aviso = (TextBlock)pagina.FindName("ListaVazia");
-            if (Linhas().Any() || !aviso.Text.Contains("botão direito") ||
-                !aviso.Text.Contains("Conversa neste computador → " + acao))
+            if (Linhas().Any() || !aviso.Text.Contains("botão direito") || !aviso.Text.Contains(acao))
                 throw new InvalidOperationException($"Falta a orientação para marcar uma conversa em {vista.Nome}.");
+            if (!aviso.Text.Contains("Meus processos") || !aviso.Text.Contains("5 dias úteis"))
+                throw new InvalidOperationException($"Falta a orientação do acompanhamento automático em {vista.Nome}.");
         }
-        await ConferirVaziaAsync(espera, "Aguardando resposta");
+        await ConferirVaziaAsync(espera, "Conversa neste computador → Aguardando resposta");
         await ConferirVaziaAsync(acompanhar, "Acompanhar com prazo");
-        var conversa = Conversas.Agrupar([alvo], []).Single();
-        var prazo = DateTimeOffset.Now.AddDays(1);
-        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Aguardando = true, Prazo = prazo }), ct);
+        if (pagina.FindName("EntradaDoPrazo") is not Button { Visibility: Visibility.Visible } abrirEntrada)
+            throw new InvalidOperationException("Falta o acesso à Entrada na vista Acompanhar vazia.");
+        await Foto(Raiz, "acompanhar-vazio");
+        ((IInvokeProvider)new ButtonAutomationPeer(abrirEntrada)).Invoke();
+        await Aguardar(() => abrirEntrada.Visibility == Visibility.Collapsed && pagina.PaginacaoPreparada &&
+            Linhas().Any(l => l.Mensagem.Chave == alvo.Chave), "A vista Acompanhar não levou à Entrada.");
+
+        // A seleção e o clique secundário apontam para assuntos iguais, mas conversas diferentes.
+        lista.SelectedItem = Linhas().Single(l => l.Mensagem.Chave == original.Chave);
+        var paraPrazo = Linhas().Single(l => l.Mensagem.Chave == alvo.Chave);
+        lista.ScrollIntoView(paraPrazo);
+        lista.UpdateLayout();
+        if (lista.ContainerFromItem(paraPrazo) is not ListViewItem itemPrazo || !pagina.AbrirMenuDoFoco(itemPrazo))
+            throw new InvalidOperationException("O menu da mensagem para acompanhar não abriu.");
+        var menuPrazo = await AguardarMenu(m => AutomationProperties.GetAutomationId(m) == "EmailMenuAcompanhar",
+            "Falta Acompanhar com prazo no primeiro nível do menu da mensagem.");
+        var marcarPrazo = NosDe(menuPrazo).OfType<MenuFlyoutItem>()
+            .Single(m => AutomationProperties.GetAutomationId(m) == "EmailMenuAcompanhar");
+        await Foto(menuPrazo, "acompanhar-menu");
+        Invocar(marcarPrazo);
+        var formulario = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A escolha do prazo não abriu.");
+        await Aguardar(() => NosDe(formulario).OfType<CalendarDatePicker>().Any() && NosDe(formulario).OfType<TimePicker>().Any(),
+            "Faltam a data ou a hora do acompanhamento.");
+        var prazo = new DateTimeOffset(DateTime.Today.AddDays(2).AddHours(14).AddMinutes(30));
+        NosDe(formulario).OfType<CalendarDatePicker>().Single().Date = prazo;
+        NosDe(formulario).OfType<TimePicker>().Single().Time = prazo.LocalDateTime.TimeOfDay;
+        await Foto(formulario, "acompanhar-prazo");
+        Aplicar(formulario);
+        var conversa = paraPrazo.Conversa;
+        await Aguardar(() => central.Opcoes.DaConversa(conversa).Prazo == prazo &&
+            pagina.FindName("Aviso") is InfoBar { IsOpen: true, Severity: InfoBarSeverity.Success } avisoPrazo &&
+            avisoPrazo.Message.Contains("14:30"), "O prazo escolhido não foi confirmado na conversa clicada.");
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Aguardando = true }), ct);
         await pagina.AbrirVistaAsync(espera);
         if (Linhas().ToArray() is not [var aguardando] || aguardando.Mensagem.Chave != alvo.Chave ||
             !aguardando.Complemento.Contains("Aguardando resposta") || !aguardando.Acessivel.Contains("Aguardando resposta"))
             throw new InvalidOperationException("A conversa marcada não indicou a espera pela resposta.");
         await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Aguardando = false }), ct);
-        await ConferirVaziaAsync(espera, "Aguardando resposta");
+        await ConferirVaziaAsync(espera, "Conversa neste computador → Aguardando resposta");
         await pagina.AbrirVistaAsync(acompanhar);
-        if (Linhas().ToArray() is not [var comPrazo] || comPrazo.Mensagem.Chave != alvo.Chave || comPrazo.Opcoes.Prazo != prazo ||
+        if (abrirEntrada.Visibility != Visibility.Collapsed || Linhas().ToArray() is not [var comPrazo] ||
+            comPrazo.Mensagem.Chave != alvo.Chave || comPrazo.Opcoes.Prazo != prazo ||
             !comPrazo.Complemento.Contains("Prazo") || comPrazo.Complemento.Contains("Aguardando resposta"))
             throw new InvalidOperationException("Remover a espera deve preservar somente o prazo da conversa.");
+        await Foto(Raiz, "acompanhar-lista");
         await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Prazo = null }), ct);
         await ConferirVaziaAsync(acompanhar, "Acompanhar com prazo");
+
+        var vencido = prazo.AddDays(-3);
+        var automatica = new LinhaMensagemEmail(conversa, paraPrazo.Alvo, paraPrazo.Conta, false, true,
+            central.Opcoes.DaConversa(conversa) with { PrazoAutomatico = vencido }, null);
+        foreach (var trecho in new[] { "automático", "5 dias úteis", "atrasado", $"{vencido:dd/MM HH:mm}", "Aguardando resposta" })
+            if (!automatica.Complemento.Contains(trecho) || !automatica.Acessivel.Contains(trecho))
+                throw new InvalidOperationException($"Falta a indicação de {trecho} no prazo automático.");
+
+        // Simule uma atualização do monitor enquanto a vista já está aberta.
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { PrazoAutomatico = prazo, EnvioAutomatico = alvo.Data }), ct);
+        pagina.AtualizarAcompanhamento([alvo, alvo]);
+        await Aguardar(() => Linhas().ToArray() is [var nova] && nova.Mensagem.Chave == alvo.Chave &&
+            nova.Complemento.Contains("Prazo automático"), "O prazo automático não entrou uma única vez na vista aberta.");
+        await pagina.AbrirAlvoAsync(alvo.Chave);
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { PrazoAutomatico = null }), ct);
+        pagina.AtualizarAcompanhamento([]);
+        await Aguardar(() => !Linhas().Any(), "A resposta não retirou a pendência da vista aberta.");
+        if (navegacaoEmail.Selecionada != alvo.Chave || pagina.TotalHistorico == 0)
+            throw new InvalidOperationException("A baixa do prazo interrompeu a leitura.");
+        await pagina.VoltarAsync();
+
+        await pagina.ExecutarAsync("correio.contas");
+        await Foto(Raiz, "acompanhar-ajustes");
+        var controle = NosDe(pagina).OfType<ToggleSwitch>().Single(t =>
+            AutomationProperties.GetAutomationId(t) == "EmailAcompanhamentoAutomatico");
+        if (!controle.IsOn || !AutomationProperties.GetHelpText(controle).Contains("5 dias úteis"))
+            throw new InvalidOperationException("Ajustes não indicou o acompanhamento automático de Meus processos.");
+        foreach (bool ativar in new[] { false, true })
+        {
+            controle.IsOn = ativar;
+            await Aguardar(() => controle.IsEnabled && central.Opcoes.AcompanhamentoAutomatico == ativar,
+                "Os ajustes não salvaram a preferência de acompanhamento automático.");
+        }
         await File.WriteAllTextAsync(Path.Combine(pasta, "ensaio.txt"),
-            "Menus de pastas e mensagens, responsável entre 20 homônimos, filtro de anexos, Rascunhos, Modelos, seletor, segunda sessão IMAP, duas contas, Meus processos, selo, voltar, pesquisa livre, Aguardando resposta e Acompanhar conferidos.", ct);
+            "Menus de pastas e mensagens, responsável entre 20 homônimos, filtro de anexos, Rascunhos, Modelos, movimentação em lote e Desfazer, seletor, segunda sessão IMAP, duas contas, Meus processos, selo, voltar, pesquisa livre, Aguardando resposta, Acompanhar, prazo automático e ajustes conferidos.", ct);
     }
 }

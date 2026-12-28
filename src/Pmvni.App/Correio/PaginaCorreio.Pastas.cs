@@ -363,7 +363,7 @@ public sealed partial class PaginaCorreio
 
     void Arrastar(object sender, DragItemsStartingEventArgs e)
     {
-        arrastadas = e.Items.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem).ToArray();
+        arrastadas = MensagensDasLinhas(e.Items.OfType<LinhaMensagemEmail>());
         if (arrastadas.Count == 0 || arrastadas.Select(m => m.Chave.ContaId).Distinct().Count() != 1)
         {
             e.Cancel = true;

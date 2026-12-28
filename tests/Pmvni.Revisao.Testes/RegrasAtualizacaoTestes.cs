@@ -6,6 +6,18 @@ namespace Pmvni.Revisao.Testes;
 
 public class RegrasAtualizacaoTestes : IDisposable
 {
+    [Fact]
+    public void NotasDestacamSomenteOsParesDeAsteriscosDaMesmaLinha()
+    {
+        var partes = NotasAtualizacao.Trechos("**Meus processos** mostra os **resultados**.").ToArray();
+        Assert.Equal([("Meus processos", true), (" mostra os ", false), ("resultados", true), (".", false)], partes);
+        Assert.Equal([("Sem **fechamento", false)], NotasAtualizacao.Trechos("Sem **fechamento").ToArray());
+        Assert.Equal([("<b>Texto</b> & 2 * 3", false)], NotasAtualizacao.Trechos("<b>Texto</b> & 2 * 3").ToArray());
+        Assert.Equal([("****", false)], NotasAtualizacao.Trechos("****").ToArray());
+        Assert.Equal(["Meus processos", "**Acompanhar**", "Texto"],
+            NotasAtualizacao.Linhas("- Meus processos\r\n* **Acompanhar**\n\nTexto").ToArray());
+    }
+
     readonly string pasta = Path.Combine(Path.GetTempPath(), "pmvni-atualizacao-" + Guid.NewGuid().ToString("N"));
 
     public RegrasAtualizacaoTestes() => Directory.CreateDirectory(pasta);

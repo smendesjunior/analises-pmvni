@@ -158,7 +158,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         if (arquivo.Cid == assinatura?.Cid && CartoesInstitucionais.DimensoesPng(arquivo) is { } cartao)
         {
             // A primeira carga acontece antes de o painel ganhar largura. Nesse
-            // momento use os 5 cm completos, sem reduzir a imagem à miniatura.
+            // momento use a altura de referência completa, sem reduzir a imagem à miniatura.
             // O RichEdit recebe todos os pixels, inclusive em monitores de alta densidade.
             double espaco = caixa.ActualWidth - caixa.Padding.Left - caixa.Padding.Right - 8;
             var medida = CartaoInstitucional.Medida(cartao.Largura, cartao.Altura, espaco);

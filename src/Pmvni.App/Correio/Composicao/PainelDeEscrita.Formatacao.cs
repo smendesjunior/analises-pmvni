@@ -84,10 +84,7 @@ public sealed partial class PainelDeEscrita
             ButtonBase botao = marcado == null
                 ? new Button { Style = (Style)Resources["AcaoDeFormato"] }
                 : new ToggleButton { Style = (Style)Resources["EfeitoDeTexto"] };
-            botao.Width = 30;
-            botao.Height = MotorInterface.Altura;
             botao.MinWidth = botao.MinHeight = 0;
-            botao.Padding = new Thickness(0);
             botao.AllowFocusOnInteraction = false;
             botao.Content = icone ?? Icone(glifo!);
             botao.Click += async (_, _) => await ExecutarAsync(fazer);
@@ -230,8 +227,8 @@ public sealed partial class PainelDeEscrita
         if (escalaDaFaixa == escala && larguraAnterior == largura) return;
         bool atualizar = larguraAnterior < 0;
         larguraAnterior = largura;
-        // A 125% o WinUI arredonda cada botão de 30 DIPs para 38 px. Somar as
-        // larguras nominais deixaria o último botão cortado em até oito DIPs.
+        // O WinUI arredonda cada controle separadamente em escalas fracionárias.
+        // A soma das larguras nominais poderia cortar o último comando.
         double Medir(double dip) => Math.Round(dip * escala, MidpointRounding.AwayFromZero) / escala;
         double espaco = Math.Floor(2 * escala) / escala;
         if (escalaDaFaixa != escala)

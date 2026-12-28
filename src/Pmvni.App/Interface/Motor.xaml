@@ -171,6 +171,7 @@
 
   <!-- Não impor altura fixa a um botão que representa uma linha ou um cartão. -->
   <Style x:Key="PmvniBaseButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloBotao}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
@@ -179,6 +180,7 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
   </Style>
   <Style x:Key="PmvniBaseToggleButton" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloAlternador}"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
@@ -197,6 +199,7 @@
   </Style>
   <Style TargetType="ToggleSwitch" BasedOn="{StaticResource PmvniBaseToggleSwitch}"/>
   <Style x:Key="PmvniBaseDropDownButton" TargetType="DropDownButton">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloMenu}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
@@ -687,8 +690,9 @@
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ScrollViewer" BasedOn="{StaticResource PmvniBaseScrollViewer}"/>
-  <!-- Accent e Subtle têm modelos nativos próprios. Mantêm o mesmo raio dos demais comandos. -->
+  <!-- Os modelos do motor partilham o mesmo traçado e mantêm os estados de cada estilo. -->
   <Style x:Key="PmvniBaseDestaque" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloDestaque}"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
@@ -697,6 +701,7 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
   </Style>
   <Style x:Key="PmvniBaseDiscreto" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloDiscreto}"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>

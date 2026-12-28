@@ -181,19 +181,31 @@ internal sealed class EstiloEmailAjustes
         Inserir(preferencias, [avisar, opcoes, PaginaCorreio.Legenda("Com o Editor aberto, o aviso leva à conversa. Para receber desde a abertura, habilite Iniciar E-mail em Ajustes › Geral.")]);
     }
 
-    internal void Computador(Button vistas, Button imagens, Button? processos = null)
+    internal void Processos(Button processos, ToggleSwitch acompanhar)
+    {
+        preferencias.Children.Add(Cabecalho("Meus processos"));
+        const string ajuda = "Escolha as etiquetas do analista em cada conta que deseja acompanhar. " +
+            "O Editor avisa quando um envio seu fica 5 dias úteis sem resposta. Mantenha o Editor aberto para receber o lembrete.";
+        acompanhar.OnContent = acompanhar.OffContent = "Acompanhar automaticamente";
+        AutomationProperties.SetName(acompanhar, "Acompanhar Meus processos automaticamente");
+        AutomationProperties.SetHelpText(acompanhar, ajuda);
+        processos.HorizontalAlignment = HorizontalAlignment.Stretch;
+        AutomationProperties.SetName(processos, "Meus processos · escolher analista");
+        Inserir(preferencias, [acompanhar, PaginaCorreio.Legenda(ajuda), processos], processos);
+    }
+
+    internal void Computador(Button vistas, Button imagens)
     {
         preferencias.Children.Add(Cabecalho("Neste computador"));
         var acoes = new List<UIElement>();
-        foreach (var botao in new[] { processos, vistas, imagens })
+        foreach (var botao in new[] { vistas, imagens })
         {
-            if (botao == null) continue;
             botao.HorizontalAlignment = HorizontalAlignment.Stretch;
             botao.HorizontalContentAlignment = HorizontalAlignment.Left;
             ToolTipService.SetToolTip(botao, AutomationProperties.GetName(botao));
             acoes.Add(botao);
         }
         acoes.Add(PaginaCorreio.Legenda("Larguras, densidade, lembretes, regras e silenciamento ficam protegidos na sua conta do Windows."));
-        Inserir(preferencias, [.. acoes], processos ?? vistas);
+        Inserir(preferencias, [.. acoes], vistas);
     }
 }

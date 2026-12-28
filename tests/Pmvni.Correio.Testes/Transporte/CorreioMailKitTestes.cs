@@ -79,6 +79,23 @@ public sealed class CorreioMailKitTestes
     }
 
     [ComServidor]
+    public async Task RetomadaPorUidLimitaAsDuasPontasESemNovidadesNaoRepeteFetch()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync(quantidade: 64);
+        await using var remoto = lab.Sessao();
+        var consulta = new ConsultaRemota { UidMinimo = 61 };
+        var primeira = await remoto.BuscarAsync("INBOX", consulta, null, 2, default);
+        Assert.Equal(new uint[] { 64, 63 }, primeira.Itens.Select(m => m.Chave.Uid));
+        Assert.True(primeira.HaMais);
+        var segunda = await remoto.BuscarAsync("INBOX", consulta, 63, 2, default);
+        Assert.Equal(new uint[] { 62, 61 }, segunda.Itens.Select(m => m.Chave.Uid));
+        Assert.False(segunda.HaMais);
+        Assert.Empty((await remoto.BuscarAsync("INBOX", consulta, 61, 2, default)).Itens);
+        Assert.Empty((await remoto.BuscarAsync("INBOX", consulta with { UidMinimo = 65 }, null, 2, default)).Itens);
+        Assert.Equal(4, (await lab.EstatisticasAsync())["envelopes"]);
+    }
+
+    [ComServidor]
     public async Task DuasContasConfirmacaoEmOutraSessaoPermissoesEUidValidity()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync();
@@ -263,6 +280,118 @@ public sealed class CorreioMailKitTestes
         Assert.Equal(validas["envelopes"], apos["envelopes"]);
         Assert.Equal(0, apos.GetValueOrDefault("corpos"));
         Assert.Equal(0, apos.GetValueOrDefault("incompativeis"));
+    }
+
+    [ComServidor]
+    public async Task ResumoIdentificaAutoSubmittedSemPerderReferenciasNemBaixarCorpos()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync();
+        await using var remoto = lab.Sessao();
+        foreach (var (id, cabecalho, automatica) in new[]
+        {
+            ("robo", "auto-replied", true), ("gerada", "auto-generated", true),
+            ("humana", "No", false), ("ausente", null, false)
+        })
+        {
+            using var m = Mensagem(id);
+            if (cabecalho != null) m.Headers.Add("Auto-Submitted", cabecalho);
+            m.References.Add("raiz@laboratorio.invalid");
+            var chave = (await remoto.AnexarAsync("INBOX", m, false, default))!.Value;
+            var resumo = await remoto.ResumoAsync(chave, default);
+            Assert.Equal(automatica, resumo.Automatica);
+            Assert.Contains("raiz@laboratorio.invalid", resumo.Referencias);
+        }
+        Assert.Equal(0, (await lab.EstatisticasAsync()).GetValueOrDefault("corpos"));
+    }
+
+    [ComServidor]
+    public async Task GmailMantemAMarcaDaPastaSelecionadaNaBuscaPaginadaENaReleitura()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--gmail");
+        await using var remoto = lab.Sessao();
+        const string pasta = "Setor/PROCESSOS EQUIPE";
+        await remoto.CriarPastaAsync(null, "Setor", default);
+        await remoto.CriarPastaAsync("Setor", "PROCESSOS EQUIPE", default);
+        using var a = Mensagem("antiga", "Processo 2345/2026");
+        using var b = Mensagem("recente", "Processo 6789/2026");
+        var antiga = (await remoto.AnexarAsync(pasta, a, false, default))!.Value;
+        var recente = (await remoto.AnexarAsync(pasta, b, false, default))!.Value;
+        // O APPEND no laboratório deixa X-GM-LABELS vazio, como o Gmail ao
+        // selecionar a pasta que já representa a única etiqueta da mensagem.
+        var consulta = new ConsultaRemota { ChavesEtiquetas = ["Outra", pasta] };
+        var primeira = await remoto.BuscarAsync(pasta, consulta, null, 1, default);
+        var item = Assert.Single(primeira.Itens);
+        Assert.Equal(recente, item.Chave);
+        Assert.Equal(pasta, Assert.Single(item.Etiquetas));
+        Assert.True(primeira.HaMais);
+        var segunda = await remoto.BuscarAsync(pasta, consulta, recente.Uid, 1, default);
+        Assert.Equal(antiga, Assert.Single(segunda.Itens).Chave);
+        Assert.False(segunda.HaMais);
+        var filtrada = await remoto.BuscarAsync(pasta, consulta with { Assunto = "2345/2026" }, null, 2, default);
+        Assert.Equal(antiga, Assert.Single(filtrada.Itens).Chave);
+        var distinta = consulta with { ChavesEtiquetas = ["PROCESSOS EQUIPE", "Setor/processos equipe"] };
+        Assert.Empty((await remoto.BuscarAsync(pasta, distinta, null, 2, default)).Itens);
+        await Assert.ThrowsAsync<ArgumentException>(() => remoto.BuscarAsync(pasta,
+            consulta with { ChavesEtiquetas = [pasta, "\\Trash"] }, null, 2, default));
+        Assert.All((await remoto.PaginaAsync(pasta, null, 2, default)).Itens,
+            m => Assert.Equal(pasta, Assert.Single(m.Etiquetas)));
+        Assert.Equal(pasta, Assert.Single((await remoto.ResumoAsync(recente, default)).Etiquetas));
+        var atualizadas = await remoto.AtualizarResumosAsync([antiga, recente], default);
+        Assert.Equal(2, atualizadas.Count);
+        Assert.All(atualizadas, m => Assert.Equal(pasta, Assert.Single(m.Etiquetas)));
+        Assert.Equal(0, (await lab.EstatisticasAsync()).GetValueOrDefault("corpos"));
+    }
+
+    [ComServidor]
+    public async Task GmailNaoRemoveAMarcaDaPropriaPastaNemGravaParteDaAlteracao()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--gmail");
+        await using var remoto = lab.Sessao();
+        const string pasta = "Equipe";
+        await remoto.CriarPastaAsync(null, pasta, default);
+        using var m = Mensagem("propria");
+        var chave = (await remoto.AnexarAsync(pasta, m, false, default))!.Value;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => remoto.AlterarAsync(chave,
+            new(Estrela: true, Adicionar: ["Outra"], Remover: [pasta]), default));
+        var atual = await remoto.AlterarAsync(chave, new(Adicionar: [pasta]), default);
+        Assert.False(atual.Estrela);
+        Assert.Equal(pasta, Assert.Single(atual.Etiquetas));
+        Assert.Equal(0, (await lab.EstatisticasAsync()).GetValueOrDefault("STORE"));
+        var alterada = await remoto.AlterarAsync(chave, new(Adicionar: ["Outra"]), default);
+        Assert.Contains("Outra", alterada.Etiquetas);
+        Assert.Equal(pasta, Assert.Single(alterada.Etiquetas, e => e == pasta));
+
+        // Uma cópia com a etiqueta já explícita em X-GM-LABELS não pode duplicá-la.
+        var origem = Assert.Single((await remoto.PaginaAsync("INBOX", null, 1, default)).Itens);
+        await remoto.AlterarAsync(origem.Chave, new(Adicionar: [pasta]), default);
+        var copia = (await remoto.MoverAsync(origem.Chave, pasta, true, default))!.Value;
+        var confirmada = await remoto.ResumoAsync(copia, default);
+        Assert.Equal(pasta, Assert.Single(confirmada.Etiquetas, e => e == pasta));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => remoto.AlterarAsync(copia,
+            new(Remover: [pasta]), default));
+        Assert.DoesNotContain(pasta,
+            (await remoto.AlterarAsync(origem.Chave, new(Remover: [pasta]), default)).Etiquetas);
+    }
+
+    [ComServidor]
+    public async Task PastasEspeciaisDoGmailEPastasImapNaoViramEtiquetas()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--gmail");
+        await using var gmail = lab.Sessao();
+        foreach (var nome in new[] { "INBOX", "Sent", "Drafts" })
+        {
+            using var m = Mensagem("especial-" + nome);
+            var chave = (await gmail.AnexarAsync(nome, m, false, default))!.Value;
+            Assert.DoesNotContain(nome, (await gmail.ResumoAsync(chave, default)).Etiquetas);
+        }
+        await using var comum = await ServidorDeEnsaio.CriarAsync();
+        await using var imap = comum.Sessao();
+        await imap.CriarPastaAsync(null, "Equipe", default);
+        using var normal = Mensagem("normal");
+        var item = (await imap.AnexarAsync("Equipe", normal, false, default))!.Value;
+        Assert.DoesNotContain("Equipe", (await imap.ResumoAsync(item, default)).Etiquetas);
+        var consulta = new ConsultaRemota { ChavesEtiquetas = ["Equipe"] };
+        Assert.Empty((await imap.BuscarAsync("Equipe", consulta, null, 1, default)).Itens);
     }
 
     [ComServidor]

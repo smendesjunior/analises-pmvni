@@ -93,10 +93,28 @@ public sealed partial class PaginaCorreio
         previa.Click += (_, _) => Aplicar();
         semSom.Click += (_, _) => Aplicar();
         painel.Avisos(avisar, previa, semSom);
-        var processos = Botao("Meus processos · escolher analista", Glifos.Pessoas, ConfigurarAnalistaAsync, true);
+        var processos = Botao("Escolher analista", Glifos.Pessoas, ConfigurarAnalistaAsync, true);
         AutomationProperties.SetAutomationId(processos, "EmailAjustesAnalista");
+        var acompanhar = new ToggleSwitch { IsOn = Opcoes.AcompanhamentoAutomatico };
+        AutomationProperties.SetAutomationId(acompanhar, "EmailAcompanhamentoAutomatico");
+        acompanhar.Toggled += (_, _) =>
+        {
+            var ativar = acompanhar.IsOn;
+            if (!acompanhar.IsEnabled || ativar == Opcoes.AcompanhamentoAutomatico) return;
+            Fazer(async () =>
+            {
+                acompanhar.IsEnabled = false;
+                try { await central.AlterarAsync(p => p with { AcompanhamentoAutomatico = ativar }, vida.Token); }
+                finally
+                {
+                    acompanhar.IsOn = Opcoes.AcompanhamentoAutomatico;
+                    acompanhar.IsEnabled = true;
+                }
+            });
+        };
+        painel.Processos(processos, acompanhar);
         painel.Computador(Botao("Pesquisas salvas", Glifos.Favoritar, VistasAsync, true),
-            Botao("Imagens de remetentes autorizados", Glifos.Figuras, RevisarImagensAsync, true), processos);
+            Botao("Imagens de remetentes autorizados", Glifos.Figuras, RevisarImagensAsync, true));
         return painel.Painel;
     }
 

@@ -21,7 +21,7 @@ public sealed partial class CorreioMailKit
         if (pasta.Supports(FolderFeature.ModSequences)) itens |= MessageSummaryItems.ModSeq;
         if (Gmail(cliente)) itens |= MessageSummaryItems.GMailLabels | MessageSummaryItems.GMailMessageId |
             MessageSummaryItems.GMailThreadId;
-        return new FetchRequest(itens);
+        return new FetchRequest(itens, new[] { "References", "Auto-Submitted" });
     }
 
     static bool Disponivel(IMessageSummary m, IMailFolder pasta) => m.UniqueId.IsValid &&
@@ -46,7 +46,11 @@ public sealed partial class CorreioMailKit
         var env = m.Envelope!;
         var flags = m.Flags!.Value;
         var previa = NormalizarPrevia(m.PreviewText);
+        var autoSubmitted = m.Headers?["Auto-Submitted"]?.Trim();
         var chave = new Chave(Conta.Id, pasta.FullName, pasta.UidValidity, m.UniqueId.Id);
+        var etiquetas = m.GMailLabels?.ToArray() ?? m.Keywords?.ToArray() ?? [];
+        if (MarcadorDaPasta(pasta) is { } propria && !etiquetas.Contains(propria, StringComparer.Ordinal))
+            etiquetas = [.. etiquetas, propria];
         return new Resumo(chave, env.Subject ?? "", env.From.ToString(),
             env.Date ?? m.InternalDate ?? DateTimeOffset.UnixEpoch)
         {
@@ -58,10 +62,11 @@ public sealed partial class CorreioMailKit
             MessageId = Conversas.Id(env.MessageId),
             EmRespostaA = Conversas.Id(env.InReplyTo),
             Referencias = m.References?.Select(Conversas.Id).Where(id => id.Length > 0).ToArray() ?? [],
+            Automatica = !string.IsNullOrEmpty(autoSubmitted) && !autoSubmitted.Equals("no", StringComparison.OrdinalIgnoreCase),
             GmailMessageId = m.GMailMessageId,
             GmailThreadId = m.GMailThreadId,
             MarcadoresGmail = (m.Fields & MessageSummaryItems.GMailLabels) != 0,
-            Etiquetas = m.GMailLabels?.ToArray() ?? m.Keywords?.ToArray() ?? [],
+            Etiquetas = etiquetas,
             Lida = flags.HasFlag(MessageFlags.Seen),
             Estrela = flags.HasFlag(MessageFlags.Flagged),
             Respondida = flags.HasFlag(MessageFlags.Answered),
@@ -275,7 +280,8 @@ public sealed partial class CorreioMailKit
         return null;
     }
 
-    internal static SearchQuery Consulta(ConsultaRemota c, bool gmail, bool utf8 = false, string? prefixo = null)
+    internal static SearchQuery Consulta(ConsultaRemota c, bool gmail, bool utf8 = false, string? prefixo = null,
+        string? marcadorDaPasta = null)
     {
         var filtro = SearchQuery.NotDeleted;
         if (!string.IsNullOrWhiteSpace(c.Texto)) filtro = filtro.And(SearchQuery.MessageContains(c.Texto));
@@ -293,12 +299,15 @@ public sealed partial class CorreioMailKit
             if (chaves.Length is 0 or > ConsultaRemota.MaximoChavesEtiquetas ||
                 chaves.Any(chave => !ChaveValida(chave, gmail)))
                 throw new ArgumentException("Escolha de uma a 16 etiquetas válidas da conta.");
-            // KEYWORD e X-GM-LABELS pesquisam apenas marcas explícitas. Uma referência de outra
-            // conta ou o nome de exibição local nunca é usado como substituto da chave recebida.
-            var marcas = chaves.Distinct(gmail ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)
-                .Select(chave => gmail ? SearchQuery.HasGMailLabel(MarcadorParaBusca(chave, utf8)) :
-                    SearchQuery.HasKeyword(chave)).ToArray();
-            filtro = filtro.And(Ou(marcas, 0, marcas.Length));
+            // A presença na pasta do Gmail já satisfaz o OU de etiquetas quando a chave
+            // exata foi pedida. X-GM-LABELS pode omiti-la. Preserve os demais critérios.
+            if (!gmail || marcadorDaPasta == null || !chaves.Contains(marcadorDaPasta, StringComparer.Ordinal))
+            {
+                var marcas = chaves.Distinct(gmail ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)
+                    .Select(chave => gmail ? SearchQuery.HasGMailLabel(MarcadorParaBusca(chave, utf8)) :
+                        SearchQuery.HasKeyword(chave)).ToArray();
+                filtro = filtro.And(Ou(marcas, 0, marcas.Length));
+            }
         }
         if (c.MessageId is not null) filtro = filtro.And(SearchQuery.HeaderContains("Message-ID", IdExato(c.MessageId)));
         if (gmail && c.GmailThreadId is { } thread)
@@ -352,11 +361,20 @@ public sealed partial class CorreioMailKit
         ConsultaRemota consulta, uint validade, uint? antesUid, int limite, CancellationToken ct)
     {
         bool gmail = Gmail(cliente), utf8 = pasta.Supports(FolderFeature.UTF8);
+        var marcador = consulta.ChavesEtiquetas == null ? null : MarcadorDaPasta(pasta);
         bool porReferencias = !(gmail && consulta.GmailThreadId.HasValue) && consulta.Referencias is { Length: > 0 };
         bool dividir = porReferencias && (_separarCabecalhos || (consulta.Referencias is [var isolada] &&
             ConsultaRemota.BytesReferencia(isolada) > ConsultaRemota.OrcamentoReferencias));
-        SearchQuery Limitar(SearchQuery criterio) => antesUid is { } antes
-            ? criterio.And(SearchQuery.Uids(new UniqueIdRange(validade, 1, antes - 1))) : criterio;
+        SearchQuery Limitar(SearchQuery criterio)
+        {
+            uint inicio = consulta.UidMinimo ?? 1;
+            if (antesUid is { } antes)
+                return criterio.And(SearchQuery.Uids(new UniqueIdRange(validade, inicio, antes - 1)));
+            // UID n:* também inclui o último item quando n está além do fim da
+            // pasta. Exclua a faixa já conferida para não repetir o FETCH.
+            return inicio == 1 ? criterio :
+                criterio.And(SearchQuery.Not(SearchQuery.Uids(new UniqueIdRange(validade, 1, inicio - 1))));
+        }
         void Conferir()
         {
             ct.ThrowIfCancellationRequested();
@@ -369,7 +387,7 @@ public sealed partial class CorreioMailKit
             while (true)
             {
                 Conferir();
-                var criterio = Limitar(Consulta(consulta, gmail, utf8, prefixo));
+                var criterio = Limitar(Consulta(consulta, gmail, utf8, prefixo, marcador));
                 try
                 {
                     if (cliente.Capabilities.Contains(ImapCapability.Partial))
@@ -396,7 +414,8 @@ public sealed partial class CorreioMailKit
         // Servidor sem OR de cabeçalhos ou um ID isolado que não cabe três vezes
         // no mesmo comando. Nunca omita os demais filtros nem faça FETCH dos corpos.
         // Não trate NO (permissão, limite etc.) como incompatibilidade de sintaxe.
-        var comum = Limitar(Consulta(consulta with { Referencias = null, GmailThreadId = null }, gmail, utf8));
+        var comum = Limitar(Consulta(consulta with { Referencias = null, GmailThreadId = null }, gmail, utf8,
+            marcadorDaPasta: marcador));
         var ids = consulta.Referencias!.Select(IdExato).Distinct(StringComparer.Ordinal).ToArray();
         var unicos = new HashSet<UniqueId>();
         Conferir();
@@ -434,7 +453,7 @@ public sealed partial class CorreioMailKit
     async Task<PaginaRemota> BuscarPaginaAsync(ImapClient cliente, IMailFolder pasta, ConsultaRemota consulta,
         uint? antesUid, int limite, CancellationToken ct)
     {
-        if (antesUid is <= 1 || consulta.ChavesEtiquetas is { Length: 0 })
+        if (antesUid <= (consulta.UidMinimo ?? 1) || consulta.ChavesEtiquetas is { Length: 0 })
             return new PaginaRemota([], false, pasta.UidValidity, 0);
         var validade = pasta.UidValidity;
         var (uids, total) = await IdentificadoresDaBuscaAsync(cliente, pasta, consulta, validade, antesUid, limite, ct)

@@ -29,9 +29,7 @@
         </Style>
         <Style x:Key="EfeitoDeTexto" TargetType="ToggleButton" BasedOn="{StaticResource PmvniVarEfeitoDeTexto}"/>
         <Style x:Key="AcaoDiscreta" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDiscreta}"/>
-        <Style x:Key="AcaoDeFormato" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDiscreta}">
-            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoEfeitoDeTexto}"/>
-        </Style>
+        <Style x:Key="AcaoDeFormato" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDiscreta}"/>
         <Style x:Key="AcaoDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDaMensagem}"/>
         <Style x:Key="CopiaDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarCopiaDaMensagem}"/>
         <Style x:Key="EnvioDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarEnvioDaMensagem}"/>
@@ -126,7 +124,7 @@
                             Padding="{StaticResource PmvniRecuoFormatacao}" AutomationProperties.Name="Formatação">
                 <Grid ColumnDefinitions="Auto,Auto" HorizontalAlignment="Left">
                     <StackPanel x:Name="Ferramentas" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2"/>
-                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource AcaoDeFormato}"
+                    <Button x:Name="MaisFormato" Grid.Column="1" Style="{StaticResource AcaoDeFormato}"
                             ToolTipService.ToolTip="Mais opções de formatação" AutomationProperties.Name="Mais opções de formatação">
                         <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
                         <Button.Flyout><MenuFlyout x:Name="MenuDeFormato"/></Button.Flyout>
