@@ -85,10 +85,17 @@ public sealed partial class MainWindow
                 topicosLei.All(t => t.Bloco.Tipo != TipoBlocoLei.Artigo || !t.Bloco.Texto.Contains("QUADRO FICTÍCIO")),
                 "Anexo no sumário da página 3, separado do último artigo");
         var cartoes = P.ListaLeis.Items.OfType<Grid>().ToArray();
-        async Task ConferirEventoDeLeituraAsync(string controle)
+        async Task ConferirEventoDeLeituraAsync(string controle, FrameworkElement esperado)
         {
             var id = leiAberta!.Id;
             var pagina = paginaLei;
+            // Focus() pode aceitar a solicitação antes da conclusão da troca de foco.
+            // Injete o evento só na leitura em repouso que RecuperarLeituraNativa trata.
+            await Aguardar(() => !ocupado && !aplicando && naFila == 0 && !verificandoLeitura &&
+                Raiz.XamlRoot is { } raiz && ReferenceEquals(FocusManager.GetFocusedElement(raiz), esperado) &&
+                Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0,
+                "Foco confirmado sem sobreposições em " + controle);
+            Conferir(leiAberta?.Id == id && paginaLei == pagina, "Foco preserva a lei e a página em " + controle);
             for (int n = 0; n < 3; ++n)
                 AvisarErroInesperado(new System.Runtime.InteropServices.COMException("", unchecked((int)0x8000FFFF)));
             await Aguardar(() => !verificandoLeitura && leiAberta?.Id == id && paginaLei == pagina,
@@ -99,7 +106,7 @@ public sealed partial class MainWindow
         await FocusManager.TryFocusAsync(anterior, FocusState.Keyboard);
         anterior.Select(trecho.Posicao(0), trecho.Posicao(Math.Min(6, trecho.Texto.Length)));
         await Aguardar(() => selecaoNaLei && SelecaoPadronizada().Texto.Length > 0, "Selecionar texto na primeira lei");
-        await ConferirEventoDeLeituraAsync("texto");
+        await ConferirEventoDeLeituraAsync("texto", anterior);
         Conferir(SelecaoPadronizada().Texto.Length > 0, "Preservar a seleção durante o aviso nativo");
         P.ConsultaVisivel = true;
         Conferir(!Faixa.Habilitado(ComandosApp.ArquivoImprimir) && !Faixa.Habilitado(ComandosApp.LegislacaoCopiar) &&
@@ -128,7 +135,7 @@ public sealed partial class MainWindow
         var botao = (Button)topicosNoCartao!.Children[numero];
         await Aguardar(() => botao.IsLoaded, "Botão do artigo disponível");
         Conferir(botao.Focus(FocusState.Keyboard), "Focar o artigo no sumário");
-        await ConferirEventoDeLeituraAsync("botão do artigo");
+        await ConferirEventoDeLeituraAsync("botão do artigo", botao);
         new ButtonAutomationPeer(botao).Invoke();
         await Aguardar(() => trechoAtivo == topicosLei[numero].Alvo && paginaLei == trechoAtivo.Bloco.Pagina, "Ir ao artigo pelo botão");
         Conferir(await AbrirLeiAsync(ids[0]).WaitAsync(TimeSpan.FromSeconds(60)), "Voltar à primeira lei com foco no botão anterior");
