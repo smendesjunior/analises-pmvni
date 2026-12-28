@@ -391,7 +391,8 @@
              IsOpen="False" IsClosable="True" Closed="AoFecharAvisoInternoWhatsApp" MaxWidth="440"
              HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.LiveSetting="Polite">
       <InfoBar.ActionButton>
-        <Button Content="Abrir WhatsApp" Click="AbrirWhatsAppPeloAviso" local:Dicas.Descricao="Mostra as conversas no WhatsApp do Editor."/>
+        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Avancar}" Content="Abrir WhatsApp" Click="AbrirWhatsAppPeloAviso"
+                local:Dicas.Descricao="Mostra as conversas no WhatsApp do Editor."/>
       </InfoBar.ActionButton>
     </InfoBar>
     <!-- Na abertura lenta, acompanha somente a inicialização do visualizador. Não bloqueia o trabalho. -->
