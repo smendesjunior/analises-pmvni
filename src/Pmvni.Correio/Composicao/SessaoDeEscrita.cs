@@ -130,7 +130,11 @@ internal sealed class SessaoDeEscrita : IDisposable
             }
             else
                 await Edicao.SelecionarRemetenteAsync(servicos.Cofre, identidade, vinculo, ct);
+            // A troca de alias pode mudar o certificado, mas não deve desligar
+            // a criptografia escolhida para a mensagem antes de salvá-la.
+            bool cifrar = Edicao.Criptografar;
             Edicao.AplicarSeguranca(seguranca);
+            if (cifrar) Edicao.Criptografar = true;
             Alterar();
             return manteveOriginal;
         }

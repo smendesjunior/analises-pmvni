@@ -47,6 +47,38 @@ public class SessaoDeEscritaTestes
         Assert.False(sessao.Alterada);
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task TrocarAliasMantemCriptografiaEscolhidaEAplicaProtecaoDoNovoRemetente(
+        bool marcada, bool? padraoDoAlias)
+    {
+        using var lab = new LaboratorioComposicao();
+        var servicos = Servicos(lab) with
+        {
+            SegurancaIdentidade = (id, email) => padraoDoAlias is bool padrao
+                ? new SegurancaIdentidade(id, email, false, padrao, "", "Destino", "", false, false) : null
+        };
+        using var sessao = new SessaoDeEscrita(servicos, Nova());
+        var edicao = sessao.Edicao;
+        edicao.AplicarSeguranca(new(conta.Id, edicao.Identidade.Endereco, false, false, "", "Origem", "", false, false));
+        edicao.Criptografar = marcada;
+        var escolha = RemetenteDeEscrita.Listar(servicos.Contas(), conta.Id)[1];
+        await sessao.MudarRemetenteAsync(escolha, default);
+
+        bool cifrar = marcada || padraoDoAlias == true;
+        Assert.Equal(escolha.Identidade, edicao.Identidade);
+        Assert.Equal(padraoDoAlias.HasValue ? "Destino" : null, edicao.Seguranca?.CertificadoCifra);
+        Assert.Equal(cifrar, edicao.Criptografar);
+        using var rascunho = edicao.Montar(rascunho: true);
+        Assert.Equal(cifrar, CamposDeRascunho.Ler(rascunho)!.Criptografar);
+        edicao.Cco = "oculta@teste.invalid";
+        if (cifrar) Assert.Throws<AvisoComposicao>(() => edicao.Conferir());
+        else Assert.Single(edicao.Conferir().Cco);
+    }
+
     [Fact]
     public async Task TrocaDuranteGravacaoPreservaOriginalEUsaContaAssinaturaETransporteEscolhidos()
     {

@@ -56,6 +56,30 @@ public class HerancaAssinaturaTestes
     }
 
     [Fact]
+    public async Task FalhaAoInserirCartaoPreservaTextoEBloqueiaEnvioAteConfirmarMesmoAoReabrir()
+    {
+        using var lab = new LaboratorioComposicao();
+        var conta = LaboratorioComposicao.Conta;
+        using var mensagem = new MensagemEmEdicao(conta) { Para = "destino@editor.invalid", Corpo = new("Mensagem") };
+        var cartao = await CartoesInstitucionais.GuardarAsync(lab.Cofre, "Analista", "Equipe", LaboratorioComposicao.Pixel, default);
+        mensagem.DefinirAssinatura(cartao, await CartoesInstitucionais.AbrirAsync(lab.Cofre, cartao, default));
+        mensagem.FalhaNaAssinatura(new AvisoComposicao("Limite de 48 imagens."));
+        Assert.Null(mensagem.Assinatura);
+        Assert.Empty(mensagem.Arquivos);
+        Assert.True(mensagem.AssinaturaHerdada);
+        Assert.Contains("48 imagens", Assert.Throws<AvisoComposicao>(() => mensagem.Montar(false)).Message);
+        using var rascunho = mensagem.Montar(true);
+        Assert.DoesNotContain(rascunho.BodyParts, parte => parte.ContentType.MimeType == "image/png");
+        using var relido = await RelidoAsync(rascunho);
+        using var retomada = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, null, relido, ModoEscrita.Rascunho, default);
+        Assert.NotNull(retomada.AvisoAssinatura);
+        Assert.Throws<AvisoComposicao>(() => retomada.Montar(false));
+        retomada.DefinirAssinatura(null);
+        using var envio = retomada.Montar(false);
+        Assert.Equal("Mensagem", envio.TextBody);
+    }
+
+    [Fact]
     public async Task CartaoPreservaTamanhoEPngOriginalAoSalvarReabrirEEnviar()
     {
         using var lab = new LaboratorioComposicao();

@@ -527,7 +527,8 @@ public sealed partial class PainelDeEscrita
             Edicao.DefinirAssinatura(selecionado, arquivo, herdada: usarComoPadrao || identidade);
             arquivo = null;
             await AtualizarAssinaturaAsync();
-            Aviso.IsOpen = false;
+            if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
+            else Aviso.IsOpen = false;
         }
         finally
         {

@@ -227,6 +227,13 @@ internal sealed class MensagemEmEdicao : IDisposable
         ConferirImagensDaAssinatura();
     }
 
+    internal void FalhaNaAssinatura(AvisoComposicao? motivo)
+    {
+        DefinirAssinatura(null, herdada: true);
+        AvisoAssinatura = (motivo?.Message ?? "Não foi possível inserir a assinatura.") +
+            " Escolha outra assinatura ou confirme o envio sem assinatura.";
+    }
+
     // Só uma imagem efetivamente presente no documento do RichEdit pode
     // voltar do histórico. Ao montar o MIME ainda é necessário o src correspondente.
     internal ArquivoDaMensagem? ImagemDoEditor(string cid)

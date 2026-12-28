@@ -62,17 +62,19 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         if (edicao.Assinatura == null && divisao == null) return;
         int inicio = FimDoCorpo() ?? Fim;
         int a = Math.Min(Selecao.StartPosition, inicio), b = Math.Min(Selecao.EndPosition, inicio);
-        await edicao.PrepararImagensDaAssinaturaAsync(cofre, ct);
-        assinatura = edicao.Assinatura;
-        herdada = edicao.AssinaturaHerdada;
-        divisao = null;
-        previa = null;
+        ct.ThrowIfCancellationRequested();
         // A remoção, o RTF e a substituição dos marcadores de imagem formam
         // uma única operação de desfazer. As esperas mantêm o painel bloqueado.
         Documento.BeginUndoGroup();
         aplicandoAssinatura = true;
         try
         {
+            await edicao.PrepararImagensDaAssinaturaAsync(cofre, ct);
+            ct.ThrowIfCancellationRequested();
+            assinatura = edicao.Assinatura;
+            herdada = edicao.AssinaturaHerdada;
+            divisao = null;
+            previa = null;
             ComEscrita(() => Documento.GetRange(inicio, Fim).Text = assinatura == null ? "" : "\r\r");
             if (assinatura != null)
             {
@@ -86,13 +88,27 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
                 previa = CapturarTrecho(pos, Fim);
                 if (assinatura.Cid is { } cid) imagensDosCartoes.Add(cid);
             }
-            Selecao.SetRange(a, b);
+        }
+        catch (Exception erro)
+        {
+            // Apague também as marcas de imagem antes de encerrar o grupo.
+            // Desfazer e refazer nunca devem expor o RTF parcialmente inserido.
+            assinatura = null;
+            divisao = null;
+            previa = null;
+            textoDaPrevia = "";
+            herdada = true;
+            edicao.FalhaNaAssinatura(erro as AvisoComposicao);
+            if (inicio < Fim) ComEscrita(() => Documento.GetRange(inicio, Fim).Text = "");
+            if (erro is OperationCanceledException) throw;
+            ct.ThrowIfCancellationRequested();
         }
         finally
         {
             aplicandoAssinatura = false;
             Documento.EndUndoGroup();
         }
+        Selecao.SetRange(a, b);
     }
 
     internal async Task InserirHtmlAsync(string html, bool substituir, CancellationToken ct, (int Inicio, int Fim)? destino = null)

@@ -136,6 +136,36 @@ public sealed partial class PainelDeEscrita
         ConferirCartao(imagem);
         corpoCartao.Document.Redo();
         ConferirCartao(segunda);
+        // O 49º PNG falha após a inserção do RTF. Nem o documento nem o
+        // histórico de refazer podem conservar o marcador temporário da imagem.
+        using var limite = new MensagemEmEdicao(Edicao.Conta) { Corpo = new("Mensagem intacta") };
+        limite.DefinirAssinatura(new("Anterior", "Equipe anterior"));
+        var campoLimite = new RichEditBox();
+        var editorLimite = new EditorNativo(campoLimite, limite, Servicos.Cofre);
+        await editorLimite.PreencherAsync(ct);
+        for (int i = 0; i < 48; i++)
+        {
+            origem.Position = 0;
+            limite.Arquivos.Add(await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "amostra.png",
+                "image/png", ArquivoDaMensagem.NovoCid(), null, ct));
+        }
+        origem.Position = 0;
+        var excedente = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "assinatura.png", "image/png",
+            ArquivoDaMensagem.NovoCid(), null, ct);
+        limite.DefinirAssinatura(new("Novo", "Nova equipe"), excedente, herdada: true);
+        await editorLimite.AplicarAssinaturaAsync(ct);
+        void ConferirFalha()
+        {
+            limite.Corpo = editorLimite.Capturar();
+            using var salvo = limite.Montar(true);
+            if (limite.AvisoAssinatura == null || limite.Assinatura != null || limite.Arquivos.Count != 48 ||
+                salvo.TextBody != "Mensagem intacta" || salvo.HtmlBody?.Contains("PMVNI_", StringComparison.Ordinal) == true)
+                throw new InvalidOperationException("A falha na assinatura alterou o corpo ou deixou um marcador temporário.");
+        }
+        ConferirFalha();
+        campoLimite.Document.Undo();
+        campoLimite.Document.Redo();
+        ConferirFalha();
         await EnsaiarTemaAsync(arquivo, ct);
     }
 

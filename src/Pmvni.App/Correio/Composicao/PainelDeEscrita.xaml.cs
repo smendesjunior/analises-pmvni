@@ -97,6 +97,7 @@ public sealed partial class PainelDeEscrita : UserControl
             try
             {
                 await AguardarEdicaoAsync(ct);
+                Capturar();
                 var contaAnterior = Edicao.Conta;
                 var anterior = Edicao.Assinatura;
                 bool troca = contaAnterior.Id != remetente.ContaId;
