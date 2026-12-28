@@ -388,8 +388,7 @@ public sealed partial class MainWindow
             }
             await Task.Delay(300);
             await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-mudado.png"));
-            var gravar = NosDe(dlg).OfType<Button>().First(b => b.Name == "PrimaryButton");
-            ((IInvokeProvider)new ButtonAutomationPeer(gravar)).Invoke();
+            await GravarPeloBotaoAsync(dlg);
             await edicao.WaitAsync(TimeSpan.FromSeconds(25));
             if (LinhaEscolhida?.ProcessoNormalizado != processo)
                 throw new InvalidOperationException("A lista perdeu o processo selecionado após a gravação.");
@@ -410,7 +409,7 @@ public sealed partial class MainWindow
                 ["Inscrição"] = relida.Coluna(ChaveColuna.Inscricao) is { } ci ? $"{ci.Letra} \"{ci.Titulo}\": {linha.Texto(ChaveColuna.Inscricao)}" : "(sem coluna)",
                 ["colunas"] = relida.Colunas.Count, ["linhas"] = relida.Linhas.Count,
             };
-            _ = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
+            var correcao = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
             dlg = await EsperarDialogoAsync();
             if (dlg is null) return;
             await Task.Delay(900);
@@ -421,9 +420,8 @@ public sealed partial class MainWindow
             if (Caixa("Processo") is { } numero && relida.Linhas.All(l => l.ProcessoNormalizado != "99999/2026"))
             {
                 numero.Text = "99999/2026";
-                await Task.Delay(250);
-                var confirmar = NosDe(dlg).OfType<Button>().Single(b => b.Name == "PrimaryButton");
-                ((IInvokeProvider)new ButtonAutomationPeer(confirmar)).Invoke();
+                await GravarPeloBotaoAsync(dlg);
+                await correcao.WaitAsync(TimeSpan.FromSeconds(25));
                 for (var i = 0; i < 80 && LinhaEscolhida?.ProcessoNormalizado != numero.Text; i++) await Task.Delay(100);
                 if (LinhaEscolhida?.ProcessoNormalizado != "99999/2026") throw new InvalidOperationException("A correção do número perdeu a seleção.");
                 relato["numero_corrigido"] = LinhaEscolhida.ProcessoNormalizado;
@@ -436,6 +434,23 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { relato["excecao"] = e.ToString(); RegistroErros.Gravar("captura.editar-processo", e); }
         finally { Gravar(); }
+
+        static async Task GravarPeloBotaoAsync(ContentDialog dialogo)
+        {
+            // TextChanged, a validação e o botão do template podem atualizar em ciclos diferentes.
+            var limite = Environment.TickCount64 + 5000;
+            do
+            {
+                if (dialogo.IsPrimaryButtonEnabled && NosDe(dialogo).OfType<Button>().SingleOrDefault(
+                    b => b.Name == "PrimaryButton") is { IsLoaded: true, IsEnabled: true } botao)
+                {
+                    ((IInvokeProvider)new ButtonAutomationPeer(botao)).Invoke();
+                    return;
+                }
+                await Task.Delay(50);
+            } while (Environment.TickCount64 < limite);
+            throw new InvalidOperationException("O botão de gravar não foi habilitado após a edição do processo.");
+        }
     }
 
     static void ConferirRodapeDoDialogo(ContentDialog dialogo)
