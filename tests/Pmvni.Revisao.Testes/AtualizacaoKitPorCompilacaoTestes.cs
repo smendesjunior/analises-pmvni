@@ -131,6 +131,85 @@ public sealed class AtualizacaoKitPorCompilacaoTestes : IDisposable
         Assert.Equal(0, chamadas);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Copia_sem_origem_independente_consulta_a_Engenharia_mesmo_com_registro_antigo_do_Codex(bool semFonte)
+    {
+        var copia = Path.Combine(origens.PastaPmvni, "KIT");
+        Gravar(Path.Combine(origens.PastaPmvni, "instalacao.json"),
+            new { modo_kit = "copia", kit_root = copia, fonte = semFonte ? null : Path.Combine(origens.PastaPmvni, "kit") + "\\" });
+        Gravar(Path.Combine(origens.CodexHome, "pmvni-kit.json"), new { kit_root = copia, fonte = copia });
+        Gravar(Path.Combine(copia, "01 - PLUGINS", "plugins", "analise-chatgpt", ".codex-plugin", "plugin.json"),
+            new { version = "1.1.26" });
+        var (fonte, local) = ComponentesDoKit.FonteDoKit(origens);
+        Assert.Equal(copia, local);
+        Assert.Equal(@"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)", fonte);
+    }
+
+    [Theory]
+    [InlineData("local")]
+    [InlineData("espelho")]
+    public void Mestre_preserva_a_propria_origem(string modo)
+    {
+        Gravar(Path.Combine(origens.PastaPmvni, "instalacao.json"),
+            new { modo_kit = modo, kit_root = Fonte, fonte = Fonte });
+        Assert.Equal((Fonte, Fonte), ComponentesDoKit.FonteDoKit(origens));
+    }
+
+    [Fact]
+    public async Task Rele_a_pasta_corrigida_pelo_instalador_antes_de_confirmar_a_entrega()
+    {
+        var registro = Path.Combine(origens.PastaPmvni, "instalacao.json");
+        Gravar(registro, new { modo_kit = "copia", fonte = Fonte, kit_root = Path.Combine(raiz, "antiga") });
+        await ComponentesDoKit.SincronizarEntregaAsync(origens, Controle, Compilacao, plugins, (_, _) =>
+        {
+            Gravar(registro, new { modo_kit = "copia", fonte = Fonte, kit_root = origens.PastaKitPadrao });
+            return Task.CompletedTask;
+        });
+        await Sincronizar();
+        Assert.Equal(0, chamadas);
+    }
+
+    [Fact]
+    public void Uma_terceira_pasta_nos_registros_exige_conferir_o_kit_completo()
+    {
+        var plugin = new LinhaComponente(ComponentesDoKit.AnaliseChatGpt, "1.1.26", "1.1.26",
+            SituacaoComponente.EmDia, "", false);
+        var leitura = new LeituraDoKit([plugin], Fonte, true, origens.PastaKitPadrao, "");
+        JsonArray divergencias = [new JsonObject { ["raiz"] = origens.PastaKitPadrao }];
+        var antiga = Path.Combine(raiz, "antiga");
+        var reparar = ComponentesDoKit.ConferirFontes(plugin, divergencias, leitura, antiga);
+        Assert.Contains(antiga, reparar.Detalhe);
+        Assert.Contains(origens.PastaKitPadrao, reparar.Detalhe);
+        Assert.True(reparar.SoPeloTodos);
+        Assert.False(ComponentesDoKit.ConferirFontes(plugin, divergencias, leitura, Fonte).SoPeloTodos);
+        Assert.True(ComponentesDoKit.ConferirFontes(plugin, [], leitura with { CopiaSemFonte = true }, Fonte).SoPeloTodos);
+    }
+
+    [Theory]
+    [InlineData(SituacaoComponente.Ausente)]
+    [InlineData(SituacaoComponente.NaoVerificado)]
+    public void Reparo_precisa_reencontrar_o_plugin_atualizado(SituacaoComponente estado)
+    {
+        var plugin = new LinhaComponente(ComponentesDoKit.AnaliseChatGpt, "1.1.26", "1.1.30",
+            SituacaoComponente.AtualizacaoDisponivel, "", false);
+        var pedido = ComponentesDoKit.ConferirFontes(plugin, [new JsonObject { ["raiz"] = origens.PastaKitPadrao }]);
+        var leitura = new LeituraDoKit([plugin with { Situacao = estado }], Fonte, true, origens.PastaKitPadrao, "");
+        Assert.Equal("10", ComponentesDoKit.CodigoAposConferencia("0", pedido, leitura));
+    }
+
+    [Fact]
+    public void Reparo_nao_confirma_sucesso_se_o_plugin_continua_na_versao_antiga()
+    {
+        var plugin = new LinhaComponente(ComponentesDoKit.AnaliseChatGpt, "1.1.26", "1.1.30",
+            SituacaoComponente.AtualizacaoDisponivel, "", false);
+        var pedido = ComponentesDoKit.ConferirFontes(plugin, [new JsonObject { ["raiz"] = origens.PastaKitPadrao }]);
+        var leitura = new LeituraDoKit([plugin], Fonte, true, origens.PastaKitPadrao, "");
+        Assert.Equal("10", ComponentesDoKit.CodigoAposConferencia("0", pedido, leitura));
+        Assert.Equal("10", ComponentesDoKit.CodigoAposConferencia("0", null, leitura));
+    }
+
     [Fact]
     public async Task Divergencia_de_fontes_com_plugin_em_dia_atualiza_o_indice_e_a_legislacao()
     {

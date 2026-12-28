@@ -618,7 +618,7 @@ public sealed partial class MainWindow
         try
         {
             var leitura = await ComponentesDoKit.LerAsync(OrigensDoKitDoComputador());
-            string? fontesAnalise = null;
+            string? fontesAnalise = null, raizAnalise = null;
             await LerPecasAsync();
             var provedor = ProvedorDaAnalise;
             var origens = OrigensDoKitDoComputador();
@@ -638,20 +638,23 @@ public sealed partial class MainWindow
                     catch (TimeoutException) { }
                 if (daAnalise && dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
                 {
-                    var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
-                    var raiz = resolucao["fonte"]?["raiz"]?.ToString();
-                    fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
+                    var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKitEfetiva, CancellationToken.None, provedor: provedor);
+                    raizAnalise = resolucao["fonte"]?["raiz"]?.ToString();
+                    fontesAnalise = raizAnalise is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raizAnalise;
                     divergencias = resolucao["diferem"] as JsonArray;
-                    if (raiz is null && resolucao["avisos"] is JsonArray avisos)
+                    if (raizAnalise is null && resolucao["avisos"] is JsonArray avisos)
                         motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
                     fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
                 }
                 var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
-                linhasPlugins.Add(ComponentesDoKit.ConferirFontes(new(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false), divergencias));
+                var linha = new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, leitura.CopiaSemFonte);
+                linhasPlugins.Add(daAnalise && dono == provedor
+                    ? ComponentesDoKit.ConferirFontes(linha, divergencias, leitura, raizAnalise) : linha);
             }
             // 2026-12-06: um cartão por módulo do kit, cada um com o próprio botão.
             var lida = leitura;
             var modelos = await Task.Run(() => ComponentesDoKit.LerModelos(lida.KitLocal, lida.Fonte, lida.FonteAcessivel));
+            if (lida.CopiaSemFonte) modelos = modelos with { SoPeloTodos = true };
             var soffice = ajustes.Soffice;
             var pdf = await Task.Run(() => ComponentesDoKit.LerPdf(soffice));
             var poppler = await Task.Run(() => ComponentesDoKit.LerPoppler(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
@@ -784,7 +787,8 @@ public sealed partial class MainWindow
             var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             nomes.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
             var versao = linha.Instalada is null ? "não instalado"
-                : linha.Situacao == SituacaoComponente.AtualizacaoDisponivel && linha.Disponivel is not null ? linha.Instalada + "  →  " + linha.Disponivel
+                : (linha.Situacao == SituacaoComponente.AtualizacaoDisponivel || linha.FontesDivergentes) &&
+                    ComponentesDoKit.Comparar(linha.Instalada, linha.Disponivel) == SituacaoComponente.AtualizacaoDisponivel ? linha.Instalada + "  →  " + linha.Disponivel
                 : linha.Instalada;
             nomes.Children.Add(new TextBlock { Text = versao, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Style = (Style)recursos["PmvniAjusteAjuda"] });
             Grid.SetColumn(nomes, 1);
@@ -975,7 +979,7 @@ public sealed partial class MainWindow
             using var execucao = processo;
             if (execucao is null)
             {
-                Resultado("1", texto);
+                Resultado(texto == ComponentesDoKit.TextoDoCodigo("41") ? "41" : "1", texto);
                 await VerificarComponentesAsync();
                 return;
             }

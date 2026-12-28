@@ -25,7 +25,7 @@ $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
 if (!(Test-Path -LiteralPath $cfgPath -PathType Leaf) -and $Automatico) { $extras += @('--kit-local', $KitLocal) }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
-    if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {
+    if ($cfg.modo_kit -notin @('local', 'espelho') -and ($cfg.fonte -or $ServidorKit)) {
         # O Editor indica a mesma via oficial que conferiu antes da chamada.
         $fonte = switch ($ServidorKit) {
             'Nome' { '\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)' }

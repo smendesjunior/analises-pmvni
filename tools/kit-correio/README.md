@@ -19,6 +19,8 @@ O botão de importação consulta essa pasta em `PainelDeEscrita.Arquivos.cs`. A
 
 ## Ensaio reproduzível e isolado
 
+Se a própria cópia ficou cadastrada como fonte, a atualização completa busca o kit da Engenharia e guarda os arquivos locais diferentes em %LOCALAPPDATA%\PMVNI\removidos antes de sincronizar. O ensaio também verifica essa reserva e a preservação das origens personalizadas.
+
 Use Windows, PowerShell 7.5 ou superior e Node.js com suporte a módulos ES. Copie somente `instalador.ps1` e `atualizar-indice.mjs` das fontes revisadas para uma pasta em `TEMP`. Defina `$codigo` como o caminho absoluto dessa cópia. Todos os demais arquivos do ensaio são fictícios. O laboratório não lê o kit instalado, perfis ou cartões reais.
 
 ```powershell

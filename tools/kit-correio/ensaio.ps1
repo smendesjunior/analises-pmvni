@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Codigo)
 $ErrorActionPreference = 'Stop'
 $fontes = @{
-    'instalador.ps1' = '3B7136AA374252F80473AC0C2BD98932549E3F24C51F0B3D69B6EE9A49CA0AED'
+    'instalador.ps1' = 'D1003F7E114E0DD902C5D64F6700B448721BF3C1692CF5B909CD4BA7E6691FA0'
     'atualizar-indice.mjs' = '3AEB7114C27C52326F9D6561C7A960241CA6735473AE3315D5A4082428E7092B'
 }
 $temp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
@@ -75,6 +75,7 @@ $erros = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile("$Codigo\instalador.ps1",[ref]$null,[ref]$erros)
 if ($erros) { throw 'Código do instalador inválido.' }
 $funcoes = @('Gravar-Texto','Hash-Arquivo','Gravar-Json','Ler-Json','Normal','Mesmo-Caminho','Kit-Valido',
+    'Fonte-ParaCopia','Reservar-AntesDoReparo',
     'Robocopiar','Texto-IndiceKit','Pasta-ImediataKit','Espelhar','Conferir-ManifestosChatGPT',
     'Indexar-Espelho','Inventario-Igual','Mesmo-ArquivoEspelho','Atualizar-Indice','Sincronizar-Espelho')
 foreach ($nome in $funcoes) {
@@ -101,6 +102,7 @@ function Servidor-Alcancavel([string]$p) { Testar-CaminhoSintetico $p; return $p
 function Pasta-Acessivel([string]$p) { Testar-CaminhoSintetico $p; return [IO.Directory]::Exists($p) }
 function Log {}
 function LogArq {}
+function Etapa {}
 function Executar-Com-Limite([string]$exe,[string[]]$argumentos) {
     if ($exe -ne $node -or $argumentos.Count -ne 1 -or $argumentos[0] -ne "$mestre\$indice\atualizar-indice.mjs") { throw 'Chamada externa não prevista.' }
     $saida = & $node @argumentos
@@ -176,6 +178,17 @@ Inventário de 01/01/2026 com 0 entradas em indice_do_kit.json.
     Conferir-Ensaio ((& $ferramenta @padrao).situacao -eq 'SIMULADO') 'Reconhece referência licenciada sem cópia de PDF'
     [void](Publicar-Sintetico)
     [void](Espelhar $servidorFalso $estacao)
+    $KITL = $estacao
+    $PM = Split-Path -Parent $estacao
+    $BACKUP_DIR = Join-Path $controle 'removidos'
+    $script:MODO_KIT = 'copia'
+    $cadastro = @{modo_kit='copia';kit_root=$estacao;fonte="$estacao\"}
+    Conferir-Ensaio ((Fonte-ParaCopia $cadastro) -eq '\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)') 'Cópia cadastrada como fonte volta à Engenharia'
+    $cadastro.fonte = $servidorFalso
+    Conferir-Ensaio ((Fonte-ParaCopia $cadastro) -eq $servidorFalso) 'Preserva a origem personalizada da estação'
+    $script:MODO_KIT = 'local'
+    Conferir-Ensaio ((Fonte-ParaCopia @{modo_kit='local';fonte=$estacao}) -eq $estacao) 'Kit local mantém a própria origem'
+    $script:MODO_KIT = 'copia'
     $original = Inventario-Sintetico $mestre
     $inspecao = & $fiscal -Kit $estacao -AntesDaTroca
     Conferir-Ensaio ($inspecao.somenteLeitura -and $inspecao.arquivosAnteriores -eq 6 -and $inspecao.hashesConferidos -eq 12 -and
@@ -195,6 +208,9 @@ Inventário de 01/01/2026 com 0 entradas em indice_do_kit.json.
     [IO.File]::SetLastWriteTimeUtc($personalizado,$marca)
     $avulso = "$estacao\06 - COMPLEMENTOS\Notas"
     Gravar-Sintetico "$avulso\anotacao.txt" 'nota fictícia fora da pasta do correio'
+    Reservar-AntesDoReparo $servidorFalso
+    $salvo = @(Get-ChildItem -LiteralPath $BACKUP_DIR -File -Recurse -Filter 'anotacao.txt')
+    Conferir-Ensaio ($salvo.Count -eq 1 -and [IO.File]::ReadAllText($salvo[0].FullName) -eq 'nota fictícia fora da pasta do correio') 'O reparo guarda o arquivo avulso fora da cópia'
     Exigir-Recusa { & $fiscal -Kit $estacao -AntesDaTroca } 'avulso não indexado' 'Arquivo avulso em outra pasta de Complementos detectado antes do MIR'
     [IO.Directory]::Move($avulso,"$raiz\anotacao-reservada")
     Exigir-Recusa { & $ferramenta @padrao -Modo Preparar -Reserva $reserva -IndiceEsperado ('F'*64) } 'índice mudou' 'Simulação defasada impede a troca'

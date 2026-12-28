@@ -47,6 +47,7 @@ public sealed record OrigensDoKit(string CodexHome, string? PastaClaude, string 
 /// <summary>O que o cartão mostra: as linhas, a fonte usada (null = não achada), o kit deste computador e a última execução do instalador do kit.</summary>
 public sealed record LeituraDoKit(IReadOnlyList<LinhaComponente> Linhas, string? Fonte, bool FonteAcessivel, string KitLocal, string TextoTarefa)
 {
+    internal bool CopiaSemFonte { get; init; }
     public string TextoFonte => Fonte is null ? "Fonte do kit não configurada neste computador (falta o pmvni-kit.json do instalador)."
         : FonteAcessivel ? "Versões disponíveis lidas de " + Fonte + "."
         : "Não foi possível verificar as versões disponíveis: a fonte do kit (" + Fonte + ") está fora do alcance agora (fora da rede da Prefeitura?).";
@@ -193,9 +194,24 @@ public static class ComponentesDoKit
     /// <summary>A fonte do kit: no PC do kit mestre (<c>modo_kit</c> espelho ou local no <c>instalacao.json</c>), o próprio kit; nos outros, a
     /// <c>fonte</c> do <c>instalacao.json</c>. O arquivo do Codex pode estar desatualizado depois de uma mudança de pasta:
     /// só completa informações ausentes no registro do instalador da estação.</summary>
-    public static (string? Fonte, string KitLocal) FonteDoKit(OrigensDoKit o)
+    public static (string? Fonte, string KitLocal) FonteDoKit(OrigensDoKit o) => FonteDoKit(o, out _);
+
+    static bool MesmaPasta(string? a, string? b) =>
+        a is not null && b is not null && Path.IsPathFullyQualified(a) && Path.IsPathFullyQualified(b) &&
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+    // Instalar a partir de Documentos\PMVNI\KIT podia registrar a própria cópia como origem.
+    // Nesse caso até a versão antiga parecia atual. O motor publicado corrige os registros.
+    static bool CopiaSemFonte(JsonObject? cfg, string pastaPmvni) =>
+        Texto(cfg, "modo_kit") == "copia" && (Texto(cfg, "fonte") is not { } fonte ||
+            MesmaPasta(fonte, Path.Combine(pastaPmvni, "KIT")) || MesmaPasta(fonte, Texto(cfg, "kit_root")));
+
+    static (string? Fonte, string KitLocal) FonteDoKit(OrigensDoKit o, out bool reparar)
     {
         var cfg = LerJson(Path.Combine(o.PastaPmvni, "instalacao.json"));
+        reparar = CopiaSemFonte(cfg, o.PastaPmvni);
+        if (reparar) return (PorNome, Path.Combine(o.PastaPmvni, "KIT"));
         var kit = LerJson(Path.Combine(o.CodexHome, "pmvni-kit.json"));
         var kitLocal = Texto(cfg, "kit_root") ?? Texto(kit, "kit_root") ?? o.PastaKitPadrao;
         var modo = Texto(cfg, "modo_kit");
@@ -205,13 +221,27 @@ public static class ComponentesDoKit
 
     // O resolvedor compara o índice rápido, o PDM e o Código de Obras. Reinstalar só
     // os plugins não copia esses arquivos, mesmo quando as versões são idênticas.
-    internal static LinhaComponente ConferirFontes(LinhaComponente linha, JsonArray? divergencias)
+    internal static LinhaComponente ConferirFontes(LinhaComponente linha, JsonArray? divergencias,
+        LeituraDoKit? leitura = null, string? emUso = null)
     {
-        if (divergencias is not { Count: > 0 }) return linha;
-        var soFontes = linha.Situacao == SituacaoComponente.EmDia;
-        var locais = string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
-        var aviso = "Há diferenças no índice rápido, no PDM ou no Código de Obras. " +
-            (soFontes ? "Atualize as fontes do kit." : "Atualize o kit completo.") + " Confira a pasta " + locais;
+        var reparar = leitura?.CopiaSemFonte == true;
+        if (!reparar && divergencias is not { Count: > 0 }) return linha;
+        // O módulo modelos só sincroniza a origem registrada e a cópia da estação.
+        // Uma terceira pasta pode vir de um registro antigo do Codex ou Claude.
+        bool Conhecida(string? pasta) => leitura is not null && (MesmaPasta(pasta, leitura.KitLocal) ||
+            MesmaPasta(pasta, leitura.Fonte) || (DaEngenharia(pasta) && DaEngenharia(leitura.Fonte)));
+        var outraPasta = leitura is not null && (!Conhecida(emUso) ||
+            divergencias?.Any(d => !Conhecida(d?["raiz"]?.ToString())) == true);
+        var soFontes = !reparar && !outraPasta && linha.Situacao == SituacaoComponente.EmDia &&
+            (leitura is null || !MesmaPasta(leitura.KitLocal, leitura.Fonte));
+        var aviso = reparar
+            ? "A cópia deste computador está sem uma fonte de atualização válida. Conecte-se à rede da Prefeitura e atualize o kit completo."
+            : "Há diferenças no índice rápido, no PDM ou no Código de Obras. " +
+                (soFontes ? "Atualize as fontes do kit." : "Atualize o kit completo.");
+        if (outraPasta && !reparar) aviso += " Se a pasta escolhida estiver desatualizada, use Padrão em Biblioteca de modelos.";
+        if (emUso is not null) aviso += Environment.NewLine + "A análise usa " + emUso;
+        if (divergencias is { Count: > 0 })
+            aviso += Environment.NewLine + "A outra cópia fica em " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
         return linha with
         {
             Situacao = SituacaoComponente.ComErro,
@@ -225,9 +255,18 @@ public static class ComponentesDoKit
     internal static string CodigoAposConferencia(string codigo, LinhaComponente? pedido, LeituraDoKit? leitura)
     {
         if (codigo != "0") return codigo;
-        if (leitura is null || leitura.Linhas.Any(l => l.FontesDivergentes &&
-            (pedido is null || pedido.SoPeloTodos || pedido.Componente.Parte == Modelos.Parte ||
-             pedido.Componente.Id == l.Componente.Id))) return "10";
+        if (leitura is null) return "10";
+        var completo = pedido is null || pedido.SoPeloTodos;
+        if (completo && leitura.CopiaSemFonte) return "10";
+        if (pedido?.FontesDivergentes == true &&
+            !leitura.Linhas.Any(l => l.Componente.Id == pedido.Componente.Id && l.Situacao == SituacaoComponente.EmDia)) return "10";
+        foreach (var l in leitura.Linhas)
+        {
+            if (!completo && pedido!.Componente.Parte != Modelos.Parte && pedido.Componente.Id != l.Componente.Id) continue;
+            if (l.FontesDivergentes) return "10";
+            if (completo && l.Componente.Origem != OrigemComponente.Correio &&
+                l.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.ComErro) return "10";
+        }
         return codigo;
     }
 
@@ -244,9 +283,11 @@ public static class ComponentesDoKit
         @"\\srv-fileserver" + Engenharia, PorNome, PorIp
     };
 
+    static bool DaEngenharia(string? fonte) => fonte is not null && OrigensEngenharia.Contains(fonte.TrimEnd('\\', '/'));
+
     internal static async Task<string?> FontePublicadaAsync(string? fonte, Func<string, bool>? existe = null)
     {
-        if (fonte is null || !OrigensEngenharia.Contains(fonte.TrimEnd('\\', '/'))) return fonte;
+        if (!DaEngenharia(fonte)) return fonte;
         existe ??= File.Exists;
         foreach (var raiz in new[] { PorNome, PorIp })
         {
@@ -273,7 +314,7 @@ public static class ComponentesDoKit
         ComponentesDaEntrega entrega, Func<string, string, Task> atualizar)
     {
         if (!RegrasAtualizacao.CompilacaoValida(compilacao)) throw new InvalidDataException("Compilação do Editor inválida.");
-        var (fonte, kit) = FonteDoKit(origens);
+        var (fonte, kit) = FonteDoKit(origens, out var reparar);
         bool AntigravityEmDia(string raiz) => entrega.Antigravity is null ||
             VersaoDoPlugin(raiz, "analise-antigravity") == entrega.Antigravity;
         bool PluginsEmDia() => AntigravityEmDia(kit) &&
@@ -288,7 +329,7 @@ public static class ComponentesDoKit
         var arquivo = ArquivoGerado.Caminho(Path.Combine(pastaControle, "kit-compilacao.txt"));
         using var recibo = File.Open(arquivo, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var esperado = Encoding.ASCII.GetBytes(compilacao);
-        if (recibo.Length == esperado.Length)
+        if (!reparar && recibo.Length == esperado.Length)
         {
             var anterior = new byte[esperado.Length];
             recibo.ReadExactly(anterior);
@@ -299,7 +340,8 @@ public static class ComponentesDoKit
         if (!await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
             throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");
         await atualizar(kit, fonte);
-        if (!Compativel(kit) || !PluginsEmDia())
+        (_, kit) = FonteDoKit(origens, out var aindaSemFonte);
+        if (aindaSemFonte || !Compativel(kit) || !PluginsEmDia())
             throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
 
         // Análise em curso, falta de rede e pendências do instalador não confirmam a compilação.
@@ -314,7 +356,7 @@ public static class ComponentesDoKit
     public static async Task<LeituraDoKit> LerAsync(OrigensDoKit o)
     {
         ArgumentNullException.ThrowIfNull(o);
-        var (fonte, kitLocal) = FonteDoKit(o);
+        var (fonte, kitLocal) = FonteDoKit(o, out var reparar);
         var acessivel = false;
         if (fonte is not null)
         {
@@ -329,7 +371,7 @@ public static class ComponentesDoKit
         if (tarefaExiste == true && o.TarefaAtiva is { } ativa)
             try { tarefaAtiva = await Task.Run(ativa).WaitAsync(EsperaDaFonte); } catch (TimeoutException) { }
         var tarefa = await Task.Run(() => TextoDaTarefa(LerTexto(Path.Combine(o.PastaPmvni, "estado.json")), tarefaExiste, tarefaAtiva));
-        return new LeituraDoKit([], fonte, fonte is not null && acessivel, kitLocal, tarefa);
+        return new LeituraDoKit([], fonte, fonte is not null && acessivel, kitLocal, tarefa) { CopiaSemFonte = reparar };
     }
 
     /// <summary>"Última execução do instalador do kit: 21/11/2026 às 10:15 (atualizar) · concluída sem pendências", do <c>estado.json</c> que o
@@ -500,7 +542,15 @@ public static class ComponentesDoKit
         {
             // O instalador em modo cópia usa Documentos\\PMVNI\\KIT mesmo após redirecionar Documentos.
             var cfg = await Task.Run(() => LerJson(Path.Combine(pastaPmvni, "instalacao.json"))).WaitAsync(EsperaDaFonte);
-            if (Texto(cfg, "modo_kit") == "copia") candidatos.Insert(0, Path.Combine(pastaPmvni, "KIT"));
+            if (CopiaSemFonte(cfg, pastaPmvni) ||
+                (linha?.FontesDivergentes == true && Texto(cfg, "modo_kit") == "copia" && DaEngenharia(Texto(cfg, "fonte"))))
+            {
+                // O instalador antigo da cópia continuaria a comparar a pasta com ela mesma.
+                fonte = await FontePublicadaAsync(PorNome);
+                if (fonte is null) return TextoDoCodigo("41");
+                candidatos.Clear();
+            }
+            else if (Texto(cfg, "modo_kit") == "copia") candidatos.Insert(0, Path.Combine(pastaPmvni, "KIT"));
             else if (cfg is null) candidatos.Add(Path.Combine(pastaPmvni, "KIT"));
         }
         if (parte is not null && fonte is not null)
