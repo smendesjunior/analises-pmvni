@@ -6,6 +6,40 @@ let chromium;
 try { ({chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright')); } catch {}
 const cena = pathToFileURL(join(__dirname, '../../src/Pmvni.Imoveis/Visor/cena3d.html')).href;
 
+test('o pacote local desenha uma quadra com árvores e permite navegar após a seleção',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const navegador = await chromium.launch({channel:'msedge',headless:true,args:['--use-angle=swiftshader']});
+    t.after(() => navegador.close());
+    const pagina = await navegador.newPage({viewport:{width:960,height:640},offline:true});
+    const erros = [];
+    pagina.on('pageerror', e => erros.push(e.message));
+    pagina.on('console', m => { if(m.type()==='error') erros.push(m.text()); });
+    await pagina.addInitScript(() => {
+        window.dadosOffline = {
+            ox:0,oy:500,nx:17,ny:17,dx:24,dy:24,
+            terrain:btoa(String.fromCharCode(...new Uint8Array(new Uint16Array(17*17).fill(184).buffer))),
+            roads:[[false,'Rua de teste',[[36,204],[372,204]]]],trees:[[212,212,10],[244,213,15]],
+            buildings:[[901,16,'Cadastro',[[[212,218],[230,218],[230,241],[212,241],[212,218]]]]],
+            districts:[],
+        };
+        window.fetch = async () => ({ok:false});
+    });
+    await pagina.goto(cena);
+    await pagina.waitForFunction(() => window.irLugar || document.getElementById('info').textContent.includes('Falha ao abrir'));
+    assert.equal(await pagina.locator('#info').textContent(),'');
+    const antes = await pagina.evaluate(() => {
+        window.irLugar({utm:[210,293],modelos:[901]},true);
+        return window.centroUtm3d();
+    });
+    const tela = pagina.locator('canvas[tabindex="0"]');
+    await tela.press('ArrowRight');
+    const depois = await pagina.evaluate(() => window.centroUtm3d());
+    assert.notDeepEqual(antes,depois);
+    assert.equal(await tela.evaluate(el => el.getContext('webgl2').getError()),0);
+    assert.deepEqual(erros,[]);
+    await pagina.evaluate(() => window.liberarCena());
+});
+
 test('fechar a vista 3D durante a busca opcional de lugares não inicia um novo contexto de vídeo',
     {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
     const navegador = await chromium.launch({channel:'msedge',headless:true});

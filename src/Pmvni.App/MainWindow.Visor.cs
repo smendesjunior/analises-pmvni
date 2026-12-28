@@ -842,7 +842,7 @@ public sealed partial class MainWindow
                     "/cena3d.html" => (MotorInterface.Html("cena3d.html", DadosVisor.Recurso("cena3d.html")), "text/html; charset=utf-8"),
                     "/municipio3d.json" => (await Task.Run(() => DadosVisor.Municipio3dAsync(pasta)), "application/json"),
                     "/trevos.json" or "/alturas.json" or "/lugares.json" => (DadosVisor.Recurso(caminho[1..]), "application/json; charset=utf-8"),
-                    "/three.min.js" or "/OrbitControls.js" or "/lugares.js" or "/marcos.js" or "/mobiliario.js" or "/espacos.js" or "/detalhes.js"
+                    "/three.min.js" or "/lugares.js" or "/marcos.js" or "/mobiliario.js" or "/espacos.js" or "/detalhes.js"
                         => (DadosVisor.Recurso(caminho[1..]), "text/javascript; charset=utf-8"),
                     "/camadas.json" when camadasVisor.Atual is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,

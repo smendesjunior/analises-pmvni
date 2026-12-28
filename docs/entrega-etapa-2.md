@@ -31,7 +31,7 @@ O nome do arquivo e do `.exe` continua sem acentos (`Editor de Relatorios PMVNI`
   - **Leitor**: páginas em rolagem contínua, "Página N de M", escala (aumentar, diminuir, página inteira, ajustar largura),
     marcadores do PDF, seleção de texto, **Copiar** e **Copiar citação** (“trecho” (título, página N)), pesquisa na lei aberta
     ("k de n") e em todas as leis ("N resultados em K leis", clicar abre na página).
-  - O leitor é o **PDF.js 6.4.299** (Apache-2.0), embutido no executável: **283 arquivos, 4,75 MB** (sha conferido no build). Os PDFs
+  - O leitor **PDF.js 6.5.438** (Apache-2.0) inclui **284 arquivos, 4,75 MB** conferidos por SHA-256 no executável. Os PDFs
     abrem numa área isolada (InPrivate, sem rede, scripts do PDF desligados, links externos não abrem).
 - **Novo relatório** (Relatórios › Novo relatório; desenho §12): o editor é **só o intermediário**. Ele arquiva os anexos na pasta do
   processo pela regra do kit (Documento, Projeto inicial ou reapresentação numa `REVISÃO NN` nova; cópia, nunca move), guarda o
@@ -57,14 +57,14 @@ O nome do arquivo e do `.exe` continua sem acentos (`Editor de Relatorios PMVNI`
 
 ## Como atualizar o PDF.js
 
-1. Trocar a versão exata de `pdfjs-dist` em `web/paginador/package.json` (sem `^`) com `npm install --save-exact pdfjs-dist@<versão>`.
-2. `npm ci` e `npm run build` em `web/paginador` (copia os arquivos usados para `src/Pmvni.Legislacao/web/pdfjs/` e regrava o
-   `VERSAO.json`).
-3. Revisar a diferença do `VERSAO.json` e dos arquivos vendorizados (licenças inclusive).
-4. Atualizar a contagem de arquivos e os bytes esperados (`VERSAO_PDFJS`, `ARQUIVOS_ESPERADOS` e `BYTES_ESPERADOS` em
-   `web/paginador/build.mjs`, que recusa números diferentes), nos testes de `Pmvni.Legislacao.Testes` e no desenho §11.4 (a linha "PDF.js … embutido" do
-   `tools\build-release.ps1` vem do autoteste e se ajusta sozinha).
-5. Rodar `dotnet test` (pelo `tools\build-release.ps1`) e o roteiro (`tools\roteiro-e-esperar.ps1`).
+1. Em `web/paginador`, fixar a versão escolhida com `npm install --save-dev --save-exact pdfjs-dist@<versão>` e executar `npm ci`.
+2. Revisar os arquivos do pacote, inclusive as licenças. Atualizar a versão em `RecursosLegislacao.VersaoPdfJs` e em
+   `web/paginador/build.mjs` (`VERSAO_PDFJS`). Conferir a lista de recursos, a quantidade e os bytes esperados
+   (`ARQUIVOS_ESPERADOS` e `BYTES_ESPERADOS`), os testes de `Pmvni.Legislacao.Testes` e o desenho §11.4.
+3. Executar `npm run typecheck` e `npm run build` em `web/paginador`. A geração valida os totais antes de substituir
+   os arquivos em `src/Pmvni.Legislacao/web/pdfjs/` e regravar o `VERSAO.json`.
+4. Revisar as diferenças e executar `node build.mjs --conferir legislacao` para comparar os recursos e o manifesto com o pacote instalado.
+5. Rodar `python tests/pdf/fluxo_selecao.py` na raiz, `dotnet test` (pelo `tools\build-release.ps1`) e o roteiro (`tools\roteiro-e-esperar.ps1`).
 
 ## O que foi testado
 

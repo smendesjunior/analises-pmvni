@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.18
+
+- O leitor de PDF e a busca em leis usam o PDF.js 6.5.438. Os arquivos do leitor continuam no executável e funcionam sem acesso à internet.
+- O visor 3D de Imóveis usa o Three.js r188 e os controles de navegação da mesma versão. A geração de imagens dos mapas e o banco de dados local também foram atualizados.
+- O Correio recebeu atualizações do banco de dados, da consulta ao diretório e dos fusos horários da agenda. A interface do Editor usa o Windows App SDK 2.7.2, o Win2D 1.4.0 e o novo SDK do WebView2.
+
 ## 9.0.17
 
 - O Editor usa menos memória ao iniciar. Os leitores de relatórios e de leis só abrem quando você escolhe um documento. Fechar o relatório ou sair do CAD sem desenho libera o navegador dessa página.

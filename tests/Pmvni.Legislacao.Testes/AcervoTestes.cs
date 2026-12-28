@@ -849,7 +849,7 @@ public sealed class AcervoTestes : IDisposable
         var no = JsonNode.Parse(gz)!;
         Assert.Equal(1, no["versao_indice"]!.GetValue<int>());
         Assert.Equal(lei.Sha256, no["sha256"]!.GetValue<string>());
-        Assert.Equal("pdf.js 6.4.299", no["leitor"]!.GetValue<string>());
+        Assert.Equal("pdf.js " + RecursosLegislacao.VersaoPdfJs, no["leitor"]!.GetValue<string>());
         Assert.Equal(3, no["paginas"]!.AsArray().Count);
         Assert.Equal("Art. 2º O afastamento frontal mínimo é de 3,00 m.\nArt. 3º A taxa de ocupação máxima é de 60%.", no["paginas"]![1]!.GetValue<string>());
     }

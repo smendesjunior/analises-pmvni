@@ -94,23 +94,23 @@ public sealed partial class MainWindow
         using var leitor = recurso is null ? null : new StreamReader(recurso);
         var texto = new TextBlock
         {
-            Text = """
+            Text = $"""
                 Relatórios, legislação e despachos
-                PDF.js e PdfPig (Apache-2.0), PDFsharp (MIT). O Editor usa o Microsoft Word (ou, sem ele, o LibreOffice) instalado para converter despachos em PDF.
+                PDF.js {Pmvni.Legislacao.RecursosLegislacao.VersaoPdfJs} e PdfPig 0.1.16 (Apache-2.0), PDFsharp 6.2.4 (MIT). O Editor usa o Microsoft Word (ou, sem ele, o LibreOffice) instalado para converter despachos em PDF.
 
                 Imóveis e mapas
-                NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite (MIT), SVG.NET (MS-PL) e Three.js (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
+                NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite e System.Drawing.Common (MIT), SVG.NET (MS-PL) e Three.js com OrbitControls r188 (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
 
                 E-mail · componentes sob a licença MIT
                 MailKit 5.2.0, MimeKit.Core 5.2.0 e MimeKit.Cryptography 5.2.0 · Jeffrey Stedfast · © .NET Foundation and Contributors
                 BouncyCastle.Cryptography 2.7.0 · © 2000–2026 The Legion of the Bouncy Castle Inc.
                 AngleSharp 1.11.4 · © 2013–2027 AngleSharp
                 Ical.Net 5.2.4 · © 2007–2026 ical-org
-                Microsoft.Data.Sqlite 10.0.14, System.DirectoryServices.Protocols 10.0.14, System.Security.Cryptography.Pkcs e ProtectedData · © Microsoft Corporation. All rights reserved.
+                Microsoft.Data.Sqlite 10.0.16, System.DirectoryServices.Protocols 10.0.16, System.Security.Cryptography.Pkcs e ProtectedData · © Microsoft Corporation. All rights reserved.
 
                 E-mail · componentes sob a licença Apache 2.0
-                Noda Time 3.2.2 · Jon Skeet e colaboradores
-                SQLitePCLRaw 2.1.13 · © 2014–2024 SourceGear, LLC
+                Noda Time 3.3.7 · Jon Skeet e colaboradores
+                SQLitePCLRaw 2.1.14 · © 2014–2024 SourceGear, LLC
 
                 Análise de projetos
                 O kit fornece os plugins de análise para ChatGPT, Claude e Antigravity.

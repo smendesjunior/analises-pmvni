@@ -76,7 +76,7 @@ public sealed class LeitorPdfJs : IAsyncDisposable
     public string? UrlAberta => Volatile.Read(ref urlAberta);
 
     /// <summary>Aplica a sandbox ao core de um WebView2 já criado (o controle visível do app), navega para <c>leitor.html</c> e espera
-    /// o <c>pronto</c>, que confirma o PDF.js 6.4.299. Na thread do core, uma vez por core.</summary>
+    /// o <c>pronto</c>, que confirma a versão do PDF.js. Na thread do core, uma vez por core.</summary>
     public static Task<LeitorPdfJs> SobreAsync(CoreWebView2 core, ServidorLegislacao s) => IniciarAsync(core, null, s);
 
     /// <summary>Controller oculto (InPrivate, pela <see cref="FabricaWebView2"/>) sobre a janela <paramref name="janela"/> (testes).</summary>

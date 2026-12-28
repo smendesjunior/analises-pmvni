@@ -152,7 +152,7 @@
        aria-controls="conteudoCena" title="Arraste ou use as setas. Clique duas vezes para restaurar."></div>
  </aside>
 </div>
-<script src="lugares.js"></script><script src="three.min.js"></script><script src="OrbitControls.js"></script>
+<script src="lugares.js"></script><script src="three.min.js"></script>
 <script src="detalhes.js"></script><script src="marcos.js"></script><script src="mobiliario.js"></script><script src="espacos.js"></script><script>
 "use strict";
 window.LugaresVNI?.habilitarLargura(document.querySelector("#paineis aside"),()=>{
@@ -726,10 +726,14 @@ async function iniciar(){
  camadas.rotulos=camadas.logradouros&&camadas.rotulos;
  const {nx,ny,dx,dy}=data;
  const alt=new Uint16Array(Uint8Array.from(atob(data.terrain),c=>c.charCodeAt(0)).buffer);
+ // As texturas locais e os shaders do município já usam os valores da paleta
+ // diretamente na tela. Evite uma segunda conversão dos materiais padrão.
+ THREE.ColorManagement.enabled=false;
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9eef1);
  // MSAA suaviza a silhueta. A resolução extra reduz também o serrilhado dentro
  // dos triângulos (esquadrias, palmeiras, calçamento e marcações muito finas).
  const renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
  function escalaRender(w,h,dpr){
   const nativo=Math.min(2,Math.max(1,dpr));
   return Math.max(nativo,Math.min(2,Math.sqrt(4000000/Math.max(1,w*h))));
@@ -1382,7 +1386,13 @@ async function iniciar(){
  const vegetationBatches=[];
  function groupVegetation(first,second){
   const cells=new Map(),matrix=new THREE.Matrix4(),bounds=new THREE.Box3();
-  for(const obj of [first,second]){if(!obj.geometry.boundingBox)obj.geometry.computeBoundingBox();obj.instanceMatrix.setUsage(THREE.DynamicDrawUsage)}
+  for(const obj of [first,second]){
+   // A seleção por célula já descarta o que está fora da câmera. A esfera
+   // automática do primeiro quadro fica obsoleta quando as instâncias mudam.
+   obj.frustumCulled=false;
+   if(!obj.geometry.boundingBox)obj.geometry.computeBoundingBox();
+   obj.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
   for(let i=0;i<first.count;i++){
    first.getMatrixAt(i,matrix);
    const key=Math.floor(matrix.elements[12]/160)+','+Math.floor(matrix.elements[14]/160);
@@ -1416,7 +1426,12 @@ async function iniciar(){
     n++;
    }
    for(const obj of batch.objects){
-    obj.count=n;obj.instanceMatrix.updateRange.count=n*16;if(n)obj.instanceMatrix.needsUpdate=true;
+    obj.count=n;
+    if(n){
+     obj.instanceMatrix.clearUpdateRanges();
+     obj.instanceMatrix.addUpdateRange(0,n*16);
+     obj.instanceMatrix.needsUpdate=true;
+    }
    }
   }
  }
@@ -2043,7 +2058,8 @@ async function iniciar(){
   }
   render();
  }
- const light=new THREE.DirectionalLight(0xfff7eb,.50);light.position.set(-2,4,-2);scene.add(light,new THREE.HemisphereLight(0xf5f8ff,0xe5e0d5,.68));
+ // Desde a r155 a irradiância das luzes não recebe mais o fator π implícito.
+ const light=new THREE.DirectionalLight(0xfff7eb,.50*Math.PI);light.position.set(-2,4,-2);scene.add(light,new THREE.HemisphereLight(0xf5f8ff,0xe5e0d5,.68*Math.PI));
  const overlay=document.createElement('canvas');overlay.style.cssText='position:fixed;inset:0;pointer-events:none';overlay.setAttribute('aria-hidden','true');document.body.insertBefore(overlay,document.getElementById('paineis'));const pen=overlay.getContext('2d');
  const paineis=document.querySelectorAll('#paineis > *');
  if(plataformas.some(p=>p.length&&!p[0].medido))
@@ -2334,7 +2350,7 @@ async function iniciar(){
  });
  for(const detalhe of document.querySelectorAll('#paineis details'))detalhe.addEventListener('toggle',render);
  const observador=new ResizeObserver(resize);observador.observe(document.getElementById('paineis'));
- // O Three r128 registra ouvintes nos buffers ao enviá-los à GPU. Desvincular
+ // O Three registra ouvintes nos buffers ao enviá-los à GPU. Desvincular
  // os recursos do contexto perdido antes de reenviar os mesmos dados locais.
  function liberarGPU(definitivo){
   atualizarMobiliario?.liberar?.();

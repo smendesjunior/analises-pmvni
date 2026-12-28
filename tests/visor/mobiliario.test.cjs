@@ -94,12 +94,18 @@ test('Abrigo exige cadastro explícito e quatro apoios com terreno, placa depend
 test('O nível de detalhe, a camada e o frustum limitam as instâncias sem reenviar matrizes iguais', ()=>{
     const { grupo, scene, quadro } = montar([sinal('S-14'),parada(true),sinal('R-1',40)]);
     assert.equal(grupo('placas').count,1);
+    const matriz = grupo('placas').instanceMatrix;
+    const celula = grupo('placas').geometry.getAttribute('celula');
+    assert.deepEqual(matriz.updateRanges,[{start:0,count:16}]);
+    assert.deepEqual(celula.updateRanges,[{start:0,count:2}]);
     const versao = grupo('placas').instanceMatrix.version;
     quadro(20);
     assert.equal(grupo('placas').instanceMatrix.version,versao);
     quadro(250);
     assert.equal(grupo('bancos').visible,false);
     assert.equal(grupo('placas').count,2);
+    assert.deepEqual(matriz.updateRanges,[{start:0,count:32}]);
+    assert.deepEqual(celula.updateRanges,[{start:0,count:4}]);
     quadro(505);
     assert.equal(grupo('placas').visible,false);
     assert.equal(grupo('abrigos').visible,true);

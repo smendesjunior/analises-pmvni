@@ -284,7 +284,15 @@ test('correção do índice da 6.8.0 não abre leitor de PDF nem dispara suítes
 test('JS gerado acompanha o grupo de fontes alterado', () => {
     assert.deepEqual(plano('web/paginador/src/legislacao/leitor.ts').bundles,['legislacao']);
     assert.deepEqual(plano('web/paginador/src/folhas.ts').bundles,['paginador']);
-    assert.deepEqual(plano('web/paginador/build.mjs').bundles,['paginador','legislacao']);
+    assert.deepEqual(plano('web/paginador/build.mjs').bundles,['paginador','legislacao','three']);
+    assert.deepEqual(plano('web/paginador/package-lock.json').bundles,['paginador','legislacao','three']);
+    for (const fonte of ['web/paginador/build-three.mjs','web/paginador/src/visor/three.js',
+        'src/Pmvni.Imoveis/Visor/three.min.js','src/Pmvni.Imoveis/Visor/three-LICENSE.txt']) {
+        const p = plano(fonte);
+        assert.deepEqual(p.bundles,['three'], fonte);
+        assert.ok(p.node.includes('tests/visor/ciclo3d.test.cjs'), fonte);
+        assert.ok(p.node.includes('tests/visor/palmeiras.test.cjs'), fonte);
+    }
     assert.deepEqual(plano('src/Pmvni.App/Recursos/pdf.js').bundles,[]);
 });
 

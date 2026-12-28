@@ -1,9 +1,11 @@
 // 1) Empacota src/index.ts em um IIFE para o Chromium do WebView2 e grava o resultado como recurso embutido do projeto C#.
 // 2) Legislacao (Etapa 2, Tarefa 17): empacota src/legislacao/extrator.ts (ESM, sem empacotar o pdf.js: o codigo usa
-//    globalThis.pdfjsLib) em src/Pmvni.Legislacao/web/extrator.js e vendoriza os 283 arquivos de pdfjs-dist em
+//    globalThis.pdfjsLib) em src/Pmvni.Legislacao/web/extrator.js e vendoriza os arquivos de pdfjs-dist em
 //    src/Pmvni.Legislacao/web/pdfjs/, com o VERSAO.json (versao, licenca e sha256 de cada arquivo).
 // 3) Legislacao (Tarefa 18): empacota src/legislacao/leitor.ts (ESM) em src/Pmvni.Legislacao/web/leitor.js.
+// 4) Visor 3D: empacota Three.js e OrbitControls para o WebView2 e para os testes Node.
 import { build } from 'esbuild';
+import { empacotarThree } from './build-three.mjs';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -65,9 +67,9 @@ await empacotar({
 });
 
 // ---- Legislacao: PDF.js vendorizado ----
-const VERSAO_PDFJS = '6.4.299';
-const ARQUIVOS_ESPERADOS = 283; // desenho §11.4, medido em 15/11/2026 na listagem publicada do pacote
-const BYTES_ESPERADOS = 4_754_750;
+const VERSAO_PDFJS = '6.5.438';
+const ARQUIVOS_ESPERADOS = 284; // desenho §11.4, medido em 27/12/2026 no pacote publicado
+const BYTES_ESPERADOS = 4_750_666;
 
 async function listar(raiz, relativo) {
   const pasta = path.join(raiz, relativo);
@@ -93,27 +95,41 @@ async function vendorizarPdfJs() {
     'wasm/openjpeg.wasm', 'wasm/jbig2.wasm', 'wasm/qcms_bg.wasm',
   ];
   for (const pasta of ['web/images', 'standard_fonts', 'cmaps', 'iccs']) arquivos.push(...(await listar(origem, pasta)));
-  arquivos.push(...(await readdir(path.join(origem, 'wasm'))).filter((n) => n.startsWith('LICENSE')).map((n) => `wasm/${n}`));
+  // O QuickJS fica de fora, inclusive as duas licencas exclusivas dele na distribuicao 6.5.
+  for (const modulo of ['OPENJPEG', 'JBIG2', 'QCMS'])
+    arquivos.push(`wasm/LICENSE_${modulo}`, `wasm/LICENSE_PDFJS_${modulo}`);
   arquivos.sort();
 
   const destino = path.join(raizLegislacao, 'pdfjs');
-  await rm(destino, { recursive: true, force: true });
   const shas = {};
   let bytes = 0;
   for (const rel of arquivos) {
     const conteudo = await readFile(path.join(origem, rel));
     bytes += conteudo.length;
     shas[rel] = createHash('sha256').update(conteudo).digest('hex');
-    await mkdir(path.dirname(path.join(destino, rel)), { recursive: true });
-    await cp(path.join(origem, rel), path.join(destino, rel));
+    if (conferir && !conteudo.equals(await readFile(path.join(destino, rel))))
+      throw new Error('Arquivo diferente de pdfjs-dist: ' + rel);
   }
   if (arquivos.length !== ARQUIVOS_ESPERADOS || bytes !== BYTES_ESPERADOS) {
     throw new Error(`pdfjs-dist ${VERSAO_PDFJS}: ${arquivos.length} arquivos e ${bytes} bytes; o desenho espera ${ARQUIVOS_ESPERADOS} e ${BYTES_ESPERADOS}. Confira o que mudou no pacote antes de mexer nesses numeros.`);
   }
   const versao = { pacote: 'pdfjs-dist', versao: pacote.version, licenca: pacote.license, arquivos: shas };
-  await writeFile(path.join(destino, 'VERSAO.json'), JSON.stringify(versao, null, 2) + '\n', 'utf8');
+  const manifesto = JSON.stringify(versao, null, 2) + '\n';
+  if (conferir) {
+    if (manifesto !== await readFile(path.join(destino, 'VERSAO.json'), 'utf8'))
+      throw new Error('VERSAO.json diferente de pdfjs-dist.');
+    console.log(`Conferido em memória: pdfjs-dist ${pacote.version}, ${arquivos.length} arquivos, ${bytes} bytes`);
+    return;
+  }
+  await rm(destino, { recursive: true, force: true });
+  for (const rel of arquivos) {
+    await mkdir(path.dirname(path.join(destino, rel)), { recursive: true });
+    await cp(path.join(origem, rel), path.join(destino, rel));
+  }
+  await writeFile(path.join(destino, 'VERSAO.json'), manifesto, 'utf8');
   console.log(`  pdfjs-dist ${pacote.version}: ${arquivos.length} arquivos, ${bytes} bytes -> ${path.relative(path.resolve(aqui, '../..'), destino)}`);
   await stat(path.join(destino, 'VERSAO.json'));
 }
 
-if (!conferir) await vendorizarPdfJs();
+if (!conferir || process.argv.includes('legislacao')) await vendorizarPdfJs();
+if (!conferir || process.argv.includes('three')) await empacotarThree({ conferir });

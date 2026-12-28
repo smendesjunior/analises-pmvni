@@ -41,6 +41,7 @@ var Paginador = (() => {
       super(mensagem);
       this.codigo = codigo;
     }
+    codigo;
   };
   var posicao = (caminho, deslocamentoTexto = null, linha = null, forcada = false) => ({ caminho, deslocamentoTexto, linha, forcada });
   var INICIO_DO_FLUXO = posicao([0]);
@@ -178,7 +179,7 @@ var Paginador = (() => {
       setTimeout(fim, 100);
     });
   }
-  var ESGOTADO = Symbol("esgotado");
+  var ESGOTADO = /* @__PURE__ */ Symbol("esgotado");
   function comLimite(p, ms) {
     return Promise.race([p, new Promise((ok) => setTimeout(() => ok(ESGOTADO), Math.max(0, ms)))]);
   }

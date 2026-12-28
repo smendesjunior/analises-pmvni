@@ -575,7 +575,7 @@ num WebView2 oculto com a mesma sandbox do leitor (§11.4), **uma vez** ao anexa
 faltar, se o sha não bater ou se `versao_indice` mudar (por exemplo, depois de o Recriar PC devolver só os PDFs), em
 segundo plano ao abrir o módulo, com o selo "Preparando a pesquisa…" na linha.
 
-`<sha>.texto.json.gz` = gzip de `{ "versao_indice": 1, "sha256": "…", "leitor": "pdf.js 6.4.299", "paginas": ["…", "…"] }`
+`<sha>.texto.json.gz` = gzip de `{ "versao_indice": 1, "sha256": "…", "leitor": "pdf.js 6.5.438", "paginas": ["…", "…"] }`
 (uma string por página; página sem texto = `""`). Página "com texto" = tem ao menos uma letra ou dígito. Nenhuma página com
 texto ⇒ **"Sem texto pesquisável"** (no Ajustes, na lista do módulo e numa InfoBar no leitor: "Este PDF não tem texto
 pesquisável: a pesquisa e a cópia de texto não funcionam nele."). **Sem OCR, nunca texto inventado.** Parte das páginas sem
@@ -597,16 +597,17 @@ Trilho: Relatórios, Despachos, Processos, **Legislação**, Ajustes. Tela:
 - **Rodapé**: "Página [N] de M" (caixa numérica; Enter vai; valor fora do intervalo é ajustado ao limite), ◂ ▸ e a escala
   ("125%").
 
-PDF.js: **pdfjs-dist 6.4.299** (publicado em 03/10/2026; Apache-2.0), versão exata no `package.json` (sem `^`) e no
-`package-lock.json` com integridade; os arquivos usados são **vendorizados** no repositório (`src/Pmvni.Legislacao/web/pdfjs/`,
-na mesma estrutura de pastas do pacote, com `VERSAO.json` = versão, licença e sha256 de cada arquivo) e embutidos no
-executável como recursos. Entram 283 arquivos, **4.754.750 bytes (≈ 4,75 MB antes da compressão do single-file)**:
+O Editor inclui o [PDF.js 6.5.438](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438) (01/11/2026, Apache-2.0).
+O `package.json` fixa a versão exata do `pdfjs-dist` e o `package-lock.json` registra a integridade do pacote.
+Os arquivos em `src/Pmvni.Legislacao/web/pdfjs/` seguem a estrutura original. O `VERSAO.json` registra a versão,
+a licença e o SHA-256 de cada arquivo. O executável incorpora 284 arquivos, **4.750.666 bytes (≈ 4,75 MB antes da compressão)**.
+Os recursos incluem
 `build/pdf.min.mjs`, `build/pdf.worker.min.mjs`, `web/pdf_viewer.mjs`, `web/pdf_viewer.css` e `web/images/`,
 `standard_fonts/`, `cmaps/`, `iccs/`, `wasm/openjpeg.wasm`, `wasm/jbig2.wasm`, `wasm/qcms_bg.wasm` e **todos os arquivos de
-licença** (`LICENSE` do pdf.js, `LICENSE_FOXIT`, `LICENSE_LIBERATION`, licenças do OpenJPEG, JBIG2, QCMS e do ICC).
-Ficam fora: o leitor completo do Firefox (`web/viewer.*`), o `quickjs-eval` (sandbox de JavaScript dos PDFs), os
+licença** dos componentes distribuídos (`LICENSE` do pdf.js, `LICENSE_FOXIT`, `LICENSE_LIBERATION`, licenças do OpenJPEG, JBIG2, QCMS e do ICC).
+Ficam fora o leitor completo do Firefox (`web/viewer.*`), o `quickjs-eval` (sandbox de JavaScript dos PDFs), os
 `*_nowasm_fallback.js` (o WebView2 tem WebAssembly), as versões não minificadas e os `.map`. Ajuda › Sobre mostra "PDF.js
-6.4.299 (Apache-2.0)" e o texto da licença.
+6.5.438 (Apache-2.0)" e o texto da licença.
 
 Segurança (o modelo da Etapa 1, com host próprio):
 - WebView2 **InPrivate** pela `FabricaWebView2`; as configurações da `Seguranca` (menus padrão, preenchimento e senhas

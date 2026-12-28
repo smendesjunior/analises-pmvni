@@ -113,8 +113,8 @@ const regras = [
     [/Pmvni\.Legislacao\/MensagensAnexo/, 'pdfjs', {Legislacao:/VerificacaoPdf|Acervo/, Revisao:/ListaLegislacao/,Web:/MensagensLegislacao/}],
     [/Pmvni\.Revisao\/ReferenciasCruzadas/, 'edicao',
         {Revisao:/ReferenciasCruzadas|Figuras|LinhasTabela|Pacote|ComandosTestes/,Web:/FigurasSessao|Recomposicao/}],
-    [/\/(?:Visor\/|MainWindow\.Visor|.*cena3d|alturas\.json)/i, '', {Imoveis:/Visor|Mobilidade|TrechosLogradouro|Rotulagem|Cotas|Inscricoes|Vinculo|Sobreposicao/, Revisao:/AjustesVisor/},
-        /(?:cobertura3d|relevo-viario|visor-geometria|\/visor\/.*(?:mapa|3d|lugares|materiais|marcos|mobiliario|espacos|detalhes))/i],
+    [/\/(?:Visor\/|MainWindow\.Visor|.*cena3d|alturas\.json)|^web\/paginador\/(?:package.*\.json|build(?:-three)?\.mjs)/i, '', {Imoveis:/Visor|Mobilidade|TrechosLogradouro|Rotulagem|Cotas|Inscricoes|Vinculo|Sobreposicao/, Revisao:/AjustesVisor/},
+        /(?:cobertura3d|relevo-viario|visor-geometria|\/visor\/.*(?:mapa|3d|lugares|materiais|marcos|mobiliario|espacos|detalhes|palmeiras))/i],
     [/\/(?:MainWindow\.(?:Bci|Mapa)|MapaLocalizacao|MapaSvg|MobilidadePmu|RelatorioHtml|DadosBci|MapaAusente|MotorMapa)/i, '',
         {Imoveis:/Mapa|Mobilidade|DadosBci|Relatorio|QuadroDoTerreno|Cotas|Rotulagem|Inscricoes|Vinculo/, Revisao:/Bci|Mapa|Terreno/, Agentes:/Mapa/}],
     [/PaginaImoveis|MainWindow\.Imoveis|TerrenoNoMapa|MapaDaJanela|MapaDoRelatorio|MapaParaAnalise|LinhaDoMapa/i, 'comandos',
@@ -137,7 +137,7 @@ const regras = [
     [/\/(?:.*Relatorios?\.|.*Edicao|.*JanelaGrupo|.*Revisao\.cs|TextoEditado|TextosRevisados|.*Campo.*\.cs|IaAjusteTexto|.*Figura)/i,
         'edicao', {Revisao:/JanelaGrupo|TextosDoRelatorio|IaAjusteTexto|IaRevisao|Figuras|CapaEditavel|InteracaoFigura|PainelPropriedades/,
             Web:/EdicaoTela|TextosDoRelatorio|FigurasSessao/}, /edicao|relatorio/i],
-    [/Pmvni\.Composicao\/(?:ModeloOficial|Molde|Kit|RelatorioRenderer)|Pmvni\.Composicao\.Web\/|^web\/paginador\/(?!src\/legislacao)/i,
+    [/Pmvni\.Composicao\/(?:ModeloOficial|Molde|Kit|RelatorioRenderer)|Pmvni\.Composicao\.Web\/|^web\/paginador\/(?!src\/(?:legislacao|visor)\/|build-three\.mjs)/i,
         'edicao', {Composicao:/Modelo|Molde|RelatorioRenderer|Kit/, Web:/Paginador|CorrecoesDoModelo|Recomposicao|EdicaoTela|TextosDoRelatorio|Ponte|Exportacao/,
             Revisao:/Atalhos|TextosDoRelatorio|CabecalhoRodape/}, /relatorio|modelo/i],
     [/^web\/paginador\/(?:package.*\.json|build\.mjs)/i, 'pdfjs', {Legislacao:/Recursos/,Web:/Legislacao|ExtratorPdf/}],
@@ -258,10 +258,12 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
         }
     }
     const bundles = [];
-    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?!src\/legislacao\/)|^src\/Pmvni\.Composicao\.Web\/web\/paginador\.js/.test(f)))
+    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?!src\/(?:legislacao|visor)\/|build-three\.mjs)|^src\/Pmvni\.Composicao\.Web\/web\/paginador\.js/.test(f)))
         bundles.push('paginador');
-    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
+    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|(?!build-three\.mjs)[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
+    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/visor\/|package.*\.json|build(?:-three)?\.mjs)|^src\/Pmvni\.Imoveis\/Visor\/three(?:\.min\.js|-LICENSE\.txt)$/.test(f)))
+        bundles.push('three');
     const janelas = [];
     const janelaAprendizado = /^src\/Pmvni\.(?:Revisao\/Aprendizado\/|Agentes\/(?:AprendizadoDaExecucao|MonitorAnaliseChatGpt|PrevisaoDoPlugin|IndicadoresPorVersao)\.cs|App\/(?:MainWindow\.(?:Conhecimento|HistoricoDasRevisoes|CapturaAprendizado|Aprendizado|NovoRelatorio|JanelaGrupo)\.cs|Paginas\/Pagina(?:Ajustes|Relatorios|NovoRelatorio)\.|Logica\/(?:FluxoNovoRelatorio|TextosDoAprendizado)\.cs))/u;
     if (completa || !base || arquivos.some(f => janelaAprendizado.test(f))) {

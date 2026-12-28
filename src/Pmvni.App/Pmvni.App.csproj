@@ -29,8 +29,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.9.0" PrivateAssets="all"
                       Condition="'$(AuditarWinUI)' == 'true'" />
     <ProjectReference Include="..\Pmvni.Correio\Pmvni.Correio.csproj" />
-    <!-- Brilho arco-íris de "trabalhando" (2026-11-17): o desfoque das máscaras, como no WinStatusBar (mesma versão). -->
-    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
+    <!-- Brilho arco-íris de "trabalhando" (2026-11-17): o desfoque das máscaras, como no WinStatusBar. -->
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <ProjectReference Include="..\Pmvni.Composicao.Web\Pmvni.Composicao.Web.csproj" />
     <ProjectReference Include="..\Pmvni.Revisao\Pmvni.Revisao.csproj" />
     <ProjectReference Include="..\Pmvni.Agentes\Pmvni.Agentes.csproj" />

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Pmvni.Web.Testes;
 
-/// <summary>Extração de texto com o PDF.js 6.4.299 real, num WebView2 oculto (controller InPrivate sobre a janela oculta do
+/// <summary>Extração de texto com o PDF.js embutido, num WebView2 oculto (controller InPrivate sobre a janela oculta do
 /// <see cref="HostOculto"/>), com PDFs fictícios gerados no próprio teste. Os dados do WebView2 vão para tests\saida\dados.</summary>
 public sealed class ExtratorPdfJsTestes : IAsyncLifetime
 {

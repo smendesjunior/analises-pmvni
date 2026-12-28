@@ -67,7 +67,7 @@ public static class MapaParaAnalise
 
     public static byte[] ImagemPng(MapaGerado mapa)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("A imagem cartográfica requer o Windows.");
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1)) throw new PlatformNotSupportedException("A imagem cartográfica requer o Windows.");
         // O rasterizador ignora paint-order. Pinte o halo por baixo das letras apenas na cópia para impressão.
         var desenho = XDocument.Parse(mapa.Svg);
         foreach (var texto in desenho.Descendants().Where(e => (string?)e.Attribute("paint-order") == "stroke").ToList())
@@ -88,7 +88,7 @@ public static class MapaParaAnalise
 
     public static void RasterizarVista(string entrada, string saida)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1)) throw new PlatformNotSupportedException();
         if (!string.Equals(Path.GetExtension(entrada), ".svg", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(Path.GetExtension(saida), ".png", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Uso: --rasterizar-vista <desenho.svg> <imagem.png>");

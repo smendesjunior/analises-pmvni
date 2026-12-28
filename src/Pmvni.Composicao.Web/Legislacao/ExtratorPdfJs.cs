@@ -68,7 +68,7 @@ public sealed class ExtratorPdfJs : IExtratorPdf, IExtratorFiguras, IAsyncDispos
 
     /// <summary>Cria o controller oculto (InPrivate) sobre a janela <paramref name="janela"/>, aplica a sandbox, abre
     /// <c>https://leg.pmvni.invalid/extrator.html</c> (a única navegação permitida) e espera o <c>pronto</c> da página, que confirma
-    /// o PDF.js 6.4.299. Na thread do <paramref name="ambiente"/> (com contexto de sincronização).</summary>
+    /// a versão do PDF.js. Na thread do <paramref name="ambiente"/> (com contexto de sincronização).</summary>
     public static async Task<ExtratorPdfJs> CriarAsync(CoreWebView2Environment ambiente, nint janela, ServidorLegislacao s)
     {
         ArgumentNullException.ThrowIfNull(ambiente);

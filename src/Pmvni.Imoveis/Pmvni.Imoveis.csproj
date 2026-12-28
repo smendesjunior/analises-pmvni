@@ -9,8 +9,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Svg" Version="3.4.8" />
+    <!-- Rasterização das plantas em MapaParaAnalise no Windows. -->
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
     <PackageReference Include="NetTopologySuite" Version="2.6.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <InternalsVisibleTo Include="Pmvni.Imoveis.Testes" />
   </ItemGroup>
   <ItemGroup>
@@ -20,7 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Visualizador QGIS (2026-11-28): a página do mapa navegável, um HTML só (estilo e script dentro), sem bibliotecas externas. -->
-    <EmbeddedResource Include="Visor\cena3d.html;Visor\municipio3d.json;Visor\three.min.js;Visor\OrbitControls.js;Visor\three-LICENSE.txt" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Visor\cena3d.html;Visor\municipio3d.json;Visor\three.min.js;Visor\three-LICENSE.txt" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Visor\visor.html" LogicalName="visor.html" />
     <EmbeddedResource Include="Visor\trevos.json;Visor\alturas.json" LogicalName="%(Filename)%(Extension)" />
     <!-- Relatório da zona (2026-12-17): o que o PDM diz de cada zona, aberto pela tag do mapa (ZonasPdm). -->

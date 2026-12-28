@@ -9,7 +9,7 @@ namespace Pmvni.Legislacao;
 /// subpastas; aqui tudo vira <c>/</c>).</summary>
 public static class RecursosLegislacao
 {
-    public const string VersaoPdfJs = "6.4.299";
+    public const string VersaoPdfJs = "6.5.438";
 
     static readonly Assembly Montagem = typeof(RecursosLegislacao).Assembly;
     static readonly Lazy<Dictionary<string, string>> Nomes = new(() =>

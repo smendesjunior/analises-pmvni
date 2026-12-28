@@ -11,16 +11,16 @@ public sealed class RecursosTestes
     [Fact]
     public void pdfjs_vendorizado_e_o_da_versao()
     {
-        Assert.Equal("6.4.299", RecursosLegislacao.VersaoPdfJs);
+        Assert.Equal("6.5.438", RecursosLegislacao.VersaoPdfJs);
         var versao = JsonNode.Parse(Texto(RecursosLegislacao.Ler("pdfjs/VERSAO.json")!))!;
         Assert.Equal("pdfjs-dist", versao["pacote"]!.GetValue<string>());
-        Assert.Equal("6.4.299", versao["versao"]!.GetValue<string>());
+        Assert.Equal(RecursosLegislacao.VersaoPdfJs, versao["versao"]!.GetValue<string>());
         Assert.Equal("Apache-2.0", versao["licenca"]!.GetValue<string>());
-        Assert.Equal(283, versao["arquivos"]!.AsObject().Count);
-        Assert.Equal(283, RecursosLegislacao.ShaPdfJs.Count);
+        Assert.Equal(284, versao["arquivos"]!.AsObject().Count);
+        Assert.Equal(284, RecursosLegislacao.ShaPdfJs.Count);
         Assert.True(RecursosLegislacao.ConferirPdfJs(out var divergentes), string.Join("; ", divergentes));
         Assert.Empty(divergentes);
-        Assert.Equal(4_754_750, RecursosLegislacao.BytesPdfJs);
+        Assert.Equal(4_750_666, RecursosLegislacao.BytesPdfJs);
 
         Assert.Contains("Apache License", Texto(RecursosLegislacao.Ler("pdfjs/LICENSE")!));
         Assert.NotNull(RecursosLegislacao.Ler("pdfjs/standard_fonts/LICENSE_FOXIT"));
@@ -70,18 +70,22 @@ public sealed class RecursosTestes
         Assert.Contains("pdfjsLib", js);
     }
 
-    [Fact]
-    public void pacote_npm_fixado_sem_intervalo()
+    [Theory]
+    [InlineData("pdfjs-dist", RecursosLegislacao.VersaoPdfJs)]
+    [InlineData("three", "0.188.0")]
+    [InlineData("esbuild", "0.28.2")]
+    [InlineData("typescript", "7.1.2")]
+    public void pacote_npm_fixado_sem_intervalo(string nome, string versao)
     {
         var pacote = JsonNode.Parse(File.ReadAllText(Fonte("web/paginador/package.json")))!;
-        Assert.Equal("6.4.299", pacote["devDependencies"]!["pdfjs-dist"]!.GetValue<string>());
+        Assert.Equal(versao, pacote["devDependencies"]![nome]!.GetValue<string>());
 
         var trava = JsonNode.Parse(File.ReadAllText(Fonte("web/paginador/package-lock.json")))!;
-        var entrada = trava["packages"]!["node_modules/pdfjs-dist"]!;
-        Assert.Equal("6.4.299", entrada["version"]!.GetValue<string>());
+        var entrada = trava["packages"]!["node_modules/" + nome]!;
+        Assert.Equal(versao, entrada["version"]!.GetValue<string>());
         Assert.StartsWith("sha512-", entrada["integrity"]!.GetValue<string>());
         // A raiz da árvore também registra a versão exata.
-        Assert.Equal("6.4.299", trava["packages"]![""]!["devDependencies"]!["pdfjs-dist"]!.GetValue<string>());
+        Assert.Equal(versao, trava["packages"]![""]!["devDependencies"]![nome]!.GetValue<string>());
     }
 
     static string Texto(byte[] b) => System.Text.Encoding.UTF8.GetString(b);

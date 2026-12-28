@@ -349,8 +349,11 @@ globalThis.MobiliarioVNI=(()=>{
     }
     mesh.count=n;mesh.visible=n>0;
     if(alterado){
-     mesh.instanceMatrix.updateRange.count=n*16;mesh.instanceMatrix.needsUpdate=true;
-     if(celula){celula.updateRange.count=n*2;celula.needsUpdate=true}
+     for(const atributo of celula?[mesh.instanceMatrix,celula]:[mesh.instanceMatrix]){
+      atributo.clearUpdateRanges();
+      atributo.addUpdateRange(0,n*atributo.itemSize);
+      atributo.needsUpdate=true;
+     }
     }
    }
   }

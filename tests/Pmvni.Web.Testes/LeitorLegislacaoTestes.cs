@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Pmvni.Web.Testes;
 
-/// <summary>O leitor da legislação (desenho §11.4) com o PDF.js 6.4.299 real num WebView2 com a sandbox do host
+/// <summary>O leitor da legislação (desenho §11.4) com o PDF.js embutido num WebView2 com a sandbox do host
 /// <c>leg.pmvni.invalid</c> (controller InPrivate sobre a janela oculta do <see cref="HostOculto"/>), sobre os PDFs fictícios.</summary>
 public sealed class LeitorLegislacaoTestes : IAsyncLifetime
 {

@@ -88,7 +88,7 @@ anexo**, na ordem esfera e título: título editável (vale ao sair da caixa ou 
 tamanho · páginas · anexado em …", selo ("Sem texto pesquisável", "2 de 81 páginas sem texto", "Preparando a pesquisa…", "Cópia do
 editor não encontrada"), "Substituir arquivo…" e "Excluir" (com confirmação). O editor guarda só cópias em `<dados>\legislacao` (o
 original nunca muda); ao abrir os Ajustes, entradas órfãs saem, os avisos do catálogo aparecem e os índices que faltam são refeitos em
-segundo plano. Catálogo de uma versão mais nova ⇒ tudo só leitura, com a frase do desenho §11.2. Versões mostra "PDF.js 6.4.299
+segundo plano. Catálogo de uma versão mais nova ⇒ tudo só leitura, com a frase do desenho §11.2. Versões mostra "PDF.js 6.5.438
 (Apache-2.0)" e Ajuda › Sobre, a licença do PDF.js.
 
 A partir da Tarefa 18 (desenho §11.4–§11.7): o módulo **Legislação** entra no trilho (Relatórios, Despachos, Processos, Legislação,
