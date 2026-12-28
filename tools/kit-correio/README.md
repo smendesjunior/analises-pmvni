@@ -8,6 +8,8 @@ A fonte de publicação é a árvore física do kit mestre. O programa `INSTALAR
 
 O motor de 13/12/2026 foi revisto em 28/12/2026 para preservar o modo de cópia e reconhecer os caminhos da Engenharia e a instalação do Codex pela Store. Os hashes das duas fontes estão fixados em `indice.mjs` e `ensaio.ps1`. Se alguma delas mudar, reveja as funções de publicação, cópia, geração e validação antes de atualizar esses valores.
 
+Quando a estação em modo `copia` está sem fonte ou aponta para a própria cópia, o reparo guarda os arquivos diferentes ou ausentes no índice publicado em `%LOCALAPPDATA%\PMVNI\removidos\<data>`. Os caminhos curtos ficam na pasta `KIT-<id>`. Quando o destino atingiria 240 caracteres, o instalador preserva o caminho relativo dentro de `KIT-<id>-longos.zip`. Para recuperar um desses arquivos, abra o ZIP indicado no registro e extraia o item para uma pasta curta fora do kit. O instalador relê a cópia de segurança e compara o SHA-256 de cada arquivo antes de iniciar a sincronização. Se a conferência falhar, os originais permanecem na estação.
+
 | Mudança no mestre | Resultado |
 |---|---|
 | Retirar o conjunto anterior de `06 - COMPLEMENTOS/Correio` | Guardar, fora do mestre, os seis arquivos indexados. São `Aplicativo.zip`, `Aplicativo.sha256`, `Como usar.txt`, `Correio.ps1`, `Instalar correio.cmd` e `Reverter correio.cmd`. |

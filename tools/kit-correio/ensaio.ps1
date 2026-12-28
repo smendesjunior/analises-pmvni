@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Codigo)
 $ErrorActionPreference = 'Stop'
 $fontes = @{
-    'instalador.ps1' = 'D1003F7E114E0DD902C5D64F6700B448721BF3C1692CF5B909CD4BA7E6691FA0'
+    'instalador.ps1' = '5FAE3857CF974B6217624AB8CFDC4478C9416058442E7A7D4443FF13F09C1362'
     'atualizar-indice.mjs' = '3AEB7114C27C52326F9D6561C7A960241CA6735473AE3315D5A4082428E7092B'
 }
 $temp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
@@ -75,7 +75,7 @@ $erros = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile("$Codigo\instalador.ps1",[ref]$null,[ref]$erros)
 if ($erros) { throw 'Código do instalador inválido.' }
 $funcoes = @('Gravar-Texto','Hash-Arquivo','Gravar-Json','Ler-Json','Normal','Mesmo-Caminho','Kit-Valido',
-    'Fonte-ParaCopia','Reservar-AntesDoReparo',
+    'Fonte-ParaCopia','Hash-Fluxo','Guardar-CaminhosLongos','Reservar-AntesDoReparo',
     'Robocopiar','Texto-IndiceKit','Pasta-ImediataKit','Espelhar','Conferir-ManifestosChatGPT',
     'Indexar-Espelho','Inventario-Igual','Mesmo-ArquivoEspelho','Atualizar-Indice','Sincronizar-Espelho')
 foreach ($nome in $funcoes) {
@@ -208,9 +208,44 @@ Inventário de 01/01/2026 com 0 entradas em indice_do_kit.json.
     [IO.File]::SetLastWriteTimeUtc($personalizado,$marca)
     $avulso = "$estacao\06 - COMPLEMENTOS\Notas"
     Gravar-Sintetico "$avulso\anotacao.txt" 'nota fictícia fora da pasta do correio'
+    # Em um Windows com MAX_PATH, a árvore do kit cabe e a de segurança não.
+    $nomeLongo = ('A' * 64) + '.json'
+    $pastaLonga = "06 - COMPLEMENTOS\Notas\ALFRESCO - DIGITALIZADOS - BASE DE PROCESSOS\BANCO DE DADOS JSON"
+    $nomes = @("$pastaLonga\PDFS\$nomeLongo","$pastaLonga\Prévia\$nomeLongo")
+    foreach ($nome in $nomes) { Gravar-Sintetico "$estacao\$nome" "conteúdo de $nome" }
     Reservar-AntesDoReparo $servidorFalso
     $salvo = @(Get-ChildItem -LiteralPath $BACKUP_DIR -File -Recurse -Filter 'anotacao.txt')
     Conferir-Ensaio ($salvo.Count -eq 1 -and [IO.File]::ReadAllText($salvo[0].FullName) -eq 'nota fictícia fora da pasta do correio') 'O reparo guarda o arquivo avulso fora da cópia'
+    $zips = @(Get-ChildItem -LiteralPath $BACKUP_DIR -File -Filter 'KIT-*-longos.zip')
+    Conferir-Ensaio ($zips.Count -eq 1 -and $zips[0].FullName.Length -lt 240) 'Caminhos longos usam uma reserva ZIP com nome curto'
+    $zip = [IO.Compression.ZipFile]::OpenRead($zips[0].FullName)
+    try {
+        foreach ($nome in $nomes) {
+            $entrada = $zip.GetEntry($nome.Replace('\','/'))
+            $leitor = [IO.StreamReader]::new($entrada.Open())
+            try { $conteudo = $leitor.ReadToEnd() } finally { $leitor.Dispose() }
+            Conferir-Ensaio ($conteudo -ceq "conteúdo de $nome" -and [IO.File]::ReadAllText("$estacao\$nome") -ceq $conteudo) "Reserva recuperável sem colisão em $([IO.Path]::GetDirectoryName($nome))"
+        }
+    } finally { $zip.Dispose() }
+    $divergente = [pscustomobject]@{origem="$estacao\$($nomes[0])"; nome=$nomes[0].Replace('\','/'); hash=('0' * 64)}
+    Exigir-Recusa { Guardar-CaminhosLongos "$BACKUP_DIR\invalido.zip" @($divergente) } 'Falha ao conferir' 'Reserva com conteúdo divergente impede o reparo'
+    foreach ($perfil in @('TI', 'Engenharia e projetos - estação compartilhada')) {
+        & {
+            $PM = "$raiz\$perfil\OneDrive - Secretaria Municipal de Obras\Documentos\PMVNI"
+            $KITL = "$PM\KIT"
+            $BACKUP_DIR = "$raiz\$perfil\AppData\Local\PMVNI\removidos\20260101-000000"
+            $nome = $nomes[0]
+            Gravar-Sintetico "$KITL\$nome" "arquivo de $perfil"
+            Reservar-AntesDoReparo $servidorFalso
+            $copia = @(Get-ChildItem -LiteralPath $BACKUP_DIR -File -Filter 'KIT-*-longos.zip')
+            Conferir-Ensaio ("$KITL\$nome".Length -ge 260 -and $copia.Count -eq 1 -and $copia[0].FullName.Length -lt 240) "Origem longa em Documentos redirecionado no perfil $perfil"
+            $dados = [IO.Compression.ZipFile]::OpenRead($copia[0].FullName)
+            try {
+                $entrada = $dados.GetEntry($nome.Replace('\','/'))
+                Conferir-Ensaio ($dados.Entries.Count -eq 1 -and (Hash-Fluxo $entrada.Open()) -eq (Get-FileHash -LiteralPath "$KITL\$nome").Hash) "Cópia integral no perfil $perfil"
+            } finally { $dados.Dispose() }
+        }
+    }
     Exigir-Recusa { & $fiscal -Kit $estacao -AntesDaTroca } 'avulso não indexado' 'Arquivo avulso em outra pasta de Complementos detectado antes do MIR'
     [IO.Directory]::Move($avulso,"$raiz\anotacao-reservada")
     Exigir-Recusa { & $ferramenta @padrao -Modo Preparar -Reserva $reserva -IndiceEsperado ('F'*64) } 'índice mudou' 'Simulação defasada impede a troca'

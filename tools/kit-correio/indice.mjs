@@ -105,7 +105,7 @@ async function conferir() {
     // Somente a versão auditada. O instalador normalmente aceita uma falha ou
     // demora do gerador como aviso. Na transição o inventário deve estar estável.
     exigir(entradas.get(gerador).sha256 === '3aeb7114c27c52326f9d6561c7a960241ca6735473ae3315d5a4082428e7092b' &&
-        entradas.get(motor).sha256 === 'd1003f7e114e0dd902c5d64f6700b448721bf3c1692cf5b909cd4ba7e6691fa0',
+        entradas.get(motor).sha256 === '5fae3857cf974b6217624ab8cfdc4478c9416058442e7a7d4443ff13f09c1362',
         'O instalador ou gerador mudou. Revise a nova versão antes de preparar a transição.');
     const oficial = await import(pathToFileURL(join(raiz, gerador)).href);
     const resultado = await oficial.atualizarIndice({ raiz, simular: true });
