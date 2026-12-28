@@ -2278,9 +2278,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         bool fechadoOuOcupado() => fechada || fechando || ocupado || aplicando || naFila != 0;
         try
         {
-            if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count != 0) return false;
             var foco = FocusManager.GetFocusedElement(raiz);
             var modulo = moduloAtual;
+            if (!Baloes.LeituraSemSobreposicao(raiz, modulo == Modulo.Legislacao ? foco : null)) return false;
             if (modulo == Modulo.Essencial)
                 return foco is WebView2 web && ConferirLeituraDoEssencial(nativa, web);
             var aberta = sessao;

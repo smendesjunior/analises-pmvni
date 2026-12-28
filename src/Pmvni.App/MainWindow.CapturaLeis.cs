@@ -93,8 +93,10 @@ public sealed partial class MainWindow
             // Injete o evento só na leitura em repouso que RecuperarLeituraNativa trata.
             await Aguardar(() => !ocupado && !aplicando && naFila == 0 && !verificandoLeitura &&
                 Raiz.XamlRoot is { } raiz && ReferenceEquals(FocusManager.GetFocusedElement(raiz), esperado) &&
-                Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0,
-                "Foco confirmado sem sobreposições em " + controle);
+                Baloes.LeituraSemSobreposicao(raiz, esperado),
+                "Foco confirmado sem sobreposição interativa em " + controle);
+            if (Raiz.XamlRoot is { } atual && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(atual).Count > 0)
+                Conferir(!Baloes.LeituraSemSobreposicao(atual, null), "Dica restrita ao botão que recebeu o foco");
             Conferir(leiAberta?.Id == id && paginaLei == pagina, "Foco preserva a lei e a página em " + controle);
             for (int n = 0; n < 3; ++n)
                 AvisarErroInesperado(new System.Runtime.InteropServices.COMException("", unchecked((int)0x8000FFFF)));

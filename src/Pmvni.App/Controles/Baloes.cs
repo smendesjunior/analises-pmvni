@@ -426,6 +426,18 @@ internal sealed class Baloes
         }
     }
 
+    // A dica de teclado do próprio controle não recebe foco nem intercepta cliques.
+    // Qualquer outra sobreposição, inclusive um menu junto com a dica, bloqueia a leitura.
+    internal static bool LeituraSemSobreposicao(XamlRoot raiz, object? permitirDicaDe)
+    {
+        var abertos = VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz);
+        if (abertos.Count == 0) return true;
+        return abertos.Count == 1 && permitirDicaDe is Button botao &&
+            janelas.TryGetValue(raiz.Content, out var b) && b.porTeclado && b.alvo == botao &&
+            abertos[0] == b.PopupAtivo && !b.PopupAtivo.IsHitTestVisible &&
+            !b.PopupAtivo.IsLightDismissEnabled && !b.cartao.IsHitTestVisible;
+    }
+
     internal static void Fechar(FrameworkElement area)
     {
         if (area.XamlRoot?.Content is { } raiz && janelas.TryGetValue(raiz, out var baloes)) baloes.Ocultar();
