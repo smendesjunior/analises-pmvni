@@ -32,6 +32,9 @@ public sealed partial class PaginaCorreio
     FuncaoPasta Funcao(Chave chave) => PastasDe(chave.ContaId).FirstOrDefault(p => p.Nome == chave.Pasta)?.Funcao ??
         (chave.Pasta == "INBOX" ? FuncaoPasta.Entrada : FuncaoPasta.Comum);
 
+    string? PastaEnviados(string conta) => PastasDe(conta)
+        .FirstOrDefault(p => p.Funcao == FuncaoPasta.Enviados && p.Selecionavel)?.Nome;
+
     string PastaEspecial(string conta, FuncaoPasta funcao)
     {
         var atual = Opcoes.Contas.Single(c => c.Id == conta);

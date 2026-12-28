@@ -2,7 +2,7 @@ using Pmvni.Correio.Composicao;
 
 namespace Pmvni.Correio.Migracao;
 
-/// <summary>Importação explícita e repetível. O único perfil de origem é Correio/Perfil do Editor.
+/// <summary>Importação repetível. O único perfil de origem é Correio/Perfil do Editor.
 /// O código não chama o cliente anterior, não lê seu cofre de senhas e não inicia sessões de rede.</summary>
 public sealed partial class MigradorCorreio
 {
@@ -46,16 +46,24 @@ public sealed partial class MigradorCorreio
     }
 
     public Task<RelatorioMigracao> ImportarAsync(CentralCorreio central, IProgress<string>? progresso, CancellationToken ct) =>
+        ImportarAsync(central, progresso, automatica: false, ct);
+
+    Task<RelatorioMigracao> ImportarAsync(CentralCorreio central, IProgress<string>? progresso, bool automatica, CancellationToken ct) =>
         Task.Run(async () =>
         {
             await Fila.WaitAsync(ct).ConfigureAwait(false);
             try
             {
+                await central.CarregarAsync(ct).ConfigureAwait(false);
+                var antes = central.Opcoes;
+                if (automatica && (antes.ImportacaoRevertida ||
+                    antes.ImportacaoCorreio != null && !AplicativoAnteriorPresente)) return Ausente;
                 var concluida = await UltimoAsync(central, ct).ConfigureAwait(false);
                 if (concluida != null) return concluida;
                 Verificar(raiz);
                 Verificar(perfil);
                 if (!Directory.Exists(perfil)) return Ausente;
+                if (automatica && !File.Exists(Resolver(perfil, "prefs.js"))) return Ausente;
                 progresso?.Report("Conferindo o perfil anterior do Editor");
                 var arquivos = Inventariar(perfil, ct);
                 var geracao = Geracao(arquivos);
@@ -77,6 +85,7 @@ public sealed partial class MigradorCorreio
                 var backup = PastaBackup(tarefa.Nome);
                 var cofre = new CofreCorreio(backup);
                 var copia = Resolver(backup, "Perfil");
+                if (automatica) ConferirEspaco(arquivos, copia, ct);
                 EntradaPerfil[] conferidos;
                 try { conferidos = await CopiarAsync(arquivos, copia, progresso, ct).ConfigureAwait(false); }
                 catch (InvalidDataException)
@@ -89,6 +98,7 @@ public sealed partial class MigradorCorreio
                 progresso?.Report("Lendo contas, identidades, etiquetas e regras");
                 var leitor = new LeitorDePerfil(copia, perfil);
                 await leitor.LerContasAsync(somenteInventario: false, ct).ConfigureAwait(false);
+                leitor.AssociarContasExistentes(antes.Contas);
                 progresso?.Report("Lendo contatos, agenda e tarefas");
                 await leitor.LerDadosAsync(conferidos, ct).ConfigureAwait(false);
                 progresso?.Report("Identificando mensagens locais para revisão");
@@ -113,7 +123,6 @@ public sealed partial class MigradorCorreio
                 else leitor.Avisar("O perfil não inclui o complemento de cartões. Para usar os cartões institucionais, importe assinaturas.zip do kit ao escrever.");
                 var relatorio = leitor.Relatorio(backup, conferidos);
                 await cofre.GravarAsync(ChaveRelatorio, relatorio, ct).ConfigureAwait(false);
-                var antes = central.Opcoes;
                 var depois = Mesclar(antes, leitor.Preferencias(), tarefa.Nome);
                 await cofre.GravarAsync(ChaveRevisao, new Revisao(antes, depois), ct).ConfigureAwait(false);
                 progresso?.Report("Concluindo a migração sem ativar as contas");

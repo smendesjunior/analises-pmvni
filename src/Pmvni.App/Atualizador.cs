@@ -50,7 +50,7 @@ internal static class Atualizador
     /// <summary>A consulta automática vale (Ajustes › Sistema › "Atualizar automaticamente"); lido a cada volta.</summary>
     public static Func<bool> AutomaticaLigada { get; set; } = () => true;
 
-    public static Func<ComponentesDaEntrega, Task>? SincronizarComponentes { get; set; }
+    public static Func<string, ComponentesDaEntrega, Task>? SincronizarComponentes { get; set; }
 
     static readonly HttpClient Http = CriarCliente();
 
@@ -166,8 +166,10 @@ internal static class Atualizador
                 await ObterExecutavelAsync(m, parcial);
             }
             Avisar(new(EtapaAtualizacao.Verificando, "Conferindo a instalação…", m.Notas));
+            var sincronizar = SincronizarComponentes;
             var resultado = await RegrasAtualizacao.AplicarEntregaAsync(m, Compilacao!, VersaoExibida, ExeAtual!, Baixado,
-                SincronizarComponentes, e => RegistroErros.Gravar("atualizacao.componentes", e));
+                sincronizar is null ? null : componentes => sincronizar(m.Compilacao, componentes),
+                e => RegistroErros.Gravar("atualizacao.componentes", e));
             if (resultado.Etapa == EtapaAtualizacao.Pronta) compilacaoInstalada = m.Compilacao;
             if (resultado.Etapa == EtapaAtualizacao.Pronta)
                 try { File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }

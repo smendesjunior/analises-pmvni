@@ -201,6 +201,27 @@ public class TrilhoTestes
     }
 
     [Fact]
+    public void botoes_do_trilho_recuam_ao_pressionar_sem_ampliar_alem_da_rolagem()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var item = XDocument.Load(Path.Combine(app, "Estilos.xaml")).Root!.Elements()
+            .Single(e => (string?)e.Attribute(X + "Key") == "PmvniTrilhoItemStyle");
+        string Valor(string propriedade) => item.Elements().Single(e =>
+            (string?)e.Attribute("Property") == "local:Movimento." + propriedade).Attribute("Value")!.Value;
+        Assert.Equal("True", Valor("Pressao"));
+        Assert.Equal("False", Valor("AmpliarAoApontar"));
+    }
+
+    [Fact]
+    public void rotulo_longo_so_aparece_quando_cabe_inteiro_na_barra()
+    {
+        Assert.Equal(0, TransicaoDoTrilho.ProgressoRotulo(0, .9, .95));
+        Assert.InRange(TransicaoDoTrilho.ProgressoRotulo(0, .975, .95), .49, .51);
+        Assert.Equal(0, TransicaoDoTrilho.ProgressoRotulo(0, .999, 1));
+        Assert.Equal(1, TransicaoDoTrilho.ProgressoRotulo(0, 1, 1));
+    }
+
+    [Fact]
     public void gemini_tem_destaque_proprio_e_respeita_o_alto_contraste()
     {
         Assert.Equal(Modulo.Gemini, Faixas.Disponiveis[0]);
@@ -212,8 +233,17 @@ public class TrilhoTestes
         foreach (var tema in new[] { "Light", "Dark" })
         {
             Assert.NotEqual(Cor(tema, "PmvniTonalFundo"), Cor(tema, "PmvniGeminiAtivo"));
-            Assert.NotEqual(Cor(tema, "PmvniGeminiFundo"), Cor(tema, "PmvniGeminiAtivo"));
-            Assert.NotEqual(Cor(tema, "PmvniGeminiPressao"), Cor(tema, "PmvniGeminiAtivo"));
+            var anterior = int.MaxValue;
+            foreach (var estado in new[] { "Fundo", "Ativo", "Sobre", "Pressao" })
+            {
+                var cor = Cor(tema, "PmvniGemini" + estado);
+                var r = Convert.ToInt32(cor.Substring(1, 2), 16);
+                var g = Convert.ToInt32(cor.Substring(3, 2), 16);
+                var b = Convert.ToInt32(cor.Substring(5, 2), 16);
+                Assert.True(b > g && g > r && b - r >= 30, $"Azul insuficiente em {tema} {estado}.");
+                Assert.True(r + g + b < anterior, $"O fundo deve escurecer em {tema} {estado}.");
+                anterior = r + g + b;
+            }
         }
         Assert.Equal("{ThemeResource SystemColorHighlightColor}", Cor("HighContrast", "PmvniGeminiBorda"));
         Assert.Equal("{ThemeResource SystemColorButtonTextColor}", Cor("HighContrast", "PmvniGeminiTexto"));

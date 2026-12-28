@@ -86,6 +86,11 @@ public static partial class Movimento
     public static bool GetPressao(DependencyObject o) => (bool)o.GetValue(PressaoProperty);
     public static void SetPressao(DependencyObject o, bool valor) => o.SetValue(PressaoProperty, valor);
 
+    public static readonly DependencyProperty AmpliarAoApontarProperty = DependencyProperty.RegisterAttached(
+        "AmpliarAoApontar", typeof(bool), typeof(Movimento), new PropertyMetadata(true));
+    public static bool GetAmpliarAoApontar(DependencyObject o) => (bool)o.GetValue(AmpliarAoApontarProperty);
+    public static void SetAmpliarAoApontar(DependencyObject o, bool valor) => o.SetValue(AmpliarAoApontarProperty, valor);
+
     // Um template em desmontagem pode recusar GetElementVisual (E_ACCESSDENIED).
     // Só há algo a restaurar nos botões que de fato foram animados. A chave fraca
     // impede que este registro prolongue a vida de um item virtualizado.
@@ -183,7 +188,7 @@ public static partial class Movimento
             Escalas.AddOrUpdate(botao, estado);
         }
         if (mouseSobre.HasValue) estado.MouseSobre = mouseSobre.Value;
-        bool sobre = estado.MouseSobre && botao.IsPointerOver;
+        bool sobre = estado.MouseSobre && botao.IsPointerOver && GetAmpliarAoApontar(botao);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
         var lado = Math.Max(tamanho.X, tamanho.Y);
@@ -275,8 +280,7 @@ public static partial class Movimento
     // A cascata acompanha a abertura real da barra nos dois sentidos, inclusive ao inverter o gesto.
     internal static void RotuloTrilho(FrameworkElement rotulo, int indice, double abertura, double minimo)
     {
-        var inicio = Math.Clamp(minimo, .45 + Math.Min(indice, 14) * .022, .87);
-        var progresso = Math.Clamp((abertura - inicio) / Math.Min(.3, 1 - inicio), 0, 1);
+        var progresso = TransicaoDoTrilho.ProgressoRotulo(indice, abertura, minimo);
         rotulo.Opacity = progresso;
         rotulo.Translation = new Vector3((float)(-6 * (1 - progresso)), 0, 0);
     }

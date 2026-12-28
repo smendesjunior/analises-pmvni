@@ -50,6 +50,31 @@ public sealed class AnexosDoCorreioTestes : IDisposable
     [InlineData(null)]
     public void assunto_sem_processo_unico(string? assunto) => Assert.Null(AnexosDoCorreio.DoAssunto(assunto));
 
+    [Theory]
+    [InlineData("RE: 0045 / 2025", "Encaminho também o processo 81/2026", 45, 2025)]
+    [InlineData("Análise de projeto · Processo nº 321-2026", null, 321, 2026)]
+    [InlineData("Processo 321/2026, proc. 00321 - 2026", "", 321, 2026)]
+    [InlineData("Análise de projeto", "Em 14/12/2026, sobre o protocolo n° 0076 / 2025.", 76, 2025)]
+    [InlineData(null, "Segue o processo administrativo n.º123/2026.", 123, 2026)]
+    [InlineData("Decreto 321/2026", "Atualização do proc. 987/2026", 987, 2026)]
+    public void lista_prioriza_assunto_e_aceita_referencia_explicita_na_previa(
+        string? assunto, string? previa, int numero, int ano) =>
+        Assert.Equal((numero, ano), AnexosDoCorreio.DaLista(assunto, previa));
+
+    [Theory]
+    [InlineData("Vistoria 07 / 02 / 2026", "Reagendada para 11/12/2026")]
+    [InlineData("Reunião", "Pendências de 12/2026 e orçamento 34/2026")]
+    [InlineData("Lei nº 1.382/2020", null)]
+    [InlineData("Ofício n° 9/2026", null)]
+    [InlineData("Processos 10/2026 e 15/2026", "Processo 10/2026")]
+    [InlineData("Processo 10-2026 e processo 15/2026", null)]
+    [InlineData("", "Processo 10/2026 e protocolo nº 15-2026")]
+    [InlineData("", "Processo 10/2026 e 15/2026")]
+    [InlineData("Processo 0000/2026", null)]
+    [InlineData(null, null)]
+    public void lista_nao_sugere_datas_normas_nem_referencias_ambiguas(string? assunto, string? previa) =>
+        Assert.Null(AnexosDoCorreio.DaLista(assunto, previa));
+
     [Fact]
     public void localiza_por_numero_e_ano_com_zeros_finalizado_e_varias()
     {

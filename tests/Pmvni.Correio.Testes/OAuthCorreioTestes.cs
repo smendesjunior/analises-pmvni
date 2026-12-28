@@ -1,4 +1,6 @@
 using System.Net;
+using System.Buffers.Text;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Pmvni.Correio.Instantaneas;
@@ -12,6 +14,7 @@ public sealed class OAuthCorreioTestes
     const string Aplicativo = "11111111-2222-3333-4444-555555555555";
     const string Microsoft = "https://login.microsoftonline.com/common/oauth2/v2.0/";
     const string Google = "https://oauth2.googleapis.com/token";
+    const string ClienteGoogle = "111111111111-editor-ficticio.apps.googleusercontent.com";
     const string Escopo = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
     const string Codigo = """
         {"device_code":"dispositivo-ficticio","user_code":"ABCD-1234","verification_uri":"https://microsoft.com/devicelogin","expires_in":900,"interval":7}
@@ -65,6 +68,86 @@ public sealed class OAuthCorreioTestes
             agora += dueTime;
             return new Timer(callback, state, TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    [Theory]
+    [InlineData("abcd efgh ijkl mnop", "abcdefghijklmnop")]
+    [InlineData("abcd\u00a0efgh\u2009ijkl\u202fmnop", "abcdefghijklmnop")]
+    [InlineData("abcdefghijklmnop", "abcdefghijklmnop")]
+    [InlineData("123", null)]
+    [InlineData("abcd efgh ijkl mnop q", null)]
+    [InlineData("abcd efgh ijkl mno+", null)]
+    public void SenhaDeAppDoGmailAceitaGruposERejeitaTextoInvalido(string texto, string? esperado) =>
+        Assert.Equal(esperado, OAuthCorreio.SenhaDeAppGoogle(texto));
+
+    [Fact]
+    public async Task GoogleAutorizaComPkceNoNavegadorERenovaSemSegredosNaUrl()
+    {
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var navegador = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
+        Dictionary<string, string> consulta = [];
+        Task<string>? pagina = null;
+        Task<bool> Abrir(Uri url)
+        {
+            Assert.Equal("https://accounts.google.com/o/oauth2/v2/auth", url.GetLeftPart(UriPartial.Path));
+            consulta = url.Query[1..].Split('&').Select(p => p.Split('=', 2))
+                .ToDictionary(p => p[0], p => WebUtility.UrlDecode(p[1]));
+            Assert.Equal("code", consulta["response_type"]);
+            Assert.Equal(ClienteGoogle, consulta["client_id"]);
+            Assert.Equal("https://mail.google.com/", consulta["scope"]);
+            Assert.Equal("S256", consulta["code_challenge_method"]);
+            Assert.Equal("offline", consulta["access_type"]);
+            Assert.Equal("consent", consulta["prompt"]);
+            Assert.Equal(43, consulta["state"].Length);
+            Assert.DoesNotContain("segredo-ficticio", url.AbsoluteUri);
+            Assert.DoesNotContain("code_verifier", consulta.Keys);
+            var retorno = new Uri(consulta["redirect_uri"]);
+            Assert.Equal("127.0.0.1", retorno.Host);
+            pagina = navegador.GetStringAsync(retorno.AbsoluteUri + "?code=teste%2Bcodigo&state=" + consulta["state"], prazo.Token);
+            return Task.FromResult(true);
+        }
+        using var provedor = new Provedor((numero, uri, campos) =>
+        {
+            Assert.Equal(Google, uri);
+            Assert.Equal(ClienteGoogle, campos["client_id"]);
+            Assert.Equal("segredo-ficticio", campos["client_secret"]);
+            if (numero == 1)
+            {
+                Assert.Equal("authorization_code", campos["grant_type"]);
+                Assert.Equal("teste+codigo", campos["code"]);
+                Assert.Equal(consulta["redirect_uri"], campos["redirect_uri"]);
+                Assert.Equal(consulta["code_challenge"], Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(campos["code_verifier"]))));
+            }
+            else
+            {
+                Assert.Equal("refresh_token", campos["grant_type"]);
+                Assert.Equal("nova-chave", campos["refresh_token"]);
+            }
+            return (HttpStatusCode.OK, Sucesso);
+        });
+        using var http = new HttpClient(provedor);
+        var conta = Conta(false);
+        var acesso = await OAuthCorreio.GoogleAsync(conta, ClienteGoogle, "segredo-ficticio", Abrir, prazo.Token, http);
+        Assert.DoesNotContain("teste", await pagina!);
+        Assert.Equal("novo-acesso", acesso.Imap);
+        Assert.Equal(acesso.Smtp, acesso.Imap);
+        await OAuthCorreio.RenovarAsync(conta, acesso.Renovar!, http, prazo.Token);
+        Assert.Equal(2, provedor.Chamadas);
+    }
+
+    [Fact]
+    public async Task GoogleNaoAbreNavegadorParaConfiguracaoAlheiaNemUsaCodigoAposCancelamento()
+    {
+        var google = Conta(false);
+        Task<bool> NaoAbrir(Uri _) => throw new InvalidOperationException("A validação falhou.");
+        foreach (var conta in new[] { Conta(),
+            google with { Smtp = google.Smtp with { Host = "smtp.gmail.com.teste.invalid" } },
+            google with { Smtp = google.Smtp with { Usuario = "outro" } },
+            google with { Imap = google.Imap with { Autenticacao = Autenticacao.Senha } } })
+            await Assert.ThrowsAsync<ArgumentException>(() => OAuthCorreio.GoogleAsync(conta, ClienteGoogle, "", NaoAbrir, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => OAuthCorreio.GoogleAsync(google, ClienteGoogle + ".invalid", "", NaoAbrir, default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => OAuthCorreio.GoogleAsync(google, ClienteGoogle, "", NaoAbrir,
+            new CancellationToken(true)));
     }
 
     [Fact]

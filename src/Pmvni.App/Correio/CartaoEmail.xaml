@@ -13,39 +13,49 @@
     </Style>
     <Style x:Key="ComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniVarComandoCartao}"/>
   </UserControl.Resources>
-  <StackPanel>
-    <Grid x:Name="SeparadorDia" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="2,0,2,4">
+  <!-- A data ocupa toda a linha. O balão deixa um sétimo do painel livre
+       do lado oposto, mesmo quando a prévia ou os anexos são longos. -->
+  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,5*,*">
+    <Grid x:Name="SeparadorDia" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="2,0,2,4">
       <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
       <TextBlock Grid.Column="1" x:Name="Dia" Style="{StaticResource LegendaCartao}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       <Border Grid.Column="2" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Grid>
-    <Border x:Name="Moldura" BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+    <Border x:Name="Moldura" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="1040" BorderThickness="{StaticResource PmvniBorda}"
         Padding="12,8,12,4" SizeChanged="AjustarCartao">
       <Border.Resources>
         <ResourceDictionary>
           <ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary x:Key="Light">
-              <SolidColorBrush x:Key="FundoRecebida" Color="#90FFFFFF"/>
-              <SolidColorBrush x:Key="FundoEnviada" Color="#9CE0FAEC"/>
+              <SolidColorBrush x:Key="FundoRecebida" Color="#E6F1FF"/>
+              <SolidColorBrush x:Key="FundoEnviada" Color="#D1F2DB"/>
+              <SolidColorBrush x:Key="BordaRecebida" Color="#B9D3F1"/>
+              <SolidColorBrush x:Key="BordaEnviada" Color="#A1D9B3"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="Dark">
-              <SolidColorBrush x:Key="FundoRecebida" Color="#96303835"/>
-              <SolidColorBrush x:Key="FundoEnviada" Color="#A01B4435"/>
+              <SolidColorBrush x:Key="FundoRecebida" Color="#203550"/>
+              <SolidColorBrush x:Key="FundoEnviada" Color="#154531"/>
+              <SolidColorBrush x:Key="BordaRecebida" Color="#405E80"/>
+              <SolidColorBrush x:Key="BordaEnviada" Color="#337356"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
               <SolidColorBrush x:Key="FundoRecebida" Color="{ThemeResource SystemColorWindowColor}"/>
               <SolidColorBrush x:Key="FundoEnviada" Color="{ThemeResource SystemColorWindowColor}"/>
+              <SolidColorBrush x:Key="BordaRecebida" Color="{ThemeResource SystemColorWindowTextColor}"/>
+              <SolidColorBrush x:Key="BordaEnviada" Color="{ThemeResource SystemColorWindowTextColor}"/>
             </ResourceDictionary>
           </ResourceDictionary.ThemeDictionaries>
           <Style x:Key="CartaoRecebido" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource FundoRecebida}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource BordaRecebida}"/>
             <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemRecebida}"/>
-            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
           </Style>
           <Style x:Key="CartaoEnviado" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource FundoEnviada}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource BordaEnviada}"/>
             <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemEnviada}"/>
-            <Setter Property="Margin" Value="12,0,0,0"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
           </Style>
         </ResourceDictionary>
       </Border.Resources>
@@ -57,7 +67,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="Autor" TextAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                  Style="{StaticResource PmvniTextoForte}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                  Style="{StaticResource PmvniRequerenteProcesso}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <TextBlock x:Name="Para" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                   Style="{StaticResource PmvniSecondaryTextStyle}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </StackPanel>
@@ -114,5 +124,5 @@
         </Grid>
       </Grid>
     </Border>
-  </StackPanel>
+  </Grid>
 </UserControl>

@@ -5,6 +5,7 @@ using Pmvni.App.Correio.Composicao;
 using Pmvni.Composicao.Web;
 using Pmvni.Correio;
 using Pmvni.Correio.Composicao;
+using Pmvni.Correio.Migracao;
 using Pmvni.Correio.Transporte;
 using Windows.System;
 
@@ -22,6 +23,9 @@ public sealed partial class MainWindow
     readonly NavegacaoEmail navegacaoEmail = new();
     readonly RetornoAoCorreio retornoCorreio = new();
     Task<CentralCorreio>? inicioCorreio;
+    Task preparacaoPerfil = Task.CompletedTask;
+    Task? arquivamentoAnterior;
+    RelatorioMigracao? perfilParaArquivar;
     Task? aberturaEmail;
     PaginaCorreio? paginaEmail;
     Compositor? compositor;
@@ -41,11 +45,55 @@ public sealed partial class MainWindow
 
     Task<CentralCorreio> CentralAsync() => inicioCorreio is { IsFaulted: false } t ? t : inicioCorreio = CriarCentralAsync();
 
+    async Task PrepararPerfilAnteriorAsync(CancellationToken ct)
+    {
+        try
+        {
+            var (resultado, anterior) = await Task.Run(async () =>
+            {
+                var migrador = new MigradorCorreio(RaizCorreio);
+                return (await migrador.PrepararAtualizacaoAsync(ct), migrador.AplicativoAnteriorPresente);
+            }, ct);
+            if (resultado == null || ct.IsCancellationRequested) return;
+            if (anterior)
+            {
+                // Não reter assuntos nem o inventário de recuperação durante toda a sessão.
+                perfilParaArquivar = new(true, resultado.Backup, [], resultado.Contas.Select(c =>
+                    new ResumoContaMigrada(c.Id, "", c.Endereco, 0, 0, 0, [])).ToArray(), [])
+                    { TodasAsContasReconhecidas = resultado.TodasAsContasReconhecidas };
+            }
+            if (resultado.TodasAsContasReconhecidas == false)
+                InformarCorreio("Confira as contas do perfil anterior em Ajustes › E-mail › Ver relatório e recuperar itens locais.");
+        }
+        catch (CorreioEmUsoException) { } // A janela que já detém a sessão é responsável pela migração.
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            RegistroErros.Gravar("correio.importar", new InvalidOperationException(e.GetType().Name));
+            InformarCorreio("Importação adiada. Feche o correio anterior, confira o espaço em disco e tente em Ajustes › E-mail.");
+        }
+    }
+
+    async Task ArquivarCorreioAnteriorAsync(CentralCorreio central, CancellationToken ct)
+    {
+        try
+        {
+            await new MigradorCorreio(RaizCorreio).ArquivarAplicativoAnteriorAsync(central, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            RegistroErros.Gravar("correio.arquivar", new InvalidOperationException(e.GetType().Name));
+            InformarCorreio("O aplicativo de e-mail anterior foi preservado. Feche-o e confira a migração em Ajustes › E-mail.");
+        }
+    }
+
     async Task<CentralCorreio> CriarCentralAsync()
     {
         var ct = vidaCorreio.Token;
         if (Autoteste.Ativo && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)))
             throw new InvalidOperationException("O ensaio de e-mail exige dados isolados.");
+        await preparacaoPerfil;
         var cofre = await Task.Run(() => new CofreCorreio(Path.Combine(RaizCorreio, "Nativo")), ct);
         var lab = LaboratorioEmail.CarregarSeAutoteste();
         var central = new CentralCorreio(cofre, (conta, obter) => lab == null
@@ -65,6 +113,11 @@ public sealed partial class MainWindow
                 selos.TryRemove(id, out _);
                 if (fechada || encerrandoCorreio) return;
                 var atual = central.EstadoAtual(id);
+                if (atual?.Aviso.Online == true && MigradorCorreio.PodeArquivarAplicativoAnterior(central, perfilParaArquivar))
+                {
+                    perfilParaArquivar = null;
+                    arquivamentoAnterior = ArquivarCorreioAnteriorAsync(central, ct);
+                }
                 var n = atual?.TotalNaoLidas ?? central.NaoLidas;
                 TrilhoModulos.DefinirSelo(Modulo.Correio, n, n is { } valor ? SeloDePendentes.NaoLidas(valor) : null);
                 if (atual != null) paginaEmail?.EstadoDaCaixa(atual);
@@ -237,6 +290,8 @@ public sealed partial class MainWindow
             paginaEmail?.Descarregar();
             ++geracaoEmail;
             vidaCorreio.Cancel();
+            await preparacaoPerfil;
+            if (arquivamentoAnterior != null) await arquivamentoAnterior;
             if (inicioCorreio is { } tarefa)
             {
                 try { await (await tarefa).DisposeAsync(); }

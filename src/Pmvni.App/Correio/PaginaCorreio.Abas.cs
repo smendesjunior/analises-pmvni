@@ -363,8 +363,7 @@ public sealed partial class PaginaCorreio
         void Incluir(Etiqueta? etiqueta)
         {
             var chave = etiqueta?.Chave ?? "";
-            var titulo = etiqueta == null ? "Todas" :
-                repetidos.Contains(etiqueta.Nome) ? $"{etiqueta.Nome} · {chave}" : etiqueta.Nome;
+            var titulo = etiqueta == null ? "Todas" : etiqueta.Rotulo(repetidos.Contains(etiqueta.Nome));
             var item = new ToggleMenuFlyoutItem { Text = titulo, IsChecked = comparar.Equals(filtro.Responsavel, chave) };
             item.Click += (_, _) => AplicarFiltro(filtro.Selecionar(chave, catalogo));
             if (etiqueta != null) EstiloEmailComandos.Marcar(item, new(etiqueta, false));

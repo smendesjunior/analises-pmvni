@@ -81,7 +81,7 @@ O WebView2 ainda pode manter vários processos para renderizar sites e documento
 
 Em **E-mail**, use **Ctrl+K** para pesquisar. Por exemplo, `de:ana tem:anexo etiqueta:Urgente` combina remetente, anexo e etiqueta. Os cartões indicam a equipe e as categorias de cada mensagem. O símbolo de elo ou o texto **herdada** identifica o que vem do histórico. Trocar o responsável de uma resposta preserva o original. Use o selo do processo para localizar a pasta e **Salvar no processo** para escolher os arquivos.
 
-Na primeira abertura após a atualização, entre em **Ajustes › E-mail** para revisar a migração do perfil do Editor. A cópia de segurança antecede a importação. Confirme a identidade, a assinatura e as pastas e autentique cada conta. Avisos e envios agendados dependem do Editor aberto. Consulte o [guia do correio](docs/correio.md) para configuração, recuperação e retorno à versão anterior.
+Na primeira abertura da cópia instalada, o Editor 9.1 importa o perfil anterior do E-mail após verificar a cópia de segurança. Em **Ajustes › E-mail**, confira o relatório, as identidades, as assinaturas e as pastas. Use **Conectar conta** nas caixas ainda pausadas. Avisos e envios agendados dependem do Editor aberto. Consulte o [guia do correio](docs/correio.md) para configuração, recuperação e retorno à versão anterior.
 
 Em **Ajustes › Legislação**, escolha o alcance da pesquisa e gerencie as leis anexadas. A pesquisa geral também encontra seções e opções dos Ajustes.
 

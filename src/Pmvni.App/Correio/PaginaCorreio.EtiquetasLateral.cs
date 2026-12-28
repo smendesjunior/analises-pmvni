@@ -36,7 +36,7 @@ public sealed partial class PaginaCorreio
                 foreach (var t in porChave.Values)
                     if (!titulos.Add(t.Nome)) repetidos.Add(t.Nome);
             }
-            return repetidos.Contains(e.Nome) ? $"{e.Nome} · {e.Chave}" : e.Nome;
+            return e.Rotulo(repetidos.Contains(e.Nome));
         }
 
         public string? TituloDaAba(string chave, bool variasContas) =>

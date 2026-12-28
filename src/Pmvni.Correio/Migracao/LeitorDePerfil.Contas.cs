@@ -82,6 +82,8 @@ internal sealed partial class LeitorDePerfil
         }
     }
 
+    bool todasAsContasReconhecidas = true;
+
     internal async Task LerContasAsync(bool somenteInventario, CancellationToken ct)
     {
         await LerPrefsAsync(ct).ConfigureAwait(false);
@@ -94,9 +96,11 @@ internal sealed partial class LeitorDePerfil
             var servidor = Valor(prefixo + "server");
             var s = PrefixoServidor + servidor + ".";
             var tipo = Valor(s + "type").ToLowerInvariant();
-            if (tipo is "" or "none" or "im") continue;
+            if (tipo is "none" or "im") continue;
             if (tipo != "imap")
             {
+                todasAsContasReconhecidas = false;
+                if (tipo.Length == 0) continue;
                 Avisar("Há uma conta de outro protocolo. Confira o inventário e recupere as mensagens locais manualmente.");
                 continue;
             }
@@ -111,6 +115,7 @@ internal sealed partial class LeitorDePerfil
             var email = ids.Select(i => Intercambio.Email(Valor(i + "useremail"))).FirstOrDefault(e => e is not null);
             if (imap is null || email is null)
             {
+                todasAsContasReconhecidas = false;
                 Avisar("Conta IMAP sem servidor, usuário ou identidade inequívoca. Reconfigure manualmente.");
                 resumos.Add(new("", nome, email ?? "", 0, 0, 0, ["Dados insuficientes para migrar esta conta."]));
                 continue;
@@ -125,6 +130,7 @@ internal sealed partial class LeitorDePerfil
                 var endereco = Intercambio.Email(Valor(i + "useremail"));
                 if (endereco == null)
                 {
+                    todasAsContasReconhecidas = false;
                     problemas.Add("Uma identidade requer correção de endereço.");
                     destinos.Add(new(email, "Identidade", ReferenciaCurta(i[14..^1]), "Confira o endereço da identidade anterior."));
                     continue;
@@ -148,6 +154,7 @@ internal sealed partial class LeitorDePerfil
                 }
                 else
                 {
+                    todasAsContasReconhecidas = false;
                     problemas.Add("O SMTP de uma identidade precisa de confirmação.");
                     destinos.Add(new(endereco, "SMTP", ReferenciaCurta(chaveSmtp),
                         "O servidor não foi identificado. Revise a conta e confirme o vínculo da identidade."));

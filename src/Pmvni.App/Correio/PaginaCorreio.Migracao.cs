@@ -29,7 +29,7 @@ public sealed partial class PaginaCorreio
             var corpo = Campos(Legenda(inventario.Resumo, true));
             foreach (var conta in inventario.Contas) corpo.Children.Add(Legenda(conta.ToString()));
             foreach (var aviso in inventario.Avisos) corpo.Children.Add(Legenda(aviso));
-            corpo.Children.Add(Legenda("Feche o cliente anterior. O Editor verificará a cópia de segurança antes de importar. O perfil original e o servidor permanecem intactos. As contas precisarão de nova autenticação."));
+            corpo.Children.Add(Legenda("Feche o cliente anterior. O Editor verificará a cópia de segurança antes de importar. O perfil original e o servidor permanecem intactos. Conecte as contas que ainda não têm acesso no Editor."));
             if (!await PerguntarAsync("Migrar e-mail do Editor", corpo, "Copiar e importar", glifo: Glifos.Importar)) return;
             await TrabalharAsync(async token =>
             {

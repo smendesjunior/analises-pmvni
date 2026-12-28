@@ -495,7 +495,7 @@ public sealed partial class MainWindow
     void IniciarServicoDeAtualizacoes()
     {
         var fila = DispatcherQueue;
-        Atualizador.SincronizarComponentes = entrega => SincronizarEntregaAsync(entrega, fila);
+        Atualizador.SincronizarComponentes = (compilacao, entrega) => SincronizarEntregaAsync(compilacao, entrega, fila);
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
         void EstadoMudou(EstadoAtualizacao e) => DispatcherQueue.TryEnqueue(() => MostrarEstadoAtualizacao(e));
         Atualizador.EstadoMudou += EstadoMudou;
@@ -510,24 +510,10 @@ public sealed partial class MainWindow
         Atualizador.Iniciar();
     }
 
-    async Task SincronizarEntregaAsync(ComponentesDaEntrega entrega, Microsoft.UI.Dispatching.DispatcherQueue fila)
+    Task SincronizarEntregaAsync(string compilacao, ComponentesDaEntrega entrega, Microsoft.UI.Dispatching.DispatcherQueue fila)
     {
         var origens = OrigensDoKitDoComputador();
-        var opcoes = OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
-        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
-        bool AntigravityEmDia(string raiz) => entrega.Antigravity is null ||
-            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-antigravity") == entrega.Antigravity;
-        bool PluginsEmDia() => AntigravityEmDia(kit) &&
-            PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
-            PluginsInstalados.NoClaude(opcoes.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
-        if (PluginsEmDia()) return;
-
-        bool Compativel(string raiz) => AntigravityEmDia(raiz) &&
-            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
-            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude;
-        if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
-            throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");
-        if (!PluginsEmDia() || !Compativel(kit))
+        return ComponentesDoKit.SincronizarEntregaAsync(origens, AtualizadorDoKit.BaseLocal, compilacao, entrega, async kit =>
         {
             var scripts = await AtualizadorDoKit.ExtrairAsync();
             // O atualizador roda fora da interface. Leia as sessões na fila da janela antes de trocar os plugins.
@@ -543,9 +529,7 @@ public sealed partial class MainWindow
             })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
             var analises = await consulta.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await SincronizarCopiaDoKitAsync(analises, scripts, kit, origens.PastaPmvni);
-        }
-        if (!Compativel(kit) || !PluginsEmDia())
-            throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
+        });
     }
 
     static async Task SincronizarCopiaDoKitAsync(IReadOnlyList<string> analises, string scripts, string kit, string pastaPmvni)
@@ -586,7 +570,7 @@ public sealed partial class MainWindow
         var o = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
         var pmvni = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI");
         var tarefa = new Lazy<(bool? Existe, bool? Ativa)>(ConsultarTarefaDoKit);
-        return new OrigensDoKit(o.CodexHome, null, pmvni, ajustes.PastaKitEfetiva, () => tarefa.Value.Existe, () => tarefa.Value.Ativa);
+        return new OrigensDoKit(o.CodexHome, o.PastaClaude, pmvni, ajustes.PastaKitEfetiva, () => tarefa.Value.Existe, () => tarefa.Value.Ativa);
     }
 
     /// <summary>A tarefa "PMVNI\Atualizar kit" existe e está habilitada? (<c>schtasks /Query /FO CSV /NH</c>, só leitura; código 0 = existe,

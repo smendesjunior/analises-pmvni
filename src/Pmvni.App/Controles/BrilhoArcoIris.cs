@@ -181,7 +181,7 @@ sealed class BrilhoArcoIris
         this.elemento = elemento; this.canto = canto;
         c = ElementCompositionPreview.GetElementVisual(elemento).Compositor;
         geometria = c.CreateRoundedRectangleGeometry();
-        pincelLinha = Gradiente(); pincelBrilho = Gradiente(); pincelHalo = Gradiente();
+        pincelLinha = Gradiente(c); pincelBrilho = Gradiente(c); pincelHalo = Gradiente(c);
         raizBrilho = Mascarado(pincelBrilho, out mascaraBrilho);
         raizLinha = c.CreateContainerVisual();
         raizLinha.Children.InsertAtTop(Traco(geometria, pincelLinha, Linha));
@@ -313,7 +313,7 @@ sealed class BrilhoArcoIris
         ds.DrawImage(borrado);
     }
 
-    CompositionLinearGradientBrush Gradiente()
+    internal static CompositionLinearGradientBrush Gradiente(Compositor c)
     {
         var p = c.CreateLinearGradientBrush();
         p.MappingMode = CompositionMappingMode.Absolute;

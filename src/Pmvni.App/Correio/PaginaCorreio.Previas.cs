@@ -108,7 +108,15 @@ public sealed partial class PaginaCorreio
                 if (ordemPrevias.Count >= MaximoPrevias) previas.Remove(ordemPrevias.Dequeue());
                 ordemPrevias.Enqueue(m.Chave);
                 previas[m.Chave] = texto;
-                if (texto.Length > 0) linha.AtualizarPrevia();
+                if (texto.Length > 0)
+                {
+                    linha.AtualizarPrevia();
+                    // Uma prévia recém-chegada pode identificar o processo sem
+                    // alterar as medidas da linha. Atualize apenas o item ainda exibido.
+                    if (Lista.ContainerFromItem(linha) is ListViewItem { ContentTemplateRoot: Grid raiz } item &&
+                        ReferenceEquals(item.Content, linha) && raiz.FindName("DadosDaLinha") is Grid dados)
+                        DistribuirResultado(dados, linha);
+                }
             }
         }
         finally { lendoPrevia = false; }

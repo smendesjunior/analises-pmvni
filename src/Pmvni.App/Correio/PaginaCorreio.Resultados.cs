@@ -89,15 +89,20 @@ public sealed partial class PaginaCorreio
             DistribuirResultado(dados, linha);
     }
 
+    readonly record struct DisposicaoLinhaEmail(bool Larga, bool Complemento, (int Numero, int Ano)? Processo);
+
     // Reutiliza a mesma árvore e os mesmos comandos da lista virtualizada em ambas
     // as disposições. A reciclagem pode mudar o tipo da linha sem mudar a largura.
     void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
     {
         bool larga = ColunasMensagens.Visibility == Visibility.Visible;
         bool complemento = item.MostrarComplemento == Visibility.Visible;
-        var estado = (larga, complemento);
-        if (dados.Tag is ValueTuple<bool, bool> anterior && anterior == estado) return;
+        var estado = new DisposicaoLinhaEmail(larga, complemento, item.ProcessoDaLista);
+        var anterior = dados.Tag as DisposicaoLinhaEmail?;
+        if (anterior == estado) return;
         dados.Tag = estado;
+        if (anterior?.Processo != estado.Processo)
+            PreencherProtocolo((Grid)dados.FindName("ProtocoloNaLista"), estado.Processo);
         // O modelo é estável, inclusive durante a reciclagem do ListView.
         // Nunca retirar colunas da árvore visual enquanto o WinUI mede as linhas.
         var colunas = dados.ColumnDefinitions;
@@ -114,13 +119,18 @@ public sealed partial class PaginaCorreio
             Grid.SetColumnSpan(elemento, larga ? 1 : 2);
             Grid.SetRowSpan(elemento, larga ? altura : 1);
         }
-        Posicionar("TituloDaLinha", 1, 1, 0, 1);
-        Posicionar("PreviaNaLista", 2, complemento ? 1 : 0, 1, 1);
-        Posicionar("ContaDaLinha", 3, 0, 1, 1);
-        Posicionar("EtiquetasDaLinha", 4, 2, 0, 1);
+        // Com espaço para colunas, a prévia cede a primeira ao selo e à conta.
+        // Na lista estreita, cada item visível ocupa uma linha de altura automática.
+        bool selo = estado.Processo.HasValue;
+        int linhasLargas = complemento && selo ? 3 : 2;
+        Posicionar("ProtocoloNaLista", 1, 0, 1, 1);
+        Posicionar("TituloDaLinha", 2, 1, 0, 1);
+        Posicionar("PreviaNaLista", 3, complemento || selo ? 1 : 0, 1, linhasLargas - 1);
+        Posicionar("ContaDaLinha", 4, 0, selo ? 2 : 1, 1);
+        Posicionar("EtiquetasDaLinha", 5, 2, 0, 1);
         var acoes = (StackPanel)dados.FindName("AcoesDaLinha");
         acoes.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetRowSpan(acoes, larga ? 2 : 1);
+        Grid.SetRowSpan(acoes, larga ? linhasLargas : 1);
         Grid.SetColumn(acoes, larga ? 3 : 1);
         var autor = (TextBlock)dados.FindName("AutorNaLista");
         autor.Margin = larga ? new(0) : new(0, 0, 6, 0);
@@ -130,7 +140,7 @@ public sealed partial class PaginaCorreio
         assunto.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
         assunto.MaxLines = larga ? 2 : 1;
         var previa = (TextBlock)dados.FindName("PreviaNaLista");
-        Grid.SetColumnSpan(previa, larga ? (complemento ? 2 : 3) : 2);
+        Grid.SetColumnSpan(previa, larga && !complemento && !selo ? 3 : 2);
         previa.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
         previa.MaxLines = larga ? 2 : 1;
     }

@@ -118,7 +118,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         carregada = true;
     }
 
-    async Task CarregarAsync(CancellationToken ct)
+    internal async Task CarregarAsync(CancellationToken ct)
     {
         ExigirAberta();
         if (carregada) return;

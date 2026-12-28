@@ -113,6 +113,9 @@ public sealed partial class MainWindow
                 if (pessoas.Length == 0 || pessoas.Any(b =>
                     Math.Abs(b.CornerRadius.TopLeft * 2 - Math.Min(b.ActualHeight, b.ActualWidth)) > 0.1))
                     throw new InvalidOperationException($"Etiqueta de responsável ausente ou deformada em {nome}.");
+                if (pessoas.Any(b => !NosDe(b).OfType<TextBlock>().Any(t =>
+                    t.Text == ((Marca)b.Tag).Etiqueta.Nome.ToUpperInvariant())))
+                    throw new InvalidOperationException($"O nome da etiqueta deve aparecer em caixa alta em {nome}.");
                 medidas.Add($"{nome} · etiquetas de equipe (altura/raio) · " +
                     string.Join(", ", pessoas.Select(b => $"{b.ActualHeight:0.##}/{b.CornerRadius.TopLeft:0.##}").Distinct()));
             }

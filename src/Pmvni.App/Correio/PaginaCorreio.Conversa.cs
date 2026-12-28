@@ -184,6 +184,7 @@ public sealed partial class PaginaCorreio
         if (Opcoes.RecentesPrimeiro) lista = lista.Reverse();
         var existentes = cartoes.ToDictionary(c => c.Mensagem.Chave);
         var atual = new List<CartaoVisual>();
+        var enviados = PastaEnviados(aba.ContaId);
         DateTime? data = null;
         foreach (var item in lista)
         {
@@ -192,7 +193,7 @@ public sealed partial class PaginaCorreio
             string rotulo = dia == data ? "" : dia == DateTime.Today ? "Hoje" :
                 dia == DateTime.Today.AddDays(-1) ? "Ontem" : dia.ToString("dddd, d 'de' MMMM 'de' yyyy", new System.Globalization.CultureInfo("pt-BR"));
             data = dia;
-            if (existentes.TryGetValue(m.Chave, out var anterior))
+            if (existentes.TryGetValue(m.Chave, out var anterior) && anterior.PastaEnviados == enviados)
             {
                 anterior.Cartao = item;
                 anterior.Dia = rotulo;
@@ -203,7 +204,7 @@ public sealed partial class PaginaCorreio
                 var expandir = !aba.Recolhidas.Contains(m.Chave) &&
                     (aba.Expandidas.Contains(m.Chave) || m.Chave == alvo || !m.Lida ||
                      conversa.Cartoes.Count <= 6 || item == conversa.Ultima);
-                atual.Add(new(item, central.Sessao(m.Chave.ContaId).Conta, rotulo, expandir));
+                atual.Add(new(item, central.Sessao(m.Chave.ContaId).Conta, rotulo, expandir, enviados));
             }
         }
         var manter = atual.ToHashSet();

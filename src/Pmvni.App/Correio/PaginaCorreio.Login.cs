@@ -56,14 +56,28 @@ public sealed partial class PaginaCorreio
         AutomationProperties.SetAutomationId(senhaSmtp, "EmailContaSenhaSmtp");
         var cliente = CampoDeConta("EmailContaClienteOAuth", "ID do aplicativo OAuth registrado", escopo: InputScopeNameValue.AlphanumericHalfWidth);
         var renovar = new PasswordBox { Header = "Token de renovação autorizado (Google)" };
-        var segredo = new PasswordBox { Header = "Segredo do aplicativo para desktop (Google)" };
-        var oauth = Campos(Legenda("Para renovar o acesso, use o ID do aplicativo registrado. Na Microsoft, autorize pelo código de dispositivo. No Google, informe os dados do aplicativo."),
-            cliente, renovar, segredo);
+        var segredo = new PasswordBox { Header = "Segredo do aplicativo Google para desktop, se exigido" };
+        var oauth = Campos(Legenda("Para renovar o acesso, use o ID do aplicativo registrado. Na Microsoft, autorize pelo código de dispositivo."),
+            cliente, renovar);
+        var idGoogle = Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID")?.Trim();
+        bool cadastrado = OAuthCorreio.ClienteGoogleValido(idGoogle);
+        var acessoGmail = Escolha("Acesso ao Gmail", ["Entrar com o Google", "Senha de app do Google", "Configuração manual"],
+            cadastrado && atual?.Imap.Autenticacao != Autenticacao.SenhaDeAplicativo ? 0 : 1);
+        AutomationProperties.SetAutomationId(acessoGmail, "EmailContaAcessoGmail");
+        var clienteGoogle = CampoDeConta("EmailContaClienteGoogle", "ID do cliente Google para desktop",
+            cadastrado ? idGoogle! : "", escopo: InputScopeNameValue.AlphanumericHalfWidth);
+        var navegadorGoogle = Campos(Legenda(cadastrado
+            ? "Autorize o acesso ao Gmail no navegador padrão e volte ao Editor."
+            : "Para entrar pelo navegador, solicite à TI o ID do aplicativo do Editor. Se a sua conta permitir, você também pode usar uma senha de app."),
+            clienteGoogle);
+        var criarSenha = new HyperlinkButton { Content = "Criar senha de app no Google",
+            NavigateUri = new Uri("https://myaccount.google.com/apppasswords"), Padding = MotorInterface.SemRecuo };
+        var ajudaSenha = Campos(Legenda("Com a verificação em duas etapas ativa, gere uma senha de app de 16 caracteres. Não use a senha normal do Google."), criarSenha);
         var avancado = new Expander
         {
             Header = "Configurações avançadas", HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = Campos(nome, metodo, metodoSmtp, diferente, senhaSmtp, oauth,
+            Content = Campos(nome, metodo, metodoSmtp, diferente, senhaSmtp, oauth, segredo,
                 imap, pi, tlsImap, usuario, smtp, ps, tlsSmtp, usuarioSmtp, copia, limite)
         };
         AutomationProperties.SetAutomationId(avancado, "EmailContaAvancado");
@@ -105,7 +119,7 @@ public sealed partial class PaginaCorreio
         resumo.Children.Add(envelope);
         resumo.Children.Add(descricao);
         var cartao = new Border { Style = VisualDialogos.Estilo("PmvniResumoFlutuante"), Child = resumo };
-        var painel = Campos(cartao, erro, email, senha, avancado, Legenda(atual != null && central.Ativa(atual.Id)
+        var painel = Campos(cartao, erro, email, acessoGmail, navegadorGoogle, ajudaSenha, senha, avancado, Legenda(atual != null && central.Ativa(atual.Id)
             ? "Ao entrar, a nova credencial substituirá a anterior para este usuário do Windows."
             : "Ao entrar, a credencial ficará protegida para este usuário do Windows."));
         var dialogo = new ContentDialog
@@ -118,6 +132,10 @@ public sealed partial class PaginaCorreio
         };
         AutomationProperties.SetAutomationId(dialogo, "EmailLogin");
         bool separarPorEscolha = false;
+        bool ServidoresGoogle() => imap.Text.Trim().Equals("imap.gmail.com", StringComparison.OrdinalIgnoreCase) &&
+            smtp.Text.Trim().Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
+        bool PeloNavegador() => ServidoresGoogle() && acessoGmail.SelectedIndex == 0;
+        bool SenhaDeApp() => ServidoresGoogle() && acessoGmail.SelectedIndex == 1;
         void LimparCredenciais() => senha.Password = senhaSmtp.Password = renovar.Password = segredo.Password = "";
         void MostrarProvedor()
         {
@@ -140,19 +158,30 @@ public sealed partial class PaginaCorreio
         }
         void Metodo()
         {
+            bool google = ServidoresGoogle();
+            bool guiado = PeloNavegador() || SenhaDeApp();
+            if (acessoGmail.Visibility != Ver(google)) LimparCredenciais();
+            acessoGmail.Visibility = Ver(google);
+            navegadorGoogle.Visibility = Ver(PeloNavegador());
+            ajudaSenha.Visibility = Ver(SenhaDeApp());
+            dialogo.PrimaryButtonText = PeloNavegador() ? "Entrar com o Google" : "Entrar";
+            metodo.Visibility = metodoSmtp.Visibility = diferente.Visibility = Ver(!guiado);
             bool distintos = metodo.SelectedIndex != metodoSmtp.SelectedIndex;
-            bool separar = distintos || separarPorEscolha;
+            bool separar = !guiado && (distintos || separarPorEscolha);
             diferente.IsEnabled = !distintos;
             diferente.IsChecked = separar;
             diferente.Content = distintos ? "Métodos diferentes exigem credenciais separadas" : "Usar outra credencial no SMTP";
             senhaSmtp.Visibility = Ver(separar);
-            senha.Header = (metodo.SelectedIndex == 2 ? "Token de acesso" : metodo.SelectedItem) + (separar ? " IMAP" : "");
+            senha.Visibility = Ver(!PeloNavegador());
+            senha.Header = SenhaDeApp() ? "Senha de app do Google" :
+                (metodo.SelectedIndex == 2 ? "Token de acesso" : metodo.SelectedItem) + (separar ? " IMAP" : "");
             senhaSmtp.Header = (metodoSmtp.SelectedIndex == 2 ? "Token de acesso" : metodoSmtp.SelectedItem) + " SMTP";
-            bool google = imap.Text.Equals("imap.gmail.com", StringComparison.OrdinalIgnoreCase);
-            oauth.Visibility = Ver(metodo.SelectedIndex == 2 && !separar);
-            renovar.Visibility = segredo.Visibility = Ver(google);
+            oauth.Visibility = Ver(!guiado && metodo.SelectedIndex == 2 && !separar);
+            renovar.Visibility = Ver(google);
+            segredo.Visibility = Ver(PeloNavegador() || google && oauth.Visibility == Visibility.Visible);
             MostrarProvedor();
         }
+        acessoGmail.SelectionChanged += (_, _) => { LimparCredenciais(); Metodo(); };
         diferente.Click += (_, _) => { separarPorEscolha = diferente.IsChecked == true; Metodo(); };
         metodo.SelectionChanged += (_, _) => { senha.Password = ""; Metodo(); };
         metodoSmtp.SelectionChanged += (_, _) => { senhaSmtp.Password = ""; Metodo(); };
@@ -206,14 +235,17 @@ public sealed partial class PaginaCorreio
             e.Cancel = true;
             if (!EnderecoValido(email.Text)) { Avisar("Informe o endereço completo, sem espaços antes ou depois.", campo: email); return; }
             Sugerir();
+            Metodo();
             static bool Porta(double n) => n is >= 1 and <= 65535 && Math.Truncate(n) == n;
             if (!Porta(pi.Value) || !Porta(ps.Value))
             { Avisar("Informe as portas IMAP e SMTP de 1 a 65535.", true, !Porta(pi.Value) ? pi : ps); return; }
+            Autenticacao Escolhida(ComboBox campo) => PeloNavegador() ? Autenticacao.OAuth2 :
+                SenhaDeApp() ? Autenticacao.SenhaDeAplicativo : (Autenticacao)campo.SelectedIndex;
             var conta = modelo with
             {
                 Ativa = true, Nome = nome.Text.Trim(),
-                Imap = new(imap.Text.Trim(), (int)pi.Value, usuario.Text, (Tls)tlsImap.SelectedIndex, (Autenticacao)metodo.SelectedIndex),
-                Smtp = new(smtp.Text.Trim(), (int)ps.Value, usuarioSmtp.Text, (Tls)tlsSmtp.SelectedIndex, (Autenticacao)metodoSmtp.SelectedIndex),
+                Imap = new(imap.Text.Trim(), (int)pi.Value, usuario.Text, (Tls)tlsImap.SelectedIndex, Escolhida(metodo)),
+                Smtp = new(smtp.Text.Trim(), (int)ps.Value, usuarioSmtp.Text, (Tls)tlsSmtp.SelectedIndex, Escolhida(metodoSmtp)),
                 Copia = (CopiaEnviados)copia.SelectedIndex, LimiteBytes = double.IsFinite(limite.Value) ? (long)(limite.Value * 1048576) : null,
                 Identidades = atual?.Identidades is { Length: > 0 } identidades ? identidades : [new(nome.Text.Trim(), modelo.Endereco)]
             };
@@ -224,7 +256,20 @@ public sealed partial class PaginaCorreio
                 Avisar("Confira os servidores IMAP e SMTP e os usuários nas configurações avançadas.", true, vazio);
                 return;
             }
-            if (RenovacaoAutomatica())
+            if ((PeloNavegador() || SenhaDeApp()) && usuario.Text != usuarioSmtp.Text)
+            { Avisar("Use o mesmo login do Gmail em IMAP e SMTP ou escolha Configuração manual.", true, usuarioSmtp); return; }
+            if (PeloNavegador())
+            {
+                if (!OAuthCorreio.ClienteGoogleValido(clienteGoogle.Text.Trim()))
+                { Avisar("Informe o ID do cliente Google para desktop ou escolha Senha de app do Google.", campo: clienteGoogle); return; }
+            }
+            else if (SenhaDeApp())
+            {
+                if (OAuthCorreio.SenhaDeAppGoogle(senha.Password) is not { } limpa)
+                { Avisar("Cole a senha de app de 16 caracteres gerada pelo Google.", campo: senha); return; }
+                senha.Password = limpa;
+            }
+            else if (RenovacaoAutomatica())
             {
                 if (!OAuthCorreio.Microsoft(conta) && !OAuthCorreio.Google(conta))
                 { Avisar("Para estes servidores, retire o ID do aplicativo e informe um token de acesso.", true, cliente); return; }
@@ -282,9 +327,13 @@ public sealed partial class PaginaCorreio
                                 "Após a autenticação, estas configurações substituirão as anteriores.", "Alterar e entrar"))
                         { avancado.IsExpanded = revisar = true; return; }
                         ct.ThrowIfCancellationRequested();
-                        autorizando = RenovacaoAutomatica();
-                        Situacao.Text = autorizando ? "Aguardando autorização do provedor…" : "Entrando na conta…";
-                        Autorizacao acesso = autorizando
+                        autorizando = PeloNavegador() || RenovacaoAutomatica();
+                        Situacao.Text = PeloNavegador() ? "Autorize o Gmail no navegador e volte ao Editor…" :
+                            autorizando ? "Aguardando autorização do provedor…" : "Entrando na conta…";
+                        Autorizacao acesso = PeloNavegador()
+                            ? await OAuthCorreio.GoogleAsync(conta, clienteGoogle.Text.Trim(), segredo.Password,
+                                async url => await Windows.System.Launcher.LaunchUriAsync(url), ct)
+                            : autorizando
                             ? OAuthCorreio.Microsoft(conta)
                                 ? await OAuthCorreio.MicrosoftAsync(conta, cliente.Text.Trim(), AutorizarAsync, ct)
                                 : await OAuthCorreio.RenovarAsync(conta, new(cliente.Text.Trim(), renovar.Password, default, segredo.Password), ct)
@@ -303,7 +352,7 @@ public sealed partial class PaginaCorreio
                     catch (OperationCanceledException) when (cancelouCodigo) { return; }
                     catch (Exception ex)
                     {
-                        Avisar(ErroDeLogin(ex, autorizando, salvando), !salvando);
+                        Avisar(ErroDeLogin(ex, autorizando, salvando, PeloNavegador(), SenhaDeApp()), !salvando && !SenhaDeApp());
                         return;
                     }
                     finally { LimparCredenciais(); }
@@ -321,12 +370,15 @@ public sealed partial class PaginaCorreio
     }
 
     // Não propagar respostas livres, endereços ou tokens do servidor para a interface.
-    static string ErroDeLogin(Exception erro, bool autorizando, bool salvando) => erro switch
+    static string ErroDeLogin(Exception erro, bool autorizando, bool salvando, bool navegadorGoogle, bool senhaDeApp) => erro switch
     {
         _ when salvando => "O acesso foi aceito, mas não foi possível salvar a conta. Confira o acesso à pasta de dados e tente novamente.",
+        UnauthorizedAccessException when navegadorGoogle && autorizando => "A autorização do Gmail não foi concluída. Confira a conta e as permissões no Google.",
+        InvalidOperationException when navegadorGoogle && erro.Message == "Não foi possível abrir o navegador padrão." => erro.Message,
         TimeoutException or OperationCanceledException => "O servidor demorou para responder. Confira a conexão e tente novamente.",
         IOException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException =>
             "Não foi possível alcançar o servidor. Confira a conexão, os endereços e as portas.",
+        _ when autorizando && navegadorGoogle => "O Google não autorizou o acesso. Confira o ID e, se exigido, o segredo do aplicativo para desktop em Configurações avançadas.",
         _ when autorizando => "O provedor não autorizou o acesso. Confira o cadastro do aplicativo e solicite uma nova autorização.",
         MailKit.Security.SslHandshakeException or System.Security.Authentication.AuthenticationException =>
             "Não foi possível estabelecer a conexão segura. Confira os servidores, as portas e os certificados.",
@@ -335,6 +387,7 @@ public sealed partial class PaginaCorreio
             "Não foi possível estabelecer a conexão segura. Confira os servidores, as portas e os certificados.",
         InvalidOperationException when erro.Message == "O servidor não anunciou suporte a OAuth 2.0." =>
             "O servidor não oferece OAuth 2.0. Confira o método de autenticação nas configurações avançadas.",
+        _ when senhaDeApp => "Confira o endereço do Gmail e gere outra senha de app. Se a conta não permitir, escolha Entrar com o Google.",
         _ => "Não foi possível entrar. Confira o endereço, a credencial e o método de autenticação de IMAP e SMTP."
     };
 }

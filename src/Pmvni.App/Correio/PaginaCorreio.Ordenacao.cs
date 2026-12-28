@@ -32,7 +32,8 @@ public sealed partial class PaginaCorreio
             bool destaques = atual == Prioridades.Items[1];
             novas.RemoveAll(l => l.Destaque != destaques);
         }
-        var ordem = novas.OrderByDescending(l => l.Opcoes.Fixada);
+        // O grupo segue o mesmo indicador da linha: conversa na pasta, mensagem na busca.
+        var ordem = novas.OrderByDescending(l => l.TemNaoLidas).ThenByDescending(l => l.Opcoes.Fixada);
         var invertida = ordemMensagens == OrdemMensagens.Data ? navegacao.AntigasPrimeiro : ordemInversa;
         var resultado = (ordemMensagens switch
         {
@@ -45,14 +46,14 @@ public sealed partial class PaginaCorreio
 
         var hoje = DateTime.Today;
         string? anterior = null;
-        if (ordemMensagens == OrdemMensagens.Data)
+        bool temNaoLidos = resultado.FirstOrDefault()?.TemNaoLidas == true;
+        foreach (var linha in resultado)
         {
-            foreach (var linha in resultado)
-            {
-                var periodo = linha.Opcoes.Fixada ? "Fixadas" : FaixaDeData(linha.Mensagem.Data.LocalDateTime.Date, hoje);
-                if (anterior != periodo) linha.Periodo = periodo;
-                anterior = periodo;
-            }
+            var periodo = linha.TemNaoLidas ? "Não lidos" :
+                ordemMensagens != OrdemMensagens.Data ? (temNaoLidos ? "Lidos" : "") :
+                linha.Opcoes.Fixada ? "Fixadas" : FaixaDeData(linha.Mensagem.Data.LocalDateTime.Date, hoje);
+            if (anterior != periodo) linha.Periodo = periodo;
+            anterior = periodo;
         }
         RotuloOrdem.Text = ordemMensagens switch
         {

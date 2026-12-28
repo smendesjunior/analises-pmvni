@@ -50,7 +50,7 @@ public sealed partial class PaginaCorreio
             // antes de atualizar as árvores, inclusive a das outras contas.
             bool entrada = pasta == "INBOX";
             foreach (var id in (unificada ? Opcoes.Contas.Where(c => central.Ativa(c.Id)).Select(c => c.Id) : [conta]))
-                if (central.Ativa(id)) cursores[id] = null;
+                if (central.Ativa(id)) cursores[id] = default;
             if (entrada && cursores.Count > 0)
             {
                 await Task.WhenAll(ProximaAsync(ct), CarregarPastasAsync(ct, false, aguardarRede: false));
@@ -134,8 +134,8 @@ public sealed partial class PaginaCorreio
         var pasta = navegacao.Pasta;
         var trabalhos = cursores.ToArray().Select(async par =>
         {
-            try { return (par.Key, Pagina: await central.Sessao(par.Key).PaginaAsync(pasta, par.Value, Buscador.PorPagina, ct)); }
-            catch (Exception) when (!ct.IsCancellationRequested && !Autoteste.Ativo) { return (par.Key, Pagina: (PaginaRemota?)null); }
+            try { return (par.Key, Pagina: await PaginaDaLista.CarregarAsync(central.Sessao(par.Key), pasta, par.Value, ct)); }
+            catch (Exception) when (!ct.IsCancellationRequested && !Autoteste.Ativo) { return (par.Key, Pagina: (PaginaDaLista?)null); }
         }).ToArray();
         List<string> problemas = [];
         bool pendente = true;
@@ -158,8 +158,7 @@ public sealed partial class PaginaCorreio
             }
             validades[conta] = pagina.UidValidity;
             IncorporarLote(pagina.Itens);
-            if (pagina.HaMais && pagina.Itens.Count > 0)
-                cursores[conta] = pagina.Itens.Min(r => r.Chave.Uid);
+            if (pagina.Proxima is { } proxima) cursores[conta] = proxima;
             else cursores.Remove(conta);
             if (pendente && pagina.Itens.Count > 0 && trabalhos.Any(t => !t.IsCompleted))
             {
@@ -210,6 +209,7 @@ public sealed partial class PaginaCorreio
         bool atualizarEtiquetas = AtualizarCatalogoLateral(opcoes);
         var novas = new List<LinhaMensagemEmail>();
         var funcoes = new Dictionary<(string Conta, string Pasta), FuncaoPasta>();
+        var enviados = opcoes.Contas.ToDictionary(c => c.Id, c => PastaEnviados(c.Id));
         var exibidas = resumos.Select(m => m.Chave).ToHashSet();
         // A etiqueta confere a conversa no servidor. Um resumo de uma aba antiga
         // não pode reintroduzir uma marca que já foi removida em outro aparelho.
@@ -233,7 +233,8 @@ public sealed partial class PaginaCorreio
                 if (!funcoes.TryGetValue(pasta, out var funcao)) funcoes[pasta] = funcao = Funcao(origem);
                 novas.Add(new(c, item, conta, opcoes.Compacta, navegacao.ListaUnificada ||
                     pesquisa != null && navegacao.Alcance == AlcancePesquisa.Todas, opcoes.DaConversa(c), acao,
-                    pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao));
+                    pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao,
+                    pastaEnviados: enviados[conta.Id]));
             }
         }
         var ordenadas = OrdenarLista(novas);
@@ -258,6 +259,9 @@ public sealed partial class PaginaCorreio
                     atual.ResultadoPesquisa != nova.ResultadoPesquisa || atual.Edicao != nova.Edicao ||
                     atual.Opcoes with { Vinculos = null } != nova.Opcoes with { Vinculos = null } ||
                     atual.Unificada != nova.Unificada || atual.Acao != nova.Acao || atual.Conta != nova.Conta ||
+                    atual.PastaEnviados != nova.PastaEnviados || atual.Alvo.Ocorrencias.Count != nova.Alvo.Ocorrencias.Count ||
+                    atual.Alvo.Ocorrencias.Count > 1 && !atual.Alvo.Ocorrencias.Select(o => o.Chave)
+                        .SequenceEqual(nova.Alvo.Ocorrencias.Select(o => o.Chave)) ||
                     !atual.Alvo.Marcas.SequenceEqual(nova.Alvo.Marcas) ||
                     !atual.Conversa.Cartoes.Select(a => a.Mensagem).SequenceEqual(nova.Conversa.Cartoes.Select(a => a.Mensagem)))
                     linhas[i] = nova;
@@ -421,10 +425,15 @@ public sealed partial class PaginaCorreio
     {
         if (e.ItemContainer.ContentTemplateRoot is not Grid raizLinha) return;
         var linha = e.InRecycleQueue ? null : e.Item as LinhaMensagemEmail;
-        if (linha != null && raizLinha.FindName("DadosDaLinha") is Grid dados)
-            DistribuirResultado(dados, linha);
-        if (raizLinha.FindName("ProtocoloNaLista") is Grid protocolo)
-            PreencherProtocolo(protocolo, linha);
+        if (raizLinha.FindName("DadosDaLinha") is Grid dados)
+        {
+            if (linha != null) DistribuirResultado(dados, linha);
+            else
+            {
+                dados.Tag = null;
+                ((Grid)dados.FindName("ProtocoloNaLista")).Children.Clear();
+            }
+        }
         if (raizLinha.FindName("MarcasNaLista") is StackPanel marcas)
         {
             if (linha == null) marcas.Children.Clear();
@@ -441,20 +450,16 @@ public sealed partial class PaginaCorreio
         raizLinha.Tag = realcar;
     }
 
-    void PreencherProtocolo(Grid destino, LinhaMensagemEmail? linha)
+    void PreencherProtocolo(Grid destino, (int Numero, int Ano)? protocolo)
     {
-        if (linha is not { MeusProcessos: true, Alvo.Processo: { } p })
-        {
-            destino.Children.Clear();
-            return;
-        }
-        if (destino.Children.FirstOrDefault() is Button { Tag: Resumo anterior } && ReferenceEquals(anterior, linha.Mensagem)) return;
-        var mensagem = linha.Mensagem;
-        var abrir = Botao("Abrir processo", "", () => ProcessoAsync(mensagem, null), true);
-        abrir.Tag = mensagem;
-        abrir.Margin = new(0, 0, 6, 0);
-        CoresEmail.Processo(abrir, p.Numero, p.Ano, compacto: true);
         destino.Children.Clear();
+        if (protocolo is not { } p) return;
+        // A ação abre apenas a pasta indicada no selo, inclusive quando o número
+        // veio da prévia. Não busca a mensagem nem seleciona anexos para copiar.
+        var abrir = Botao("Abrir processo", "", () => TrabalharAsync(ct =>
+            processo($"{p.Numero}/{p.Ano}", null, ct)), true);
+        abrir.Margin = new(0, 2, 0, 0);
+        CoresEmail.Processo(abrir, p.Numero, p.Ano, compacto: true);
         destino.Children.Add(abrir);
     }
 

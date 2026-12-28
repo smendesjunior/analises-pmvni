@@ -72,6 +72,9 @@ public sealed partial class MainWindow
             var a = Caixa("Equipe A")!;
             var b = Caixa("Equipe B")!;
             var analise = Caixa("Em análise")!;
+            Exigir(NosDe(a).OfType<TextBlock>().Any(t => t.Text == "EQUIPE A") &&
+                NosDe(analise).OfType<TextBlock>().Any(t => t.Text == "EM ANÁLISE"),
+                "O seletor deve mostrar nomes de responsáveis e categorias em caixa alta, com os acentos.");
             string id = AutomationProperties.GetAutomationId(analise);
             int quantidade = Caixas().Length;
             Exigir(lista.Items.Count == 1505 && quantidade < 100 && Caixa("Outra conta") == null, "Verifique a conta e a virtualização.");

@@ -163,8 +163,8 @@
   <CornerRadius x:Key="PmvniRaioEtiqueta">5</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMiniatura">6</CornerRadius>
   <CornerRadius x:Key="PmvniRaioAvatar">7</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioMensagemEnviada">8,8,3,8</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioMensagemRecebida">8,8,8,3</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioMensagemEnviada">18,18,3,18</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioMensagemRecebida">18,18,18,3</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSeloTrilhoInterno">8.8</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMedalhao">9</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSeloTrilhoExterno">9.8</CornerRadius>

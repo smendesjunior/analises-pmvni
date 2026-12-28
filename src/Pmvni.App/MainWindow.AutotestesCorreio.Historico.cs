@@ -51,6 +51,12 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException($"Verifique a realização e os espaços dos cartões em {nome}.");
             foreach (var cartao in cartoes)
             {
+                var balao = (Border)cartao.FindName("Moldura");
+                var x = balao.TransformToVisual(cartao).TransformPoint(new()).X;
+                var direita = cartao.ActualWidth - x - balao.ActualWidth;
+                var (junto, livre) = cartao.Visual.Saida ? (direita, x) : (x, direita);
+                if (Math.Abs(junto) > 2 || livre < cartao.ActualWidth / 7 - 2)
+                    throw new InvalidOperationException($"Posição do balão {cartao.Visual.Direcao} incorreta em {nome}.");
                 var cabecalho = (FrameworkElement)cartao.FindName("CabecalhoCartao");
                 var etiquetas = (Panel)cartao.FindName("Etiquetas");
                 foreach (var selo in etiquetas.Children.OfType<FrameworkElement>().Where(s => s.Visibility == Visibility.Visible))

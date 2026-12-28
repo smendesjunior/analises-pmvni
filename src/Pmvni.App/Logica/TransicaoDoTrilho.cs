@@ -21,6 +21,14 @@ internal sealed class TransicaoDoTrilho
 
     internal void Concluir(bool aberta) => Abertura = destino = aberta ? 1 : 0;
 
+    // Os nomes longos podem precisar de toda a largura entre o ícone e o selo.
+    internal static double ProgressoRotulo(int indice, double abertura, double minimo)
+    {
+        if (abertura >= 1) return 1;
+        var inicio = Math.Max(minimo, .45 + Math.Min(indice, 14) * .022);
+        return abertura <= inicio ? 0 : Math.Min(1, (abertura - inicio) / Math.Min(.3, 1 - inicio));
+    }
+
     internal void Avancar(long agora)
     {
         if (!EmCurso) return;

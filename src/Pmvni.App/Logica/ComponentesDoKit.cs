@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pmvni.Agentes;
@@ -199,6 +200,46 @@ public static class ComponentesDoKit
         var modo = Texto(cfg, "modo_kit");
         if (modo is "espelho" or "local") return (kitLocal, kitLocal);
         return (Texto(cfg, "fonte") ?? Texto(kit, "fonte"), kitLocal);
+    }
+
+    /// <summary>Uma atualização completa por compilação publicada, inclusive ao reabrir depois de uma troca feita por um Editor
+    /// antigo. Os plugins podem continuar na mesma versão enquanto o instalador e os demais arquivos do kit mudam.</summary>
+    internal static async Task SincronizarEntregaAsync(OrigensDoKit origens, string pastaControle, string compilacao,
+        ComponentesDaEntrega entrega, Func<string, Task> atualizar)
+    {
+        if (!RegrasAtualizacao.CompilacaoValida(compilacao)) throw new InvalidDataException("Compilação do Editor inválida.");
+        var (fonte, kit) = FonteDoKit(origens);
+        bool AntigravityEmDia(string raiz) => entrega.Antigravity is null ||
+            VersaoDoPlugin(raiz, "analise-antigravity") == entrega.Antigravity;
+        bool PluginsEmDia() => AntigravityEmDia(kit) &&
+            PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
+            PluginsInstalados.NoClaude(origens.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
+        bool Compativel(string raiz) => AntigravityEmDia(raiz) &&
+            VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
+            VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude;
+
+        // Local a esta estação e usuário. Outra janela não pode iniciar uma segunda cópia do instalador.
+        Directory.CreateDirectory(pastaControle);
+        var arquivo = ArquivoGerado.Caminho(Path.Combine(pastaControle, "kit-compilacao.txt"));
+        using var recibo = File.Open(arquivo, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var esperado = Encoding.ASCII.GetBytes(compilacao);
+        if (recibo.Length == esperado.Length)
+        {
+            var anterior = new byte[esperado.Length];
+            recibo.ReadExactly(anterior);
+            if (anterior.AsSpan().SequenceEqual(esperado) && PluginsEmDia()) return;
+        }
+        if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
+            throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");
+        await atualizar(kit);
+        if (!Compativel(kit) || !PluginsEmDia())
+            throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
+
+        // Análise em curso, falta de rede e pendências do instalador não confirmam a compilação.
+        recibo.Position = 0;
+        recibo.Write(esperado);
+        recibo.SetLength(esperado.Length);
+        recibo.Flush(flushToDisk: true);
     }
 
     /// <summary>Lê a fonte do kit e a última execução do instalador (só leitura; nada falha: a fonte fora do alcance não é erro). As linhas dos plugins da

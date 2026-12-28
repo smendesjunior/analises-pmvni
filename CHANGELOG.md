@@ -4,6 +4,12 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- O Editor aciona o atualizador do kit a cada nova compilação, mesmo quando as versões dos plugins continuam iguais. Se houver uma análise em andamento ou a fonte estiver fora do ar, ele tenta novamente.
+- Na primeira abertura, o Editor importa o perfil do Thunderbird do PMVNI com cópia verificada. As contas já configuradas no E-mail mantêm o acesso. Use **Conectar conta** nas demais. Quando todas as caixas estiverem online, o Editor guarda o programa antigo junto da cópia de segurança.
+- No Gmail, escolha **Entrar com o Google** para autorizar o aplicativo cadastrado pelo navegador ou use uma senha de app se a conta permitir.
+- A lista agrupa os não lidos no topo. O contato aparece em verde e negrito, com o número do processo em uma pílula verde abaixo do nome quando identificado. As etiquetas aparecem em maiúsculas.
+- A conversa mostra os e-mails recebidos em balões azuis à esquerda e os enviados em balões verdes à direita.
+- A barra lateral mantém o botão do Gemini azul e escurece ao passar o mouse. O ícone ganhou uma animação mais rápida com brilho multicolorido. A expansão da barra preserva o contorno e os rótulos.
 - O Editor cria as páginas dos módulos no primeiro acesso. A janela principal usa as otimizações de estilos, ícones e menus de contexto do WinUI.
 - A lista de Acompanhamento reaproveita as células ao rolar. A conversa do PDF carrega os cartões conforme entram na área de leitura.
 - O Editor agrupa os ajustes da barra de título ao redimensionar a janela ou mudar de monitor. As janelas auxiliares reutilizam a sombra ao serem arrastadas.

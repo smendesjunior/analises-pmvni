@@ -54,6 +54,10 @@ public sealed partial class MainWindow
             await MudarModuloAsync(Modulo.Correio);
             var reaberta = await AguardarPaginaAsync();
             var linhas = ((ListView)reaberta.FindName("Lista")).Items.Cast<LinhaMensagemEmail>().ToArray();
+            if (linhas.Any(l => l.TemNaoLidas) && (linhas[0].Periodo != "Não lidos" ||
+                linhas.Count(l => l.Periodo == "Não lidos") != 1 ||
+                linhas.SkipWhile(l => l.TemNaoLidas).Any(l => l.TemNaoLidas)))
+                throw new InvalidOperationException("As mensagens não lidas das duas contas devem formar um único grupo no topo.");
             var duplicadas = linhas.Where(l => l.Mensagem.MessageId == "homonimo@laboratorio.invalid").ToArray();
             if (duplicadas.Length != 2 || duplicadas.Select(l => l.Mensagem.Chave.ContaId).Distinct().Count() != 2 ||
                 linhas.Any(l => !l.Unificada || l.Conversa.Cartoes.Any(c => c.Ocorrencias.Any(m => m.Chave.ContaId != l.Conta.Id))))
@@ -449,6 +453,13 @@ public sealed partial class MainWindow
         lista.ScrollIntoView(linha);
         lista.UpdateLayout();
         var celula = (ListViewItem)lista.ContainerFromItem(linha);
+        if (celula.ContentTemplateRoot is not Grid raizLinha ||
+            raizLinha.FindName("AutorNaLista") is not TextBlock autor ||
+            autor.Style != Estilo("PmvniRequerenteProcesso") ||
+            raizLinha.FindName("ProtocoloNaLista") is not Grid { Children.Count: 1 } selo ||
+            selo.Children[0] is not Button abrirPasta || AutomationProperties.GetName(abrirPasta) != "Abrir processo 3210/2026" ||
+            abrirPasta.ActualHeight <= 0 || abrirPasta.TransformToVisual(autor).TransformPoint(default).Y < autor.ActualHeight - 1)
+            throw new InvalidOperationException("Confira o contato em destaque e o selo do processo abaixo dele na Entrada.");
         pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
         await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m =>
             AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas"), "Etiqueta ausente no menu do resultado.");

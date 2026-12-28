@@ -23,6 +23,13 @@ public static class AnexosDoCorreio
 {
     // Em uma data como 14/12/2026, o mês e o ano não identificam o processo 12/2026.
     static readonly Regex NumeroNoAssunto = new(@"\b(?<!\b[0-9]{1,2}\s*/\s*)([0-9]{1,6})\s*/\s*(20[0-9]{2})\b", RegexOptions.CultureInvariant);
+    const string Indicador = @"(?:n[ºo°.]{1,2}|n[uú]mero)";
+    static readonly Regex ProcessoExplicito = new(
+        @"\b(?:processo(?:\s+administrativo)?|protocolo|proc\.?)\s*(?:" + Indicador + @"\s*)?(?:[:#-]\s*)?([0-9]{1,6})\s*[/–-]\s*(20[0-9]{2})\b",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    static readonly Regex OutraReferencia = new(
+        @"(?:[0-9][.,]|\b(?:lei|lc|complementar|decreto|portaria|resolu[çc][ãa]o|of[ií]cio|memorando|edital|contrato)\s*(?:" + Indicador + @"\s*)?)\z",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
     static readonly Regex Reservados = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly char[] InvalidosNome = [.. Path.GetInvalidFileNameChars(), '<', '>', ':', '"', '/', '\\', '|', '?', '*'];
     const int NiveisDeSubpasta = 2;
@@ -31,10 +38,27 @@ public static class AnexosDoCorreio
     static bool Ilegivel(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
     /// <summary>Se o assunto não indicar um único processo, o usuário escolhe onde salvar os anexos.</summary>
-    public static (int Numero, int Ano)? DoAssunto(string? assunto)
+    public static (int Numero, int Ano)? DoAssunto(string? assunto) =>
+        Unico(NumeroNoAssunto.Matches(assunto ?? ""));
+
+    /// <summary>Usa apenas o texto disponível na lista. Uma prévia só identifica o processo
+    /// quando o assunto não tem candidato e o trecho menciona o processo ou protocolo.</summary>
+    public static (int Numero, int Ano)? DaLista(string? assunto, string? previa)
+    {
+        static IEnumerable<Match> Candidatos(string texto) => ProcessoExplicito.Matches(texto)
+            .Concat(NumeroNoAssunto.Matches(texto).Where(m => !OutraReferencia.IsMatch(texto.AsSpan(0, m.Index))));
+
+        // Uma prévia parcial não pode desempatar o assunto nem substituir seu número.
+        var candidatos = Candidatos(assunto ?? "");
+        if (!string.IsNullOrEmpty(previa) && !candidatos.Any() && ProcessoExplicito.IsMatch(previa))
+            candidatos = Candidatos(previa);
+        return Unico(candidatos) is { Numero: > 0 } processo ? processo : null;
+    }
+
+    static (int Numero, int Ano)? Unico(IEnumerable<Match> candidatos)
     {
         (int Numero, int Ano)? unico = null;
-        foreach (Match m in NumeroNoAssunto.Matches(assunto ?? ""))
+        foreach (var m in candidatos)
         {
             var chave = (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
             if (unico is { } anterior && anterior != chave) return null;

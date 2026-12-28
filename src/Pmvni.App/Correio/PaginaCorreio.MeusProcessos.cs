@@ -12,6 +12,7 @@ public sealed partial class PaginaCorreio
     sealed record OpcaoAnalista(Etiqueta Etiqueta, string Conta, bool Homonima)
     {
         public string Nome => Homonima ? $"{Etiqueta.Nome} · {Etiqueta.Chave}" : Etiqueta.Nome;
+        public string Rotulo => Etiqueta.Rotulo(Homonima);
         public string Tipo => Etiqueta.Tipo == TipoEtiqueta.Responsavel ? "Responsável" : "Categoria";
         public EtiquetaAnalista Codigo { get; } = new(Etiqueta.ContaId, Etiqueta.Chave);
         public override string ToString() => $"{Nome} · {Tipo} · {Conta}";
@@ -47,10 +48,11 @@ public sealed partial class PaginaCorreio
             foreach (var item in grupo)
             {
                 var marca = catalogo.FirstOrDefault(e => comparador.Equals(e.Chave, item.Chave));
-                var nome = marca?.Nome ?? item.Chave;
-                if (marca != null && catalogo.Any(e => !comparador.Equals(e.Chave, item.Chave) &&
-                        e.Nome.Equals(nome, StringComparison.CurrentCultureIgnoreCase))) nome += " · " + item.Chave;
-                if (!nomes.Contains(nome)) nomes.Add(nome);
+                bool homonima = marca != null && catalogo.Any(e => !comparador.Equals(e.Chave, item.Chave) &&
+                        e.Nome.Equals(marca.Nome, StringComparison.CurrentCultureIgnoreCase));
+                var rotulo = marca?.Rotulo(homonima) ?? item.Chave;
+                if (!nomes.Contains(rotulo)) nomes.Add(rotulo);
+                var nome = homonima ? $"{marca!.Nome} · {item.Chave}" : marca?.Nome ?? item.Chave;
                 detalhes.Add(nome + " · " + (conta?.Endereco ?? "conta indisponível") +
                     (conta != null && !central.Ativa(conta.Id) ? " (pausada)" : ""));
             }

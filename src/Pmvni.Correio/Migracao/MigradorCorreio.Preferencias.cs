@@ -28,6 +28,7 @@ public sealed partial class MigradorCorreio
         return atual with
         {
             ImportacaoCorreio = nome,
+            ImportacaoRevertida = false,
             Contas = Adicionar(atual.Contas, importada.Contas, c => c.Id),
             Etiquetas = Adicionar(atual.Etiquetas, importada.Etiquetas, Tag),
             ReferenciasEtiquetas = Adicionar(atual.ReferenciasEtiquetas, importada.ReferenciasEtiquetas, Referencia),
@@ -85,6 +86,7 @@ public sealed partial class MigradorCorreio
         return atual with
         {
             ImportacaoCorreio = antes.ImportacaoCorreio,
+            ImportacaoRevertida = true,
             Contas = contas,
             ContasGmail = atual.ContasGmail.Where(id => contas.Any(c => c.Id == id)).ToArray(),
             Etiquetas = Reverter(atual.Etiquetas, antes.Etiquetas, depois.Etiquetas, Tag, e => e.ContaId),

@@ -130,6 +130,7 @@ internal static class CoresEmail
     public static void Cartao(Border moldura, TextBlock sigla, string autor, bool saida)
     {
         EstiloEmailAvatar.SetNome(sigla, autor);
+        Grid.SetColumn(moldura, saida ? 1 : 0);
         moldura.Style = (Style)moldura.Resources[saida ? "CartaoEnviado" : "CartaoRecebido"];
     }
 
@@ -137,6 +138,14 @@ internal static class CoresEmail
     {
         moldura.Padding = expandido ? new(12, 8, 12, 4) : new(12, 6, 12, 3);
         texto.Margin = expandido ? new(0, 5, 0, 4) : new(0, 2, 0, 0);
+    }
+
+    // Só o rótulo visual muda de caixa. Preserve a grafia do catálogo, inclusive nas
+    // descrições acessíveis, e a chave literal que diferencia etiquetas homônimas.
+    internal static string Rotulo(this Etiqueta etiqueta, bool comChave = false)
+    {
+        var nome = etiqueta.Nome.ToUpperInvariant();
+        return comChave ? $"{nome} · {etiqueta.Chave}" : nome;
     }
 
     public static string Descrever(Marca marca) =>
@@ -161,8 +170,8 @@ internal static class CoresEmail
         conteudo.ColumnDefinitions.Add(new());
         var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? Tipografia.Glifo14 : Tipografia.Glifo12,
             VerticalAlignment = VerticalAlignment.Center };
-        var texto = new TextBlock { Text = marca.Etiqueta.Nome, TextWrapping = TextWrapping.NoWrap, FontSize = Tipografia.Legenda,
-            TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = detalhar ? 220 : 140,
+        var texto = new TextBlock { Text = marca.Etiqueta.Rotulo(), TextWrapping = TextWrapping.NoWrap, FontSize = Tipografia.Legenda,
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = detalhar ? 220 : 180,
             VerticalAlignment = VerticalAlignment.Center, FontWeight = Tipografia.PesoForte };
         conteudo.Children.Add(icone);
         Grid.SetColumn(texto, 1);
@@ -302,7 +311,7 @@ internal static class CoresEmail
             conteudo.ColumnDefinitions.Add(new());
             conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             conteudo.Children.Add(new FontIcon { Glyph = icone, FontSize = Tipografia.Glifo13 });
-            var texto = new TextBlock { Text = marca?.Nome ?? titulo, FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte,
+            var texto = new TextBlock { Text = marca?.Rotulo() ?? titulo, FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte,
                 VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(texto, 1);

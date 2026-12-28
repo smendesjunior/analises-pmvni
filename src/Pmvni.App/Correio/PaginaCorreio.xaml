@@ -285,10 +285,12 @@
                   <Border Width="6" Height="6" CornerRadius="{ThemeResource ControlCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top"
                           Margin="0,8,0,0" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
-                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
+                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Autor}" Style="{StaticResource TextoLinha}" FontWeight="{Binding Peso}"
+                      <TextBlock Text="{Binding Autor}" Style="{StaticResource PmvniRequerenteProcesso}"
+                                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  x:Name="AutorNaLista" ToolTipService.ToolTip="{Binding Autor}"/>
+                      <Grid x:Name="ProtocoloNaLista" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                       <StackPanel Grid.Column="1" x:Name="AcoesDaLinha" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                         <local:EstiloEmailEtiquetaRapida Style="{StaticResource AtalhoEmail}" Width="24"
                                 Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"
@@ -310,15 +312,14 @@
                           </Grid>
                         </Button>
                       </StackPanel>
-                    <Grid Grid.Row="1" Grid.ColumnSpan="2" x:Name="TituloDaLinha" ColumnDefinitions="Auto,*,Auto">
+                    <Grid Grid.Row="2" Grid.ColumnSpan="2" x:Name="TituloDaLinha" ColumnDefinitions="Auto,*,Auto">
                       <StackPanel Orientation="Horizontal">
-                        <Grid x:Name="ProtocoloNaLista"/>
                         <FontIcon Glyph="{Binding IconeFixado}" FontSize="{StaticResource PmvniGlifo12}" Visibility="{Binding Fixada}" Margin="0,0,5,0"
                                 Foreground="{ThemeResource PmvniTonalTexto}" ToolTipService.ToolTip="Conversa fixada"/>
                         <TextBlock Text="{Binding RotuloEdicao}" Visibility="{Binding MostrarEdicao}" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource PmvniTonalTexto}"
                                  Margin="0,0,6,0" VerticalAlignment="Center"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="1" Text="{Binding AssuntoDaLinha}" FontWeight="{Binding Peso}" Style="{StaticResource AssuntoEmail}"
+                      <TextBlock Grid.Column="1" Text="{Binding Assunto}" FontWeight="{Binding Peso}" Style="{StaticResource AssuntoEmail}"
                                  x:Name="AssuntoNaLista" ToolTipService.ToolTip="{Binding Assunto}"/>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="6,0,4,0" VerticalAlignment="Center"
                                   Visibility="{Binding Agrupada}" ToolTipService.ToolTip="{Binding DescricaoContagem}">
@@ -326,10 +327,10 @@
                         <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}"/>
                       </StackPanel>
                     </Grid>
-                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" ToolTipService.ToolTip="{Binding Previa}" Text="{Binding Previa}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarPrevia}" x:Name="PreviaNaLista"/>
-                    <TextBlock x:Name="ContaDaLinha" Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding Complemento}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarComplemento}"
+                    <TextBlock Grid.Row="3" Grid.ColumnSpan="2" ToolTipService.ToolTip="{Binding Previa}" Text="{Binding Previa}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarPrevia}" x:Name="PreviaNaLista"/>
+                    <TextBlock x:Name="ContaDaLinha" Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding Complemento}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarComplemento}"
                                ToolTipService.ToolTip="{Binding Complemento}"/>
-                    <Grid x:Name="EtiquetasDaLinha" Grid.Row="4" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Visibility="{Binding Rodape}" Margin="0,2,0,0">
+                    <Grid x:Name="EtiquetasDaLinha" Grid.Row="5" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Visibility="{Binding Rodape}" Margin="0,2,0,0">
                       <StackPanel x:Name="MarcasNaLista"/>
                       <Button Grid.Column="1" Visibility="{Binding Atalho}" Click="AtalhoDireto" Style="{StaticResource AtalhoEmail}" Padding="{StaticResource PmvniRecuoLateral}" ToolTipService.ToolTip="{Binding NomeAtalho}"
                               AutomationProperties.Name="{Binding NomeAtalho}">

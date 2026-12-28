@@ -301,7 +301,7 @@ public sealed partial class Trilho : UserControl
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
-            icone.Height = icone.Width = m == Modulo.Gemini ? 22 : 20;
+            icone.Height = icone.Width = m == Modulo.Gemini ? 26 : 20;
             if (m == Modulo.Gemini) Movimento.MarcaGemini(icone);
             var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle"), Margin = new Thickness(4, 0, 0, 0) };
             var conteudo = new Grid
@@ -484,7 +484,7 @@ public sealed partial class Trilho : UserControl
         var chave = m switch
         {
             Modulo.Gemini when pressionados.Contains(m) => "PmvniTrilhoGeminiPressionadoStyle",
-            Modulo.Gemini when foco || sobre => "PmvniTrilhoGeminiAtivoStyle",
+            Modulo.Gemini when foco || sob.Contains(m) => "PmvniTrilhoGeminiSobreStyle",
             Modulo.Gemini when m != atual => "PmvniTrilhoGeminiStyle",
             _ when pressionados.Contains(m) => "PmvniTrilhoFundoPressionadoStyle",
             _ when foco => "PmvniTrilhoFundoFocoStyle",

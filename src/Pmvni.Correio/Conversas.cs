@@ -140,8 +140,16 @@ public sealed record FiltroRapido(string Responsavel = "", bool NaoLidas = false
 
 public sealed record Cartao(Resumo Mensagem, IReadOnlyList<Resumo> Ocorrencias, IReadOnlyList<Marca> Marcas)
 {
-    public bool Saida(Conta conta) => conta.Id == Mensagem.Chave.ContaId &&
-        MailboxAddress.TryParse(Mensagem.De, out var de) && conta.Minha(de.Address);
+    // Só para apresentação. Uma cópia em Enviados identifica também os envios
+    // de um alias antigo, mesmo quando a ocorrência exibida fica na Entrada.
+    public bool Saida(Conta conta, string? pastaEnviados = null)
+    {
+        if (conta.Id != Mensagem.Chave.ContaId) return false;
+        if (MailboxAddress.TryParse(Mensagem.De, out var de) && conta.Minha(de.Address)) return true;
+        var enviados = conta.Pastas.GetValueOrDefault(FuncaoPasta.Enviados) ?? pastaEnviados;
+        return !string.IsNullOrEmpty(enviados) && !enviados.Equals("INBOX", StringComparison.OrdinalIgnoreCase) &&
+            Ocorrencias.Any(m => m.Chave.ContaId == conta.Id && m.Chave.Pasta == enviados);
+    }
     public (int Numero, int Ano)? Processo => Revisao.AnexosDoCorreio.DoAssunto(Mensagem.Assunto);
 }
 

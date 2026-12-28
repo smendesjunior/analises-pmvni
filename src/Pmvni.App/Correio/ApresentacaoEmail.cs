@@ -70,7 +70,7 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
 internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta conta, bool compacta,
     bool unificada, PreferenciaConversa opcoes, AcaoRapida? acao, bool meusProcessos = false,
     IReadOnlyDictionary<Chave, string>? previas = null, bool resultadoPesquisa = false,
-    FuncaoPasta funcaoPasta = FuncaoPasta.Comum) : INotifyPropertyChanged
+    FuncaoPasta funcaoPasta = FuncaoPasta.Comum, string? pastaEnviados = null) : INotifyPropertyChanged
 {
     readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, resultadoPesquisa);
     public bool ResultadoPesquisa { get; } = resultadoPesquisa;
@@ -82,6 +82,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public Conversa Conversa { get; } = conversa;
     public Cartao Alvo { get; } = alvo;
     public Conta Conta { get; } = conta;
+    internal string? PastaEnviados { get; } = pastaEnviados;
     public bool Compacta { get; } = compacta;
     public bool Unificada { get; } = unificada;
     public PreferenciaConversa Opcoes { get; } = opcoes;
@@ -98,7 +99,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     {
         get
         {
-            bool enviada = Alvo.Saida(Conta);
+            bool enviada = Alvo.Saida(Conta, PastaEnviados);
             var autor = Nome(enviada ? Mensagem.Para : Mensagem.De);
             return !string.IsNullOrWhiteSpace(autor) ? autor : enviada ? "(Sem destinatário)" : "(Sem remetente)";
         }
@@ -111,27 +112,17 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         string.Join(". ", Alvo.Marcas.Select(CoresEmail.Descrever)), Complemento, Previa
     }.Where(s => s.Length > 0));
     public string Assunto => string.IsNullOrWhiteSpace(Mensagem.Assunto) ? "(Sem assunto)" : Mensagem.Assunto;
-    public string AssuntoDaLinha
-    {
-        get
-        {
-            if (!MeusProcessos || Alvo.Processo is not { } p) return Assunto;
-            // O selo substitui apenas o prefixo canônico. Preserve respostas, o texto
-            // integral para leitores de tela e qualquer outra numeração no assunto.
-            var prefixo = $"Processo {p.Numero}/{p.Ano}";
-            var texto = Assunto;
-            if (!texto.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) return texto;
-            var resto = texto.AsSpan(prefixo.Length);
-            if (!resto.IsEmpty && char.IsDigit(resto[0])) return texto;
-            return resto.TrimStart(" -–—·:".AsSpan()).ToString();
-        }
-    }
+    // A prévia visual também pode mostrar um endereço ou nome de arquivo.
+    // Só use o assunto e o trecho da própria mensagem para identificar o processo.
+    internal (int Numero, int Ano)? ProcessoDaLista => Revisao.AnexosDoCorreio.DaLista(Mensagem.Assunto,
+        Mensagem.Previa.Length > 0 ? Mensagem.Previa : previas?.GetValueOrDefault(Mensagem.Chave));
     public string Contagem => Conversa.Cartoes.Count > 1 ? (Conversa.Cartoes.Count - 1).ToString() : "";
     public string DescricaoContagem => Conversa.Cartoes.Count switch
     {
         1 => "Uma mensagem", 2 => "Uma resposta · 2 mensagens na conversa",
         var n => $"{n - 1} respostas · {n} mensagens na conversa"
     };
+    public bool TemNaoLidas => indicadores.NaoLidas > 0;
     public string DescricaoLeitura => indicadores.NaoLidas switch { 0 => "Lida", 1 => "Uma mensagem não lida", var n => $"{n} não lidas" };
     public string DescricaoEstrela => Mensagem.Estrela ? "Remover estrela" : "Adicionar estrela";
     public string Periodo { get; set; } = "";
@@ -157,13 +148,13 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
         Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
     }.Where(s => s.Length > 0));
-    public FontWeight Peso => indicadores.NaoLidas > 0 ? Tipografia.PesoForte : Tipografia.PesoNormal;
+    public FontWeight Peso => TemNaoLidas ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
     internal static double RecuoAutor(bool compacta) => 9 + 10 + (compacta ? 0 : 30 + 7);
     public Thickness RecuoPeriodo => new(RecuoAutor(Compacta), 4, 14, 4);
     public double AlturaMinima => Compacta ? 0 : 56;
-    public Visibility NaoLida => Visivel(indicadores.NaoLidas > 0);
+    public Visibility NaoLida => Visivel(TemNaoLidas);
     public Visibility Espacosa => Visivel(!Compacta);
     public Visibility MostrarPrevia => Visivel(!Compacta && Previa.Length > 0);
     public Visibility MostrarComplemento => Visivel(Complemento.Length > 0);
@@ -197,12 +188,13 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     }
 }
 
-internal sealed class CartaoVisual(Cartao cartao, Conta conta, string dia, bool expandido)
+internal sealed class CartaoVisual(Cartao cartao, Conta conta, string dia, bool expandido, string? pastaEnviados)
 {
     public Cartao Cartao { get; set; } = cartao;
     public Conta Conta { get; } = conta;
+    internal string? PastaEnviados { get; } = pastaEnviados;
     public Resumo Mensagem => Cartao.Mensagem;
-    public bool Saida => Cartao.Saida(Conta);
+    public bool Saida => Cartao.Saida(Conta, PastaEnviados);
     public string Direcao => Saida ? "Enviado" : "Recebido";
     public string Autor => LinhaMensagemEmail.Nome(Mensagem.De);
     public string Dia { get; set; } = dia;

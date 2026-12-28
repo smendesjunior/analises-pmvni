@@ -119,11 +119,12 @@
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#F6F9F6"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#E5F1E9"/>
-      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#EEF5FF"/>
-      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#D6E6FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#D6E6FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#C8DEFF"/>
+      <SolidColorBrush x:Key="PmvniGeminiSobre" Color="#B1CFFF"/>
       <SolidColorBrush x:Key="PmvniGeminiBorda" Color="#88B1EB"/>
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#174789"/>
-      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#C0D9FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#96BEF4"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#D4EEDD"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#0F5132"/>
@@ -347,11 +348,12 @@
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#202A26"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#284535"/>
-      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#192B43"/>
-      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#234575"/>
+      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#345E91"/>
+      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#315681"/>
+      <SolidColorBrush x:Key="PmvniGeminiSobre" Color="#234575"/>
       <SolidColorBrush x:Key="PmvniGeminiBorda" Color="#5984C6"/>
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#D5E7FF"/>
-      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#30598C"/>
+      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#192B43"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#1F4D33"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#CFEBD9"/>
@@ -579,6 +581,7 @@
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniGeminiFundo" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="PmvniGeminiSobre" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniGeminiBorda" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniGeminiPressao" Color="{ThemeResource SystemColorButtonFaceColor}"/>

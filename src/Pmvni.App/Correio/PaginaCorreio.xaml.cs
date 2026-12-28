@@ -24,7 +24,7 @@ public sealed partial class PaginaCorreio : UserControl
     readonly Dictionary<string, IReadOnlyList<PastaRemota>> pastas = [];
     readonly Dictionary<string, AvisoCaixa> estados = [];
     readonly List<Resumo> resumos = [];
-    readonly Dictionary<string, uint?> cursores = [];
+    readonly Dictionary<string, CursorDaLista> cursores = [];
     readonly Dictionary<string, uint> validades = [];
     readonly ObservableCollection<LinhaMensagemEmail> linhas = [];
     readonly ObservableCollection<CartaoVisual> cartoes = [];

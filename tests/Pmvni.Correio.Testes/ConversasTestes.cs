@@ -48,6 +48,39 @@ public class ConversasTestes
     static readonly Resumo Independente = Resposta with { Chave = new("b", "INBOX", 9, 2), Etiquetas = [] };
 
     [Fact]
+    public void DirecaoDoBalaoUsaEnderecoEIdentidadesDaPropriaConta()
+    {
+        var servidor = new Servidor("mail.exemplo.invalid", 993, "ana");
+        var conta = new Conta("a", "ana@exemplo.invalid", servidor, servidor)
+        {
+            Identidades = [new("Projetos", "projetos@exemplo.invalid")]
+        };
+        var propria = Original with { De = "Ana <ANA@exemplo.invalid>" };
+        var alias = Resposta with { De = "Projetos <projetos@exemplo.invalid>" };
+        var externa = Nova with { De = "Projetos <outra@exemplo.invalid>" };
+        var conversa = Assert.Single(Conversas.Agrupar([propria, alias, externa], []));
+        Assert.Equal([true, true, false], conversa.Cartoes.Select(c => c.Saida(conta)));
+        Assert.All(conversa.Cartoes, c => Assert.False(c.Saida(conta with { Id = "b" })));
+    }
+
+    [Fact]
+    public void DirecaoDoBalaoReconheceCopiaEmEnviadosMesmoDepoisDeRemoverAlias()
+    {
+        var servidor = new Servidor("mail.exemplo.invalid", 993, "ana");
+        var conta = new Conta("a", "ana@exemplo.invalid", servidor, servidor);
+        const string enviados = "INBOX.Itens enviados";
+        var copia = Original with { Chave = new("a", enviados, 11, 55) };
+        var cartao = Assert.Single(Assert.Single(Conversas.Agrupar([copia, Original], [], Original.Chave)).Cartoes);
+        Assert.Equal("INBOX", cartao.Mensagem.Chave.Pasta);
+        Assert.False(cartao.Saida(conta));
+        Assert.False(cartao.Saida(conta, "INBOX"));
+        Assert.False(cartao.Saida(conta, "Itens enviados"));
+        Assert.False(cartao.Saida(conta with { Id = "b" }, enviados));
+        Assert.True(cartao.Saida(conta, enviados));
+        Assert.True(cartao.Saida(conta with { Pastas = new() { [FuncaoPasta.Enviados] = enviados } }));
+    }
+
+    [Fact]
     public void ResultadoDePesquisaNaoAssumeLeituraOuAnexosDeOutraResposta()
     {
         var original = Original with { Lida = true };

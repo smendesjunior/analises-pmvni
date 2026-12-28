@@ -2,28 +2,35 @@
 
 ## Primeira abertura
 
-Abra **E-mail** no trilho de módulos. Se já usava o correio do Editor, comece pela importação do perfil. Em uma estação nova, escolha **Adicionar conta**. Cada conta tem acesso, pastas, identidades, assinaturas e etiquetas próprios. Contas com endereços semelhantes permanecem separadas.
+Abra **E-mail** na barra lateral. Se já usava o correio do Editor, confira as contas importadas. Em uma estação nova, escolha **Adicionar conta**. Cada conta tem acesso, pastas, identidades, assinaturas e etiquetas próprios. Contas com endereços semelhantes permanecem separadas.
 
 Cada perfil sincroniza em uma janela do Editor por vez. Se outra janela já estiver usando o E-mail, trabalhe nela ou feche-a e escolha **Tentar abrir e-mail novamente**. Os demais módulos continuam disponíveis nas outras janelas.
 
 ### Importar o perfil do Editor
 
 1. Feche a versão anterior do Editor e o cliente de e-mail vinculado a ela. Mantenha o perfil em `%LOCALAPPDATA%\PMVNI\Correio\Perfil`. Não copie o seu perfil pessoal para esse diretório.
-2. Em **Ajustes › E-mail**, escolha **Revisar e importar perfil anterior**. Confira a lista de contas e o inventário. Ao confirmar **Copiar e importar**, o Editor cria uma pasta de acesso restrito chamada `Migracao-…` em `%LOCALAPPDATA%\PMVNI\Correio` e verifica a integridade da cópia. O original permanece no lugar.
+2. A cópia instalada do Editor 9.1 inicia a importação na abertura, mesmo se o monitor de mensagens em segundo plano estiver desligado. Ela cria uma pasta privada `Migracao-…` em `%LOCALAPPDATA%\PMVNI\Correio`, verifica a cópia e preserva o original. Se o perfil estiver em uso ou faltar espaço em disco, tente novamente na próxima abertura ou escolha **Ajustes › E-mail › Revisar e importar perfil anterior** e **Copiar e importar**.
 3. Confira **Ver relatório e recuperar itens locais**. Use **Revisar** nos itens que exigem escolha de arquivo, vínculo ou conta. Uma interrupção permite retomar pela mesma opção. O Editor conserva o relatório e evita repetir a importação concluída.
-4. Use **Conectar conta** para se autenticar novamente. Verifique também **Gerenciar › Identidades, assinaturas e certificados** e as pastas especiais. Rascunhos, modelos e mensagens já no servidor voltam pelo IMAP. Mensagens somente locais precisam de escolha explícita de conta e pasta. A importação não envia mensagens.
+4. Quando há uma única correspondência de endereço, usuários, servidores, portas, segurança e autenticação, o Editor mantém o acesso e as identidades já configuradas no cliente novo. Nas demais caixas, use **Conectar conta**. Confira **Gerenciar › Identidades, assinaturas e certificados** e as pastas especiais. Rascunhos, modelos e mensagens já no servidor voltam pelo IMAP. Mensagens somente locais precisam de escolha explícita de conta e pasta. A importação não envia mensagens.
 5. Abra uma resposta, confira o remetente e a assinatura visual da identidade selecionada. Cartões institucionais disponíveis no kit podem ser escolhidos na assinatura do compositor. Confira as regras locais e os nomes e as cores das etiquetas antes de ativar ações automáticas.
+
+Depois de reconhecer o pacote e confirmar que todas as contas de e-mail importadas estão online e o perfil e sua cópia continuam íntegros, o Editor move somente o aplicativo do Thunderbird do PMVNI para `Migracao-…\Thunderbird-PMVNI`. Instalações pessoais ficam intactas. **Reverter** no relatório desfaz os registros importados sem edições e impede uma nova importação automática. O aplicativo arquivado permanece na cópia. Se precisar dele, com os clientes fechados, recoloque essa pasta em `%LOCALAPPDATA%\PMVNI\Correio\Editor-5.7.8-Correio-1\Correio` somente se o destino estiver livre.
 
 ### Acesso ao servidor
 
 Para o domínio municipal, a configuração sugerida usa `email-ssl.com.br`, o endereço completo como login, IMAP 993 e SMTP 465 com TLS direto. Na configuração manual confirme os servidores, as portas e o método de autenticação indicado pelo provedor. Testar a conexão dispensa o envio de uma mensagem. O Editor rejeita certificados inválidos.
 
-Para OAuth, use o identificador de aplicativo registrado e autorizado pela organização. O fluxo da Microsoft oferece autorização por código de dispositivo. Para um provedor que exige credenciais de renovação previamente emitidas, preencha os dados da aplicação autorizada. A importação não recupera senhas antigas. O cofre é protegido para o usuário atual do Windows.
+No Gmail, informe o endereço e escolha **Acesso ao Gmail**. Em **Entrar com o Google**, autorize a conta no navegador padrão. A TI pode definir `PMVNI_GOOGLE_CLIENT_ID` para o cliente OAuth de desktop do Editor ou informar o ID no formulário. Se o cadastro exigir, preencha o segredo do aplicativo em **Configurações avançadas**. O acesso usa [OAuth para aplicativos de desktop](https://developers.google.com/identity/protocols/oauth2/native-app) com a [permissão de correio IMAP e SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). Se a conta permitir, escolha **Senha de app do Google**, clique em **Criar senha de app no Google** e use o código de 16 caracteres. O Google exige [verificação em duas etapas](https://support.google.com/accounts/answer/185833?hl=pt-BR) para essa opção. A senha comum do Gmail não serve.
+
+O fluxo da Microsoft oferece autorização por código de dispositivo. A importação não recupera senhas ou tokens do Thunderbird. O cofre do Editor é protegido para o usuário atual do Windows.
 
 Em **Quem salva em Enviados?**, escolha **O provedor já salva** quando o serviço fizer o arquivamento. Use **O Editor deve salvar** somente quando o provedor não criar a cópia. Na dúvida, mantenha **Verificar e pedir confirmação**. O Editor procura a mensagem no servidor antes de acrescentar outra cópia.
 
 ## Ler e trabalhar em equipe
 
+- **Não lidos**. A lista mantém as conversas com mensagens não lidas em um grupo no topo, inclusive na Entrada unificada. As pastas carregam os não lidos primeiro. Em buscas, o Editor reagrupa os resultados à medida que chegam. A ordenação escolhida vale dentro de cada grupo.
+- **Processos**. O nome do contato aparece em verde e negrito. Quando o assunto identifica um processo ou a prévia traz uma referência explícita sem ambiguidade, clique no número verde abaixo do nome para abrir a pasta. As etiquetas aparecem em maiúsculas e mantêm o nome cadastrado.
+- **Balões**. Recebidos aparecem em azul à esquerda e enviados em verde à direita. A posição e o texto da direção continuam visíveis em alto contraste.
 - **Organizar o espaço**. Arraste os divisores entre pastas, lista e leitura. Use as setas com o divisor em foco. Dois cliques restauram a medida padrão. Em **Exibir** há opções de densidade, entrada unificada, ordem e leitura ampla. Janelas estreitas mostram uma área por vez.
 - **Conversa**. O Editor abre os cartões já encontrados e confere as demais referências em segundo plano. A linha de progresso sob o assunto desaparece ao terminar. **Novas mensagens** mostra o restante sem interromper a edição. Uma falha na consulta deixa o aviso de histórico parcial. Para abrir o processo, clique no número verde da mensagem ou do assunto de uma nova mensagem. Se aparecerem duas pastas, escolha o nome correto.
 - **Prévias na lista**. Na densidade normal, o Editor usa a prévia enviada pelo servidor. Quando falta, aguarda o fim da rolagem e solicita só o começo do texto das mensagens visíveis. A consulta não marca a mensagem como lida. Em modo compacto, o espaço fica disponível para mais linhas.

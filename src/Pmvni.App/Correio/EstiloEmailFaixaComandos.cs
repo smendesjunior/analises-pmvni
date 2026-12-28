@@ -21,7 +21,7 @@ public sealed partial class FaixaDeOpcoes
         rotuloEmail = "Etiquetas";
         if (destaque != null)
         {
-            var nome = new StringInfo(destaque.Etiqueta.Nome);
+            var nome = new StringInfo(destaque.Etiqueta.Rotulo());
             rotuloEmail += " · " + (nome.LengthInTextElements > 14 ? nome.SubstringByTextElements(0, 13) + "…" : nome.String);
             if (marcas.Count > 1) rotuloEmail += $" +{marcas.Count - 1}";
         }

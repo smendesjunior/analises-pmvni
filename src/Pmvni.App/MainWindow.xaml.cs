@@ -238,6 +238,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Baloes.Instalar(this);
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         ObservarMemoriaWeb();
+        if (Atualizador.Habilitado && TravaDeProgramas.Permitidos == null &&
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)))
+            preparacaoPerfil = PrepararPerfilAnteriorAsync(vidaCorreio.Token);
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
         if (ajustes.IniciarCorreio && TravaDeProgramas.Permitidos is null && !UsandoCorreio && Environment.GetCommandLineArgs().Length == 1)
@@ -1571,7 +1574,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
             if (sitesGuardados || sitesCriados?.TemNavegadores != true)
             {
-                if (correioEncerrado || inicioCorreio == null) return;
+                if (correioEncerrado || inicioCorreio == null && preparacaoPerfil.IsCompleted) return;
                 args.Cancel = true;
                 await EncerrarCorreioEFecharAsync();
                 // Se a saída foi cancelada no rascunho, o próximo pedido deve conferir as edições de novo.

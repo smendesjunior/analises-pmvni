@@ -11,9 +11,9 @@ public sealed record CodigoMicrosoft(string Codigo, Uri Endereco, DateTimeOffset
 {
     public override string ToString() => "[Código de acesso temporário]";
 }
-/// <summary>Fluxo para clientes cadastrados pelo administrador. Nenhum servidor HTTP local,
-/// identidade implícita, URL de token fornecida pelo perfil ou telemetria.</summary>
-public static class OAuthCorreio
+/// <summary>Fluxos para aplicativos cadastrados pelo administrador. Os endereços de autorização
+/// e troca de códigos são fixos e independentes das configurações importadas.</summary>
+public static partial class OAuthCorreio
 {
     const string Base = "https://login.microsoftonline.com/common/oauth2/v2.0/";
     const string Escopo = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
@@ -115,7 +115,7 @@ public static class OAuthCorreio
         else if (Google(conta))
         {
             if (!string.IsNullOrEmpty(renovar.SegredoAplicativo)) campos["client_secret"] = renovar.SegredoAplicativo;
-            destino = "https://oauth2.googleapis.com/token";
+            destino = TokenGoogle;
         }
         else throw new InvalidOperationException("A renovação de acesso está indisponível para estes servidores.");
         try

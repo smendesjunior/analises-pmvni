@@ -125,6 +125,7 @@ public sealed record Preferencias
     public ReferenciaEtiqueta[] ReferenciasEtiquetas { get; init; } = [];
     public string[] ContasGmail { get; init; } = [];
     public string? ImportacaoCorreio { get; init; }
+    public bool ImportacaoRevertida { get; init; }
     public EtiquetaAnalista[] AnalistasDosProcessos { get; init; } = [];
     public VistaSalva[] Vistas { get; init; } = [
         new("Aguardando resposta", "estado:aguardando"), new("Com anexos", "tem:anexo"),
