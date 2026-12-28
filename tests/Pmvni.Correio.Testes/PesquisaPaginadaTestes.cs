@@ -10,6 +10,95 @@ public class PesquisaPaginadaTestes
         new(new(conta, pasta, 4, uid), "Projeto", "autor@teste.invalid", DateTimeOffset.UnixEpoch.AddMinutes(uid));
 
     [Theory]
+    [InlineData("prazo")]
+    [InlineData("adiado")]
+    [InlineData("aguardando")]
+    [InlineData("silenciada")]
+    [InlineData("fixada")]
+    public async Task EstadoLocalVazioNaoConsultaOServidor(string estado)
+    {
+        await using var servidor = new ServidorEmMemoria { ListarPastas = _ => throw new IOException() };
+        var agora = DateTimeOffset.UtcNow;
+        var opcoes = new Preferencias { Conversas = [new("expirada", Adiada: agora)] };
+        var busca = Pesquisa.Interpretar("estado:" + estado).ComEstadosDe(opcoes, agora);
+        var pagina = await Buscador.BuscarAsync([servidor], busca, null, default);
+        Assert.False(pagina.Parcial);
+        Assert.Empty(pagina.Itens);
+        Assert.Empty(servidor.Consultas);
+    }
+
+    [Fact]
+    public async Task AcompanharLeSomenteReferenciasDaContaEmLotesSemVarrerAEntrada()
+    {
+        await using var servidor = new ServidorEmMemoria { ListarPastas = _ => throw new IOException() };
+        await using var outra = new ServidorEmMemoria { Conta = servidor.Conta with { Id = "b" }, ListarPastas = _ => throw new IOException() };
+        var agora = DateTimeOffset.UtcNow;
+        var itens = Enumerable.Range(1, 80).Select(i => Mensagem("INBOX", (uint)i)).ToArray();
+        foreach (var m in itens) servidor.Itens[m.Chave] = (m, "");
+        var opcoes = new Preferencias { Conversas = itens.Select(m =>
+            new PreferenciaConversa(m.Chave.Uid.ToString(), Prazo: agora, Referencia: m.Chave)).ToArray() };
+        var busca = Pesquisa.Interpretar("estado:prazo").ComEstadosDe(opcoes, agora);
+        var inicio = await Buscador.BuscarAsync([servidor, outra], busca, null, default);
+        Assert.Equal(Buscador.PorPagina, inicio.Itens.Count);
+        Assert.Empty(inicio.Avisos);
+        var fim = await Buscador.BuscarAsync([servidor, outra], busca, null, default, inicio.Proximas);
+        Assert.False(fim.Parcial);
+        Assert.Equal(80, inicio.Itens.Concat(fim.Itens).Distinct().Count());
+        Assert.Empty(servidor.Consultas);
+        Assert.Empty(outra.Consultas);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReencontraMensagemMovidaPelosVinculosOuThreadSemBuscaVazia(bool gmail)
+    {
+        var atual = Mensagem("Sent") with { MessageId = "id@teste.invalid", GmailThreadId = gmail ? 123UL : null };
+        var anterior = atual with { Chave = new("a", "INBOX", 4, 72) };
+        var conversa = Assert.Single(Conversas.Agrupar([anterior], []));
+        var opcoes = new Preferencias().Alterar(conversa, p => p with { Aguardando = true });
+        var busca = Pesquisa.Interpretar("estado:aguardando").ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        await using var servidor = new ServidorEmMemoria
+        {
+            Consultar = (pasta, _, _, _) => new(pasta == "Sent" ? [atual] : [], false, 4)
+        };
+        var pagina = await Buscador.BuscarAsync([servidor], busca, null, default);
+        Assert.False(pagina.Parcial);
+        Assert.Equal(atual, Assert.Single(pagina.Itens));
+        Assert.All(servidor.Consultas, c =>
+        {
+            if (gmail) Assert.Equal(123UL, c.GmailThreadId);
+            else Assert.Equal(atual.MessageId, Assert.Single(c.Referencias ?? []));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RetomaListagemDeMovidasSemPerderPaginacaoDeOutraConversa(bool listarPrimeiro)
+    {
+        await using var servidor = new ServidorEmMemoria { Consultar = (_, _, _, _) => new([], false, 4) };
+        var listar = new CursorPesquisa("a", "", null, null) { Conversa = new(GmailThreadId: 1) };
+        var pagina = new CursorPesquisa("a", "Sent", 4, 20) { Conversa = new(GmailThreadId: 2) };
+        var resultado = await Buscador.BuscarAsync([servidor], Pesquisa.Interpretar("estado:prazo"), null, default,
+            listarPrimeiro ? [listar, pagina] : [pagina, listar]);
+        Assert.False(resultado.Parcial);
+        Assert.Equal(3, servidor.Consultas.Count(c => c.GmailThreadId == 1));
+        Assert.Single(servidor.Consultas, c => c.GmailThreadId == 2);
+    }
+
+    [Fact]
+    public async Task EstadoComFiltrosNaoIgnoraCriteriosDoServidor()
+    {
+        var opcoes = new Preferencias { Conversas = [new("p", Fixada: true, Referencia: Mensagem("INBOX").Chave)] };
+        var busca = Pesquisa.Interpretar("estado:fixada de:ana").ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        await using var servidor = new ServidorEmMemoria { Consultar = (_, _, _, _) => new([], false, 4) };
+        var pagina = await Buscador.BuscarAsync([servidor], busca, "INBOX", default);
+        Assert.Empty(pagina.Itens);
+        Assert.Equal("ana", Assert.Single(servidor.Consultas).De);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(5)]
     public async Task PastaRecriadaEntreListagemEPesquisaNaoMisturaMensagensNemContinua(int validade)

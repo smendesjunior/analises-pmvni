@@ -66,6 +66,28 @@ public sealed class BarraDePastasTestes
     }
 
     [Fact]
+    public void PressaoSoPintaAPilulaEAsLinhasTemEspacoParaOTexto()
+    {
+        var pagina = Pagina();
+        XElement Recurso(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(X + "Key") == nome);
+        var pastas = pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Pastas");
+        var fundo = pastas.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "FundoDaPasta");
+        var alvo = fundo.Parent!;
+        Assert.NotNull(alvo.Attribute("PointerPressed"));
+        Assert.Equal("{Binding Divisoria}", (string?)alvo.Attribute("BorderThickness"));
+        foreach (var estado in new[] { "Pressed", "SelectedPressed", "SelectedPointerOver", "Selected", "PointerOver" })
+        {
+            var pincel = Recurso("ListViewItemBackground" + estado);
+            Assert.Contains(pastas, pincel.Ancestors());
+            Assert.Equal("Transparent", (string?)pincel.Attribute("Color"));
+        }
+        Assert.Equal("36", Recurso("AlturaBotaoPasta").Value);
+        Assert.Equal("{StaticResource AlturaBotaoPasta}", (string?)fundo.Elements().Single().Attribute("MinHeight"));
+        Assert.Equal("40", (string?)Recurso("LinhaPasta").Elements()
+            .Single(e => (string?)e.Attribute("Property") == "MinHeight").Attribute("Value"));
+    }
+
+    [Fact]
     public void RealceCompartilhaOEstiloDoTrilhoSemInterferirNosCliques()
     {
         var pagina = Pagina();

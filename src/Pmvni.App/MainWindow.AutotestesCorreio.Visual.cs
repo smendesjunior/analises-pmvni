@@ -276,6 +276,37 @@ public sealed partial class MainWindow
                 await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
                 await ConferirGruposAsync();
                 await FotoAsync("entrada" + sufixo);
+                var pastas = (ListView)pagina.FindName("Pastas");
+                var contaVisivel = NosDe(pastas).OfType<ListViewItem>().First(i => i.ActualWidth > 0 &&
+                    i.Content is LinhaPastaEmail { Cabecalho: true, GrupoEtiquetas: false } cab && cab.ContaId != "#favoritos");
+                var apresentador = NosDe(contaVisivel).OfType<Microsoft.UI.Xaml.Controls.Primitives.ListViewItemPresenter>().First();
+                var fundoConta = NosDe(contaVisivel).OfType<Border>().Single(b => b.Name == "FundoDaPasta");
+                if (apresentador.PressedBackground is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 0 } ||
+                    apresentador.SelectedPressedBackground is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 0 } ||
+                    fundoConta.ActualHeight < 35 || contaVisivel.ActualHeight < 39)
+                    throw new InvalidOperationException($"Fundo nativo sobreposto ou altura incorreta nas pastas ({fundoConta.ActualHeight}, {contaVisivel.ActualHeight}).");
+                try
+                {
+                    VisualStateManager.GoToState(contaVisivel, "Pressed", false);
+                    pagina.AplicarPressaoDaPasta(fundoConta, 1);
+                    await CapturaXaml.CapturarXamlAsync((FrameworkElement)pagina.FindName("Lateral"),
+                        Path.Combine(pasta, "conta-pressionada" + sufixo + ".png"));
+                }
+                finally
+                {
+                    pagina.SoltarPasta();
+                    VisualStateManager.GoToState(contaVisivel, "Normal", false);
+                }
+                var assuntos = NosDe(lista).OfType<TextBlock>().Where(t => t.Name == "AssuntoNaLista" && t.ActualWidth > 0).ToArray();
+                foreach (var naoLida in new[] { true, false })
+                {
+                    var assunto = assuntos.First(t => t.DataContext is LinhaMensagemEmail l && (l.NaoLida == Visibility.Visible) == naoLida);
+                    var dados = NosDe(lista).OfType<Grid>().First(g => g.Name == "DadosDaLinha" && g.DataContext == assunto.DataContext);
+                    var peso = naoLida ? 700 : 400;
+                    if (assunto.FontWeight.Weight != peso || ((TextBlock)dados.FindName("HorarioNaLista")).FontWeight.Weight != peso ||
+                        (((Border)dados.FindName("IndicadorNaoLido")).Visibility == Visibility.Visible) != naoLida)
+                        throw new InvalidOperationException("O assunto e o horário precisam diferenciar as mensagens lidas e não lidas.");
+                }
                 if (tema == ElementTheme.Light)
                 {
                     var guias = (SelectorBar)pagina.FindName("Prioridades");
@@ -292,7 +323,6 @@ public sealed partial class MainWindow
                         NosDe(linha).OfType<TextBlock>().Any(t => t.Name == "TituloPeriodo"))
                         throw new InvalidOperationException("O título Não lidos deve ficar alinhado ao contato e fora da seleção.");
                     await FotoAsync("entrada-selecao");
-                    var pastas = (ListView)pagina.FindName("Pastas");
                     var fundoPasta = NosDe(pastas).OfType<Border>().First(b => b.Name == "FundoDaPasta" &&
                         b.DataContext is LinhaPastaEmail { Cabecalho: false } && b.ActualWidth > 0 && b.ActualHeight > 0);
                     var posicaoPasta = fundoPasta.TransformToVisual(pastas).TransformPoint(default);

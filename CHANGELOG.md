@@ -4,6 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- No e-mail, as pastas ganharam botões maiores e um único realce ao pressionar. As mensagens não lidas se destacam pelo assunto e horário em negrito e pela faixa junto ao assunto.
+- **Acompanhar** consulta os prazos salvos neste computador e localiza as mensagens marcadas sem percorrer a caixa de entrada inteira.
 - Os comandos dos dois lados do divisor e os itens das barras laterais ganham um pequeno zoom ao passar o mouse. No e-mail, as pastas e os contadores mantêm as pontas arredondadas e deixam espaço para a barra de rolagem.
 - O Editor procura o cadastro do Google na rede da Prefeitura mesmo sem a unidade mapeada. Se o acesso falhar, a janela mantém o endereço e indica a etapa em que parou.
 - Ao detectar diferenças entre as fontes do kit, **Ajustes** oferece a atualização das fontes ou do kit completo e volta a conferir os arquivos.

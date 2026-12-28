@@ -51,12 +51,12 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
     public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || NaoLidas > 0
         ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Visibility TemContagem => NaoLidas > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Thickness Recuo => GrupoEtiquetas ? new(18, 5, 5, 3) : Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
+    public Thickness Recuo => GrupoEtiquetas ? new(18, 4, 7, 4) : Cabecalho ? new(9, 4, 7, 4) : new(9 + 9 * Nivel, 4, 8, 4);
     public double Espaco => Cabecalho ? 4 : 7;
     public Thickness Divisoria => new(0, Cabecalho && ContaId != "#favoritos" ? 1 : 0, 0, 0);
     public Visibility Grupo => Cabecalho ? Visibility.Visible : Visibility.Collapsed;
     public string Seta => Recolhida ? Glifos.ExpandirLinha : Glifos.Proximo;
-    public double Tamanho => Cabecalho && ContaId != "#favoritos" ? Tipografia.Legenda : Tipografia.Detalhe;
+    public double Tamanho => Cabecalho && ContaId != "#favoritos" ? Tipografia.Detalhe : Tipografia.Corpo;
 
     // O catálogo atualiza as instâncias das etiquetas mesmo após a montagem da lista.
     public bool MesmaLinha(LinhaPastaEmail outra) => ReferenceEquals(this, outra) ||
@@ -156,7 +156,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
         Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
     }.Where(s => s.Length > 0));
-    public FontWeight Peso => TemNaoLidas ? Tipografia.PesoForte : Tipografia.PesoNormal;
+    public FontWeight Peso => TemNaoLidas ? Tipografia.PesoNegrito : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
     internal static double RecuoAutor(bool compacta) => 9 + 28 + 10 + (compacta ? 0 : 30 + 7);

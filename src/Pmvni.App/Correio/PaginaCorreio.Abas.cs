@@ -279,6 +279,7 @@ public sealed partial class PaginaCorreio
 
     async Task PesquisarPaginaAsync(AbaEmail a, Pesquisa consulta, IReadOnlyList<CursorPesquisa>? proximas, CancellationToken ct)
     {
+        consulta = consulta.ComEstadosDe(Opcoes, DateTimeOffset.Now);
         var ativas = a.Alcance == AlcancePesquisa.Todas ? central.Ativas.ToArray() : [central.Sessao(ContaId)];
         if (ativas.Length == 0) throw new InvalidOperationException("Ative sua conta para pesquisar no servidor.");
         if (linhas.Count == 0) ListaVazia.Text = "Pesquisando nas pastas…";
@@ -301,7 +302,7 @@ public sealed partial class PaginaCorreio
         Reagrupar();
         var falhas = resultado.Avisos.ToList();
         if (a.Alcance == AlcancePesquisa.Todas)
-            falhas.AddRange(Opcoes.Contas.Where(c => !central.Ativa(c.Id) &&
+            falhas.AddRange(Opcoes.Contas.Where(c => !central.Ativa(c.Id) && consulta.IncluiConta(c.Id) &&
                 (consulta.Analistas is not { Length: > 0 } selecionados || selecionados.Any(e => e.ContaId == c.Id)))
                 .Select(c => c.Endereco + " · conta pausada"));
         if (falhas.Count > 0) Informar("Busca parcial. " + string.Join(" · ", falhas.Take(4)) +

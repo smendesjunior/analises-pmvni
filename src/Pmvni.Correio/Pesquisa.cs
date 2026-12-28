@@ -14,6 +14,16 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
     // Ela não é uma pesquisa por nome nem muda o filtro de Meus processos.
     internal EtiquetaAnalista? EtiquetaExata { get; init; }
 
+    // Um estado local vazio é uma resposta completa. Não existe equivalente
+    // IMAP para um prazo ou um adiamento deste computador.
+    internal PreferenciaConversa[]? Marcadas { get; private init; }
+    internal Pesquisa ComEstadosDe(Preferencias opcoes, DateTimeOffset agora) =>
+        Preferencias.CorrespondeAoEstado(null, Estado, agora) == null ? this :
+        this with { Marcadas = opcoes.Conversas.Where(p => Preferencias.CorrespondeAoEstado(p, Estado, agora) == true).ToArray() };
+
+    internal bool IncluiConta(string id) =>
+        Marcadas == null || Marcadas.Any(p => p.Referencia == null || p.Referencia.Value.ContaId == id);
+
     // Ao editar, mantenha as aspas das palavras livres e os operadores sem
     // campo próprio. Assim "de:ana" continua texto literal ao alterar outro filtro.
     internal static (Dictionary<string, string> Campos, List<string> Termos, bool Anexos, bool Estrela, bool NaoLidas)
@@ -96,7 +106,11 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
 
 // Pasta vazia representa uma conta cuja lista de pastas ainda não chegou.
 // Esse marcador nunca é enviado ao servidor como nome de pasta.
-public sealed record CursorPesquisa(string ContaId, string Pasta, uint? Validade, uint? Antes, bool PorEtiqueta = false);
+public sealed record CursorPesquisa(string ContaId, string Pasta, uint? Validade, uint? Antes, bool PorEtiqueta = false)
+{
+    internal PreferenciaConversa[]? Diretas { get; init; }
+    internal ConsultaRemota? Conversa { get; init; }
+}
 
 public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyList<string> Avisos)
 {
@@ -122,9 +136,9 @@ public static class Buscador
         ct.ThrowIfCancellationRequested();
         EtiquetaAnalista[]? filtros = pesquisa.EtiquetaExata is { } exata ? [exata] : pesquisa.Analistas;
         var porChave = filtros is { Length: > 0 };
-        var contas = sessoes.Where(s => !porChave || filtros!.Any(a => a.ContaId == s.Conta.Id))
+        var contas = sessoes.Where(s => pesquisa.IncluiConta(s.Conta.Id) && (!porChave || filtros!.Any(a => a.ContaId == s.Conta.Id)))
             .DistinctBy(s => s.Conta.Id).ToDictionary(s => s.Conta.Id);
-        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porChave)).ToArray())
+        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porChave, pesquisa)).ToArray())
             .Where(c => contas.ContainsKey(c.ContaId)).GroupBy(c => c.ContaId).ToArray();
         // Prazo único para LIST, SEARCH e FETCH em todas as contas. Seu vencimento
         // devolve os lotes concluídos. Cancelar a pesquisa descarta a rodada inteira.
@@ -161,7 +175,30 @@ public static class Buscador
         var restantes = new List<CursorPesquisa>();
         var retomar = new List<CursorPesquisa>();
         IEnumerable<CursorPesquisa> pastas = grupo;
-        if (pasta == null && grupo.First().Pasta.Length == 0)
+        if (grupo.First().Diretas is { } marcadas)
+        {
+            restantes.AddRange(grupo.Skip(1));
+            // Uma linha por conversa marcada. O histórico completo é carregado ao abrir.
+            // FETCH por UID evita listar todas as pastas e percorrer a caixa inteira.
+            var chavesLocais = marcadas.Select(p => p.Referencia!.Value).Distinct().ToArray();
+            try
+            {
+                var lote = await NoPrazoAsync(sessao.AtualizarResumosAsync(chavesLocais, prazo), prazo);
+                if (lote.Any(m => !chavesLocais.Contains(m.Chave))) throw new InvalidDataException();
+                resultados.AddRange(lote);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // A pasta original pode ter sido renomeada ou recriada.
+                if (prazo.IsCancellationRequested)
+                    return new([], [$"{conta.Endereco} · Consulta demorada. Use “Continuar pesquisa”."]) { Proximas = grupo.ToArray() };
+            }
+            ct.ThrowIfCancellationRequested();
+            var ausentes = marcadas.Where(p => !resultados.Any(m => m.Chave == p.Referencia)).ToArray();
+            if (ausentes.Length == 0) return new(resultados, []) { Proximas = restantes };
+            pastas = RecuperarMovidas(conta.Id, ausentes, problemas).ToArray();
+        }
+        if (pasta == null && pastas.Any(c => c.Pasta.Length == 0))
         {
             try
             {
@@ -172,12 +209,15 @@ public static class Buscador
                     .DistinctBy(p => p.Nome, StringComparer.Ordinal)
                     .Select(p => new CursorPesquisa(conta.Id, p.Nome, p.UidValidity is > 0 ? p.UidValidity : null, null)).ToArray();
                 // Inclua marcas explícitas antigas e as respostas que só herdam a etiqueta.
-                pastas = chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
+                // Uma retomada pode misturar pastas já paginadas com conversas ainda sem LIST.
+                pastas = pastas.First().Conversa != null
+                    ? pastas.SelectMany(c => c.Pasta.Length == 0 ? todas.Select(t => t with { Conversa = c.Conversa }) : [c])
+                    : chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
                 problemas.Add(prazo.IsCancellationRequested ? "Listagem demorada. Use “Continuar pesquisa”." : "Conta indisponível");
-                restantes.AddRange(grupo);
+                restantes.AddRange(pastas);
                 pastas = [];
             }
         }
@@ -196,7 +236,7 @@ public static class Buscador
             try
             {
                 consultas++;
-                var criterio = cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota;
+                var criterio = cursor.Conversa ?? (cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota);
                 int limite = Math.Min(PorPagina, ResumosPorConta - resultados.Count);
                 var lote = await NoPrazoAsync(sessao.BuscarAsync(nome, criterio, cursor.Antes, limite, prazo), prazo);
                 if (lote.UidValidity == 0 || cursor.Validade is { } validade && lote.UidValidity != validade ||
@@ -229,10 +269,47 @@ public static class Buscador
         };
     }
 
-    static IEnumerable<CursorPesquisa> Iniciar(string id, string? pasta, bool porChave)
+    static IEnumerable<CursorPesquisa> Iniciar(string id, string? pasta, bool porChave, Pesquisa pesquisa)
     {
+        if (pesquisa.Marcadas is { } marcadas && marcadas.All(p => p.Referencia != null) &&
+            pasta == null && !porChave && pesquisa.Pasta == null && pesquisa.Remota == new ConsultaRemota() &&
+            !pesquisa.Anexos && pesquisa.Arquivo == null && pesquisa.Processo == null &&
+            pesquisa.Etiqueta == null && pesquisa.Responsavel == null)
+        {
+            foreach (var lote in marcadas.Where(p => p.Referencia?.ContaId == id).Chunk(PorPagina))
+                yield return new(id, "", null, null) { Diretas = lote };
+            yield break;
+        }
         if (pasta != null && porChave) yield return new(id, pasta, null, null, true);
         yield return new(id, pasta ?? "", null, null);
+    }
+
+    static IEnumerable<CursorPesquisa> RecuperarMovidas(string id, PreferenciaConversa[] ausentes, List<string> problemas)
+    {
+        foreach (var p in ausentes)
+        {
+            if (p.GmailThreadId is { } thread)
+                yield return new(id, "", null, null) { Conversa = new(GmailThreadId: thread) };
+            else if (p.Vinculos is { Length: > 0 } ids)
+            {
+                var lote = new List<string>();
+                int bytes = 0;
+                foreach (var vinculo in ids)
+                {
+                    var custo = ConsultaRemota.BytesReferencia(vinculo);
+                    if (lote.Count >= 20 || lote.Count > 0 && bytes + custo > ConsultaRemota.OrcamentoReferencias)
+                    {
+                        yield return new(id, "", null, null) { Conversa = new(Referencias: [.. lote]) };
+                        lote.Clear();
+                        bytes = 0;
+                    }
+                    lote.Add(vinculo);
+                    bytes += custo;
+                }
+                if (lote.Count > 0) yield return new(id, "", null, null) { Conversa = new(Referencias: [.. lote]) };
+            }
+            else problemas.Add("Uma mensagem marcada não está disponível na pasta de origem e não tem identificação para localização.");
+        }
     }
 
     // Um transporte pode demorar a encerrar o comando cancelado. A resposta tardia

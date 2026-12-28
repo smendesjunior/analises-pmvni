@@ -320,6 +320,8 @@ public sealed partial class PaginaCorreio
             situacaoEtiqueta is { } aviso ? aviso :
             pesquisa?.EtiquetaExata != null && navegacao.Filtro == new FiltroRapido() ? "Nenhum e-mail com esta etiqueta." :
             pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
+            pesquisa?.Estado == "prazo" && !opcoes.Conversas.Any(p => p.Prazo != null)
+                ? "Nenhum prazo neste computador. No menu da mensagem, escolha Conversa neste computador → Acompanhar com prazo." :
             UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
             pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
             navegacao.Filtro != new FiltroRapido() ? "Nenhuma mensagem com estes filtros. Limpe os filtros ou carregue mais." : "Esta pasta está vazia.";

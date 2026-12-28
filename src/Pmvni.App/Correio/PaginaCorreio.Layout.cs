@@ -101,12 +101,12 @@ public sealed partial class PaginaCorreio
         }
         alca.Mudando += Ajustar;
         alca.Mudou += x => Fazer(() => GuardarAsync(x));
-        alca.Restaurar += () => Fazer(() => GuardarAsync(188));
+        alca.Restaurar += () => Fazer(() => GuardarAsync(Preferencias.LarguraPadraoPastas));
         alca.KeyDown += (_, e) =>
         {
             if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Home)) return;
             e.Handled = true;
-            Fazer(() => GuardarAsync(e.Key == VirtualKey.Home ? 188 :
+            Fazer(() => GuardarAsync(e.Key == VirtualKey.Home ? Preferencias.LarguraPadraoPastas :
                 Largura() + (e.Key == VirtualKey.Left ? -16 : 16)));
         };
         suporte.Children.Add(alca);

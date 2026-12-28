@@ -139,7 +139,8 @@ public sealed record Preferencias
     public bool Notificar { get; init; } = true;
     public bool MostrarPrevia { get; init; }
     public bool Silenciosa { get; init; }
-    public double LarguraPastas { get; init; } = 188;
+    public const int LarguraPadraoPastas = 216;
+    public double LarguraPastas { get; init; } = LarguraPadraoPastas;
     public double LarguraLista { get; init; } = 308;
 
     internal Preferencias AlterarVista(VistaSalva? anterior, VistaSalva? nova)
@@ -179,18 +180,21 @@ public sealed record Preferencias
         return this with { Conversas = atuais.ToArray() };
     }
 
-    public bool Exibir(Conversa c, string? estado, DateTimeOffset agora)
-    {
-        var p = Configurada(c);
-        return estado switch
+    internal static bool? CorrespondeAoEstado(PreferenciaConversa? p, string? estado, DateTimeOffset agora) =>
+        estado switch
         {
             "aguardando" => p?.Aguardando == true,
             "prazo" => p?.Prazo != null,
             "adiado" => p?.Adiada > agora,
             "fixada" => p?.Fixada == true,
             "silenciada" => p?.Silenciada == true,
-            _ => !(p?.Adiada > agora)
+            _ => null
         };
+
+    public bool Exibir(Conversa c, string? estado, DateTimeOffset agora)
+    {
+        var p = Configurada(c);
+        return CorrespondeAoEstado(p, estado, agora) ?? !(p?.Adiada > agora);
     }
 
     public bool UsaMarcadoresGmail(string contaId) => ContasGmail.Contains(contaId);

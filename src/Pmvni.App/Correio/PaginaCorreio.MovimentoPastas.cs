@@ -15,6 +15,8 @@ public sealed partial class PaginaCorreio
     ScrollViewer? rolagemDasPastas;
     LinhaPastaEmail? grupoEmAbertura;
     Border? pastaSobPonteiro;
+    Border? pastaPressionada;
+    uint ponteiroDaPasta;
 
     void AjustarArcosDaPasta(object sender, SizeChangedEventArgs e)
     {
@@ -29,10 +31,38 @@ public sealed partial class PaginaCorreio
 
     void AtualizarFundoDaPasta(Border fundo)
     {
-        var estilo = fundo != pastaSobPonteiro ? "PmvniTrilhoFundoInativoStyle"
+        var estilo = fundo == pastaPressionada ? "PmvniTrilhoFundoPressionadoStyle"
+            : fundo != pastaSobPonteiro ? "PmvniTrilhoFundoInativoStyle"
             : fundo.DataContext == Pastas.SelectedItem ? "PmvniTrilhoFundoSelecionadoSobreStyle"
             : "PmvniTrilhoFundoSobreStyle";
         fundo.Style = (Style)Application.Current.Resources[estilo];
+    }
+
+    void PressionarPasta(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not Grid { Children: [Border fundo] } grade ||
+            !e.GetCurrentPoint(grade).Properties.IsLeftButtonPressed) return;
+        AplicarPressaoDaPasta(fundo, e.Pointer.PointerId);
+    }
+
+    internal void AplicarPressaoDaPasta(Border fundo, uint ponteiro)
+    {
+        SoltarPasta();
+        ponteiroDaPasta = ponteiro;
+        pastaPressionada = fundo;
+        AtualizarFundoDaPasta(fundo);
+    }
+
+    void AoSoltarPasta(object sender, PointerRoutedEventArgs e)
+    {
+        if (ponteiroDaPasta == e.Pointer.PointerId) SoltarPasta();
+    }
+
+    internal void SoltarPasta()
+    {
+        if (pastaPressionada is not { } fundo) return;
+        pastaPressionada = null;
+        AtualizarFundoDaPasta(fundo);
     }
 
     void ApontarPasta(object sender, PointerRoutedEventArgs e)
@@ -46,6 +76,7 @@ public sealed partial class PaginaCorreio
 
     void DeixarPasta(object sender, PointerRoutedEventArgs e)
     {
+        AoSoltarPasta(sender, e);
         if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
             sender is not Grid { Children: [Border fundo] }) return;
         if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
@@ -61,6 +92,7 @@ public sealed partial class PaginaCorreio
     void RestaurarPasta(Grid grade)
     {
         if (grade.Children is not [Border fundo]) return;
+        if (pastaPressionada == fundo) pastaPressionada = null;
         if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
         AtualizarFundoDaPasta(fundo);
         Movimento.RestaurarSalto(fundo);
@@ -68,6 +100,11 @@ public sealed partial class PaginaCorreio
 
     void ObservarSelecaoDasPastas()
     {
+        // O ListView pode capturar o ponteiro e consumir a soltura antes da linha.
+        // Observe também o evento tratado, sem interferir na seleção ou na rolagem.
+        Pastas.AddHandler(PointerReleasedEvent, new PointerEventHandler(AoSoltarPasta), true);
+        Pastas.AddHandler(PointerCanceledEvent, new PointerEventHandler(AoSoltarPasta), true);
+        Pastas.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(AoSoltarPasta), true);
         Pastas.Loaded += AoCarregarPastas;
         Pastas.SelectionChanged += AoTrocarPasta;
         Pastas.SizeChanged += AoDimensionarPastas;
@@ -77,6 +114,10 @@ public sealed partial class PaginaCorreio
 
     void SoltarSelecaoDasPastas()
     {
+        Pastas.RemoveHandler(PointerReleasedEvent, new PointerEventHandler(AoSoltarPasta));
+        Pastas.RemoveHandler(PointerCanceledEvent, new PointerEventHandler(AoSoltarPasta));
+        Pastas.RemoveHandler(PointerCaptureLostEvent, new PointerEventHandler(AoSoltarPasta));
+        SoltarPasta();
         Pastas.Loaded -= AoCarregarPastas;
         Pastas.SelectionChanged -= AoTrocarPasta;
         Pastas.SizeChanged -= AoDimensionarPastas;
@@ -160,7 +201,7 @@ public sealed partial class PaginaCorreio
         }
         // Use o alvo fixo como origem. O salto da pílula não desloca a seleção.
         var posicao = grade.TransformToVisual(CamadaDasPastas).TransformPoint(default);
-        var destino = new Vector3((float)(posicao.X + fundo.Margin.Left), (float)(posicao.Y + fundo.Margin.Top), 0);
+        var destino = new Vector3((float)(posicao.X + fundo.Margin.Left), (float)(posicao.Y + grade.BorderThickness.Top + fundo.Margin.Top), 0);
         if (destino.Y >= altura || destino.Y + fundo.ActualHeight <= 0)
         {
             DestaqueDaPasta.Visibility = Visibility.Collapsed;
