@@ -349,7 +349,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         finally { navegacao.Release(); }
     }
 
-    // O seletor da conta e os comandos do rascunho fazem parte do título da janela.
+    // O título conserva os comandos do rascunho e uma área livre para arrastar.
     static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
     {
         painel.IntegrarTitulo(janela);

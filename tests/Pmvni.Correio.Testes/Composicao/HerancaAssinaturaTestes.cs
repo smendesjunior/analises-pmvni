@@ -80,6 +80,36 @@ public class HerancaAssinaturaTestes
     }
 
     [Fact]
+    public async Task EditarNoCorpoConservaOOriginalNaIdentidadeEUmaUnicaImagemNoRascunho()
+    {
+        using var lab = new LaboratorioComposicao();
+        var conta = ContaComAssinaturas();
+        using var mensagem = new MensagemEmEdicao(conta) { Para = "destino@editor.invalid", Corpo = new("Envio de teste.") };
+        var identidade = conta.Identidades[1];
+        await mensagem.SelecionarRemetenteAsync(lab.Cofre, identidade, null, default);
+        await mensagem.PrepararImagensDaAssinaturaAsync(lab.Cofre, default);
+        await mensagem.PrepararImagensDaAssinaturaAsync(lab.Cofre, default);
+        var cid = Assert.Single(mensagem.Arquivos).Cid;
+        Assert.NotNull(cid);
+        var revisada = new CartaoInstitucional("Alternativa", "Equipe revisada", Pronto: true,
+            Html: $"<strong>Equipe revisada</strong><img src=\"cid:{cid}\">");
+        mensagem.EditarAssinatura(revisada, true);
+        using var salvo = mensagem.Montar(true);
+        using var relido = await RelidoAsync(salvo);
+        using var retomada = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, null, relido, ModoEscrita.Rascunho, default);
+        Assert.Equal("Envio de teste.", retomada.Corpo.Texto);
+        Assert.Equal(revisada.Texto, retomada.Assinatura?.Texto);
+        using var envio = retomada.Montar(false);
+        Assert.Equal(2, envio.TextBody!.Split(revisada.Texto).Length);
+        Assert.Equal(2, envio.HtmlBody!.Split(revisada.Texto).Length);
+        Assert.Equal(cid, Assert.Single(envio.BodyParts.OfType<MimePart>(), p => p.ContentType.MimeType == "image/png").ContentId);
+        mensagem.EditarAssinatura(null, false);
+        using var removida = mensagem.Montar(false);
+        Assert.DoesNotContain(removida.BodyParts, p => p.ContentType.MimeType == "image/png");
+        Assert.Contains("Equipe de Análise", CartaoInstitucional.DaIdentidade(identidade)!.Texto);
+    }
+
+    [Fact]
     public async Task ReaplicarAssinaturaDoRascunhoConservaOsCidsETrocarAnalistaRemoveSoOsAnteriores()
     {
         using var lab = new LaboratorioComposicao();

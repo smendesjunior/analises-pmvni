@@ -9,10 +9,16 @@ using Windows.Storage.Streams;
 namespace Pmvni.App.Correio.Composicao;
 
 /// <summary>Um único RichEditBox WinUI, inclusive para tabelas, listas, links e imagens inseridas.</summary>
-internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
+internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, CofreCorreio cofre)
 {
     RichEditTextDocument Documento => caixa.Document;
     PaletaDeEdicao? paleta;
+    ITextRange? divisao;
+    CartaoInstitucional? assinatura;
+    ConteudoEditado? previa;
+    bool herdada;
+    string textoDaPrevia = "";
+    int Fim => Math.Max(0, Documento.GetRange(0, 0).StoryLength - 1);
     static int Rgb(Windows.UI.Color cor) => cor.R << 16 | cor.G << 8 | cor.B;
     static Windows.UI.Color Cor(int rgb) => Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
     internal Windows.UI.Color TintaAutomatica => paleta == null ? Documento.GetDefaultCharacterFormat().ForegroundColor : Cor(paleta.Automatica);
@@ -31,8 +37,47 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
         if (edicao.Corpo.Html is { Length: > 0 } html)
             await InserirHtmlAsync(html, substituir: true, ct);
         else Documento.SetText(TextSetOptions.None, edicao.Corpo.Texto);
+        await AplicarAssinaturaAsync(ct);
         Selecao.SetRange(0, 0);
         Documento.ClearUndoRedoHistory();
+    }
+
+    // A segunda quebra acompanha as edições acima dela pelo próprio TOM. Não
+    // há marcadores invisíveis que possam vazar para a área de transferência.
+    int? FimDoCorpo()
+    {
+        if (divisao == null) return null;
+        int fim = Fim;
+        bool Separador(int p) => p >= 2 && p <= fim && Documento.GetRange(p - 2, p).Text == "\r\r";
+        int pos = fim - textoDaPrevia.Length;
+        if (Separador(pos) && Documento.GetRange(pos, fim).Text == textoDaPrevia) return pos - 2;
+        pos = divisao.StartPosition + 1;
+        return divisao.Text == "\r" && Separador(pos) ? pos - 2 : null;
+    }
+
+    internal async Task AplicarAssinaturaAsync(CancellationToken ct)
+    {
+        if (edicao.Assinatura == null && divisao == null) return;
+        int inicio = FimDoCorpo() ?? Fim;
+        int a = Math.Min(Selecao.StartPosition, inicio), b = Math.Min(Selecao.EndPosition, inicio);
+        await edicao.PrepararImagensDaAssinaturaAsync(cofre, ct);
+        assinatura = edicao.Assinatura;
+        herdada = edicao.AssinaturaHerdada;
+        divisao = null;
+        previa = null;
+        ComEscrita(() => Documento.GetRange(inicio, Fim).Text = assinatura == null ? "" : "\r\r");
+        if (assinatura != null)
+        {
+            int pos = Fim;
+            if (edicao.Simples)
+                ComEscrita(() => Documento.GetRange(pos, pos).Text = assinatura.Texto);
+            else
+                await InserirHtmlAsync(assinatura.CorpoHtml(assinatura.Cid), false, ct, (pos, pos));
+            divisao = Documento.GetRange(pos - 1, pos);
+            textoDaPrevia = Documento.GetRange(pos, Fim).Text;
+            previa = CapturarTrecho(pos, Fim);
+        }
+        Selecao.SetRange(a, b);
     }
 
     internal async Task InserirHtmlAsync(string html, bool substituir, CancellationToken ct, (int Inicio, int Fim)? destino = null)
@@ -208,13 +253,33 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
 
     internal ConteudoEditado Capturar()
     {
+        if (assinatura == null) return CapturarTrecho(0, Fim);
+        if (FimDoCorpo() is not int fim)
+        {
+            // O autor substituiu tudo ou uniu os dois blocos manualmente.
+            // O texto visível é a mensagem inteira, sem um segundo rodapé.
+            var tudo = CapturarTrecho(0, Fim);
+            edicao.EditarAssinatura(null, false);
+            return tudo;
+        }
+        var corpo = CapturarTrecho(0, fim);
+        var atual = CapturarTrecho(fim + 2, Fim);
+        // O PNG, a versão alternativa e o HTML original sobrevivem intactos
+        // enquanto o autor editar somente a parte superior da mensagem.
+        if (atual == previa) edicao.EditarAssinatura(assinatura, herdada);
+        else if (string.IsNullOrWhiteSpace(atual.Texto)) edicao.EditarAssinatura(null, false);
+        else edicao.EditarAssinatura(new(assinatura.Nome, atual.Texto, Html: atual.Html, Pronto: true), herdada);
+        return corpo;
+    }
+
+    ConteudoEditado CapturarTrecho(int inicio, int limite)
+    {
         // A unidade CharacterFormat evita uma chamada COM para cada caractere. Os controles
         // de tabela vêm do próprio RichEdit. A parte oculta do link nunca entra no texto.
         var resultado = new DocumentoRico();
-        int limite = Math.Max(0, Documento.GetRange(0, 0).StoryLength - 1);
         var padrao = Documento.GetDefaultCharacterFormat();
         var automatica = TintaAutomatica;
-        for (int pos = 0; pos < limite;)
+        for (int pos = inicio; pos < limite;)
         {
             var faixa = Documento.GetRange(pos, pos + 1);
             faixa.EndOf(TextRangeUnit.CharacterFormat, true);

@@ -125,15 +125,14 @@ public sealed partial class PaginaCorreio
                 MaxHeight = Math.Clamp(XamlRoot.Size.Height - 255, 145, 540) }
         };
         AutomationProperties.SetAutomationId(dialogo, "EmailLogin");
+        const string semCadastro = "Para ativar o acesso pelo Google pela primeira vez, conecte-se à rede da Prefeitura e confira a unidade Z:. Se o problema continuar, peça à TI para conferir o cadastro do Editor.";
         bool separarPorEscolha = false;
-        CadastroGoogle? cadastroGoogle = null;
         bool ServidoresGoogle() => imap.Text.Trim().Equals("imap.gmail.com", StringComparison.OrdinalIgnoreCase) &&
             smtp.Text.Trim().Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
         bool PeloNavegador() => ServidoresGoogle() && acessoGmail.SelectedIndex == 0;
         bool SenhaDeApp() => ServidoresGoogle() && acessoGmail.SelectedIndex == 1;
         void LimparCredenciais()
         {
-            cadastroGoogle = null;
             senha.Password = senhaSmtp.Password = renovar.Password = segredo.Password = "";
         }
         void MostrarProvedor()
@@ -269,12 +268,7 @@ public sealed partial class PaginaCorreio
             { Avisar("Use o mesmo login do Gmail em IMAP e SMTP ou escolha Configuração manual.", true, usuarioSmtp); return; }
             if (PeloNavegador())
             {
-                cadastroGoogle = Autoteste.Ativo ? null : CadastroGoogle.DaEstacao(clienteGoogle.Text, segredo.Password);
-                if (cadastroGoogle == null)
-                {
-                    Avisar("O acesso pelo Google ainda não está configurado neste computador. Peça à TI para configurar o Editor. Se a conta permitir, há também a opção Senha de app do Google em Configurações avançadas.");
-                    return;
-                }
+                if (Autoteste.Ativo) { Avisar(semCadastro); return; }
             }
             else if (SenhaDeApp())
             {
@@ -341,6 +335,14 @@ public sealed partial class PaginaCorreio
                         { avancado.IsExpanded = revisar = true; return; }
                         ct.ThrowIfCancellationRequested();
                         autorizando = PeloNavegador() || RenovacaoAutomatica();
+                        CadastroGoogle? cadastroGoogle = null;
+                        if (PeloNavegador())
+                        {
+                            Situacao.Text = "Preparando o acesso pelo Google…";
+                            cadastroGoogle = await CadastroGoogle.DaEstacaoAsync(clienteGoogle.Text, segredo.Password, ct);
+                            ct.ThrowIfCancellationRequested();
+                            if (cadastroGoogle == null) { Avisar(semCadastro); return; }
+                        }
                         Situacao.Text = PeloNavegador() ? "Autorize o Gmail no navegador e volte ao Editor…" :
                             autorizando ? "Aguardando autorização do provedor…" : "Entrando na conta…";
                         Autorizacao acesso = cadastroGoogle is { } google

@@ -52,9 +52,9 @@ public sealed partial class PainelDeEscrita : UserControl
             Movimento.Painel(AreaCorpo);
             Movimento.Faixa(Barra);
         };
-        foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Cartao, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
+        foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
             Movimento.SetPressao(botao, true);
-        editor = new(Corpo, Edicao);
+        editor = new(Corpo, Edicao, Servicos.Cofre);
         identidades = Enderecamento.Identidades(Edicao.Conta);
         IconeEnviar.Glyph = Glifos.Enviar;
         IconeFechar.Glyph = Glifos.Fechar;
@@ -81,7 +81,6 @@ public sealed partial class PainelDeEscrita : UserControl
         };
         Expandir.Click += async (_, _) => await ExecutarAsync(() => dono.ExpandirAsync(sessao));
         Fechar.Click += async (_, _) => await dono.FecharAsync(sessao);
-        Cartao.Click += async (_, _) => await ExecutarAsync(EscolherCartaoAsync);
         Citacao.Click += async (_, _) => await ExecutarAsync(ExibirCitacaoAsync);
         ConferirArquivos.Click += async (_, _) => await ExecutarAsync(ConferirAnexosAsync);
         De.SelectionChanged += async (_, _) =>
@@ -98,9 +97,13 @@ public sealed partial class PainelDeEscrita : UserControl
             var ct = IniciarOperacao("Conferindo assinatura…");
             try
             {
+                await AguardarEdicaoAsync(ct);
+                Capturar();
+                var anterior = Edicao.Assinatura;
                 await Edicao.SelecionarRemetenteAsync(Servicos.Cofre, remetente,
                     Servicos.Vinculo?.Invoke(Edicao.Conta.Id, remetente.Endereco), ct);
                 Edicao.AplicarSeguranca(Servicos.SegurancaIdentidade?.Invoke(Edicao.Conta.Id, Edicao.Identidade.Endereco));
+                if (anterior != Edicao.Assinatura) await AtualizarAssinaturaAsync();
                 Alterar();
                 if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
             }
@@ -248,7 +251,7 @@ public sealed partial class PainelDeEscrita : UserControl
         ExibirCopia(Cco, RotuloCco, MostrarCco, Cco.Text.Length > 0);
         Campos.Visibility = Visivel(!emLinha);
         formatacaoVisivel = !emLinha && !Edicao.Simples;
-        if (!string.IsNullOrEmpty(Edicao.Corpo.Html))
+        if (!string.IsNullOrEmpty(Edicao.Corpo.Html) || !Edicao.Simples && Edicao.Assinatura != null)
         {
             // A primeira medida aplica a fonte e a cor do WinUI. Faça isso com
             // o documento vazio, antes de importar os intervalos e as imagens.
@@ -293,27 +296,20 @@ public sealed partial class PainelDeEscrita : UserControl
 
     void PrepararMoldura()
     {
-        // O seletor é o mesmo ao abrir uma resposta em janela. A conta e a
-        // identidade escolhidas continuam no próprio ComboBox.
-        var posicao = emLinha ? PosicaoEmLinha : PosicaoRemetente;
-        // Antes de Loaded, Parent ainda pode ser nulo. As coleções XAML já existem.
-        if (!posicao.Children.Contains(Remetente))
+        TituloEscrita.Text = Edicao.Modo switch
         {
-            var atual = emLinha ? PosicaoRemetente : PosicaoEmLinha;
-            atual.Children.Remove(Remetente);
-            posicao.Children.Add(Remetente);
-        }
-        if (!emLinha)
-        {
-            // A legenda alta mede 48 DIP. O diâmetro de 28 deixa 10 DIP
-            // acima e abaixo da conta sem afastar os comandos do eixo nativo.
-            Remetente.CornerRadius = MotorInterface.RaioRotulo;
-            Remetente.Height = 2 * Remetente.CornerRadius.TopLeft;
-            De.MinHeight = 0;
-            De.CornerRadius = MotorInterface.RaioSelo;
-            De.Height = 2 * De.CornerRadius.TopLeft;
-            De.Padding = new Thickness(8, 1, 8, 1);
-        }
+            ModoEscrita.Resposta => "Responder",
+            ModoEscrita.Todos => "Responder a todos",
+            ModoEscrita.Encaminhar => "Encaminhar",
+            ModoEscrita.Rascunho => "Editar rascunho",
+            _ => "Nova mensagem"
+        };
+        Remetente.CornerRadius = MotorInterface.Raio;
+        Remetente.Height = 2 * Remetente.CornerRadius.TopLeft;
+        De.MinHeight = 0;
+        De.CornerRadius = MotorInterface.RaioRotulo;
+        De.Height = 2 * De.CornerRadius.TopLeft;
+        De.Padding = new Thickness(8, 1, 28, 1);
         Cabecalho.Visibility = Visivel(!emLinha);
         Grid.SetRowSpan(Folha, emLinha ? 2 : 5);
         MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
@@ -345,7 +341,7 @@ public sealed partial class PainelDeEscrita : UserControl
             campos = new ThemeShadow();
             campos.Receivers.Add(Folha);
         }
-        MaterialFlutuante.Elevar(Remetente, plano);
+        MaterialFlutuante.Elevar(Remetente, campos);
         MaterialFlutuante.Elevar(Folha, plano, MaterialFlutuante.ElevacaoFolha);
         MaterialFlutuante.Elevar(Para, campos);
         MaterialFlutuante.Elevar(Cc, campos);
@@ -413,12 +409,9 @@ public sealed partial class PainelDeEscrita : UserControl
         Cabecalho.Padding = new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
             integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
         Cabecalho.ColumnSpacing = integrado ? 44 : 8;
-        bool contaCurta = integrado && larguraTitulo < 245;
-        IconeDe.Visibility = RotuloDe.Visibility = DivisorDe.Visibility = Visivel(!contaCurta);
-        LinhaIdentidade.ColumnSpacing = contaCurta ? 0 : 6;
         // De fica dentro da borda do remetente. Desconte o traço ao calcular a folga.
         double folga = GeometriaDoMotor.Recuo(Remetente.CornerRadius.TopRight, De.CornerRadius.TopRight, Remetente.BorderThickness.Right);
-        Remetente.Padding = new Thickness(contaCurta ? folga : 12, folga, folga, folga);
+        Remetente.Padding = new Thickness(folga);
         // A superfície engloba também o aviso e o rodapé. Só o último item
         // visível reserva a folga inferior, inclusive durante o envio.
         var fim = margem + recuo;
@@ -426,14 +419,12 @@ public sealed partial class PainelDeEscrita : UserControl
         bool avisoVisivel = Aviso.IsOpen && Aviso.Visibility == Visibility.Visible;
         Barra.Margin = emLinha ? new Thickness(margem, 8, margem, margem) :
             new Thickness(fim, 6, fim, rodapeAberto || avisoVisivel ? 6 : fim);
-        PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
-        LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
         Resumo.MinHeight = 2 * MotorInterface.RaioRotulo.TopLeft;
         Resumo.Height = double.NaN;
         Corpo.MinHeight = 0;
         Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(12, 10, 12, 10);
         Corpo.Margin = emLinha ? default : new Thickness(0, 4, 0, 4);
-        // Os centros de Cco e Enviar acompanham os cantos direitos da folha.
+        // Os centros do remetente e de Enviar acompanham os cantos direitos da folha.
         // O recuo interno do ScrollViewer evita cortar a sombra dos campos.
         Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
         GradeCampos.Padding = emLinha ? default : new Thickness(6, 0, 6, 0);
@@ -509,7 +500,7 @@ public sealed partial class PainelDeEscrita : UserControl
             Movimento.JanelaFlutuante(Anexos, anexos > 0);
             var disponivel = alturaEmLinha - estado - campos - formato - anexos;
             // Na altura inicial de 184 DIPs, os 24 DIPs do estado ainda deixam
-            // espaço para a assinatura e o histórico abaixo do texto.
+            // espaço para o histórico abaixo do texto.
             FinalDoTexto.Visibility = Visivel(disponivel >= 160);
             if (disponivel < 144)
             {
@@ -539,7 +530,7 @@ public sealed partial class PainelDeEscrita : UserControl
         double limiteResumo = (double.IsNaN(Resumo.Height) ? Resumo.MinHeight : Resumo.Height) / 2;
         Resumo.CornerRadius = FormasDoMotor.Botao(new CornerRadius(limiteResumo));
         double topo = emLinha && Resumo.Visibility == Visibility.Visible
-            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : MostrarCco.CornerRadius.TopRight;
+            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : Remetente.CornerRadius.TopRight;
         double raioTopo = GeometriaDoMotor.RaioExterno(topo, recuo, 0);
         double raioBase = GeometriaDoMotor.RaioExterno(emLinha ? Corpo.CornerRadius.BottomRight : envio, recuo, 0);
         Folha.CornerRadius = new CornerRadius(raioTopo, raioTopo, raioBase, raioBase);
@@ -579,6 +570,19 @@ public sealed partial class PainelDeEscrita : UserControl
         corpoAlterado = false;
     }
 
+    async Task AtualizarAssinaturaAsync()
+    {
+        // O modelo já tem a nova escolha. Não capture o HTML intermediário
+        // enquanto o RichEdit substitui as marcas temporárias pelas imagens.
+        preenchendo = true;
+        try
+        {
+            await editor.AplicarAssinaturaAsync(vida.Token);
+            await AguardarEdicaoAsync(vida.Token);
+        }
+        finally { preenchendo = false; }
+    }
+
     void AtualizarResumo()
     {
         string copias = (Edicao.Cc.Length > 0 ? " · Cc " + Edicao.Cc : "") + (Edicao.Cco.Length > 0 ? " · Cco " + Edicao.Cco : "");
@@ -600,11 +604,6 @@ public sealed partial class PainelDeEscrita : UserControl
     {
         if (encerrado) return;
         AtualizarResumo();
-        Cartao.Visibility = Visivel(Edicao.Assinatura != null);
-        LegendaCartao.Text = Edicao.Assinatura == null ? "" : "Assinatura · " + Edicao.Assinatura.Nome;
-        PreviaCartao.Text = Edicao.Assinatura?.Texto.Trim() ?? "";
-        AutomationProperties.SetName(Cartao, "Conferir assinatura. " + PreviaCartao.Text);
-        ToolTipService.SetToolTip(Cartao, Edicao.Assinatura?.Texto ?? "");
         Citacao.Visibility = Visivel(Edicao.Citacao != null);
         if (operacao == null)
         {

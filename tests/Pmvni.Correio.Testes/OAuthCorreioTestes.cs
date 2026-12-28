@@ -81,6 +81,40 @@ public sealed class OAuthCorreioTestes
         Assert.Equal(esperado, OAuthCorreio.SenhaDeAppGoogle(texto));
 
     [Fact]
+    public async Task GoogleIntegradoValidaOrigemEReutilizaCadastroProtegidoSemKitOuRede()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var temporarios = new Temporarios();
+        var arquivo = Path.Combine(temporarios.Pasta, "rede.json");
+        var pasta = Path.Combine(temporarios.Pasta, "privado");
+        var normal = JsonSerializer.SerializeToUtf8Bytes(new { installed = new
+        {
+            client_id = ClienteGoogle, client_secret = "segredo-ficticio"
+        } });
+        var hash = Convert.ToHexString(SHA256.HashData(normal));
+        Task<CadastroGoogle?> Ler(string? novo = null) =>
+            CadastroGoogle.IntegradoAsync(arquivo, novo ?? hash, pasta, CancellationToken.None);
+        Assert.Null(await Ler());
+        File.WriteAllBytes(arquivo, [.. normal, 32]);
+        Assert.Null(await Ler());
+        File.WriteAllBytes(arquivo, normal);
+        var esperado = new CadastroGoogle(ClienteGoogle, "segredo-ficticio");
+        Assert.Equal(esperado, await Ler());
+        var protegido = Assert.Single(Directory.GetFiles(pasta));
+        Assert.EndsWith(".dpapi", protegido);
+        Assert.DoesNotContain("segredo-ficticio", Encoding.UTF8.GetString(File.ReadAllBytes(protegido)));
+        File.Delete(arquivo);
+        Assert.Equal(esperado, await Ler());
+        Assert.Null(await Ler(new string('0', 64)));
+        File.WriteAllBytes(protegido, [0, 1, 2]);
+        Assert.Null(await Ler());
+        File.WriteAllBytes(arquivo, normal);
+        Assert.Equal(esperado, await Ler());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CadastroGoogle.IntegradoAsync(arquivo, hash, pasta, new CancellationToken(true)));
+    }
+
+    [Fact]
     public void CadastroDesktopUsaConfiguracaoDaEstacaoOuDoUsuarioSemImportarDestinos()
     {
         using var temporarios = new Temporarios();

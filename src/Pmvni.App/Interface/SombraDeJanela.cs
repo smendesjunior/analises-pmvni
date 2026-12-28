@@ -191,11 +191,10 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
         finally { ArrayPool<int>.Shared.Return(linha); }
     }
 
-    // BGRA pré-multiplicado. O filete interno é discreto sobre o acrílico e a parte externa
-    // compõe a transição do arco com a penumbra, como na conversa do WinStatusBar.
+    // BGRA pré-multiplicado. A sombra só contribui fora do recorte da janela.
     static int Pixel(double distancia, double sombra, double escala, bool escuro)
     {
-        double cobertura = Math.Max(0, 1 - Math.Abs(distancia + .5)) * (distancia <= -.5 ? .14 : .72);
+        double cobertura = ContornoDaJanela.Cobertura(distancia);
         double alfa = 255 * cobertura;
         if (distancia > -.5)
         {

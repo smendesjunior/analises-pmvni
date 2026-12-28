@@ -204,17 +204,15 @@ internal static class MolduraFlutuante
             dados[i++] = esquerda; dados[i++] = a;
             dados[i++] = direita; dados[i++] = b;
         }
-        static int Recuo(int linha, int raio) =>
-            (int)Math.Ceiling(raio - .5 - Math.Sqrt(linha * (2d * raio - 1 - linha)));
         for (int k = 0; k < raio; k++)
         {
-            int d = Recuo(k, raio);
+            int d = ContornoDaJanela.RecuoDaLinha(k, raio);
             Faixa(x + d, y + k, x + w - d, y + k + 1);
         }
         Faixa(x, y + raio, x + w, y + h - inferior);
         for (int k = inferior - 1; k >= 0; k--)
         {
-            int d = Recuo(k, inferior);
+            int d = ContornoDaJanela.RecuoDaLinha(k, inferior);
             Faixa(x + d, y + h - k - 1, x + w - d, y + h - k);
         }
         dados[0] = 32; dados[1] = 1;

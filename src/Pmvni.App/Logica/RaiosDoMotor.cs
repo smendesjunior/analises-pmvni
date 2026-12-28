@@ -13,3 +13,17 @@ internal static partial class GeometriaDoMotor
     internal static double Recuo(double raioExterno, double raioInterno, double borda) =>
         Math.Max(0, raioExterno - raioInterno - borda);
 }
+
+/// <summary>O recorte da janela e o filete que o cobre usam o mesmo arco em pixels físicos.</summary>
+internal static class ContornoDaJanela
+{
+    // O centro do primeiro pixel inteiro fica pelo menos meio pixel dentro do arco.
+    internal static int RecuoDaLinha(int linha, int raio) =>
+        (int)Math.Ceiling(raio - .5 - Math.Sqrt(linha * (2d * raio - 1 - linha)));
+
+    // A região do Windows é binária. Exatamente onde ela troca de lado, o filete
+    // deve ser opaco até sobre o vermelho do botão Fechar. A cobertura cai de
+    // forma contínua para o interior da janela e para a sombra, em um pixel de cada lado.
+    internal static double Cobertura(double distancia) =>
+        Math.Max(0, 1 - Math.Abs(distancia + .5));
+}

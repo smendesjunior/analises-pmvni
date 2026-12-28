@@ -66,9 +66,12 @@ public sealed partial class MainWindow
         };
         using var sessao = new SessaoDeEscrita(local, new MensagemEmEdicao(remoto.Conta)
         {
-            Assunto = "Processo 3210/2026 · Parecer e croqui", Para = lab.Contas[1],
-            Corpo = new("Olá, Beatriz.\n\nSeguem as duas versões do parecer e o croqui para conferência.\n\nAtenciosamente,")
+            Assunto = "Processo 3210/2026 · Parecer e croqui", Para = lab.Contas[1]
         });
+        var remetente = sessao.Edicao.Identidade;
+        var assinatura = new CartaoInstitucional("Ana Ribeiro", "Ana Ribeiro\nEquipe de projetos");
+        await PadraoDeAssinatura.SalvarAsync(local.Cofre, remoto.Conta, remetente, assinatura, false, ct);
+        await sessao.Edicao.SelecionarRemetenteAsync(local.Cofre, remetente, null, ct);
         var pedidosDeProcesso = new List<string>();
         var editor = new Compositor(this, local)
         {
@@ -100,6 +103,11 @@ public sealed partial class MainWindow
         try
         {
             await painel.PreencherAsync(ct);
+            var documento = ((RichEditBox)painel.FindName("Corpo")).Document;
+            documento.GetText(Microsoft.UI.Text.TextGetOptions.None, out var inicial);
+            if (!inicial.Contains("Ana Ribeiro") || documento.Selection.StartPosition != 0 ||
+                documento.Selection.EndPosition != 0 || sessao.Alterada)
+                throw new InvalidOperationException("A assinatura padrão não abriu no corpo com o cursor acima dela.");
             await painel.AnexarAsync([pdf, png, homonimo], false);
             using var impedirPdf = File.Open(pdf, FileMode.Open, FileAccess.Read, FileShare.None);
             using var impedirPng = File.Open(png, FileMode.Open, FileAccess.Read, FileShare.None);
@@ -111,6 +119,13 @@ public sealed partial class MainWindow
             var cartoes = lista.Items.Cast<Border>().ToArray();
             if (cartoes.Length != 3) throw new InvalidOperationException("Faltam os anexos do ensaio.");
             Raiz.UpdateLayout();
+            await AguardarAsync(() => painel.IsLoaded && painel.ActualWidth > 0, "A janela de escrita não abriu.");
+            var de = (Border)painel.FindName("Remetente");
+            var para = (AutoSuggestBox)painel.FindName("Para");
+            if (de.Parent != para.Parent || de.ActualHeight <= 0 || Grid.GetRow(de) + 1 != Grid.GetRow(para) ||
+                Grid.GetColumn(de) != Grid.GetColumn(para))
+                throw new InvalidOperationException("O remetente ficou fora do grupo de destinatários.");
+            documento.Selection.TypeText("Olá, Beatriz.\r\rSeguem as duas versões do parecer e o croqui para conferência.");
             for (int i = 0; i < cartoes.Length; i++)
             {
                 lista.ScrollIntoView(cartoes[i]);
@@ -154,6 +169,18 @@ public sealed partial class MainWindow
                 Math.Abs(cc.ActualHeight - selo.ActualHeight) > 1 || Math.Abs(selo.CornerRadius.TopLeft * 2 - selo.ActualHeight) > 1)
                 throw new InvalidOperationException("As cápsulas de cópia e do número de processo perderam o alinhamento.");
             await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "novo-email-claro.png"));
+            if (!await sessao.SalvarAsync(ct))
+                throw new InvalidOperationException("Não foi possível salvar o rascunho com a assinatura.");
+            var corpoSalvo = sessao.Edicao.Corpo.Texto;
+            if (!corpoSalvo.StartsWith("Olá, Beatriz.") || corpoSalvo.Contains("Ana Ribeiro"))
+                throw new InvalidOperationException($"Corpo separado da assinatura incorretamente ({corpoSalvo.Length} caracteres).");
+            if (sessao.Edicao.Assinatura?.Texto != assinatura.Texto)
+                throw new InvalidOperationException($"Assinatura alterada ao escrever acima ({sessao.Edicao.Assinatura?.Texto.Length} em vez de {assinatura.Texto.Length}).");
+            using (var salvo = sessao.Edicao.Montar(true))
+            {
+                if (salvo.TextBody?.Split("Ana Ribeiro").Length != 2 || salvo.HtmlBody?.Split("Ana Ribeiro").Length != 2)
+                    throw new InvalidOperationException("A assinatura foi omitida ou duplicada no rascunho.");
+            }
             painel.RequestedTheme = ElementTheme.Dark;
             await Task.Delay(300, ct);
             await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "novo-email-escuro.png"));
@@ -254,6 +281,7 @@ public sealed partial class MainWindow
             if (dialogo?.IsLoaded == true) dialogo.Hide();
             painel.Desconectar();
             Raiz.Children.Remove(painel);
+            await PadraoDeAssinatura.SalvarAsync(local.Cofre, remoto.Conta, remetente, null, true, default);
             await new IndiceDeEdicao(local.Cofre).RemoverAsync(sessao.Edicao.Conta.Id, sessao.Edicao.Id);
         }
     }

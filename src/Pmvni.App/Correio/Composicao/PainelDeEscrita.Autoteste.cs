@@ -39,6 +39,7 @@ public sealed partial class PainelDeEscrita
         Capturar();
         Edicao.DefinirAssinatura(new CartaoInstitucional("Analista de laboratório",
             "Analista de laboratório\nEquipe de projetos · Laboratório"));
+        await AtualizarAssinaturaAsync();
         Alterar();
         AtualizarRodape();
         if (Edicao.Corpo.Texto.ReplaceLineEndings("\n") != texto.ReplaceLineEndings("\n") ||
@@ -69,7 +70,7 @@ public sealed partial class PainelDeEscrita
         var arquivo = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "amostra.png", "image/png", cid, null, ct);
         edicao.Arquivos.Add(arquivo);
         var campo = new RichEditBox();
-        var escritor = new EditorNativo(campo, edicao);
+        var escritor = new EditorNativo(campo, edicao, Servicos.Cofre);
         campo.Document.SetText(TextSetOptions.None, "Antes figura depois");
         campo.Document.Selection.SetRange(6, 12);
         campo.IsReadOnly = true;
@@ -80,7 +81,7 @@ public sealed partial class PainelDeEscrita
         using var mime = edicao.Montar(rascunho: true);
         using var relida = await MensagemEmEdicao.CarregarAsync(Servicos.Cofre, edicao.Conta, null, mime, ModoEscrita.Rascunho, ct);
         campo.IsReadOnly = false;
-        var reaberto = new EditorNativo(campo, relida);
+        var reaberto = new EditorNativo(campo, relida, Servicos.Cofre);
         await reaberto.PreencherAsync(ct);
         var texto = reaberto.Capturar();
         if (!ArquivoDaMensagem.Referido(texto.Html, cid) || !texto.Texto.Contains("Antes", StringComparison.Ordinal) ||
@@ -127,9 +128,9 @@ public sealed partial class PainelDeEscrita
         else
         {
             Conferir("moldura", RaioDaBase, Folha.CornerRadius.BottomRight, Folha.Margin.Right, Folha.Margin.Bottom);
-            Conferir("folha", Folha.CornerRadius.TopRight, MostrarCco.CornerRadius.TopRight,
+            Conferir("folha", Folha.CornerRadius.TopRight, Remetente.CornerRadius.TopRight,
                 Envelope.Margin.Right + GradeCampos.Padding.Right - Folha.Margin.Right,
-                Envelope.Margin.Top + AtalhosCopia.Margin.Top - Folha.Margin.Top);
+                Envelope.Margin.Top + Remetente.Margin.Top - Folha.Margin.Top);
         }
     }
 

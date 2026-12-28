@@ -194,6 +194,38 @@ internal sealed class MensagemEmEdicao : IDisposable
         ConferirImagensDaAssinatura();
     }
 
+    // O editor usa os mesmos CIDs do MIME. Uma imagem do HTML da identidade pode
+    // ser movida ou apagada como qualquer outra, inclusive com desfazer e refazer.
+    internal async Task PrepararImagensDaAssinaturaAsync(CofreCorreio cofre, CancellationToken ct)
+    {
+        if (Assinatura is not { Imagens.Length: > 0 } cartao) return;
+        var arquivos = new List<ArquivoDaMensagem>();
+        try
+        {
+            foreach (var imagem in cartao.Imagens)
+            {
+                using var origem = new MemoryStream(imagem.Dados, writable: false);
+                var extensao = imagem.Tipo == "image/jpeg" ? "jpg" : imagem.Tipo[6..];
+                arquivos.Add(await ArquivoDaMensagem.CopiarAsync(cofre, origem, "assinatura." + extensao,
+                    imagem.Tipo, imagem.Cid, null, ct));
+            }
+            ct.ThrowIfCancellationRequested();
+            if (Assinatura != cartao) return;
+            Arquivos.AddRange(arquivos);
+            arquivos.Clear();
+            Assinatura = cartao with { Imagens = [] };
+        }
+        finally { foreach (var arquivo in arquivos) arquivo.Dispose(); }
+    }
+
+    // Uma alteração no documento vale só para esta mensagem. Conserve tanto
+    // os arquivos usados pelo histórico de desfazer quanto um aviso pendente.
+    internal void EditarAssinatura(CartaoInstitucional? cartao, bool herdada)
+    {
+        Assinatura = cartao;
+        AssinaturaHerdada = herdada;
+    }
+
     void ConferirImagensDaAssinatura()
     {
         if (Assinatura?.Html is not { } html || !html.Contains("cid:", StringComparison.OrdinalIgnoreCase)) return;

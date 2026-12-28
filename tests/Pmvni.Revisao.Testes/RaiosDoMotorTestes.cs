@@ -7,6 +7,32 @@ namespace Pmvni.Revisao.Testes;
 public class RaiosDoMotorTestes
 {
     [Theory]
+    [InlineData(24)]
+    [InlineData(30)]
+    [InlineData(36)]
+    [InlineData(48)]
+    public void filete_suaviza_o_recorte_fisico_inclusive_sobre_o_botao_fechar(int raio)
+    {
+        Assert.Equal(1, ContornoDaJanela.Cobertura(-.5));
+        for (int linha = 0; linha < raio; linha++)
+        {
+            int inicio = ContornoDaJanela.RecuoDaLinha(linha, raio);
+            double y = raio - linha - .5;
+            for (int coluna = inicio - 1; coluna <= inicio + 1; coluna++)
+            {
+                double x = Math.Max(0, raio - coluna - .5);
+                double distancia = Math.Sqrt(x * x + y * y) - raio;
+                // Um canal preto no botão e branco no contorno expõe o serrilhado:
+                // nenhuma descontinuidade pode surgir ao cruzar a região do Windows.
+                double canal = coluna < inicio ? 1 : ContornoDaJanela.Cobertura(distancia);
+                Assert.Equal(Math.Clamp(distancia + 1.5, 0, 1), canal, 8);
+                if (coluna < inicio)
+                    Assert.Equal(Math.Clamp(.5 - distancia, 0, 1), ContornoDaJanela.Cobertura(distancia), 8);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("FormularioComparativo", "PmvniRaioCartaoComparativo", 2)]
     [InlineData("PaginaAlvaras", "PmvniRaioBarraBusca", 1)]
     public void acoes_de_rodape_e_pesquisa_descontam_o_recuo_e_a_borda_do_painel(

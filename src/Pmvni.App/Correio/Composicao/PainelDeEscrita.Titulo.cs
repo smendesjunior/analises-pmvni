@@ -39,8 +39,7 @@ public sealed partial class PainelDeEscrita
                 Dimensionar();
                 return;
             }
-            // O trecho livre entre a conta e os comandos é arrastável. Só as
-            // superfícies clicáveis atravessam o título, em pixels do monitor atual.
+            // Só os comandos do rascunho atravessam a área de arraste do título.
             RectInt32 Area(FrameworkElement alvo)
             {
                 if (alvo.ActualWidth <= 0 || alvo.ActualHeight <= 0) return default;
@@ -52,13 +51,16 @@ public sealed partial class PainelDeEscrita
                 int baseY = (int)Math.Ceiling((ponto.Y + alvo.ActualHeight) * escala);
                 return fim > x && baseY > y ? new(x, y, fim - x, baseY - y) : default;
             }
-            var conta = Area(Remetente);
             var acoes = Area(AcoesRascunho);
-            if (conta.Width == 0) return;
-            bool comandos = acoes.Width > 0;
-            if (anteriores.Length == (comandos ? 2 : 1) && anteriores[0].Equals(conta) &&
-                (!comandos || anteriores[1].Equals(acoes))) return;
-            anteriores = comandos ? [conta, acoes] : [conta];
+            if (acoes.Width == 0)
+            {
+                if (anteriores.Length == 0) return;
+                anteriores = [];
+                entrada.ClearRegionRects(NonClientRegionKind.Passthrough);
+                return;
+            }
+            if (anteriores.Length == 1 && anteriores[0].Equals(acoes)) return;
+            anteriores = [acoes];
             entrada.SetRegionRects(NonClientRegionKind.Passthrough, anteriores);
         }
 

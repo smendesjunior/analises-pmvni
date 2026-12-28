@@ -119,7 +119,14 @@ public sealed partial class PainelDeEscrita
         await novas.SalvarAsync(Servicos.Cofre, Edicao.Conta.Id, vida.Token);
         preferencias = novas;
         Corpo.IsSpellCheckEnabled = preferencias.Ortografia;
+        bool mudouFormato = Edicao.Simples != (simples.IsChecked == true);
         Edicao.Simples = simples.IsChecked == true;
+        if (mudouFormato && Edicao.Assinatura != null)
+        {
+            IniciarOperacao("Preparando assinatura…");
+            try { Capturar(); await AtualizarAssinaturaAsync(); }
+            finally { FinalizarOperacao(); }
+        }
         Edicao.Importante = importante.IsChecked == true;
         Edicao.SolicitarLeitura = leitura.IsChecked == true;
         Edicao.SolicitarEntrega = entrega.IsChecked == true;

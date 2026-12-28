@@ -421,6 +421,8 @@ public sealed partial class PainelDeEscrita
 
     async Task<bool> MostrarCartoesAsync()
     {
+        await AguardarEdicaoAsync(vida.Token);
+        Capturar();
         var cartoes = new List<CartaoInstitucional?> { null };
         var assinatura = CartaoInstitucional.DaIdentidade(Edicao.Identidade);
         if (assinatura != null) cartoes.Add(assinatura);
@@ -517,6 +519,7 @@ public sealed partial class PainelDeEscrita
                     selecionado, identidade, ct);
             Edicao.DefinirAssinatura(selecionado, arquivo, herdada: usarComoPadrao || identidade);
             arquivo = null;
+            await AtualizarAssinaturaAsync();
             Aviso.IsOpen = false;
         }
         finally

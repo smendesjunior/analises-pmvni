@@ -38,7 +38,7 @@ public sealed partial class PainelDeEscrita
     {
         Campos.IsEnabled = Comandos.IsEnabled = Formatacao.IsEnabled = Anexos.IsEnabled = habilitar;
         Corpo.IsReadOnly = !habilitar;
-        Enviar.IsEnabled = Agendar.IsEnabled = Expandir.IsEnabled = Cartao.IsEnabled = Citacao.IsEnabled = habilitar;
+        Enviar.IsEnabled = Agendar.IsEnabled = Expandir.IsEnabled = Citacao.IsEnabled = habilitar;
         if (habilitar) EstadoDaFormatacao();
     }
 

@@ -42,30 +42,9 @@
           AllowDrop="True" AutomationProperties.AutomationId="Correio.Composicao">
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Grid x:Name="PosicaoRemetente" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="680">
-                <Border x:Name="Remetente" CornerRadius="{StaticResource PmvniRaioTrilho}" Padding="12,1,1,1"
-                        BorderBrush="{ThemeResource TextControlBorderBrush}" BorderThickness="{StaticResource PmvniBorda}"
-                        Background="{ThemeResource ControlFillColorDefaultBrush}">
-                    <Grid x:Name="LinhaIdentidade" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
-                        <FontIcon x:Name="IconeDe" Glyph="{x:Bind app:Glifos.Conta, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"
-                                  AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock x:Name="RotuloDe" Grid.Column="1" Style="{StaticResource Rotulo}" Text="De"/>
-                        <Border x:Name="DivisorDe" Grid.Column="2" Width="1" Height="16" Margin="3,0,0,0"
-                                Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                        <ComboBox x:Name="De" Grid.Column="3" Style="{StaticResource EscolhaRemetente}"
-                                  AutomationProperties.Name="De" AutomationProperties.AutomationId="Correio.De"
-                                  MinWidth="0" Padding="{StaticResource PmvniRecuoPainelComandos}" HorizontalContentAlignment="Stretch"
-                                  IsEnabled="{x:Bind Campos.IsEnabled, Mode=OneWay}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{x:Bind}" FontSize="{StaticResource PmvniTipoDetalhe}" TextAlignment="Left"
-                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </Grid>
-                </Border>
-            </Grid>
+            <TextBlock x:Name="TituloEscrita" Style="{StaticResource PmvniTextoCorpo}" Margin="12,0,0,0"
+                       FontWeight="{StaticResource PmvniPesoForte}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap" MaxLines="1" IsHitTestVisible="False"/>
             <StackPanel x:Name="AcoesRascunho" Grid.Column="1" Orientation="Horizontal" Spacing="4"
                         VerticalAlignment="Center">
                 <Button x:Name="SalvarEdicao" Style="{StaticResource AcaoDiscreta}" ToolTipService.ToolTip="Salvar rascunho (Ctrl+S)"
@@ -98,7 +77,21 @@
             <ScrollViewer x:Name="Campos" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="224"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                 <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="58,*,Auto">
-                    <Grid x:Name="PosicaoEmLinha" Grid.ColumnSpan="3"/>
+                    <TextBlock x:Name="RotuloDe" Style="{StaticResource Rotulo}" Text="De"/>
+                    <Border x:Name="Remetente" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
+                            BorderBrush="{ThemeResource TextControlBorderBrush}" BorderThickness="{StaticResource PmvniBorda}"
+                            Background="{ThemeResource ControlFillColorDefaultBrush}">
+                        <ComboBox x:Name="De" Style="{StaticResource EscolhaRemetente}"
+                                  AutomationProperties.Name="De" AutomationProperties.AutomationId="Correio.De"
+                                  MinWidth="0" HorizontalContentAlignment="Stretch">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{x:Bind}" TextAlignment="Left"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Border>
                     <TextBlock Grid.Row="1" Style="{StaticResource Rotulo}" Text="Para"/>
                     <AutoSuggestBox x:Name="Para" Grid.Row="1" Grid.Column="1" Style="{StaticResource Sugestao}"
                                     PlaceholderText="Nome, grupo ou endereço" AutomationProperties.Name="Para"
@@ -173,16 +166,8 @@
                              PlaceholderText="Escreva sua mensagem" VerticalContentAlignment="Top"
                              ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </Grid>
-            <Grid x:Name="FinalDoTexto" Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <Button x:Name="Cartao" Grid.Column="0" Style="{StaticResource PmvniBaseDiscreto}" Padding="{StaticResource PmvniRecuoAcaoPequena}"
-                        HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.Name="Conferir assinatura">
-                    <StackPanel Spacing="2">
-                        <TextBlock x:Name="LegendaCartao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="PreviaCartao" Visibility="Collapsed" Style="{StaticResource PmvniTextoCorpo}"
-                                   TextAlignment="Left" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="Citacao" Grid.Column="1" Style="{StaticResource PmvniBaseDiscreto}" Padding="{StaticResource PmvniRecuoAcaoPequena}"
+            <Grid x:Name="FinalDoTexto" Grid.Row="3" Grid.ColumnSpan="2" HorizontalAlignment="Right">
+                <Button x:Name="Citacao" Style="{StaticResource PmvniBaseDiscreto}" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                         Visibility="Collapsed" AutomationProperties.Name="Conferir histórico citado"
                         ToolTipService.ToolTip="Conferir histórico citado">
                     <TextBlock Text="Histórico citado" Style="{StaticResource PmvniSecondaryTextStyle}"/>

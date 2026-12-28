@@ -102,9 +102,19 @@ public sealed partial class MainWindow
                 abas.SelectedItem is TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Mensagem } a } && a.Chave == chave &&
                 navegacaoEmail.Selecionada == chave && !progresso.IsIndeterminate;
             var principal = navegacaoEmail.ContaId;
+            // A restauração da aba e a medida das linhas virtuais terminam
+            // depois da primeira página, antes de o usuário começar a rolar.
+            await Task.Delay(300, ct);
             var rolarLista = NosDe(painel).OfType<ScrollViewer>().First(v => v.ScrollableHeight > 0);
             var tamanhoInicial = painel.Items.Count;
-            rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
+            rolarLista.ChangeView(null, rolarLista.ScrollableHeight / 2, null, true);
+            await Task.Delay(200, ct);
+            reaberta.RolarLista(true);
+            await Task.Delay(250, ct);
+            Medir($"Chegada ao fim · posição {rolarLista.VerticalOffset:0} de {rolarLista.ScrollableHeight:0} · {painel.Items.Count} linhas");
+            if (painel.Items.Count == tamanhoInicial && !progresso.IsIndeterminate &&
+                rolarLista.ScrollableHeight > rolarLista.VerticalOffset + 1)
+                rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
             for (int i = 0; i < 200 && (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate); i++)
                 await Task.Delay(50, ct);
             if (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate ||
@@ -327,9 +337,22 @@ public sealed partial class MainWindow
         }
         async Task Foto(FrameworkElement alvoFoto, string nome)
         {
-            await Task.Delay(310, ct);
+            // Os menus já foram medidos por AguardarMenu. Um atraso extra pode
+            // deixar o apresentador sem a âncora se a lista for reconstruída.
+            if (alvoFoto is not MenuFlyoutPresenter) await Task.Delay(310, ct);
             alvoFoto.UpdateLayout();
             await CapturaXaml.CapturarXamlAsync(alvoFoto, Path.Combine(pasta, nome + ".png"));
+        }
+        async Task<MenuFlyoutPresenter> AguardarMenu(Func<MenuFlyoutItem, bool> contem, string falha)
+        {
+            MenuFlyoutPresenter? painel = null;
+            await Aguardar(() =>
+            {
+                painel = Popups().OfType<MenuFlyoutPresenter>().FirstOrDefault(m => m.IsLoaded &&
+                    m.ActualWidth > 0 && m.ActualHeight > 0 && NosDe(m).OfType<MenuFlyoutItem>().Any(contem));
+                return painel != null;
+            }, falha);
+            return painel!;
         }
         static void Aplicar(ContentDialog d)
         {
@@ -372,21 +395,32 @@ public sealed partial class MainWindow
         {
             var pastas = (ListView)pagina.FindName("Pastas");
             if (!pagina.Ligado("correio.pastas")) await pagina.ExecutarAsync("correio.pastas");
-            await Aguardar(() => pastas.Items.OfType<LinhaPastaEmail>().Any(l =>
-                l.ContaId == "ana" && l.Pasta?.Funcao == FuncaoPasta.Rascunhos), "Rascunhos não apareceu nas pastas.");
+            // Rascunhos já existe na lista provisória. As respostas de LIST e
+            // do catálogo podem trocar a origem e reciclar a célula do menu.
+            object? origem = null;
+            int estavel = 0;
+            await Aguardar(() =>
+            {
+                if (!ReferenceEquals(origem, pastas.ItemsSource))
+                {
+                    origem = pastas.ItemsSource;
+                    estavel = 0;
+                }
+                return central.NaoLidas.HasValue && pastas.Items.OfType<LinhaPastaEmail>().Any(l =>
+                    l.ContaId == "ana" && l.Pasta?.Funcao == FuncaoPasta.Rascunhos) && ++estavel >= 6;
+            }, "A lista de pastas com Rascunhos não estabilizou.");
             var item = pastas.Items.OfType<LinhaPastaEmail>().Last(l =>
                 l.ContaId == "ana" && l.Pasta?.Funcao == FuncaoPasta.Rascunhos);
             pastas.ScrollIntoView(item);
             pastas.UpdateLayout();
             if (pastas.ContainerFromItem(item) is not ListViewItem celulaPasta || !pagina.AbrirMenuDoFoco(celulaPasta))
                 throw new InvalidOperationException("Não abriu o menu da pasta pelo foco.");
-            await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m => m.Text == "Atualizar pastas"), "Falta o menu de pastas.");
-            var contexto = Popups().OfType<MenuFlyoutPresenter>().First();
-            await Foto(contexto, "menu-pastas");
+            var contexto = await AguardarMenu(m => m.Text == "Atualizar pastas", "Falta o menu de pastas.");
             var opcoes = NosDe(contexto).OfType<MenuFlyoutItem>().ToArray();
             if (!opcoes.Any(m => m.Text == "Fixar nos favoritos" && m.IsEnabled) ||
                 !opcoes.Any(m => m.Text == "Excluir pasta vazia" && !m.IsEnabled) || !Movimento.GetMenu(contexto))
                 throw new InvalidOperationException("O menu de teclado não respeitou a pasta especial ou a animação.");
+            await Foto(contexto, "menu-pastas");
             Invocar(opcoes.Single(m => m.Text == "Atualizar pastas"));
             await Aguardar(() => !Popups().OfType<MenuFlyoutPresenter>().Any() &&
                 pagina.Habilitado("correio.filtros"), "Atualizar pastas não foi concluído.");
@@ -500,15 +534,14 @@ public sealed partial class MainWindow
             abrirPasta.ActualHeight <= 0 || abrirPasta.TransformToVisual(autor).TransformPoint(default).Y < autor.ActualHeight - 1)
             throw new InvalidOperationException("Confira o contato em destaque e o selo do processo abaixo dele na Entrada.");
         pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
-        await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m =>
-            AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas"), "Etiqueta ausente no menu do resultado.");
-        var menu = Popups().OfType<MenuFlyoutPresenter>().First();
-        await Foto(menu, "menu-mensagem");
+        var menu = await AguardarMenu(m => AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas",
+            "Etiqueta ausente no menu do resultado.");
         var itens = NosDe(menu).OfType<MenuFlyoutItem>().ToArray();
         if (itens.Length == 0 || AutomationProperties.GetAutomationId(itens[0]) != "EmailMenuEtiquetas")
             throw new InvalidOperationException("Etiquetas não é a primeira ação do menu de contexto.");
         if (!Movimento.GetMenu(menu) || (Movimento.TransparenciaPermitida && menu.Background is not AcrylicBrush))
             throw new InvalidOperationException("O menu não recebeu o estilo compartilhado do Editor.");
+        await Foto(menu, "menu-mensagem");
         ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(itens[0])).Invoke();
         var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O seletor não abriu pelo menu.");
         await Aguardar(() => NosDe(dialogo).OfType<CheckBox>().Any(c => Rotulo(c).Contains("Equipe A")), "Opção não realizada.");

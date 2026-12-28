@@ -9,12 +9,68 @@ internal sealed record CadastroGoogle(string Cliente, string Segredo)
 {
     public override string ToString() => "[Aplicativo do Google]";
 
-    internal static CadastroGoogle? DaEstacao(string idManual, string segredoManual)
+    // O Editor configura o acesso diretamente, sem o kit. O binário público só
+    // identifica o arquivo aprovado. A primeira leitura é pela unidade interna.
+    const string Fonte = @"Z:\10 - SOFTWARES E INSTALADORES\Editor de Relatorios PMVNI\google-oauth-desktop.json";
+    const string HashCadastro = "901777CD1D03DA4F45F0159DB342BFF26A733ACB3784E315EA58A6D9CADE13F6";
+
+    internal static Task<CadastroGoogle?> DaEstacaoAsync(string idManual, string segredoManual, CancellationToken ct)
     {
         const string nome = "google-oauth-desktop.json";
-        static string Caminho(Environment.SpecialFolder pasta) => Path.Combine(Environment.GetFolderPath(pasta), "PMVNI", nome);
-        return Resolver(idManual, segredoManual, Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID"),
-            Caminho(Environment.SpecialFolder.CommonApplicationData), Caminho(Environment.SpecialFolder.LocalApplicationData));
+        static string Pasta(Environment.SpecialFolder pasta) => Path.Combine(Environment.GetFolderPath(pasta), "PMVNI");
+        var local = Pasta(Environment.SpecialFolder.LocalApplicationData);
+        var pc = Path.Combine(Pasta(Environment.SpecialFolder.CommonApplicationData), nome);
+        var usuario = Path.Combine(local, nome);
+        var ambiente = Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID");
+        if (!string.IsNullOrWhiteSpace(idManual) || !string.IsNullOrWhiteSpace(ambiente) ||
+            File.Exists(pc) || File.Exists(usuario))
+            return Task.FromResult(Resolver(idManual, segredoManual, ambiente, pc, usuario));
+        return IntegradoAsync(Fonte, HashCadastro, Path.Combine(local, "GoogleDesktop"), ct);
+    }
+
+    internal static async Task<CadastroGoogle?> IntegradoAsync(string fonte, string hash, string pasta, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var chave = "google-desktop/" + hash;
+        static bool FalhaLocal(Exception ex) => ex is IOException or JsonException or UnauthorizedAccessException
+            or CryptographicException or InvalidDataException;
+        CofreCorreio? cofre = null;
+        try
+        {
+            cofre = new CofreCorreio(pasta);
+            if (await cofre.LerAsync<byte[]>(chave, ct).ConfigureAwait(false) is { } cache &&
+                Conferir(cache) is { } salvo) return salvo;
+        }
+        catch (Exception ex) when (FalhaLocal(ex)) { /* Repor o cadastro a partir da rede. */ }
+
+        byte[]? dados;
+        try
+        {
+            // A abertura de um arquivo SMB pode bloquear mesmo com FileOptions.Asynchronous.
+            dados = await Task.Run(() =>
+            {
+                using var entrada = File.OpenRead(fonte);
+                if (entrada.Length is 0 or > 65536) return null;
+                var bytes = new byte[(int)entrada.Length];
+                entrada.ReadExactly(bytes);
+                return bytes;
+            }, ct).WaitAsync(TimeSpan.FromSeconds(8), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (FalhaLocal(ex) || ex is TimeoutException) { return null; }
+        if (dados == null || Conferir(dados) is not { } cadastro) return null;
+        if (cofre != null)
+        {
+            try { await cofre.GravarAsync(chave, dados, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (FalhaLocal(ex)) { /* O acesso atual ainda pode ser autorizado. */ }
+        }
+        return cadastro;
+
+        CadastroGoogle? Conferir(byte[] bytes)
+        {
+            if (bytes.Length is 0 or > 65536 || Convert.ToHexString(SHA256.HashData(bytes)) != hash) return null;
+            using var entrada = new MemoryStream(bytes, writable: false);
+            return Ler(entrada, "") is { Segredo.Length: > 0 } aprovado ? aprovado : null;
+        }
     }
 
     // O arquivo da estação prevalece sobre o individual. Apenas a identificação do aplicativo
@@ -31,17 +87,22 @@ internal sealed record CadastroGoogle(string Cliente, string Segredo)
             if (!File.Exists(arquivo) || (File.GetAttributes(arquivo) & FileAttributes.ReparsePoint) != 0) return null;
             using var entrada = File.OpenRead(arquivo);
             if (entrada.Length is 0 or > 65536) return null;
-            using var json = JsonDocument.Parse(entrada, new JsonDocumentOptions { MaxDepth = 8 });
-            if (json.RootElement.ValueKind != JsonValueKind.Object ||
-                !json.RootElement.TryGetProperty("installed", out var app) || app.ValueKind != JsonValueKind.Object ||
-                !app.TryGetProperty("client_id", out var valor) || valor.ValueKind != JsonValueKind.String ||
-                valor.GetString() is not { } cliente || !OAuthCorreio.ClienteGoogleValido(cliente)) return null;
-            if (!string.IsNullOrWhiteSpace(segredoManual)) return new(cliente, segredoManual);
-            if (!app.TryGetProperty("client_secret", out var segredo)) return new(cliente, "");
-            return segredo.ValueKind == JsonValueKind.String && segredo.GetString() is { Length: <= 1024 } texto &&
-                !texto.Any(char.IsControl) ? new(cliente, texto) : null;
+            return Ler(entrada, segredoManual);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static CadastroGoogle? Ler(Stream entrada, string segredoManual)
+    {
+        using var json = JsonDocument.Parse(entrada, new JsonDocumentOptions { MaxDepth = 8 });
+        if (json.RootElement.ValueKind != JsonValueKind.Object ||
+            !json.RootElement.TryGetProperty("installed", out var app) || app.ValueKind != JsonValueKind.Object ||
+            !app.TryGetProperty("client_id", out var valor) || valor.ValueKind != JsonValueKind.String ||
+            valor.GetString() is not { } cliente || !OAuthCorreio.ClienteGoogleValido(cliente)) return null;
+        if (!string.IsNullOrWhiteSpace(segredoManual)) return new(cliente, segredoManual);
+        if (!app.TryGetProperty("client_secret", out var segredo)) return new(cliente, "");
+        return segredo.ValueKind == JsonValueKind.String && segredo.GetString() is { Length: <= 1024 } texto &&
+            !texto.Any(char.IsControl) ? new(cliente, texto) : null;
     }
 }
 
