@@ -76,10 +76,10 @@ public sealed partial class MainWindow
         esperaAvisoWhatsApp.Tick += (_, _) =>
         {
             esperaAvisoWhatsApp.Stop();
-            if (!fechada && !WhatsAppEmFoco && pendenciasWhatsApp.Total > 0 && !pendenciasWhatsApp.RecebeAvisosDaPagina)
+            if (!fechada && !WhatsAppEmFoco && pendenciasWhatsApp.Total > 0)
             {
                 var resumo = AvisoDoSistema.WhatsApp(null, null, pendenciasWhatsApp.Total, false);
-                if (NotificacoesWindows.Enviar(resumo) is > 0 and var id)
+                if (EnviarAvisoWhatsApp(resumo) is > 0 and var id)
                 {
                     EncerrarAvisoWhatsApp(substituto: id);
                     idAvisoWhatsApp = id;
@@ -293,10 +293,16 @@ public sealed partial class MainWindow
                 }
                 else if (relogioWhatsApp.IsEnabled && ChegadaWhatsApp.DaPagina(json, MostrarPreviaWhatsApp) is { } chegada)
                 {
-                    pendenciasWhatsApp.RecebeAvisosDaPagina = true;
-                    AjustarIntervaloWhatsApp();
+                    if (chegada.Pronta)
+                    {
+                        pendenciasWhatsApp.PaginaPronta(Environment.TickCount64);
+                        AjustarIntervaloWhatsApp();
+                        esperaAvisoWhatsApp.Stop();
+                        return;
+                    }
                     esperaAvisoWhatsApp.Stop();
-                    if (!chegada.Pronta && !WhatsAppEmFoco) EntregarAvisoWhatsApp(chegada);
+                    pendenciasWhatsApp.RegistrarOcorrencia(Environment.TickCount64);
+                    if (!chegada.Silenciada && !WhatsAppEmFoco) EntregarAvisoWhatsApp(chegada);
                 }
             };
             var navegacao = new NavegacaoSite();
@@ -305,7 +311,16 @@ public sealed partial class MainWindow
                 navegacao.Iniciar(e.NavigationId);
                 LimparPendenciasWhatsApp();
             };
-            core.DocumentTitleChanged += async (_, _) => await AtualizarSeloWhatsAppAsync();
+            core.DocumentTitleChanged += async (_, _) =>
+            {
+                if (fechada || !relogioWhatsApp.IsEnabled || NucleoWhatsApp != core || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+                // Em segundo plano o JavaScript pode demorar. O título chega pelo
+                // WebView mesmo se uma leitura anterior da lista ainda estiver pendente.
+                var titulo = core.DocumentTitle;
+                if (PendenciasWhatsApp.LerTotal(titulo) is > 0)
+                    AplicarContagemWhatsApp(titulo, null, 0);
+                await AtualizarSeloWhatsAppAsync();
+            };
             try
             {
                 core.NotificationReceived += AoReceberAvisoWhatsApp;
@@ -381,6 +396,7 @@ public sealed partial class MainWindow
 
     void ConfigurarAvisosWhatsApp()
     {
+        if (moduloAtual == Modulo.WhatsApp) FecharAvisoInternoWhatsApp();
         if (fechada || !relogioWhatsApp.IsEnabled || NucleoWhatsApp is not { } core) return;
         if (WhatsAppEmFoco) esperaAvisoWhatsApp.Stop();
         try
@@ -401,6 +417,7 @@ public sealed partial class MainWindow
         relogioWhatsApp.Stop();
         esperaAvisoWhatsApp.Stop();
         EncerrarAvisoWhatsApp();
+        FecharAvisoInternoWhatsApp();
         avisosWhatsApp.Reiniciar();
         ultimaChegadaWhatsApp = null;
         pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
@@ -446,14 +463,14 @@ public sealed partial class MainWindow
         // A lista e a conversa aberta podem receber o texto antes da atualização do contador.
         if (total == 0 && (ultimaChegadaWhatsApp is not { } t || Environment.TickCount64 - t >= 6000)) EncerrarAvisoWhatsApp();
         if (total is null or 0 || WhatsAppEmFoco) esperaAvisoWhatsApp.Stop();
-        else if (aumentou && !esperaAvisoWhatsApp.IsEnabled &&
-            (ultimaChegadaWhatsApp is not { } ultima || Environment.TickCount64 - ultima > 8000)) esperaAvisoWhatsApp.Start();
+        else if (aumentou && !esperaAvisoWhatsApp.IsEnabled) esperaAvisoWhatsApp.Start();
     }
 
     void AoReceberAvisoWhatsApp(CoreWebView2 sender, CoreWebView2NotificationReceivedEventArgs e)
     {
-        if (fechada || !PendenciasWhatsApp.EhWhatsApp(e.SenderOrigin)) return;
+        if (fechada || NucleoWhatsApp != sender || !PendenciasWhatsApp.EhWhatsApp(e.SenderOrigin)) return;
         esperaAvisoWhatsApp.Stop();
+        pendenciasWhatsApp.RegistrarOcorrencia(Environment.TickCount64);
         try
         {
             if (WhatsAppEmFoco) { e.Handled = true; return; }
@@ -463,7 +480,7 @@ public sealed partial class MainWindow
             var chegada = ChegadaWhatsApp.Criar(aviso.Tag + "|" + aviso.Timestamp.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
                 exibir ? aviso.Title : null, exibir ? aviso.Body : null, exibir ? aviso.IconUri : null, exibir);
             var entregue = EntregarAvisoWhatsApp(chegada, aviso);
-            if (entregue is null && !e.Handled) return; // Sem suporte no Windows, preserve o aviso autorizado do navegador.
+            if (entregue is null && !e.Handled && !AvisoInternoWhatsApp.IsOpen) return; // Sem suporte no Windows, preserve o aviso autorizado do navegador.
             e.Handled = true;
             // ReportClosed e ReportClicked só são válidos após ReportShown.
             if (entregue != true || aviso == ultimoAvisoWhatsApp) return;
@@ -486,7 +503,7 @@ public sealed partial class MainWindow
         var silenciosa = completar || nativo?.IsSilent == true || (ultimoAvisoPorContagem is { } t && agora - t < 8000);
         var mensagem = AvisoDoSistema.WhatsApp(chegada.Nome, chegada.Texto, pendenciasWhatsApp.Total, MostrarPreviaWhatsApp);
         var chave = completar ? chaveDoAvisoWhatsApp : Guid.NewGuid().ToString("N");
-        var id = NotificacoesWindows.Enviar(mensagem, silenciosa, chave, chegada.Id, MostrarPreviaWhatsApp ? chegada.Foto : null);
+        var id = EnviarAvisoWhatsApp(mensagem, silenciosa, chave, chegada.Id, MostrarPreviaWhatsApp ? chegada.Foto : null);
         if (id == null) return null;
         if (id == 0) return false;
         // Uma miniatura que chegou depois do aviso substitui o mesmo cartão mantendo a ação original.

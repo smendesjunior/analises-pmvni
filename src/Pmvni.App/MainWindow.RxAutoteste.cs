@@ -53,6 +53,21 @@ public sealed partial class MainWindow
         await core.ExecuteScriptAsync("chrome.webview.postMessage({tipo:'pmvni-whatsapp-pronto'})");
         for (int i = 0; i < 50 && !pendenciasWhatsApp.RecebeAvisosDaPagina; i++) await Task.Delay(50);
         await MudarModuloAsync(Modulo.Relatorios);
+        if (!UsarBannerInterno(moduloAtual, true, true) || UsarBannerInterno(Modulo.WhatsApp, true, true) ||
+            UsarBannerInterno(moduloAtual, false, true) || UsarBannerInterno(moduloAtual, true, false) ||
+            !NotificacoesWindows.Montar(exemplo, false, "ensaio", null, somenteCentral: true).SuppressDisplay ||
+            NotificacoesWindows.Montar(exemplo, false, "ensaio", null).SuppressDisplay)
+            throw new InvalidOperationException("O aviso do WhatsApp não alternou entre o Editor e o Windows.");
+        MostrarAvisoInternoWhatsApp(exemplo, "ensaio");
+        Raiz.UpdateLayout();
+        if (!AvisoInternoWhatsApp.IsOpen || AvisoInternoWhatsApp.ActualWidth <= 0 || AvisoInternoWhatsApp.ActualHeight <= 0 ||
+            AvisoInternoWhatsApp.Title != exemplo.Titulo || AvisoInternoWhatsApp.Message != exemplo.Mensagem)
+            throw new InvalidOperationException("O aviso do WhatsApp não apareceu sobre os relatórios.");
+        var privado = AvisoDoSistema.WhatsApp("Equipe de teste", "Pedido recebido", 2, false);
+        MostrarAvisoInternoWhatsApp(privado, null);
+        if (AvisoInternoWhatsApp.Title != "WhatsApp" || !AvisoInternoWhatsApp.Message.StartsWith("2 não lidas") ||
+            chaveInternaWhatsApp != null)
+            throw new InvalidOperationException("O alerta sem prévia reteve dados da conversa anterior.");
         if (core.IsSuspended || core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Low ||
             relogioWhatsApp.Interval != TimeSpan.FromSeconds(30) ||
             await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
@@ -65,6 +80,8 @@ public sealed partial class MainWindow
         }
         finally { FecharGpiOculto(); }
         await MudarModuloAsync(Modulo.WhatsApp);
+        if (AvisoInternoWhatsApp.IsOpen || fecharAvisoInternoWhatsApp?.IsEnabled == true)
+            throw new InvalidOperationException("O aviso interno continuou aberto sobre o WhatsApp.");
         if (core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Normal || core != NucleoWhatsApp ||
             relogioWhatsApp.Interval != TimeSpan.FromSeconds(4))
             throw new InvalidOperationException("O WhatsApp não voltou ao uso normal de memória.");

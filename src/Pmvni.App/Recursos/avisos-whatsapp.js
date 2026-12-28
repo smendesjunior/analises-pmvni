@@ -19,10 +19,12 @@
     };
     function naoLidas(el) {
         let n = 0;
-        for (const selo of el.querySelectorAll('[aria-label],[data-testid*="unread"]')) {
+        for (const selo of [el,...el.querySelectorAll('[aria-label],[data-testid*="unread"]')]) {
             const texto = limpar(selo.getAttribute("aria-label"));
             if (!rotuloNaoLidas.test(texto) && !selo.matches(seloPorId)) continue;
-            const numero = (texto.match(/\d+\+?/) || [limpar(selo.textContent)])[0];
+            // O rótulo da própria linha também pode conter números de telefone ou horários.
+            const numero = texto.match(/(?:^|\D)(\d{1,7}\+?)\s*(?:(?:mensage(?:m|ns)|conversas?|mensajes?|chats?)\s+(?:não lid[ao]s?|no leíd[ao]s?)|unread (?:messages?|chats?)|não lid[ao]s?)/i)?.[1]
+                || (selo === el ? "" : limpar(selo.textContent));
             if (/^\d{1,7}\+?$/.test(numero)) n = Math.max(n, parseInt(numero,10) + Number(numero.endsWith("+")));
         }
         return n;
@@ -189,9 +191,15 @@
                 if (!n || (!nova && (!antes || n <= antes.n))) continue;
                 possivelNova = null;
                 aumento = -Infinity;
-                if (el.querySelector(silenciada) || el.querySelector(saida) || antiga(el)) continue;
-                const texto = previa ? trecho(el,nome) : "";
-                if (!/^(rascunho|draft|borrador):/i.test(texto)) avisar("lista",nome,texto,el);
+                // Se o título também subir, o Editor precisa saber que esta
+                // mudança já foi examinada. O sinal não contém dados da conversa.
+                const ignorar = el.matches(silenciada) || el.querySelector(silenciada) || el.querySelector(saida) || antiga(el);
+                const texto = ignorar ? "" : trecho(el,nome);
+                if (ignorar || /^(rascunho|draft|borrador):/i.test(texto)) {
+                    web.postMessage({tipo:"pmvni-whatsapp-silenciado"});
+                    continue;
+                }
+                avisar("lista",nome,previa ? texto : "",el);
             }
         } else {
             possivelNova = null;

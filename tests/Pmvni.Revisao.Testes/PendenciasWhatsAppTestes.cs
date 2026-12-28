@@ -123,7 +123,7 @@ public class PendenciasWhatsAppTestes
     }
 
     [Fact]
-    public void aviso_pelo_titulo_so_para_aumento_apos_sincronizar_e_sem_aviso_da_pagina()
+    public void aviso_pelo_titulo_so_para_aumento_apos_sincronizar_sem_repetir_evento_recente()
     {
         var p = new PendenciasWhatsApp();
         p.Reiniciar(1000);
@@ -132,13 +132,52 @@ public class PendenciasWhatsAppTestes
         Assert.False(p.Atualizar("(5) WhatsApp", 20000));
         Assert.False(p.Atualizar("WhatsApp", 21000));
         Assert.True(p.Atualizar("(1) WhatsApp", 22000));
-        p.RecebeAvisosDaPagina = true;
+        p.RegistrarOcorrencia(22500);
         Assert.False(p.Atualizar("(2) WhatsApp", 23000));
         Assert.Equal(2, p.Total);
         p.Reiniciar(24000);
         Assert.Null(p.Total);
         Assert.False(p.Atualizar("(3) WhatsApp", 45000));
         Assert.True(p.Atualizar("(4) WhatsApp", 46000));
+    }
+
+    [Fact]
+    public void lista_pronta_sem_entrega_mantem_reserva_apos_sincronizacao()
+    {
+        var p = new PendenciasWhatsApp();
+        p.Reiniciar(0);
+        Assert.False(p.Atualizar("WhatsApp", 100));
+        p.PaginaPronta(20000);
+        Assert.True(p.RecebeAvisosDaPagina);
+        Assert.False(p.Atualizar("(5) WhatsApp", 21000));
+        p.PaginaPronta(34000);
+        Assert.True(p.Atualizar("(6) WhatsApp", 36000));
+        Assert.False(p.Atualizar("(6) WhatsApp", 36001, 6, 17));
+        Assert.False(p.Atualizar("(6) WhatsApp", 38000, 6, 25));
+        Assert.False(p.Atualizar("(5) WhatsApp", 39000));
+        p.Reiniciar(41000);
+        Assert.False(p.RecebeAvisosDaPagina);
+        Assert.False(p.Atualizar("(9) WhatsApp", 56000));
+    }
+
+    [Fact]
+    public void sinal_de_silencio_nao_transporta_previa_e_bloqueia_reserva_apenas_na_mesma_chegada()
+    {
+        var sinal = ChegadaWhatsApp.DaPagina(Chegada.Replace("pmvni-whatsapp-aviso", "pmvni-whatsapp-silenciado"), true)!;
+        Assert.True(sinal.Silenciada);
+        Assert.False(sinal.Pronta);
+        Assert.Empty(sinal.Nome);
+        Assert.Empty(sinal.Texto);
+        Assert.Empty(sinal.Id);
+        Assert.Null(sinal.Foto);
+        var p = new PendenciasWhatsApp();
+        p.Reiniciar(0);
+        p.PaginaPronta(0);
+        Assert.False(p.Atualizar("WhatsApp", 1000));
+        p.RegistrarOcorrencia(16000);
+        Assert.False(p.Atualizar("(1) WhatsApp", 17000));
+        Assert.False(p.Atualizar("(1) WhatsApp", 25000));
+        Assert.True(p.Atualizar("(2) WhatsApp", 26000));
     }
 
     [Fact]

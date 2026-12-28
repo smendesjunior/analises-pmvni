@@ -72,7 +72,8 @@ internal sealed partial class PendenciasWhatsApp
 
     internal int? Total { get; private set; }
     int? ultimoGlobal;
-    internal bool RecebeAvisosDaPagina { get; set; }
+    internal bool RecebeAvisosDaPagina { get; private set; }
+    long? ultimaOcorrencia;
     long inicio;
 
     internal void Reiniciar(long agora)
@@ -80,7 +81,21 @@ internal sealed partial class PendenciasWhatsApp
         inicio = agora;
         Total = ultimoGlobal = null;
         RecebeAvisosDaPagina = false;
+        ultimaOcorrencia = null;
     }
+
+    // A primeira lista dá início à sincronização. Sua presença não garante que
+    // todas as conversas estejam no DOM (filtro, rolagem ou página em segundo plano).
+    internal void PaginaPronta(long agora)
+    {
+        if (RecebeAvisosDaPagina) return;
+        RecebeAvisosDaPagina = true;
+        inicio = agora;
+    }
+
+    // Tanto uma entrega quanto uma mensagem intencionalmente silenciada
+    // dispensam o aviso de reserva quando a contagem muda logo em seguida.
+    internal void RegistrarOcorrencia(long agora) => ultimaOcorrencia = agora;
 
     // Rolar ou filtrar muda os marcadores visíveis, mas não significa que chegou mensagem.
     internal bool Atualizar(string titulo, long agora, int? geral = null, int visiveis = 0)
@@ -90,6 +105,7 @@ internal sealed partial class PendenciasWhatsApp
         ultimoGlobal = doTitulo is > 0 ? doTitulo : geral ?? doTitulo;
         // O botão pode contar conversas em vez de mensagens. Uma conversa pode ter várias não lidas.
         Total = visiveis > ultimoGlobal.GetValueOrDefault() ? visiveis : ultimoGlobal;
-        return !RecebeAvisosDaPagina && agora - inicio >= 15000 && ultimoGlobal > anterior;
+        return agora - inicio >= 15000 && ultimoGlobal > anterior &&
+            (ultimaOcorrencia is not { } ultima || agora - ultima > 8000);
     }
 }

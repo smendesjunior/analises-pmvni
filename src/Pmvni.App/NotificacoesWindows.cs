@@ -75,7 +75,7 @@ internal static class NotificacoesWindows
 
     // null: sem entrega. Zero: repetição suprimida. Positivo: ID a remover no Windows.
     internal static uint? Enviar(AvisoDoSistema mensagem, bool silenciosa = false, string? chave = null,
-        string? evento = null, string? foto = null)
+        string? evento = null, string? foto = null, bool somenteCentral = false)
     {
         if (gerenciador is not { } nativo) return null;
         Uri? retrato = null;
@@ -86,7 +86,7 @@ internal static class NotificacoesWindows
             AppNotification notificacao;
             try
             {
-                notificacao = Montar(mensagem, silenciosa, chave, retrato);
+                notificacao = Montar(mensagem, silenciosa, chave, retrato, somenteCentral);
                 nativo.Show(notificacao);
             }
             catch (Exception e) when (retrato is not null && e is not OutOfMemoryException)
@@ -94,10 +94,20 @@ internal static class NotificacoesWindows
                 // Se o Windows recusar a miniatura, entregue os dados de texto na mesma notificação.
                 FotoAvisoWhatsApp.Descartar(retrato);
                 retrato = null;
-                notificacao = Montar(mensagem, silenciosa, chave, null);
+                notificacao = Montar(mensagem, silenciosa, chave, null, somenteCentral);
                 nativo.Show(notificacao);
             }
-            if (mensagem.Assunto == AssuntoAviso.WhatsApp) fotos.Substituir(notificacao.Id, retrato);
+            if (mensagem.Assunto == AssuntoAviso.WhatsApp)
+            {
+                // Zero é reservado para a deduplicação anterior ao envio. Sem
+                // um ID do Windows, permita que o alerta interno seja mostrado.
+                if (notificacao.Id == 0)
+                {
+                    FotoAvisoWhatsApp.Descartar(retrato);
+                    return null;
+                }
+                fotos.Substituir(notificacao.Id, retrato);
+            }
             return notificacao.Id;
         }
         catch (Exception e)
@@ -110,7 +120,7 @@ internal static class NotificacoesWindows
         }
     }
 
-    internal static AppNotification Montar(AvisoDoSistema mensagem, bool silenciosa, string? chave, Uri? foto)
+    internal static AppNotification Montar(AvisoDoSistema mensagem, bool silenciosa, string? chave, Uri? foto, bool somenteCentral = false)
     {
         var assunto = mensagem.Assunto.ToString();
         var destino = AvisoDoSistema.Destino(mensagem.Assunto);
@@ -130,7 +140,9 @@ internal static class NotificacoesWindows
         if (silenciosa) aviso.MuteAudio();
         if (mensagem.Assunto == AssuntoAviso.WhatsApp && foto is { IsFile: true, IsUnc: false })
             aviso.SetAppLogoOverride(foto, AppNotificationImageCrop.Circle);
-        return aviso.BuildNotification();
+        var notificacao = aviso.BuildNotification();
+        if (somenteCentral) notificacao.SuppressDisplay = true;
+        return notificacao;
     }
 
     internal static async Task RemoverAsync(uint id)

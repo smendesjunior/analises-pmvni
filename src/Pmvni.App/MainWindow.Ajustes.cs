@@ -129,7 +129,11 @@ public sealed partial class MainWindow
         {
             ajustes.PreviaWhatsApp = sim;
             ConfigurarAvisosWhatsApp();
-            if (!sim) EncerrarAvisoWhatsApp();
+            if (!sim)
+            {
+                FecharAvisoInternoWhatsApp();
+                EncerrarAvisoWhatsApp();
+            }
         });
         AoAlternar(p.AlternarJanela, sim => { ajustes.LembrarJanela = sim; if (!sim) ajustes.Janela = null; });
         AoEscolher(p.CaixaRecentes, v => { ajustes.RecentesMax = (int)v; AtualizarRecentes(); });

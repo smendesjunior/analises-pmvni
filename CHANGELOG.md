@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- O WhatsApp avisa sobre novas mensagens no canto do Editor enquanto você usa outro módulo. Em segundo plano, o aviso aparece pelo Windows. O contador ajuda a detectar chegadas mesmo quando o site não envia o alerta.
 - No e-mail, as pastas ganharam botões maiores e um único realce ao pressionar. As mensagens não lidas se destacam pelo assunto e horário em negrito e pela faixa junto ao assunto.
 - **Acompanhar** consulta os prazos salvos neste computador e localiza as mensagens marcadas sem percorrer a caixa de entrada inteira.
 - A seleção em lote confere a mensagem de cada caixa ao voltar à Entrada unificada e durante a rolagem.

@@ -568,6 +568,41 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
         },a.foto),[64,64]);
         await p.close();
     });
+    await t.test("a própria linha traz o contador depois do nome e da hora, sem selo separado",async()=>{
+        const p=await pagina(undefined,false);
+        await p.evaluate(()=>{
+            const item=document.querySelector("#equipe");
+            item.setAttribute("role","listitem");
+            item.querySelector("[aria-label]").remove();
+            item.setAttribute("aria-label","Sala 12, 10:45, 1 mensagem não lida");
+            configurar();
+            item.querySelector("[data-testid]").textContent="Chegou na linha";
+            item.setAttribute("aria-label","Sala 12, 10:46, 2 mensagens não lidas");
+        });
+        await p.waitForFunction(()=>eventos.length>1);
+        await p.evaluate(()=>document.querySelector("#equipe").setAttribute("aria-label","Sala 12, 11:00, 2 mensagens não lidas"));
+        await quadro(p);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>[e.tipo,e.nome,e.mensagem])),
+            [["pmvni-whatsapp-aviso","Equipe","Chegou na linha"]]);
+        await p.close();
+    });
+    await t.test("saída e rascunho cancelam o aviso pelo contador sem expor detalhes mesmo com prévias ocultas",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            configurar(false,false);
+            document.querySelector("#equipe").insertAdjacentHTML("beforeend",'<i data-icon="msg-dblcheck"></i>');
+            receber("Enviada",3);
+        });
+        await p.waitForFunction(()=>eventos.length>1);
+        await p.evaluate(()=>{
+            document.querySelector("[data-icon]").remove();
+            receber("Rascunho: texto reservado",4);
+        });
+        await p.waitForFunction(()=>eventos.length>2);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1)),
+            [{tipo:"pmvni-whatsapp-silenciado"},{tipo:"pmvni-whatsapp-silenciado"}]);
+        await p.close();
+    });
     await t.test("a prévia da lista separa o texto do título do ícone e do contador de não lidas",async()=>{
         const p=await pagina();
         await p.evaluate(()=>receber("Anterior",1));
@@ -611,15 +646,16 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
             document.querySelector("#equipe").insertAdjacentHTML("beforeend",'<i data-icon="muted"></i>');
             receber("Silenciada",3);
         });
-        await quadro(p);
+        await p.waitForFunction(()=>eventos.length>1);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1)),[{tipo:"pmvni-whatsapp-silenciado"}]);
         await p.evaluate(()=>{
             document.querySelector("[data-icon]").remove();
             configurar(true,true);receber("Em foco",4);
         });
         await quadro(p);
         await p.evaluate(()=>{configurar(false,false);receber("Não expor",5);});
-        await p.waitForFunction(()=>eventos.length>=2);
-        const avisos=await p.evaluate(()=>eventos.slice(1));
+        await p.waitForFunction(()=>eventos.length>=3);
+        const avisos=await p.evaluate(()=>eventos.slice(2));
         assert.equal(avisos.length,1);
         assert.deepEqual(avisos[0],{tipo:"pmvni-whatsapp-aviso",id:avisos[0].id,nome:"",mensagem:"",foto:""});
         await p.close();
@@ -687,12 +723,13 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
                 '<div class="message-in" data-id="false_chat_5"><div data-pre-plain-text="[10:05, 01/02/2021]">'+
                 '<span class="selectable-text">Mais uma antiga</span></div></div>');
         });
-        await quadro(p);
+        await p.waitForFunction(()=>eventos.length>1);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1)),[{tipo:"pmvni-whatsapp-silenciado"}]);
         await p.evaluate(()=>document.querySelector("#main").insertAdjacentHTML("beforeend",
             '<div class="message-in" data-id="false_chat_6"><div data-testid="quoted-message">'+
             '<span class="selectable-text">Texto citado</span></div><span class="selectable-text">Mensagem atual</span></div>'));
-        await quadro(p);
-        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["Mensagem atual"]);
+        await p.waitForFunction(()=>eventos.length>2);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(2).map(e=>e.mensagem)),["Mensagem atual"]);
         await p.close();
     });
     await t.test("painel em segundo plano ignora histórico, saída, troca e duplicação pela lista",async()=>{

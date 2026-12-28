@@ -5,7 +5,8 @@ namespace Pmvni.App;
 // Dados transitórios de uma chegada. Não vão para as preferências, logs ou argumentos da notificação.
 internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, string? Foto)
 {
-    internal bool Pronta => Id.Length == 0;
+    internal bool Silenciada { get; private init; }
+    internal bool Pronta => Id.Length == 0 && !Silenciada;
 
     internal static ChegadaWhatsApp Criar(string id, string? nome, string? mensagem, string? foto, bool previa)
     {
@@ -30,6 +31,7 @@ internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, str
                 ? valor.GetString() : null;
             var tipo = Ler("tipo");
             if (tipo == "pmvni-whatsapp-pronto") return new("", "", "", null);
+            if (tipo == "pmvni-whatsapp-silenciado") return new("", "", "", null) { Silenciada = true };
             if (tipo != "pmvni-whatsapp-aviso" || Ler("id") is not { Length: > 0 and <= 128 } id ||
                 string.IsNullOrWhiteSpace(id)) return null;
             return previa ? Criar(id, Ler("nome"), Ler("mensagem"), Ler("foto"), true) : new(id, "", "", null);
