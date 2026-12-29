@@ -50,7 +50,9 @@ public sealed partial class MainWindow
             if ((vidro.Visibility == Visibility.Visible) != aberto ||
                 Math.Abs(vidro.Opacity - (aberto ? 1 : 0)) > .01 || vidro.Scale != System.Numerics.Vector3.One ||
                 TrilhoModulos.EmPrevia != aberto)
-                throw new InvalidOperationException("O trilho não concluiu a transição.");
+                throw new InvalidOperationException($"O trilho não concluiu a transição após {resultados.Count} medições. " +
+                    $"Aberto esperado={aberto}, prévia={TrilhoModulos.EmPrevia}, visibilidade={vidro.Visibility}, " +
+                    $"opacidade={vidro.Opacity}, escala={vidro.Scale}, tempo={relogio.ElapsedMilliseconds} ms.");
         }
         for (int i = 0; i < 7; i++)
         {

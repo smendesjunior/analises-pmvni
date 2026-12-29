@@ -106,6 +106,16 @@ public sealed partial class MainWindow
             if (nome.StartsWith("entrada-") || nome.StartsWith("pesquisa-"))
             {
                 var moldura = (Border)pagina.FindName("PainelLista");
+                var pastas = (Grid)pagina.FindName("Lateral");
+                if (pastas.Visibility == Visibility.Visible && Movimento.TransparenciaPermitida)
+                {
+                    if (pastas.Background is not AcrylicBrush lateral || moldura.Background is not AcrylicBrush painel ||
+                        lateral.TintColor != painel.TintColor || lateral.TintOpacity != painel.TintOpacity ||
+                        lateral.TintLuminosityOpacity != painel.TintLuminosityOpacity ||
+                        lateral.TintColor.R != lateral.TintColor.G || lateral.TintColor.G != lateral.TintColor.B ||
+                        (lateral.TintColor.R < 128) != (Raiz.ActualTheme == ElementTheme.Dark))
+                        throw new InvalidOperationException($"Pastas e lista perderam o acrílico neutro do tema em {nome}.");
+                }
                 var canto = (Grid)pagina.FindName("CantoSelecao");
                 ConferirCanto(moldura, canto.Visibility == Visibility.Visible ? canto :
                     (Button)pagina.FindName("MostrarPastas"), false, false);

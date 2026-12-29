@@ -261,10 +261,9 @@ public sealed partial class MainWindow
             {
                 Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
                 CornerRadius = MotorInterface.RaioDetalhe,
-                Background = tipo == "linha" ? Pincel(traco ?? preenche) : Pincel(preenche),
-                BorderBrush = Pincel(tipo == "linha" ? traco ?? preenche : traco ?? "#888780"),
+                Background = Pincel(tipo is "linha" or "texto" ? traco ?? preenche : preenche),
+                BorderBrush = Pincel(tipo is "linha" or "texto" ? traco ?? preenche : traco ?? "#888780"),
                 BorderThickness = MotorInterface.BordaFoco,
-                Visibility = tipo == "texto" ? Visibility.Collapsed : Visibility.Visible,
             };
             var caixa = new CheckBox
             {

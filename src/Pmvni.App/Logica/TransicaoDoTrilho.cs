@@ -10,7 +10,7 @@ internal sealed class TransicaoDoTrilho
     internal double Abertura { get; private set; }
     internal bool EmCurso => Abertura != destino;
     internal bool Abrindo => destino == 1;
-    internal double Duracao => (Abrindo ? 255 : 205) * Math.Abs(destino - origem);
+    internal double Duracao => (Abrindo ? 210 : 190) * Math.Abs(destino - origem);
 
     internal void Iniciar(bool abrir)
     {

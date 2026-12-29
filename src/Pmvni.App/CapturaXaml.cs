@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.Graphics.Imaging;
@@ -26,13 +27,21 @@ internal static class CapturaXaml
 
     internal static async Task CapturarXamlAsync(FrameworkElement elemento, string arquivo)
     {
-        // O Mica não entra na captura: fundo sólido do tema só durante a captura, para o texto não sumir.
-        var grade = elemento as Microsoft.UI.Xaml.Controls.Grid;
-        var anterior = grade?.Background;
-        if (grade is not null) grade.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(elemento.ActualTheme == ElementTheme.Dark ? Windows.UI.Color.FromArgb(255, 32, 32, 32) : Windows.UI.Color.FromArgb(255, 243, 243, 243));
+        // O Mica não entra na captura. Simule-o somente em grades sem fundo.
+        // Reatribuir o pincel anterior congela o ThemeResource no primeiro tema.
+        var grade = elemento is Grid { Background: null } g &&
+            g.ReadLocalValue(Panel.BackgroundProperty) == DependencyProperty.UnsetValue ? g : null;
         var rtb = new RenderTargetBitmap();
-        try { await rtb.RenderAsync(elemento); }
-        finally { if (grade is not null) grade.Background = anterior; }
+        try
+        {
+            if (grade != null)
+            {
+                byte canal = elemento.ActualTheme == ElementTheme.Dark ? (byte)32 : (byte)243;
+                grade.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, canal, canal, canal));
+            }
+            await rtb.RenderAsync(elemento);
+        }
+        finally { grade?.ClearValue(Panel.BackgroundProperty); }
         var pixels = await rtb.GetPixelsAsync();
         using var fluxo = new InMemoryRandomAccessStream();
         var codificador = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, fluxo);

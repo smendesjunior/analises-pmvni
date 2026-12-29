@@ -48,6 +48,19 @@ public class MenusDoMotorTestes
     }
 
     [Fact]
+    public void pastas_lista_e_cabecalho_do_correio_usam_o_mesmo_material_do_motor()
+    {
+        var correio = Ler("Correio/PaginaCorreio.xaml");
+        var nome = Chave.Namespace + "Name";
+        foreach (var painel in new[] { "Lateral", "PainelLista", "CabConversa" })
+        {
+            var elemento = correio.Descendants().Single(e => (string?)e.Attribute(nome) == painel);
+            Assert.Equal("{ThemeResource VidroCorreio}", (string?)elemento.Attribute("Background"));
+        }
+        Assert.DoesNotContain(correio.Descendants(), e => e.Name.LocalName == "AcrylicBrush");
+    }
+
+    [Fact]
     public void dicas_e_menus_compartilham_o_vidro_e_a_borda_neutra_do_motor()
     {
         var balao = Recurso(Ler("Estilos.xaml"), "PmvniBalao").Elements().Single();

@@ -15,7 +15,6 @@
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#30176C47"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#72FFFFFF"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.04" TintLuminosityOpacity="0.16" FallbackColor="#F5F5F5"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
         <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#11653F"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#C52B24"/>
@@ -27,7 +26,6 @@
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#24FFFFFF"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#682C2C2C"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#202020" TintOpacity="0.12" TintLuminosityOpacity="0.28" FallbackColor="#252525"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
         <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#8AE3B2"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#D32F2F"/>
@@ -35,7 +33,6 @@
       </ResourceDictionary>
       <ResourceDictionary x:Key="HighContrast">
         <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
-        <SolidColorBrush x:Key="VidroLista" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="{ThemeResource SystemColorHighlightColor}"/>
@@ -213,7 +210,7 @@
         </Button>
       </Grid>
       <Grid x:Name="DivPastas" Grid.Column="1" Background="{StaticResource PmvniFundoTransparente}"/>
-      <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroLista}"
+      <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroCorreio}"
               CornerRadius="{StaticResource PmvniRaioAreaBusca}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid RowDefinitions="Auto,Auto,Auto" BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
