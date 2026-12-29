@@ -27,16 +27,24 @@ function pagina(endereco, iframe = false) {
     const window = { chrome: { webview: { addEventListener(tipo, fn) { if(tipo === "message") mensagens.push(fn); } } } };
     window.top = iframe ? {} : window;
     const modo = { matches: false, addEventListener(evento, fn) { this[evento] = fn; } };
+    const contraste = { matches: false, addEventListener() {} };
     const document = {
         documentElement: elemento(), body: null, adoptedStyleSheets: ["original"],
+        getElementById() { return null; },
         addEventListener(evento, fn) { this[evento] = fn; },
     };
     class CSSStyleSheet { replaceSync(texto) { this.css = texto; } }
     class MutationObserver {
         constructor(fn) { this.fn = fn; }
-        observe(el, opcoes) { el.alterado = atributo => opcoes.attributeFilter.includes(atributo) && this.fn(); }
+        observe(el, opcoes) {
+            if (opcoes.childList) document.observadores++;
+            else el.alterado = atributo => opcoes.attributeFilter.includes(atributo) && this.fn();
+        }
+        disconnect() { document.observadores--; }
     }
-    tema.runInNewContext({ window, location: new URL(endereco), document, matchMedia: () => modo, CSSStyleSheet, MutationObserver });
+    document.observadores = 0;
+    tema.runInNewContext({ window, location: new URL(endereco), document,
+        matchMedia: nome => nome.includes("forced-colors") ? contraste : modo, CSSStyleSheet, MutationObserver });
     document.body = elemento();
     document.DOMContentLoaded?.();
     return { doc: document, raiz: document.documentElement, mudar(escuro) { modo.matches = escuro; modo.change?.(); },
@@ -54,6 +62,8 @@ test("O visual do Editor pode ser ligado e desligado sem recarregar ou interferi
     configurar({tipo: "pmvni-whatsapp-visual", integrado: "false"});
     assert.equal(ativo(), false);
     configurar({tipo: "pmvni-whatsapp-visual", integrado: true});
+    configurar({tipo: "pmvni-whatsapp-visual", integrado: true});
+    assert.equal(doc.observadores, 1);
     mudar(true);
     raiz.classList.remove("pmvni-wa-fluent");
     raiz.alterado("class");
@@ -61,6 +71,7 @@ test("O visual do Editor pode ser ligado e desligado sem recarregar ou interferi
     configurar({tipo: "pmvni-whatsapp-config", previa: false});
     assert.equal(ativo(), true);
     configurar({tipo: "pmvni-whatsapp-visual", integrado: false});
+    assert.equal(doc.observadores, 0);
     assert.equal(ativo(), false);
     assert.ok(raiz.classList.contains("dark"));
     assert.equal(doc.adoptedStyleSheets[1], folha);

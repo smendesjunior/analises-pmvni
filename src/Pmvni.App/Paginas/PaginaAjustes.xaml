@@ -195,7 +195,7 @@
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                   <StackPanel Spacing="3" VerticalAlignment="Center">
                     <TextBlock TextAlignment="Left" Text="Visual do Editor no WhatsApp" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock TextAlignment="Left" Text="Aplica as cores do Editor aos painéis e filtros. Desative para voltar às cores do WhatsApp." Style="{StaticResource PmvniAjusteAjuda}"/>
+                    <TextBlock TextAlignment="Left" Text="Usa fundo branco, mensagens recebidas em cinza e enviadas em verde-musgo. Os painéis e filtros seguem o Editor. Desative para usar as cores do WhatsApp." Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
                   <ToggleSwitch x:Name="AlternarVisualWhatsApp" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
                       AutomationProperties.Name="Visual do Editor no WhatsApp" local:Dicas.Descricao="Muda as cores neste computador sem recarregar a conversa."/>

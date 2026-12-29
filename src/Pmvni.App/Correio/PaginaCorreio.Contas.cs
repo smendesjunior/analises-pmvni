@@ -234,8 +234,12 @@ public sealed partial class PaginaCorreio
         if (antiga?.Etiqueta is { } anterior && catalogo.All(x => x.Chave != anterior))
         {
             var ausente = Etiqueta.Desconhecida(id, anterior);
-            catalogo.Add(Opcoes.ChaveAnteriorSemMarcador(id, anterior) ?
-                ausente with { Nome = "Escolha um marcador · chave anterior " + anterior } : ausente);
+            bool chaveAntiga = Opcoes.ChaveAnteriorSemMarcador(id, anterior);
+            if (!Etiqueta.ChaveExibivel(anterior, !chaveAntiga && Opcoes.UsaMarcadoresGmail(id)))
+                ausente = ausente with { Nome = "Marcador de sistema · escolha outra etiqueta" };
+            else if (chaveAntiga)
+                ausente = ausente with { Nome = "Escolha um marcador · chave anterior " + anterior };
+            catalogo.Add(ausente);
         }
         var et = Escolha("Aplicar etiqueta", catalogo.Select(t => t.Nome).Prepend("Sem alteração"), 1 + catalogo.FindIndex(e => e.Chave == antiga?.Etiqueta));
         var lida = new CheckBox { Content = "Marcar como lida", IsChecked = antiga?.MarcarLida ?? false };
@@ -249,6 +253,8 @@ public sealed partial class PaginaCorreio
                 destino.SelectedIndex > 0 ? pastas[destino.SelectedIndex - 1] : null, et.SelectedIndex > 0 ? catalogo[et.SelectedIndex - 1].Chave : null,
                 lida.IsChecked == true, ativa.IsChecked == true);
             if (excluir.IsChecked == true) return null;
+            if (regra.Ativa && regra.Etiqueta is { } codigo && !Etiqueta.ChaveExibivel(codigo, Opcoes.UsaMarcadoresGmail(id)))
+                return (et, "Selecione uma etiqueta ou escolha Sem alteração para manter as marcas do sistema.");
             if (regra.Ativa && Opcoes.ChaveAnteriorSemMarcador(id, regra.Etiqueta))
                 return (et, "A chave anterior não corresponde a um marcador do Gmail. Escolha o marcador antes de ativar a regra.");
             if (regra.Nome.Length == 0) return (nome, "Informe um nome para a regra.");

@@ -51,7 +51,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         await p.goto(url);
         return p;
     };
-    await t.test("o visual integrado só aparece com a lista e preserva o editor, o papel de parede e as mensagens", async () => {
+    await t.test("o visual só aparece com a lista, preserva o rascunho e restaura as cores ao desligar", async () => {
         const p = await pagina();
         await p.setContent('<!doctype html><style>' +
             '#app>div{--WDS-background-wash-plain:#fff;--WDS-background-wash-inset:#f7f5f3;' +
@@ -84,9 +84,11 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         assert.notEqual(await cor("#intro"), original);
         assert.notEqual(await cor("nav"), original);
         assert.equal(await cor("#intro button"), botao);
+        assert.equal(await cor("#main"), "rgb(255, 255, 255)");
+        assert.equal(await cor(".message-in"), "rgb(238, 238, 238)");
+        await visual(false);
         assert.equal(await cor("#main"), papel);
         assert.equal(await cor(".message-in"), mensagem);
-        await visual(false);
         assert.equal(await cor("#intro"), original);
         assert.equal(await cor("nav"), original);
         assert.deepEqual(await p.evaluate(() => [document.activeElement.innerText, getSelection().toString()]), ["Rascunho","ascu"]);
@@ -102,6 +104,58 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         assert.equal(await p.locator("#intro").evaluate(el => getComputedStyle(el).getPropertyValue("--WDS-background-wash-inset")), "#f7f5f3");
         assert.equal(await p.locator('[role="tab"]').evaluate(el => getComputedStyle(el).borderRadius), "16px");
         assert.equal(await p.locator("#intro button").evaluate(el => getComputedStyle(el).getPropertyValue("--WDS-surface-highlight")), "rgba(194,189,184,.15)");
+        await p.close();
+    });
+    await t.test("o tema do Editor colore só os balões, inclusive os agrupados e os inseridos depois", async () => {
+        const p = await pagina();
+        await p.setContent('<!doctype html><div id="app"><div><div id="pane-side"></div><div id="main">' +
+            '<div data-asset-chat-background style="background:linear-gradient(red,blue)"></div>' +
+            '<div class="message-in"><div data-testid="msg-container"><span data-icon="tail-in"></span>' +
+            '<span data-testid="msg-text">Recebida</span></div></div>' +
+            '<div class="message-out"><div id="grupo" style="background:#d9fdd3">' +
+            '<span class="selectable-text" style="color:black">Enviada <a href="#">link</a></span>' +
+            '<span data-testid="msg-meta">16:00</span></div><button>Reagir</button></div>' +
+            '<footer style="background:#abc"><div contenteditable="true">Teste</div></footer></div></div></div>');
+        await p.evaluate(() => {
+            window.chrome ??= {};
+            window.chrome.webview = {addEventListener(tipo, fn) {
+                if (tipo === "message") window.visual = integrado => fn({data:{tipo:"pmvni-whatsapp-visual", integrado}});
+            }};
+        });
+        const script = ler("../MainWindow.WhatsApp.cs").match(/static string ScriptTemaWhatsApp\(\)[\s\S]*?return \$\$"""([\s\S]*?)""";/)[1]
+            .replace("{{JsonSerializer.Serialize(leitor.ReadToEnd())}}", () => JSON.stringify(ler("tema-whatsapp.css")));
+        await p.evaluate(script);
+        await p.evaluate(() => visual(true));
+        const estilo = (seletor, nome = "background-color") =>
+            p.locator(seletor).evaluate((el, prop) => getComputedStyle(el).getPropertyValue(prop), nome);
+        for (const colorScheme of ["light", "dark"]) {
+            await p.emulateMedia({colorScheme});
+            assert.equal(await estilo("[data-asset-chat-background]", "background-image"), "none");
+            assert.equal(await estilo("[data-testid=msg-container]"), "rgb(238, 238, 238)");
+            assert.equal(await estilo("[data-icon=tail-in]", "color"), "rgb(238, 238, 238)");
+            assert.equal(await estilo("[data-testid=msg-text]", "color"), "rgb(10, 10, 10)");
+            assert.equal(await estilo("#grupo"), "rgb(60, 80, 58)");
+            assert.equal(await estilo("#grupo a", "color"), "rgb(255, 255, 255)");
+            assert.equal(await estilo("[data-testid=msg-meta]", "color"), "rgb(216, 220, 216)");
+            assert.equal(await estilo(".message-out"), "rgba(0, 0, 0, 0)");
+            assert.equal(await estilo("footer"), "rgb(170, 187, 204)");
+        }
+        const inserir = id => p.locator("#main").evaluate((main, id) =>
+            main.insertAdjacentHTML("beforeend", '<div data-id="true_exemplo"><div id="' + id +
+                '" style="background:orange"><span data-pre-plain-text>Teste</span></div></div>'), id);
+        await inserir("nova");
+        assert.equal(await estilo("#nova"), "rgb(60, 80, 58)");
+        await p.evaluate(() => visual(false));
+        await inserir("desligada");
+        assert.equal(await p.locator("#desligada[data-pmvni-balao]").count(), 0);
+        assert.equal(await estilo("#grupo"), "rgb(217, 253, 211)");
+        await p.evaluate(() => visual(true));
+        assert.equal(await estilo("#desligada"), "rgb(60, 80, 58)");
+        await p.emulateMedia({forcedColors:"active"});
+        await quadro(p);
+        assert.equal(await estilo("#main", "--pmvni-wa-enviada"), "");
+        await inserir("contraste");
+        assert.equal(await p.locator("#contraste[data-pmvni-balao]").count(), 0);
         await p.close();
     });
     await t.test("ignora outro domínio e quadro secundário mesmo na origem do WhatsApp", async () => {

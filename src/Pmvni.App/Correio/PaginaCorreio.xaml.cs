@@ -191,9 +191,10 @@ public sealed partial class PaginaCorreio : UserControl
         Memorizar();
         SuspenderPrevias();
         EncerrarRevisao();
-        transicao?.Cancel();
+        // CancelAsync invalida o token imediatamente e deixa os callbacks de
+        // interrupção do IMAP fora da thread que recebeu o clique.
+        if (transicao != null) _ = EncerrarTransicaoAsync(transicao);
         var nova = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
-        transicao?.Dispose();
         transicao = nova;
         abaEmAbertura = destino;
         var ct = nova.Token;
@@ -242,6 +243,11 @@ public sealed partial class PaginaCorreio : UserControl
         }
     }
 
+    static async Task EncerrarTransicaoAsync(CancellationTokenSource anterior)
+    {
+        using (anterior) await anterior.CancelAsync().ConfigureAwait(false);
+    }
+
     async Task TrabalharAsync(Func<CancellationToken, Task> acao)
     {
         if (!Ativa) return;
@@ -264,9 +270,10 @@ public sealed partial class PaginaCorreio : UserControl
     {
         Prioridades.IsEnabled = !carregando;
         Mais.IsEnabled = !carregando;
-        Progresso.IsIndeterminate = carregando || operacao != null;
+        Progresso.IsIndeterminate = carregando || operacao != null || preparandoResposta != null;
         Progresso.Visibility = Cancelar.Visibility = Ver(Progresso.IsIndeterminate);
-        Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" : situacao;
+        Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" :
+            preparandoResposta != null ? "Preparando resposta…" : situacao;
     }
 
     void CancelarOperacao(object sender, RoutedEventArgs e) => CancelarEmAndamento();
@@ -276,9 +283,10 @@ public sealed partial class PaginaCorreio : UserControl
         if (operacao != null) operacao.Cancel();
         else if (carregando)
         {
-            retomarEspera = false;
+            retomarPesquisa = false;
             transicao?.Cancel();
         }
+        else preparandoResposta?.Cancel();
     }
 
     internal void Informar(string mensagem, InfoBarSeverity gravidade = InfoBarSeverity.Informational)

@@ -14,7 +14,7 @@ public sealed partial class PaginaCorreio
     // Apenas a aba visível pode ser o destino de um comando ou atalho.
     bool DestinoDaFaixaVisivel()
     {
-        if (carregando || Paineis.Visibility != Visibility.Visible || aba?.Tipo == TipoAbaEmail.Anexo) return false;
+        if (carregando && !ResultadosDisponiveis || Paineis.Visibility != Visibility.Visible || aba?.Tipo == TipoAbaEmail.Anexo) return false;
         return alvo == null ? PainelLista.Visibility == Visibility.Visible :
             Leitura.Visibility == Visibility.Visible && conversa != null;
     }

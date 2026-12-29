@@ -7,7 +7,7 @@ using MailKit.Security;
 namespace Pmvni.Correio.Transporte;
 
 /// <summary>
-/// Uma sessão por conta, com fila exclusiva para o IMAP. A conexão SMTP só existe no teste e no envio.
+/// Uma sessão por conta, com uma fila por conexão IMAP. A conexão SMTP só existe no teste e no envio.
 /// O provedor de segredo recebe true para SMTP e false para IMAP. Para OAuth, fornece o token de acesso
 /// vigente a cada conexão. Senhas e tokens não são gravados nem incluídos em exceções de protocolo.
 /// </summary>
@@ -18,6 +18,8 @@ public sealed partial class CorreioMailKit : ICorreioRemoto
     readonly SemaphoreSlim _imap = new(1, 1), _smtp = new(1, 1);
     readonly Lock _ordem = new();
     readonly byte[]? _certificadoDeTeste;
+    readonly CorreioMailKit? _principal;
+    CorreioMailKit? _consultas;
     ImapClient? _cliente;
     CancellationTokenSource? _sairDoIdle;
     Task? _encerramento;
@@ -39,6 +41,27 @@ public sealed partial class CorreioMailKit : ICorreioRemoto
 
     CorreioMailKit(Conta conta, string senha, byte[] certificado) : this(conta, (_, _) => Task.FromResult(senha)) =>
         _certificadoDeTeste = certificado;
+
+    // Um SEARCH lento não pode prender o corpo, a resposta ou os anexos. Só
+    // a conexão principal monitora e altera a conta. As leituras auxiliares
+    // compartilham a renovação da credencial e mantêm seu próprio ImapClient.
+    CorreioMailKit(CorreioMailKit principal) : this(principal.Conta, principal._obterSegredo)
+    {
+        _principal = principal;
+        _certificadoDeTeste = principal._certificadoDeTeste;
+    }
+
+    internal CorreioMailKit Consultas
+    {
+        get
+        {
+            lock (_ordem)
+            {
+                ObjectDisposedException.ThrowIf(_encerramento != null, this);
+                return _principal != null ? this : _consultas ??= new CorreioMailKit(this);
+            }
+        }
+    }
 
     // Laboratório do próprio Editor. A exceção não pode ser ativada pela configuração normal
     // de uma conta e não instala nenhuma raiz de confiança no Windows.
@@ -216,7 +239,9 @@ public sealed partial class CorreioMailKit : ICorreioRemoto
 
     public ValueTask DisposeAsync()
     {
-        lock (_ordem) return new ValueTask(_encerramento ??= EncerrarAsync());
+        lock (_ordem)
+            return new ValueTask(_encerramento ??= _consultas == null ? EncerrarAsync() :
+                Task.WhenAll(EncerrarAsync(), _consultas.DisposeAsync().AsTask()));
     }
 
     async Task EncerrarAsync()

@@ -37,6 +37,50 @@ public sealed class EtiquetasCodificadasTestes
     }
 
     [Fact]
+    public void FlagsTecnicosNaoViramEtiquetasDiretasOuHerdadasMesmoComCadastroAntigo()
+    {
+        string[] flags = ["$FORWARDED", "$mdnsent", "$Junk", "$NotJunk", "JUNK", "NonJunk", "notJunk", "$Phishing", @"\Answered"];
+        var indevida = new Etiqueta("a", "$Forwarded", "$Forwarded", "#123456", TipoEtiqueta.Categoria) { ImportadaImap = true };
+        var opcoes = new Preferencias { Etiquetas = [indevida] };
+        var recebida = Mensagem() with { Etiquetas = [ChaveLegada, .. flags] };
+        var resposta = Mensagem() with
+        {
+            Chave = new("a", "Sent", 71, 39), MessageId = "resposta@laboratorio.invalid",
+            Referencias = [recebida.MessageId], Etiquetas = []
+        };
+        var conversa = Assert.Single(Conversas.Agrupar([recebida, resposta], opcoes.Etiquetas));
+        Assert.Equal(2, conversa.Cartoes.Count);
+        foreach (var cartao in conversa.Cartoes)
+        {
+            var unica = Assert.Single(cartao.Marcas);
+            Assert.Equal(ChaveLegada, unica.Etiqueta.Chave);
+            Assert.Equal(cartao.Mensagem.Chave == resposta.Chave, unica.Herdada);
+        }
+        Assert.Empty(opcoes.Catalogo("a", []));
+        Assert.Equal(ChaveLegada, Assert.Single(opcoes.Catalogo("a", [recebida, resposta], flags)).Chave);
+        var antiga = new AcaoRapida("a", "Antiga", ["$Forwarded"]);
+        Assert.Null(antiga.Preparar(opcoes, recebida, [], flags));
+        var selecionar = new AcaoRapida("a", "Equipe", [ChaveLegada]);
+        var alteracao = Assert.IsType<Alteracao>(selecionar.Preparar(opcoes, recebida, [], flags));
+        Assert.Equal(ChaveLegada, Assert.Single(alteracao.Adicionar!));
+        Assert.Empty(alteracao.Remover!);
+        Assert.Equal(flags, recebida.Etiquetas.Skip(1));
+        Assert.Same(indevida, Assert.Single(opcoes.Etiquetas));
+    }
+
+    [Fact]
+    public void MarcadorLiteralDoGmailEChavesPersonalizadasComCifraoContinuamVisiveis()
+    {
+        var gmail = new Preferencias { ContasGmail = ["a"] };
+        var literal = Mensagem("$Forwarded") with { GmailThreadId = 10 };
+        Assert.Equal("$Forwarded", Cartao(gmail, literal).Nome);
+        Assert.Equal("$Forwarded", Assert.Single(gmail.Catalogo("a", [literal])).Nome);
+        var comum = Mensagem("$urgente");
+        Assert.Equal("$urgente", Cartao(new(), comum).Nome);
+        Assert.Equal("$urgente", Assert.Single(new Preferencias().Catalogo("a", [comum])).Nome);
+    }
+
+    [Fact]
     public void CategoriasPadraoNaoReaparecemNoCatalogoPorFlagsOuAnuncios()
     {
         string[] nomes = ["Importante", "Trabalho", "Pessoal", "Pendente", "Mais tarde"];

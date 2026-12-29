@@ -111,13 +111,14 @@ public sealed partial class PaginaCorreio
             }
             if (etiquetas.Length > 0) lista.SelectedIndex = 0;
             var conteudo = Campos(Legenda("O Editor sincroniza nome, cor, tipo e ordem entre computadores pela sua conta. A pasta técnica pode aparecer em outros aplicativos de e-mail."), lista);
-            if (Opcoes.UsaMarcadoresGmail(id) && Opcoes.Etiquetas.Any(t => t.ContaId == id && t.ImportadaImap))
+            bool Importada(Etiqueta t) => t.ContaId == id && t.ImportadaImap && Etiqueta.ChaveExibivel(t.Chave, gmail: false);
+            if (Opcoes.UsaMarcadoresGmail(id) && Opcoes.Etiquetas.Any(Importada))
             {
                 var anteriores = new Expander { Header = "Consultar chaves do perfil anterior" };
                 anteriores.Expanding += (_, _) =>
                 {
                     if (anteriores.Content != null) return;
-                    var antigas = Opcoes.Etiquetas.Where(t => t.ContaId == id && t.ImportadaImap).OrderBy(t => t.Ordem).ToArray();
+                    var antigas = Opcoes.Etiquetas.Where(Importada).OrderBy(t => t.Ordem).ToArray();
                     var escolher = Escolha("Etiqueta anterior", antigas);
                     var detalhe = Legenda("");
                     detalhe.IsTextSelectionEnabled = true;
@@ -189,7 +190,7 @@ public sealed partial class PaginaCorreio
             if (anterior == null && Opcoes.ChaveAnteriorSemMarcador(id, codigo))
                 throw new ArgumentException("Essa chave pertence ao perfil anterior. Escolha outro nome de marcador ou consulte as chaves em Gerenciar etiquetas.");
             if (titulo.Length == 0 || titulo.Any(char.IsControl) ||
-                !Pmvni.Correio.Transporte.CorreioMailKit.ChaveValida(codigo, gmail) ||
+                !Etiqueta.ChaveExibivel(codigo, gmail) || !Pmvni.Correio.Transporte.CorreioMailKit.ChaveValida(codigo, gmail) ||
                 anterior == null && CatalogoAtual().Any(t => Opcoes.ComparadorEtiquetas(id).Equals(t.Chave, codigo)))
             {
                 Informar("Confira o nome e a chave. Ela deve ser única na conta e não pode ser um marcador de sistema.", InfoBarSeverity.Warning);

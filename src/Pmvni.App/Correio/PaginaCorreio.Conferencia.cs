@@ -15,17 +15,28 @@ public sealed partial class PaginaCorreio
         ConferindoHistorico.Visibility = Ver(visivel);
     }
 
-    async Task<ResultadoPesquisa> IniciarLeituraAsync(ICorreioRemoto remoto, Resumo mensagem,
+    async Task<ResultadoPesquisa> ConsultarHistoricoAsync(ICorreioRemoto remoto, Resumo mensagem,
         CancellationToken token, CancellationToken navegacaoAtual)
     {
-        var etapas = Buscador.EtapasHistoricoAsync(remoto, mensagem, PastasDe(mensagem.Chave.ContaId), token)
-            .GetAsyncEnumerator();
+        var conta = mensagem.Chave.ContaId;
+        if (consultadas.TryGetValue(conta, out var anterior) && ReferenceEquals(anterior.Sessao, remoto))
+            await anterior.Tarefa.WaitAsync(navegacaoAtual);
+        else await CarregarPastasAsync(navegacaoAtual, false, somente: conta);
+        navegacaoAtual.ThrowIfCancellationRequested();
+
+        // O histórico tem seu próprio prazo e sua própria fila. Ele nunca cancela
+        // os corpos, os anexos ou o rascunho da leitura que continua em tela.
+        var consulta = ConsultaEmSegundoPlano.Para(remoto);
+        var pastas = PastasDe(mensagem.Chave.ContaId);
+        var prazo = CancellationTokenSource.CreateLinkedTokenSource(token);
+        prazo.CancelAfter(PrazoDaConferencia);
+        var etapas = Buscador.EtapasHistoricoAsync(consulta, mensagem, pastas, prazo.Token).GetAsyncEnumerator();
         bool continuar = false;
         try
         {
             // A primeira busca pertence à navegação. As próximas pertencem à leitura,
             // que pode continuar aberta durante uma atualização da lista.
-            using var parar = navegacaoAtual.Register(leitura!.Cancel);
+            await using var parar = navegacaoAtual.Register(prazo.Cancel);
             if (!await etapas.MoveNextAsync()) throw new InvalidOperationException("A conversa ficou indisponível.");
             navegacaoAtual.ThrowIfCancellationRequested();
             var inicial = etapas.Current;
@@ -33,23 +44,37 @@ public sealed partial class PaginaCorreio
             {
                 MostrarConferencia(true);
                 continuar = true;
-                _ = ConcluirLeituraAsync(etapas, mensagem.Chave, token);
+                _ = ConcluirLeituraAsync(etapas, mensagem.Chave, token, prazo);
             }
             return inicial;
         }
+        catch (OperationCanceledException) when (prazo.IsCancellationRequested &&
+            !navegacaoAtual.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            return new([mensagem], [AvisoPrazoHistorico]);
+        }
         finally
         {
-            if (!continuar) await etapas.DisposeAsync();
+            if (!continuar)
+            {
+                prazo.Dispose();
+                await etapas.DisposeAsync();
+            }
         }
     }
 
-    async Task ConcluirLeituraAsync(IAsyncEnumerator<ResultadoPesquisa> etapas, Chave chave, CancellationToken ct)
+    static readonly TimeSpan PrazoDaConferencia = TimeSpan.FromSeconds(45);
+    const string AvisoPrazoHistorico = "A busca de outras mensagens demorou. Use Atualizar para tentar novamente.";
+
+    async Task ConcluirLeituraAsync(IAsyncEnumerator<ResultadoPesquisa> etapas, Chave chave, CancellationToken ct,
+        CancellationTokenSource prazo)
     {
         bool MesmaLeitura() => Ativa && !ct.IsCancellationRequested && leitura?.Token == ct;
         try
         {
             // Deixe passar aberturas rápidas e dê prioridade ao corpo visível.
-            await Task.Delay(450, ct);
+            prazo.CancelAfter(PrazoDaConferencia);
+            await Task.Delay(450, prazo.Token);
             var jaRecebidas = etapas.Current.Itens.Select(m => m.Chave).ToHashSet();
             while (await etapas.MoveNextAsync())
             {
@@ -62,18 +87,23 @@ public sealed partial class PaginaCorreio
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (prazo.IsCancellationRequested)
+        {
+            if (MesmaLeitura()) Informar("Histórico parcial. " + AvisoPrazoHistorico, InfoBarSeverity.Warning);
+        }
         catch (Exception)
         {
             if (MesmaLeitura()) Informar("Não foi possível conferir todas as respostas. Use Atualizar.", InfoBarSeverity.Warning);
         }
         finally
         {
-            await etapas.DisposeAsync();
             if (MesmaLeitura()) MostrarConferencia(false);
+            prazo.Dispose();
+            await etapas.DisposeAsync();
         }
     }
 
-    void CompletarCartoes(Chave chave, Conversa anterior, List<Resumo> adicionais)
+    void CompletarCartoes(Chave chave, Conversa anterior, IReadOnlyList<Resumo> adicionais, bool primeiroLote = false)
     {
         // Preserve versões recentes de leitura, etiquetas, movimento e IDLE. A
         // conferência só fornece os resumos que faltaram na primeira etapa.
@@ -88,7 +118,13 @@ public sealed partial class PaginaCorreio
             c.Ocorrencias.Any(m => m.Chave == anterior.Cartoes[i].Mensagem.Chave));
         int inicioAtual = Posicao(inicio), finalAtual = Posicao(final);
         conversa = unida;
-        if (inicioAtual < 0 || finalAtual < inicioAtual)
+        if (primeiroLote && unida.Cartoes.Count <= BlocoConversa)
+        {
+            primeiro = 0;
+            ultimo = unida.Cartoes.Count;
+            InserirBloco();
+        }
+        else if (inicioAtual < 0 || finalAtual < inicioAtual)
         {
             // Um ID repetido descoberto depois pode separar dois grupos.
             ExibirHistorico(chave);
@@ -101,7 +137,6 @@ public sealed partial class PaginaCorreio
                 novasAcima = true;
             InserirBloco();
         }
-        Reagrupar();
-        faixa();
+        AtualizarListaDaLeitura();
     }
 }

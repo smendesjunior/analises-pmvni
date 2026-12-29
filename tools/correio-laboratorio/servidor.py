@@ -139,6 +139,8 @@ class Laboratorio:
         self.parar = threading.Event()
         self.geracao = 0
         self.medir_busca = False
+        self.busca_livre = threading.Event()
+        self.busca_livre.set()
         self.offline = 0
 
     def controlar(self, ordem):
@@ -191,7 +193,12 @@ class Laboratorio:
                 self.restritas.discard(id(pasta))
             elif acao == "medir-busca":
                 self.medir_busca = True
+            elif acao == "pausar-busca":
+                self.busca_livre.clear()
+            elif acao == "retomar-busca":
+                self.busca_livre.set()
             elif acao == "parar":
+                self.busca_livre.set()
                 self.parar.set()
             else:
                 raise ValueError("acao desconhecida")
@@ -399,6 +406,10 @@ class Imap(Sessao):
                     self.conta = self.autenticar(args, "+ ")
                     resultado = self.logado()
                 else:
+                    # Simula um SEARCH preso sem impedir outras conexões de ler a caixa.
+                    if op == "SEARCH" and not self.lab.busca_livre.wait(30):
+                        self.enviar(tag + " NO Tempo de teste esgotado")
+                        continue
                     with self.lab.lock:
                         resultado = self.comando(op, args, literal, uid)
                 self.enviar(f"{tag} {resultado}")

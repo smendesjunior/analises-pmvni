@@ -191,7 +191,7 @@ public sealed partial class PaginaCorreio
         Func<Task>? executar = e.Key switch
         {
             VirtualKey.Escape when exibirPastas => AlternarPastasAsync,
-            VirtualKey.Escape when operacao != null || carregando => () => { CancelarOperacao(sender,e); return Task.CompletedTask; },
+            VirtualKey.Escape when operacao != null || carregando || preparandoResposta != null => () => { CancelarOperacao(sender,e); return Task.CompletedTask; },
             VirtualKey.Escape when aba != null || paginaAuxiliar > 0 => VoltarAsync,
             VirtualKey.F5 => AtualizarAsync,
             VirtualKey.W when ctrl && aba != null => FecharAbaAtualAsync,

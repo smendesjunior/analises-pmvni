@@ -293,14 +293,14 @@ public sealed record Preferencias
     {
         bool gmail = UsaMarcadoresGmail(contaId);
         var comparador = Etiqueta.Comparador(gmail);
-        var daConta = Etiquetas.Where(e => e.ContaId == contaId);
+        var daConta = Etiquetas.Where(e => e.ContaId == contaId && Etiqueta.ChaveExibivel(e.Chave, gmail));
         var visiveis = gmail ? daConta.Where(e => !e.ImportadaImap || e.MarcadorGmail) : daConta;
         return visiveis.Select(e => e.ParaExibicao(daConta, ReferenciasEtiquetas, gmail))
             .Concat(itens.Where(m => m.Chave.ContaId == contaId)
                 .SelectMany(m => m.Etiquetas, (m, chave) => (Chave: chave, Gmail: gmail || m.UsaMarcadoresGmail))
                 .Concat(gmail || anunciadas == null ? [] : anunciadas.Where(Transporte.CorreioMailKit.ChaveDeUsuario)
                     .Select(chave => (Chave: chave, Gmail: false)))
-                .Where(k => !k.Chave.StartsWith('\\') && k.Chave.Length > 0).DistinctBy(k => k.Chave, comparador)
+                .Where(k => Etiqueta.ChaveExibivel(k.Chave, k.Gmail)).DistinctBy(k => k.Chave, comparador)
                 .Select(k => Etiqueta.Desconhecida(contaId, k.Chave, daConta, ReferenciasEtiquetas, k.Gmail)))
             // A chave anunciada pelo servidor pode reaparecer sem o nome após o filtro.
             // Primeiro decida a representação, respeitando as renomeações do usuário.

@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.6
+
+- O Correio abre a mensagem e libera a leitura, os anexos e a resposta enquanto confere o histórico. Buscas e conferências em segundo plano usam uma conexão separada por conta.
+- A pesquisa mostra primeiro as correspondências no assunto e nos endereços, inclui variações de acentuação em nomes e continua a busca no conteúdo por etapas. O estado técnico de encaminhamento deixa de aparecer como etiqueta.
+- Os balões recebidos, enviados e de resposta ganham sombra suave. O cabeçalho de cada mensagem exibe a data completa e a hora.
+- A faixa de comandos dos sites prolonga as cores do cabeçalho ao longo de toda a largura. A sombra da barra se dissipa antes da página.
+- O visual padrão do WhatsApp integrado usa fundo branco liso, mensagens recebidas em cinza-claro e enviadas em verde-musgo com texto branco. A opção em Ajustes e o alto contraste do Windows continuam disponíveis.
+
 ## 9.3.5
 
 - O atendimento do WhatsApp funciona sem extensão. O Editor carrega os analistas do kit, identifica o profissional da estação e oferece troca de atendente, assinatura, atalhos e backup local na própria barra. As notificações do Editor e do Windows mostram a foto do contato quando disponível e com as prévias ativadas.

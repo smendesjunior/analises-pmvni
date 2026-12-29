@@ -9,6 +9,7 @@ public sealed class EstiloEmailCabecalho : Panel
 {
     bool recolhido;
     bool naLinha;
+    bool dataAbaixo;
     const double Intervalo = 12;
     // Um pixel em cada extremo absorve o arredondamento de Measure/Arrange em escalas fracionárias.
     double larguraDaFaixa;
@@ -33,8 +34,12 @@ public sealed class EstiloEmailCabecalho : Panel
         double largura = disponivel.Width;
         hora.Measure(new Size(largura, double.PositiveInfinity));
         double livre = Math.Max(0, largura - hora.DesiredSize.Width - Intervalo);
+        // Em painéis estreitos ou com texto ampliado, preserve a identidade do
+        // remetente e mantenha a data e o menu juntos na linha seguinte.
+        dataAbaixo = livre < 128;
         naLinha = false;
-        if (recolhido && double.IsFinite(largura) && largura >= 610)
+        if (dataAbaixo) livre = largura;
+        else if (recolhido && double.IsFinite(largura) && largura >= 610)
         {
             selos.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             larguraDaFaixa = selos.DesiredSize.Width + 2 / (XamlRoot?.RasterizationScale ?? 1);
@@ -47,8 +52,10 @@ public sealed class EstiloEmailCabecalho : Panel
         }
         remetente.Measure(new Size(livre, double.PositiveInfinity));
         if (!naLinha) selos.Measure(new Size(largura, double.PositiveInfinity));
-        double altura = Math.Max(remetente.DesiredSize.Height, hora.DesiredSize.Height);
-        double natural = remetente.DesiredSize.Width + Intervalo + hora.DesiredSize.Width;
+        double altura = dataAbaixo ? remetente.DesiredSize.Height + 4 + hora.DesiredSize.Height
+            : Math.Max(remetente.DesiredSize.Height, hora.DesiredSize.Height);
+        double natural = dataAbaixo ? Math.Max(remetente.DesiredSize.Width, hora.DesiredSize.Width)
+            : remetente.DesiredSize.Width + Intervalo + hora.DesiredSize.Width;
         var faixa = selos.DesiredSize;
         return naLinha
             ? new(natural + Intervalo + larguraDaFaixa, Math.Max(altura, faixa.Height))
@@ -62,6 +69,14 @@ public sealed class EstiloEmailCabecalho : Panel
         var hora = Children[1];
         var selos = Children[2];
         double x = Math.Max(0, final.Width - hora.DesiredSize.Width);
+        if (dataAbaixo)
+        {
+            double y = remetente.DesiredSize.Height + 4;
+            remetente.Arrange(new Rect(0, 0, final.Width, remetente.DesiredSize.Height));
+            hora.Arrange(new Rect(x, y, hora.DesiredSize.Width, hora.DesiredSize.Height));
+            selos.Arrange(new Rect(0, y + hora.DesiredSize.Height + 4, final.Width, selos.DesiredSize.Height));
+            return final;
+        }
         double altura = naLinha ? final.Height : Math.Max(remetente.DesiredSize.Height, hora.DesiredSize.Height);
         hora.Arrange(new Rect(x, 0, hora.DesiredSize.Width, altura));
         if (naLinha)

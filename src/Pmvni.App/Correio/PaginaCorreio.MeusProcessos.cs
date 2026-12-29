@@ -50,9 +50,10 @@ public sealed partial class PaginaCorreio
                 var marca = catalogo.FirstOrDefault(e => comparador.Equals(e.Chave, item.Chave));
                 bool homonima = marca != null && catalogo.Any(e => !comparador.Equals(e.Chave, item.Chave) &&
                         e.Nome.Equals(marca.Nome, StringComparison.CurrentCultureIgnoreCase));
-                var rotulo = marca?.Rotulo(homonima) ?? item.Chave;
+                var rotulo = marca?.Rotulo(homonima) ?? (Etiqueta.ChaveExibivel(item.Chave, opcoes.UsaMarcadoresGmail(grupo.Key))
+                    ? item.Chave : "Etiqueta indisponível");
                 if (!nomes.Contains(rotulo)) nomes.Add(rotulo);
-                var nome = homonima ? $"{marca!.Nome} · {item.Chave}" : marca?.Nome ?? item.Chave;
+                var nome = homonima ? $"{marca!.Nome} · {item.Chave}" : marca?.Nome ?? rotulo;
                 detalhes.Add(nome + " · " + (conta?.Endereco ?? "conta indisponível") +
                     (conta != null && !central.Ativa(conta.Id) ? " (pausada)" : ""));
             }

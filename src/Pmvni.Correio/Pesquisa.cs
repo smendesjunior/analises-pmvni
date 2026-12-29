@@ -110,6 +110,7 @@ public sealed record CursorPesquisa(string ContaId, string Pasta, uint? Validade
 {
     internal PreferenciaConversa[]? Diretas { get; init; }
     internal ConsultaRemota? Conversa { get; init; }
+    internal bool Cabecalhos { get; init; }
 }
 
 public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyList<string> Avisos)
@@ -136,19 +137,28 @@ public static class Buscador
     {
         var filtros = pesquisa.Analistas;
         bool acompanhar = AcompanhamentoDireto(pesquisa, pasta);
-        if (filtros == null && !acompanhar)
+        bool textual = filtros == null && pesquisa.EtiquetaExata == null && pesquisa.Marcadas == null &&
+            pesquisa.Remota is { Texto: not null } or { De: not null } or { Para: not null } or
+                { Assunto: not null } or { Corpo: not null };
+        if (filtros == null && !acompanhar && !textual)
         {
             yield return await BuscarAsync(sessoes, pesquisa, pasta, ct, continuacao).ConfigureAwait(false);
             yield break;
         }
         ct.ThrowIfCancellationRequested();
+        // O IMAP TEXT pode varrer gigabytes antes de responder. Entregue primeiro
+        // os cabeçalhos e mantenha o cursor de TEXT mesmo ao sair para ler um resultado.
+        bool antecipar = textual && pesquisa.Remota is { Texto: not null, Corpo: null };
+        if (textual) sessoes = sessoes.Select(ConsultaEmSegundoPlano.Para);
         var (contas, fila) = Preparar(sessoes, pesquisa, pasta, continuacao, filtros);
         if (fila.Length == 0)
         {
             yield return new([], []);
             yield break;
         }
-        var pendentes = fila.ToDictionary(g => g.Key, g => (IReadOnlyList<CursorPesquisa>)g.ToArray());
+        var pendentes = fila.ToDictionary(g => g.Key, IReadOnlyList<CursorPesquisa> (g) =>
+            antecipar && continuacao == null && pasta != null ? ComCabecalhos(g).ToArray() : g.ToArray());
+        var vistas = antecipar ? new HashSet<Chave>() : null;
         var proximas = new Queue<(string Id, int Consultas, int Resumos)>(fila.Select(g => (g.Key, 0, 0)));
         var ativas = new Dictionary<Task<ResultadoPesquisa>, (string Id, int Consultas, int Resumos)>();
         using var vida = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -163,7 +173,8 @@ public static class Buscador
                     var chaves = filtros?.Where(f => f.ContaId == vez.Id).Select(f => f.Chave).Distinct().ToArray();
                     var tarefa = BuscarNaContaAsync(contas[vez.Id], pendentes[vez.Id], pesquisa, pasta, chaves,
                         vida.Token, null, PrazoPorPasta, maximoConsultas: acompanhar ? ConsultasPorConta : 1,
-                        maximoResumos: acompanhar ? ResumosPorConta : ResumosPorConta - vez.Resumos);
+                        maximoResumos: acompanhar ? ResumosPorConta : ResumosPorConta - vez.Resumos,
+                        antecipar: antecipar);
                     ativas.Add(tarefa, vez);
                 }
                 var pronta = await Task.WhenAny(ativas.Keys).ConfigureAwait(false);
@@ -174,6 +185,7 @@ public static class Buscador
                 pendentes[atual.Id] = lote.Proximas;
                 falhou |= lote.Avisos.Count != 0;
 
+                if (vistas != null) lote = lote with { Itens = lote.Itens.Where(m => vistas.Add(m.Chave)).ToArray() };
                 int resumos = atual.Resumos + lote.Itens.Count, consultas = atual.Consultas + 1;
                 // As referências locais já delimitam o trabalho. Um FETCH expirado
                 // devolve o mesmo cursor. Guarde-o e as buscas de movidas para retomada.
@@ -254,9 +266,12 @@ public static class Buscador
         };
     }
 
+    static IEnumerable<CursorPesquisa> ComCabecalhos(IEnumerable<CursorPesquisa> pastas) =>
+        pastas.Select(c => c with { Cabecalhos = true }).Concat(pastas);
+
     static async Task<ResultadoPesquisa> BuscarNaContaAsync(ICorreioRemoto sessao, IEnumerable<CursorPesquisa> grupo,
         Pesquisa pesquisa, string? pasta, string[]? chaves, CancellationToken ct, CancellationToken? prazoDaRodada,
-        TimeSpan duracao, int maximoConsultas = ConsultasPorConta, int maximoResumos = ResumosPorConta)
+        TimeSpan duracao, int maximoConsultas = ConsultasPorConta, int maximoResumos = ResumosPorConta, bool antecipar = false)
     {
         using var porLote = prazoDaRodada == null ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         porLote?.CancelAfter(duracao);
@@ -307,6 +322,7 @@ public static class Buscador
                 // Uma retomada pode misturar pastas já paginadas com conversas ainda sem LIST.
                 pastas = pastas.First().Conversa != null
                     ? pastas.SelectMany(c => c.Pasta.Length == 0 ? todas.Select(t => t with { Conversa = c.Conversa }) : [c])
+                    : antecipar ? ComCabecalhos(todas)
                     : chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
@@ -333,7 +349,10 @@ public static class Buscador
                 consultas++;
                 var criterio = cursor.Conversa ?? (cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota);
                 int limite = Math.Min(PorPagina, maximoResumos - resultados.Count);
-                if (pesquisa.Analistas != null) porLote?.CancelAfter(duracao);
+                if (cursor.Cabecalhos) criterio = criterio with { Cabecalhos = true };
+                else if (porLote != null && (criterio.Texto != null || criterio.Corpo != null))
+                    criterio = criterio with { PorFaixas = true };
+                porLote?.CancelAfter(duracao);
                 // O número do processo é conferido no assunto. Sem outro filtro
                 // remoto, basta a página de resumos, inclusive na fase de herança.
                 var leitura = pesquisa.Analistas != null && criterio == new ConsultaRemota()
@@ -349,11 +368,20 @@ public static class Buscador
                 }
                 resultados.AddRange(lote.Itens);
                 if (!lote.HaMais) continue;
-                if (lote.Itens.Count == 0) problemas.Add($"{nome} mudou. Atualize a pesquisa.");
+                if (lote.ContinuarAntesDe is { } fronteira)
+                {
+                    if (fronteira <= 1 || fronteira >= cursor.Antes || lote.Itens.Any(m => m.Chave.Uid < fronteira))
+                        problemas.Add($"{nome} mudou. Atualize a pesquisa.");
+                    else retomar.Add(cursor with { Validade = lote.UidValidity, Antes = fronteira });
+                }
+                else if (lote.Itens.Count == 0) problemas.Add($"{nome} mudou. Atualize a pesquisa.");
                 else retomar.Add(cursor with { Validade = lote.UidValidity, Antes = lote.Itens.Min(m => m.Chave.Uid) });
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
+                // Um provedor pode recusar a consulta composta. A etapa TEXT
+                // ainda cobre os campos do cabeçalho e não deve ser bloqueada.
+                if (cursor.Cabecalhos) continue;
                 if (cursor.PorEtiqueta && !prazo.IsCancellationRequested)
                     problemas.Add($"Pesquisa por etiqueta indisponível em {nome}. Conferindo as mensagens por página.");
                 else

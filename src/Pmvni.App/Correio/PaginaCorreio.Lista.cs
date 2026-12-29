@@ -120,7 +120,7 @@ public sealed partial class PaginaCorreio
         cursores.Clear();
         origensDeEnvios = [];
         proximasPesquisas = [];
-        retomarEspera = false;
+        retomarPesquisa = false;
         situacaoEtiqueta = null;
         chegadasNaConsulta = null;
         herancaLimitada = false;
@@ -478,7 +478,7 @@ public sealed partial class PaginaCorreio
         }
         if (proximasPesquisas.Count > 0 || situacaoEtiqueta != null) situacao += "  ·  pesquisa parcial";
         if (herancaLimitada) situacao += "  ·  herança das etiquetas limitada às mensagens carregadas";
-        if (!carregando && operacao == null) Situacao.Text = situacao;
+        if (!carregando && operacao == null && preparandoResposta == null) Situacao.Text = situacao;
     }
 
     void MudouSelecao(object sender, SelectionChangedEventArgs e)

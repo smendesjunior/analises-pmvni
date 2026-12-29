@@ -1,8 +1,11 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Pmvni.App;
 
@@ -45,6 +48,22 @@ internal static class AutotesteJanelas
             Math.Abs(forma.Size.X - superficie.ActualWidth) > .1 || Math.Abs(forma.Size.Y - superficie.ActualHeight - raio) > .1 || Math.Abs(forma.Offset.Y + raio) > .1 ||
             Math.Abs(forma.CornerRadius.X - raio) > .1 || Math.Abs(forma.CornerRadius.Y - raio) > .1)
             throw new InvalidOperationException("O recorte do site não acompanhou a moldura.");
+    }
+
+    static bool ConferirDivisao(Border fundo, ElementTheme tema)
+    {
+        if (fundo.Background is not ImageBrush { ImageSource: WriteableBitmap { PixelHeight: 1 } linha } ||
+            CorDeCabecalhoWeb.Tema(fundo.Background) != tema) return false;
+        using var origem = linha.PixelBuffer.AsStream();
+        var pixels = new byte[linha.PixelWidth * 4];
+        origem.ReadExactly(pixels);
+        int Cor(double x)
+        {
+            int i = 4 * (int)(linha.PixelWidth * x);
+            return pixels[i + 2] << 16 | pixels[i + 1] << 8 | pixels[i];
+        }
+        return Cor(.1) == 0x183a4f && Cor(.9) == 0xffffff &&
+            Cor(.5) == (tema == ElementTheme.Dark ? 0x183a4f : 0xffffff);
     }
 
     public static async Task<Dictionary<string, object?>> ConferirAsync(PaginaSites sites)
@@ -105,11 +124,28 @@ internal static class AutotesteJanelas
                 for (int i = 0; i < 30 && fundo.Background is null; i++) await Task.Delay(100);
                 if (fundo.Background is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color: { R: 24, G: 58, B: 79 } })
                     throw new InvalidOperationException("O prolongamento não recebeu a cor do topo do site.");
+                // O segundo painel só surge depois da navegação, como no WhatsApp.
+                await core.ExecuteScriptAsync("""
+                    const direita = document.createElement('div');
+                    direita.style.cssText = 'position:fixed;inset:0 0 0 30%;background:white';
+                    document.body.append(direita);
+                    """);
+                CorDeCabecalhoWeb.Reamostrar(web);
+                for (int i = 0; i < 40 && !ConferirDivisao(fundo, ElementTheme.Light); i++) await Task.Delay(100);
+                if (!ConferirDivisao(fundo, ElementTheme.Light))
+                    throw new InvalidOperationException("O cabeçalho não prolongou as duas cores do site.");
+                await core.ExecuteScriptAsync("document.body.lastElementChild.style.left='70%'");
             }
             superficie.Width = 160;
             superficie.Height = 90;
             area.UpdateLayout();
             ConferirRecorte(superficie);
+            if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+            {
+                for (int i = 0; i < 40 && !ConferirDivisao(fundo, ElementTheme.Dark); i++) await Task.Delay(100);
+                if (!ConferirDivisao(fundo, ElementTheme.Dark))
+                    throw new InvalidOperationException("A extensão do cabeçalho não acompanhou o redimensionamento.");
+            }
             superficie.Width = superficie.Height = double.NaN;
             area.UpdateLayout();
             await core.ExecuteScriptAsync("document.body.innerHTML='<input>'; document.querySelector('input').value='rascunho'");

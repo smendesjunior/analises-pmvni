@@ -19,6 +19,17 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
     // FLAGS no IMAP independe de caixa. X-GM-LABELS identifica caminhos completos.
     internal static StringComparer Comparador(bool gmail) => gmail ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
+    // FLAGS mistura palavras-chave do usuário com estados do cliente de e-mail.
+    // Filtre só na apresentação. A sincronização preserva todos os valores originais.
+    static readonly HashSet<string> EstadosImap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "$Forwarded", "$MDNSent", "$Phishing", "$Junk", "$NotJunk", "$NonJunk",
+        "Junk", "NotJunk", "NonJunk", "$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"
+    };
+
+    internal static bool ChaveExibivel(string chave, bool gmail) =>
+        !string.IsNullOrWhiteSpace(chave) && !chave.StartsWith('\\') && (gmail || !EstadosImap.Contains(chave));
+
     internal static string Folha(string nome) => nome[(nome.LastIndexOf('/') + 1)..].Trim();
     internal static string? Responsavel(string nome)
     {
@@ -227,7 +238,7 @@ public static class Conversas
             {
                 var ocorrencias = grupo.Select(i => itens[i]).ToArray();
                 var todas = ocorrencias.SelectMany(r => r.Etiquetas).Distinct(comparador)
-                    .Where(chave => !string.IsNullOrWhiteSpace(chave) && !chave.StartsWith('\\'))
+                    .Where(chave => Etiqueta.ChaveExibivel(chave, gmailDaConta))
                     .Select(chave => porChave.TryGetValue(chave, out var e) ? e :
                         Etiqueta.Desconhecida(conta.Key, chave, porChave.Values, referencias, gmailDaConta))
                     .OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome).ToArray();

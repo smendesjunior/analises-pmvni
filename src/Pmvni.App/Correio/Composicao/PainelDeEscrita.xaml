@@ -41,7 +41,7 @@
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
         <Border x:Name="Balao" Grid.RowSpan="6" IsHitTestVisible="False" Visibility="Collapsed"
                 Background="{ThemeResource FundoEnviada}" BorderBrush="{ThemeResource BordaEnviada}"
-                BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioMensagemEnviada}"/>
+                Style="{StaticResource PmvniVarBalaoEmail}" CornerRadius="{StaticResource PmvniRaioMensagemEnviada}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
             <FontIcon x:Name="SetaResposta" Glyph="{x:Bind app:Glifos.Responder, Mode=OneTime}"
                       Style="{StaticResource PmvniIconeAcao}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed"/>

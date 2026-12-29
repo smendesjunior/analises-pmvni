@@ -21,17 +21,17 @@
       <TextBlock Grid.Column="1" x:Name="Dia" Style="{StaticResource LegendaCartao}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       <Border Grid.Column="2" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Grid>
-    <Border x:Name="Moldura" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="1040" BorderThickness="{StaticResource PmvniBorda}"
+    <Border x:Name="Moldura" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="1040"
         Padding="12,8,12,4" SizeChanged="AjustarCartao">
       <Border.Resources>
         <ResourceDictionary>
-          <Style x:Key="CartaoRecebido" TargetType="Border">
+          <Style x:Key="CartaoRecebido" TargetType="Border" BasedOn="{StaticResource PmvniVarBalaoEmail}">
             <Setter Property="Background" Value="{ThemeResource FundoRecebida}"/>
             <Setter Property="BorderBrush" Value="{ThemeResource BordaRecebida}"/>
             <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemRecebida}"/>
             <Setter Property="HorizontalAlignment" Value="Left"/>
           </Style>
-          <Style x:Key="CartaoEnviado" TargetType="Border">
+          <Style x:Key="CartaoEnviado" TargetType="Border" BasedOn="{StaticResource PmvniVarBalaoEmail}">
             <Setter Property="Background" Value="{ThemeResource FundoEnviada}"/>
             <Setter Property="BorderBrush" Value="{ThemeResource BordaEnviada}"/>
             <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemEnviada}"/>
@@ -52,16 +52,17 @@
                   Style="{StaticResource PmvniSecondaryTextStyle}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </StackPanel>
           </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" VerticalAlignment="Center">
             <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
-              <TextBlock x:Name="Horario" Style="{StaticResource DadoCartao}" HorizontalAlignment="Right"/>
+              <TextBlock x:Name="Horario" Style="{StaticResource DadoCartao}" HorizontalAlignment="Right"
+                         TextWrapping="WrapWholeWords" TextAlignment="Right"/>
               <TextBlock x:Name="Direcao" Style="{StaticResource PmvniSecondaryTextStyle}" HorizontalAlignment="Right"/>
             </StackPanel>
-            <Button x:Name="Opcoes" Style="{StaticResource ComandoCartao}"
+            <Button x:Name="Opcoes" Grid.Column="1" Style="{StaticResource ComandoCartao}"
                 AutomationProperties.Name="Ações desta mensagem" ToolTipService.ToolTip="Ações desta mensagem">
               <FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}"/>
             </Button>
-          </StackPanel>
+          </Grid>
           <local:EstiloEmailFaixa x:Name="Etiquetas" VerticalAlignment="Center"
               AutomationProperties.Name="Processo, responsáveis e categorias">
             <Button x:Name="EditarEtiquetas" Style="{StaticResource ComandoCartao}"

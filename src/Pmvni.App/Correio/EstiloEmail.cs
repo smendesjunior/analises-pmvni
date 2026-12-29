@@ -342,7 +342,11 @@ internal static class CoresEmail
         if (analista != null)
             Incluir(analista.Nome, Glifos.Pessoas, filtro, escolha: analista);
         if (filtro.Responsavel != "")
-            Incluir("Responsável · " + (responsavel?.Nome ?? filtro.Responsavel), Glifos.Conta, filtro with { Responsavel = "" }, responsavel);
+        {
+            var nome = responsavel?.Nome ?? (Etiqueta.ChaveExibivel(filtro.Responsavel, gmail: false)
+                ? filtro.Responsavel : "Etiqueta indisponível");
+            Incluir("Responsável · " + nome, Glifos.Conta, filtro with { Responsavel = "" }, responsavel);
+        }
         if (filtro.NaoLidas) Incluir("Não lidas", Glifos.Despacho, filtro with { NaoLidas = false });
         if (filtro.Estrela) Incluir("Com estrela", Glifos.Favoritar, filtro with { Estrela = false });
         if (filtro.ComAnexos) Incluir("Com anexos", Glifos.Anexar, filtro with { ComAnexos = false });

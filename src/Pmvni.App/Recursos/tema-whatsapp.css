@@ -1,15 +1,74 @@
-/* Somente no módulo do Editor e com a lista de conversas presente. O próprio site
-   fornece a base clara ou escura. Assim o contraste continua coerente mesmo se
-   a preferência da página demorar a acompanhar o tema do Windows. */
+/* O alto contraste do Windows tem prioridade. A aparência é local ao Editor
+   e pode ser desligada sem modificar o tema da conta no WhatsApp. */
 @media screen and (forced-colors: none) {
+  /* A lista e os controles acompanham o tema do Editor. A área das mensagens
+     usa o mesmo papel branco e o mesmo par de balões em ambos os temas. */
+  html.pmvni-wa-fluent #app:has(#pane-side) #main {
+    --pmvni-wa-recebida: #eee;
+    --pmvni-wa-enviada: #3c503a;
+    --WDS-systems-chat-background-wallpaper: #fff;
+    --conversation-panel-background: #fff;
+    --conversation-panel-background-image: none;
+    --incoming-background: var(--pmvni-wa-recebida);
+    --outgoing-background: var(--pmvni-wa-enviada);
+    --WDS-systems-bubble-surface-incoming: var(--pmvni-wa-recebida);
+    --WDS-systems-bubble-surface-outgoing: var(--pmvni-wa-enviada);
+    background: #fff !important;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main
+      :is([data-asset-chat-background],[data-testid="conversation-panel-background"],[data-testid="conversation-panel-messages"]),
+  html.pmvni-wa-fluent #app:has(#pane-side) #main > div:empty[style*="background-image"] {
+    background: #fff !important;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,[data-id^="false_"]) {
+    --pmvni-wa-balao: var(--pmvni-wa-recebida);
+    --pmvni-wa-texto: #0a0a0a;
+    --pmvni-wa-hora: #666;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-out,[data-id^="true_"]) {
+    --pmvni-wa-balao: var(--pmvni-wa-enviada);
+    --pmvni-wa-texto: #fff;
+    --pmvni-wa-hora: #d8dcd8;
+  }
+  /* A linha inteira também pode conter reações e ações. Pinte só o balão. */
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"]) {
+    --message-primary: var(--pmvni-wa-texto);
+    --message-secondary: var(--pmvni-wa-hora);
+    --WDS-systems-bubble-text-primary: var(--pmvni-wa-texto);
+    --WDS-systems-bubble-text-secondary: var(--pmvni-wa-hora);
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out):not(:has(> div)),
+  html.pmvni-wa-fluent #app:has(#pane-side) #main [data-pmvni-balao],
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"])
+      :is([data-testid="msg-container"],div:has(> [data-icon^="tail-"])) {
+    background-color: var(--pmvni-wa-balao) !important;
+    color: var(--pmvni-wa-texto) !important;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"])
+      :is([data-testid="msg-text"],.selectable-text,.copyable-text [dir]):not([data-testid*="quoted"] *,[data-quoted-message] *) {
+    color: var(--pmvni-wa-texto) !important;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"])
+      :is(.selectable-text,[data-testid="msg-text"]) a {
+    color: inherit !important;
+    text-decoration: underline;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"])
+      :is([data-testid="msg-meta"],[data-icon^="msg-check"],[data-icon^="msg-dblcheck"]) {
+    color: var(--pmvni-wa-hora) !important;
+  }
+  html.pmvni-wa-fluent #app:has(#pane-side) #main :is(.message-in,.message-out,[data-id^="false_"],[data-id^="true_"])
+      [data-icon^="tail-"] {
+    color: var(--pmvni-wa-balao) !important;
+  }
+
   @supports (color: color-mix(in srgb, black, white)) {
     html.pmvni-wa-fluent #app:has(#pane-side) > div {
       --pmvni-wa-base: var(--WDS-background-wash-plain, var(--WDS-surface-default, Canvas));
       --pmvni-wa-painel: color-mix(in srgb, var(--pmvni-wa-base) 92%, #4b678c);
       --pmvni-wa-selecao: color-mix(in srgb, var(--pmvni-wa-base) 83%, #009b37);
       --pmvni-wa-foco: color-mix(in srgb, var(--WDS-surface-inverse, CanvasText) 50%, #00864b);
-      /* Variáveis de cor do WhatsApp. Nenhuma regra sobre mensagens, papel de
-         parede, mídia, caixa de edição, posicionamento ou eventos do mouse. */
+      /* Variáveis de cor da navegação e dos filtros do WhatsApp. */
       --WDS-components-surface-nav-bar: color-mix(in srgb, var(--pmvni-wa-base) 88%, #4b678c);
       --WDS-background-wash-inset: var(--pmvni-wa-painel);
       --WDS-background-elevated-wash-inset: var(--pmvni-wa-painel);

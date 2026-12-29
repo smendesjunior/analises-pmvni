@@ -139,8 +139,8 @@ public sealed partial class CartaoEmail : UserControl
             Direcao.Style = (Style)Application.Current.Resources[Visual.Saida ? "PmvniTextoSeloSucesso" : "PmvniSecondaryTextStyle"];
             Para.Text = "Para " + m.Para + (m.Cc.Length > 0 ? "  ·  Cc " + m.Cc : "");
             ToolTipService.SetToolTip(Para, Para.Text);
-            Horario.Text = m.Data.ToLocalTime().ToString("HH:mm");
-            ToolTipService.SetToolTip(Horario, m.Data.ToLocalTime().ToString("F"));
+            Horario.Text = Visual.DataHora;
+            ToolTipService.SetToolTip(Horario, m.Data.LocalDateTime.ToString("F", Formatos.Cultura));
             var pasta = pagina.RotuloPasta(m.Chave);
             Conta.Text = $"{Visual.Conta.Endereco}  ·  {pasta}" +
                 (Visual.Cartao.Ocorrencias.Count > 1 ? $"  ·  {Visual.Cartao.Ocorrencias.Count} pastas" : "");

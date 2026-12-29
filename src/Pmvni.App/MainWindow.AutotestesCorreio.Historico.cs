@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using MimeKit;
 using Pmvni.Composicao.Web;
 using Pmvni.Correio;
@@ -61,6 +62,17 @@ public sealed partial class MainWindow
                 if (lista.ActualWidth - fim < 14)
                     throw new InvalidOperationException($"O balão invadiu a faixa da barra de rolagem em {nome}.");
                 var cabecalho = (FrameworkElement)cartao.FindName("CabecalhoCartao");
+                var horario = (TextBlock)cartao.FindName("Horario");
+                var direcao = (TextBlock)cartao.FindName("Direcao");
+                var menu = (Button)cartao.FindName("Opcoes");
+                if (horario.Text != cartao.Visual.Mensagem.Data.LocalDateTime.ToString("dd/MM/yyyy HH:mm", Formatos.Cultura) ||
+                    horario.IsTextTrimmed || horario.ActualWidth <= 0 || direcao.Text != cartao.Visual.Direcao ||
+                    direcao.ActualWidth <= 0 || menu.ActualWidth <= 0 || !menu.IsHitTestVisible ||
+                    horario.TransformToVisual(cabecalho).TransformPoint(new()).X < -1 ||
+                    menu.TransformToVisual(cabecalho).TransformPoint(new()).X + menu.ActualWidth > cabecalho.ActualWidth + 1)
+                    throw new InvalidOperationException($"Data, hora, direção ou menu incompleto em {nome}.");
+                if (balao.Shadow is not ThemeShadow || balao.Translation.Z <= 0)
+                    throw new InvalidOperationException($"Balão {cartao.Visual.Direcao} sem sombra em {nome}.");
                 var etiquetas = (Panel)cartao.FindName("Etiquetas");
                 foreach (var selo in etiquetas.Children.OfType<FrameworkElement>().Where(s => s.Visibility == Visibility.Visible))
                 {
@@ -265,10 +277,30 @@ public sealed partial class MainWindow
                 var status = (ProgressBar)pagina.FindName("ConferindoHistorico");
                 if (pagina.TotalHistorico != 3 || !status.IsIndeterminate)
                     throw new InvalidOperationException($"O histórico inicial não ficou disponível para leitura ({pagina.TotalHistorico}).");
-                await pagina.RespostaRapidaAsync(serie[1]);
-                Raiz.UpdateLayout();
+                // O clique precisa atravessar o histórico enquanto a outra fila
+                // consulta o servidor. Chamar RespostaRapidaAsync não testa isso.
+                bool Clicavel(Button botao)
+                {
+                    if (!botao.IsEnabled || !botao.IsLoaded || botao.ActualWidth <= 0) return false;
+                    var raiz = Raiz.XamlRoot.Content;
+                    var centro = botao.TransformToVisual(raiz).TransformPoint(new(botao.ActualWidth / 2, botao.ActualHeight / 2));
+                    return VisualTreeHelper.FindElementsInHostCoordinates(centro, raiz).FirstOrDefault() is { } atingido &&
+                        DentroDe(atingido, botao);
+                }
+                if (!pagina.Habilitado(ComandosApp.CorreioResponder))
+                    throw new InvalidOperationException("A conferência do histórico bloqueou a faixa de comandos.");
+                await Esperar(() => CartaoDe(serie[1].Chave) is { } cartao &&
+                    Clicavel((Button)cartao.FindName("Responder")) && Clicavel((Button)cartao.FindName("Opcoes")) &&
+                    Clicavel((Button)pagina.FindName("BotaoVoltar")), "O histórico bloqueou Responder, Opções ou Voltar.");
                 var rodape = (Grid)pagina.FindName("RodapeResposta");
+                Acionar((Button)CartaoDe(serie[1].Chave)!.FindName("Responder"));
+                await Esperar(() => NosDe(rodape).OfType<RichEditBox>().Any(),
+                    "O botão Responder não abriu o editor no histórico.");
+                registros.Add("Voltar, Opções e Responder acessíveis ao ponteiro. Resposta aberta pelo botão do cartão.");
                 var editor = NosDe(rodape).OfType<RichEditBox>().Single();
+                var respostaVisual = NosDe(rodape).OfType<Border>().Single(b => b.Name == "Balao");
+                if (respostaVisual.Shadow is not ThemeShadow || respostaVisual.Translation.Z <= 0 || respostaVisual.IsHitTestVisible)
+                    throw new InvalidOperationException("A moldura da resposta deve projetar sombra sem interceptar os cliques.");
                 var inicioDaResposta = rodape.TransformToVisual(lista).TransformPoint(default).X;
                 if (rodape.ActualWidth <= 0 || inicioDaResposta <= 0 || inicioDaResposta + rodape.ActualWidth > lista.ActualWidth - 14 ||
                     editor.ActualHeight < 100 || !DentroDe(rodape, lista))

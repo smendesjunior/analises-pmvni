@@ -17,14 +17,14 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
     const int MaximoRegistros = 8192, MaximoDiario = 16 * 1024 * 1024;
     static readonly UTF8Encoding Utf8Catalogo = new(false, true);
 
-    // Somente a fila IMAP desta conta acessa o cache. Um UID não identifica a
-    // mesma mensagem depois de uma troca de UIDVALIDITY ou em outra pasta.
+    // Cada fila publica um diário completo, sem alterar os conjuntos já publicados.
+    // A conexão de consultas também reconhece registros confirmados pela principal.
     sealed record Diario(string Pasta, uint Validade, uint Proximo, int Quantidade, int Bytes,
         IReadOnlyList<string> Documentos, HashSet<uint> Uids, HashSet<ulong> GmailIds)
     {
         public bool Exclusivo => Quantidade > 0 && Quantidade == Documentos.Count;
     }
-    Diario? _diario;
+    volatile Diario? _diario;
     (string Pasta, uint Validade)? _reservaVazia;
 
     static bool VersaoConhecida(string json)
@@ -209,9 +209,13 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
 
     // No Gmail o mesmo item também pode aparecer em Todos os e-mails. Apenas
     // IDs já confirmados pela leitura do MIME privado podem ser ocultados.
-    bool RegistroInterno(Resumo item) => _diario is { } diario &&
-        (diario.Pasta == item.Chave.Pasta && diario.Validade == item.Chave.UidValidity && diario.Uids.Contains(item.Chave.Uid) ||
-         item.GmailMessageId is { } id && diario.GmailIds.Contains(id) && item.Assunto == NomeCatalogo);
+    bool RegistroInterno(Resumo item)
+    {
+        bool Confirmado(Diario? diario) => diario != null &&
+            (diario.Pasta == item.Chave.Pasta && diario.Validade == item.Chave.UidValidity && diario.Uids.Contains(item.Chave.Uid) ||
+             item.GmailMessageId is { } id && diario.GmailIds.Contains(id) && item.Assunto == NomeCatalogo);
+        return Confirmado(_diario) || Confirmado(_principal?._diario);
+    }
 
     Task<IReadOnlyList<string>> ICatalogoRemoto.LerCatalogoAsync(CancellationToken ct) =>
         NaFilaAsync<IReadOnlyList<string>>(async (cliente, token) =>

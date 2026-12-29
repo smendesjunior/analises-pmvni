@@ -76,36 +76,92 @@ public sealed partial class PaginaCorreio
             ToolTipService.SetToolTip(BotaoVoltar, retorno);
             leitura = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
             alvo = chave;
+            // Os comandos precisam da seleção da mensagem assim que a leitura
+            // abre, mesmo quando o reagrupamento da lista fica para depois.
+            if (Lista.SelectionMode == ListViewSelectionMode.Single)
+                Lista.SelectedItem = LinhaSelecionada(chave);
             if (resumos.Any(r => r.Chave == mensagem.Chave) || pesquisa == null && mensagem.Chave.Pasta == navegacao.Pasta &&
                 (navegacao.ListaUnificada || mensagem.Chave.ContaId == ContaId)) Incorporar(mensagem);
             MontarAbas();
             Dispor();
-            if (!individual)
+            var aberta = aba;
+            var atual = leitura;
+            void MostrarPrimeiros(IReadOnlyList<Resumo> itens)
             {
-                if (consultadas.TryGetValue(chave.ContaId, out var consulta) && ReferenceEquals(consulta.Sessao, remoto))
-                    await consulta.Tarefa.WaitAsync(ct);
-                else await CarregarPastasAsync(ct, false, somente: chave.ContaId);
-                ct.ThrowIfCancellationRequested();
+                var reunidas = individual ? itens : itens.Concat(resumos.Where(r => r.Chave.ContaId == chave.ContaId));
+                conversa = Conversas.Agrupar(reunidas, Opcoes.Etiquetas, chave, referencias: Opcoes.ReferenciasEtiquetas)
+                    .Single(c => c.Contem(chave));
+                GuardarContexto(conversa.Cartoes.SelectMany(c => c.Ocorrencias));
+                ExibirHistorico(aberta.Ancora, aberta.Deslocamento);
+                MostrarResposta(mensagem);
+                AtualizarListaDaLeitura();
             }
-            var historico = individual ? new ResultadoPesquisa([mensagem], []) :
-                await IniciarLeituraAsync(remoto, mensagem, leitura.Token, ct);
+            if (individual)
+            {
+                MostrarPrimeiros([mensagem]);
+                return;
+            }
+
+            // Em conexões rápidas monte o lote inteiro de uma vez. Se a busca
+            // ainda estiver ocupada, o resumo já validado basta para ler, abrir
+            // anexos, responder ou navegar. O restante só completa os cartões.
+            var consulta = ConsultarHistoricoAsync(remoto, mensagem, atual.Token, ct);
+            bool antecipada = !consulta.IsCompleted && await Task.WhenAny(consulta, Task.Delay(250, ct)) != consulta &&
+                !ct.IsCancellationRequested && !consulta.IsCompleted;
+            ResultadoPesquisa? historico = null;
+            try
+            {
+                if (antecipada)
+                {
+                    MostrarPrimeiros([mensagem]);
+                    MostrarConferencia(true);
+                    carregando = false;
+                    Indicador();
+                    faixa();
+                }
+                historico = await consulta;
+            }
+            finally
+            {
+                if (antecipada && leitura == atual && historico?.ConferindoHistorico != true)
+                    MostrarConferencia(false);
+            }
             ct.ThrowIfCancellationRequested();
-            var reunidas = individual ? historico.Itens : historico.Itens.Concat(resumos.Where(r => r.Chave.ContaId == chave.ContaId))
-                .DistinctBy(m => m.Chave).ToList();
-            conversa = Conversas.Agrupar(reunidas, Opcoes.Etiquetas, chave, referencias: Opcoes.ReferenciasEtiquetas).Single(c => c.Contem(chave));
-            GuardarContexto(conversa.Cartoes.SelectMany(c => c.Ocorrencias));
+            if (leitura != atual || !ReferenceEquals(aberta, aba)) return;
             if (historico.Avisos.Count > 0) Informar("Histórico parcial. " + string.Join(" ", historico.Avisos.Take(2)), InfoBarSeverity.Warning);
+            if (antecipada)
+            {
+                if (conversa != null && alvo is { } selecionada && conversa.Contem(selecionada))
+                    CompletarCartoes(selecionada, conversa, historico.Itens, primeiroLote: true);
+                return;
+            }
+            var naLista = resumos.Select(r => r.Chave).ToHashSet();
             foreach (var item in historico.Itens)
-                if (resumos.Any(x => x.Chave == item.Chave)) Incorporar(item);
-            Reagrupar();
-            ExibirHistorico(aba.Ancora, aba.Deslocamento);
-            MostrarResposta(mensagem);
-            faixa();
+                if (naLista.Contains(item.Chave)) Incorporar(item);
+            MostrarPrimeiros(historico.Itens);
         }, destino: existente);
+    }
+
+    CancellationTokenSource? listaPendente;
+
+    void AtualizarListaDaLeitura()
+    {
+        // Na leitura a lista de origem está oculta. Reunir os avisos do corpo,
+        // do histórico e da abertura e atender o ponteiro antes de refazer a lista.
+        if (leitura == null || PainelLista.Visibility == Visibility.Visible) { Reagrupar(); return; }
+        if (listaPendente == leitura) return;
+        var atual = listaPendente = leitura;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (listaPendente != atual) return;
+            listaPendente = null;
+            if (Ativa && leitura == atual && !atual.IsCancellationRequested) Reagrupar();
+        });
     }
 
     void LimparLeitura()
     {
+        listaPendente = null;
         foreach (var cartao in visiveis.ToArray())
         {
             if (cartao.Parent is StackPanel celula) EsvaziarCelula(celula);
@@ -117,6 +173,7 @@ public sealed partial class PaginaCorreio
         leitura?.Cancel();
         leitura?.Dispose();
         leitura = null;
+        preparandoResposta = null;
         cartoes.Clear();
         alvo = null;
         conversa = null;
@@ -139,20 +196,24 @@ public sealed partial class PaginaCorreio
         ultimo = Math.Min(itens.Count, primeiro + BlocoConversa);
         InserirBloco();
         var posicao = itens[idx].Mensagem.Chave;
-        var esperada = aba;
+        var esperada = leitura;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!Ativa || !ReferenceEquals(aba, esperada)) return;
-            Historico.UpdateLayout();
+            if (!Ativa || leitura != esperada || cartoes.Count == 0) return;
+            if (Historico.ItemsPanelRoot == null) Historico.UpdateLayout();
             var rolagem = Rolagem(Historico);
             // A última mensagem ainda pode crescer ao receber o corpo e os anexos.
             // Ancorar a extremidade de chegada evita deixar as ações fora da tela.
             if (rolagem != null) rolagem.VerticalAnchorRatio = Opcoes.RecentesPrimeiro || cartoes.Count <= 1 ? 0 : 1;
-            if (deslocamento > 0) rolagem?.ChangeView(null, deslocamento, null, true);
+            if (deslocamento > 0 || cartoes[0].Mensagem.Chave == posicao && Anteriores.Visibility == Visibility.Collapsed)
+                rolagem?.ChangeView(null, deslocamento, null, true);
             else if (cartoes.FirstOrDefault(c => c.Mensagem.Chave == posicao) is { } cartao)
             {
-                Historico.ScrollIntoView(cartao, ScrollIntoViewAlignment.Leading);
-                Historico.UpdateLayout();
+                if (Historico.ContainerFromItem(cartao) == null)
+                {
+                    Historico.ScrollIntoView(cartao, ScrollIntoViewAlignment.Leading);
+                    Historico.UpdateLayout();
+                }
                 if (Historico.ContainerFromItem(cartao) is FrameworkElement linha && rolagem is { } visor)
                 {
                     double inicio = linha.TransformToVisual(visor).TransformPoint(default).Y;
@@ -342,25 +403,35 @@ public sealed partial class PaginaCorreio
         await corpos.WaitAsync(ct);
         try
         {
-            var corpo = await Sessao(resumo.Chave).CorpoAsync(resumo.Chave, ct);
+            using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            prazo.CancelAfter(TimeSpan.FromSeconds(45));
+            var corpo = await Sessao(resumo.Chave).CorpoAsync(resumo.Chave, prazo.Token);
             ct.ThrowIfCancellationRequested();
-            if (!resumo.Lida && alvo == resumo.Chave)
-            {
-                await gravacoes.WaitAsync(ct);
-                try
-                {
-                    var atual = conversa?.Cartoes.SelectMany(c => c.Ocorrencias).FirstOrDefault(r => r.Chave == resumo.Chave);
-                    if (alvo != resumo.Chave || atual == null || atual.Lida) return corpo;
-                    var lida = await Sessao(atual.Chave).AlterarAsync(atual.Chave, new(Lida: true, SeModSeq: atual.ModSeq), ct);
-                    ct.ThrowIfCancellationRequested();
-                    AtualizarResumo(lida);
-                }
-                catch (Exception) when (!ct.IsCancellationRequested) { Informar("Não foi possível confirmar a leitura no servidor."); }
-                finally { gravacoes.Release(); }
-            }
+            // O texto está pronto. Não o retenha (nem ocupe a vaga de outro
+            // cartão) enquanto o servidor confirma a marca de leitura.
+            if (!resumo.Lida && alvo == resumo.Chave && leitura != null)
+                _ = ConfirmarLeituraAsync(resumo.Chave, leitura.Token);
             return corpo;
         }
         finally { corpos.Release(); }
+    }
+
+    async Task ConfirmarLeituraAsync(Chave chave, CancellationToken ct)
+    {
+        try
+        {
+            await gravacoes.WaitAsync(ct);
+            try
+            {
+                var atual = conversa?.Cartoes.SelectMany(c => c.Ocorrencias).FirstOrDefault(r => r.Chave == chave);
+                if (ct.IsCancellationRequested || alvo != chave || atual == null || atual.Lida) return;
+                var lida = await Sessao(chave).AlterarAsync(chave, new(Lida: true, SeModSeq: atual.ModSeq), ct);
+                if (!ct.IsCancellationRequested) AtualizarResumo(lida);
+            }
+            finally { gravacoes.Release(); }
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        catch (Exception) { Informar("Não foi possível confirmar a leitura no servidor."); }
     }
 
     void AtualizarResumo(Resumo m)
@@ -375,7 +446,7 @@ public sealed partial class PaginaCorreio
             conversa = Conversas.Agrupar(todos, Opcoes.Etiquetas, c, referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(a => a.Contem(c));
             InserirBloco();
         }
-        Reagrupar();
+        AtualizarListaDaLeitura();
     }
 
     void RespostaLiberada(Chave chave)
@@ -404,16 +475,52 @@ public sealed partial class PaginaCorreio
         AtalhoResposta.Children.Add(resposta);
     }
 
+    CancellationTokenSource? preparandoResposta;
+
     internal Task RespostaRapidaAsync(Resumo m) => RespostaRapidaAsync(m, false);
     async Task RespostaRapidaAsync(Resumo m, bool todos)
     {
-        if (conversa?.Contem(m.Chave) != true) await AbrirResumoAsync(m);
-        if (conversa?.Contem(m.Chave) != true || leitura == null) return;
-        var ct = leitura.Token;
-        await ConferirAsync(m, ct);
-        var painel = await compositor.RetomarEmLinhaAsync(m.Chave, todos, ct) ??
-            await compositor.EmLinhaAsync(m.Chave.ContaId, m.Chave, await OriginalAsync(m, ct), todos, ct);
-        if (ct.IsCancellationRequested) return;
+        // Ao responder pela lista, uma navegação posterior tem precedência,
+        // mesmo que outra aba contenha uma cópia desta mesma mensagem.
+        if (conversa?.Contem(m.Chave) != true && !await PrepararAsync(() => AbrirResumoAsync(m))) return;
+        if (conversa?.Contem(m.Chave) != true || leitura is not { } origem) return;
+        if (preparandoResposta is { IsCancellationRequested: false })
+        {
+            Informar("A resposta ainda está sendo preparada. Aguarde ou cancele a abertura.");
+            return;
+        }
+        using var pedido = CancellationTokenSource.CreateLinkedTokenSource(origem.Token);
+        preparandoResposta = pedido;
+        Indicador();
+        var ct = pedido.Token;
+        FrameworkElement painel;
+        try
+        {
+            // Uma única validação no servidor para o cartão escolhido. O editor
+            // retoma o rascunho antes de pedir o original com seus anexos.
+            var atual = await ConferirAsync(m, ct);
+            ct.ThrowIfCancellationRequested();
+            painel = await compositor.RetomarEmLinhaAsync(atual.Chave, todos, ct) ??
+                await compositor.EmLinhaAsync(atual.Chave.ContaId, atual.Chave,
+                    await central.AbrirOriginalAsync(atual.Chave, ct), todos, ct);
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { return; }
+        finally
+        {
+            if (preparandoResposta == pedido)
+            {
+                preparandoResposta = null;
+                if (Ativa) Indicador();
+            }
+        }
+        if (ct.IsCancellationRequested || leitura != origem || conversa?.Contem(m.Chave) != true)
+        {
+            // Outro pedido pode ter retomado o mesmo rascunho enquanto este
+            // era cancelado. Nesse caso o painel já pertence à nova leitura.
+            if (!RodapeResposta.Children.Contains(painel) && preparandoResposta == null)
+                await compositor.RecolherEmLinhaAsync(painel);
+            return;
+        }
         AtalhoResposta.Children.Clear();
         compositor.LimitarResposta(AlturaResposta);
         if (!RodapeResposta.Children.Contains(painel))

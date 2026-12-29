@@ -190,6 +190,9 @@ public sealed class CatalogoImapTestes
         Assert.NotEqual(nome, pagina.Assunto);
         var busca = Assert.Single((await conta.BuscarAsync("Archives", new ConsultaRemota(), null, 1, ct)).Itens);
         Assert.Equal(pagina.Chave, busca.Chave);
+        var auxiliar = ConsultaEmSegundoPlano.Para(conta);
+        var pesquisa = await auxiliar.BuscarAsync("Archives", new ConsultaRemota(), null, 1, ct);
+        Assert.Equal(pagina.Chave, Assert.Single(pesquisa.Itens).Chave);
         await lab.ControlarAsync("receber", pasta: nome);
         Assert.Contains(await conta.PastasAsync(ct), p => p.Nome == nome);
         Assert.Single((await conta.PaginaAsync(nome, null, 10, ct)).Itens);

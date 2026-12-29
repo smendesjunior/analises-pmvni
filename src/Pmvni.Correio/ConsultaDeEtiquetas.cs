@@ -19,6 +19,7 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
         ct.ThrowIfCancellationRequested();
         if (sessao.Conta.Id != etiqueta.ContaId || string.IsNullOrWhiteSpace(etiqueta.Chave))
             throw new ArgumentException("A etiqueta não pertence à conta selecionada.");
+        sessao = ConsultaEmSegundoPlano.Para(sessao);
         var busca = new ConsultaDeEtiquetas(sessao, ct);
         var pastas = await sessao.PastasAsync(ct).WaitAsync(ct).ConfigureAwait(false);
         await foreach (var etapa in busca.ExecutarAsync(pastas, etiqueta.Chave).ConfigureAwait(false))
@@ -31,7 +32,7 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
         IReadOnlyList<PastaRemota> pastas, IReadOnlyList<Resumo> envios, [EnumeratorCancellation] CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var busca = new ConsultaDeEtiquetas(sessao, ct);
+        var busca = new ConsultaDeEtiquetas(ConsultaEmSegundoPlano.Para(sessao), ct);
         foreach (var envio in envios)
         {
             if (envio.Chave.ContaId != sessao.Conta.Id) throw new InvalidOperationException("Conta inválida.");
@@ -60,7 +61,8 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
     public static async Task<IReadOnlyDictionary<string, int>> ContarAsync(ICorreioRemoto sessao,
         IReadOnlyList<PastaRemota> pastas, Preferencias opcoes, CancellationToken ct)
     {
-        var busca = new ConsultaDeEtiquetas(sessao, ct);
+        ct.ThrowIfCancellationRequested();
+        var busca = new ConsultaDeEtiquetas(ConsultaEmSegundoPlano.Para(sessao), ct);
         await foreach (var etapa in busca.ExecutarAsync(pastas, null).ConfigureAwait(false))
             if (etapa.Avisos.Count != 0) throw new InvalidDataException(etapa.Avisos[0]);
 

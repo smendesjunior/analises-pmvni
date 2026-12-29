@@ -1105,6 +1105,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // lateral dos cartões. A página continua começando depois dos comandos.
         bool web = Faixa.Definicao?.SomenteComandos == true;
         FundoSite.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        // A superfície do navegador entra depois da faixa na árvore visual.
+        Canvas.SetZIndex(Faixa, web ? 1 : 0);
         ContrasteDaFaixaWeb();
         Grid.SetColumn(AreaComAvisos, web ? 1 : 2);
         Grid.SetColumnSpan(AreaComAvisos, web ? 3 : 1);
@@ -1131,12 +1133,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     // do cabeçalho somente na faixa que fica sobre ele.
     void ContrasteDaFaixaWeb()
     {
-        var tema = ElementTheme.Default;
-        if (FundoSite.Visibility == Visibility.Visible && FundoSite.Background is Microsoft.UI.Xaml.Media.SolidColorBrush cor)
-        {
-            var c = cor.Color;
-            tema = (299 * c.R + 587 * c.G + 114 * c.B) < 145000 ? ElementTheme.Dark : ElementTheme.Light;
-        }
+        var tema = FundoSite.Visibility == Visibility.Visible
+            ? CorDeCabecalhoWeb.Tema(FundoSite.Background) : ElementTheme.Default;
         if (Faixa.RequestedTheme != tema) Faixa.RequestedTheme = tema;
     }
 

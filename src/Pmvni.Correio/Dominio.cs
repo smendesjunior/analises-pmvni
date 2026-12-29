@@ -85,6 +85,8 @@ public sealed record ConsultaRemota(string? Texto = null, string? De = null, str
     bool NaoLidas = false, bool Estrela = false, string[]? Referencias = null, ulong? GmailThreadId = null,
     string? MessageId = null)
 {
+    internal bool Cabecalhos { get; init; }
+    internal bool PorFaixas { get; init; }
     public const int MaximoChavesEtiquetas = 16;
     // Limite inclusivo da retomada de Enviados, restrito a uma geração da pasta.
     internal uint? UidMinimo { get; init; }
@@ -99,7 +101,11 @@ public sealed record ConsultaRemota(string? Texto = null, string? De = null, str
     // null omite o filtro. Uma lista vazia significa que nenhuma marca desta conta corresponde.
     public string[]? ChavesEtiquetas { get; init; }
 }
-public sealed record PaginaRemota(IReadOnlyList<Resumo> Itens, bool HaMais, uint UidValidity, int? Total = null);
+public sealed record PaginaRemota(IReadOnlyList<Resumo> Itens, bool HaMais, uint UidValidity, int? Total = null)
+{
+    // Uma faixa de conteúdo pode ser concluída sem nenhuma ocorrência.
+    internal uint? ContinuarAntesDe { get; init; }
+}
 public sealed record FaixaChegadas(IReadOnlyList<Resumo> Itens, uint UidValidity, uint ProximoUid);
 public sealed record AvisoCaixa(int? NaoLidas, uint UidValidity, uint? ProximoUid, bool Online = true)
 {

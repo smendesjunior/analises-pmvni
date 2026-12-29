@@ -303,11 +303,48 @@ public sealed partial class CorreioMailKit : IListaPorData
         return null;
     }
 
+    // Alguns servidores distinguem até nomes com e sem acento em SEARCH.
+    // Limite a expansão a uma substituição por vez e mantenha frases longas
+    // dentro do orçamento do comando, mesmo repetidas nos cinco campos.
+    internal static IEnumerable<string> Grafias(string texto)
+    {
+        yield return texto;
+        if (texto.Length > 128) yield break;
+        string simples = new(texto.Normalize(NormalizationForm.FormD)
+            .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+        if (simples.Length == 0) yield break;
+        if (simples != texto) yield return simples;
+        if (simples.Length > 32 || !simples.All(c => char.IsAsciiLetter(c) || c is ' ' or '-')) yield break;
+        int restantes = 12;
+        for (int i = 0; i < simples.Length; i++)
+        {
+            string opcoes = char.ToLowerInvariant(simples[i]) switch
+            {
+                'a' => "áãâà", 'e' => "éê", 'i' => "í", 'o' => "óôõ", 'u' => "úü", 'c' => "ç", _ => ""
+            };
+            foreach (char letra in opcoes)
+            {
+                string variante = simples[..i] + letra + simples[(i + 1)..];
+                if (variante.Equals(texto, StringComparison.OrdinalIgnoreCase)) continue;
+                yield return variante;
+                if (--restantes == 0) yield break;
+            }
+        }
+    }
+
     internal static SearchQuery Consulta(ConsultaRemota c, bool gmail, bool utf8 = false, string? prefixo = null,
-        string? marcadorDaPasta = null)
+        string? marcadorDaPasta = null, bool literal = false)
     {
         var filtro = SearchQuery.NotDeleted;
-        if (!string.IsNullOrWhiteSpace(c.Texto)) filtro = filtro.And(SearchQuery.MessageContains(c.Texto));
+        if (!string.IsNullOrWhiteSpace(c.Texto))
+        {
+            IEnumerable<string> grafias = literal ? [c.Texto] : Grafias(c.Texto);
+            SearchQuery[] termos = c.Cabecalhos
+                ? grafias.SelectMany(t => new[] { SearchQuery.SubjectContains(t), SearchQuery.FromContains(t),
+                    SearchQuery.ToContains(t), SearchQuery.CcContains(t), SearchQuery.BccContains(t) }).ToArray()
+                : grafias.Select(SearchQuery.MessageContains).ToArray();
+            filtro = filtro.And(Ou(termos, 0, termos.Length));
+        }
         if (!string.IsNullOrWhiteSpace(c.De)) filtro = filtro.And(SearchQuery.FromContains(c.De));
         if (!string.IsNullOrWhiteSpace(c.Para))
             filtro = filtro.And(SearchQuery.ToContains(c.Para).Or(SearchQuery.CcContains(c.Para)).Or(SearchQuery.BccContains(c.Para)));
@@ -383,7 +420,31 @@ public sealed partial class CorreioMailKit : IListaPorData
         return NaFilaAsync(async (cliente, token) =>
         {
             var atual = await AbrirAsync(cliente, pasta, false, token).ConfigureAwait(false);
-            return await BuscarNaPastaAsync(cliente, atual, consulta, antesUid, Math.Clamp(limite, 1, 100), token).ConfigureAwait(false);
+            limite = Math.Clamp(limite, 1, 100);
+            // No IMAP sem o índice do Gmail, um TEXT sem faixa pode exceder o
+            // prazo da pasta antes de retornar até a primeira ocorrência. Conte
+            // UIDs existentes, sem baixar conteúdo ou presumir UIDs consecutivos.
+            const int faixa = 150;
+            uint? proxima = null;
+            var validade = atual.UidValidity;
+            if (consulta.PorFaixas && !Gmail(cliente) && atual.Count > faixa && !(antesUid <= faixa + 1))
+            {
+                var (ids, total) = await IdentificadoresDaBuscaAsync(cliente, atual, new(), validade, antesUid,
+                    faixa + 1, token).ConfigureAwait(false);
+                if (validade != atual.UidValidity) throw MensagemMudou();
+                if (total > faixa)
+                {
+                    proxima = ids.OrderByDescending(u => u.Id).ElementAt(faixa - 1).Id;
+                    consulta = consulta with { UidMinimo = proxima };
+                }
+            }
+            var pagina = await BuscarNaPastaAsync(cliente, atual, consulta, antesUid, limite, token).ConfigureAwait(false);
+            if (validade != atual.UidValidity) throw MensagemMudou();
+            // Se o lote encheu, a menor ocorrência ainda é o próximo cursor.
+            return proxima == null ? pagina : pagina with
+            {
+                HaMais = true, Total = null, ContinuarAntesDe = pagina.HaMais ? null : proxima
+            };
         }, ct, leitura: true);
     }
 
@@ -413,11 +474,12 @@ public sealed partial class CorreioMailKit : IListaPorData
 
         if (!dividir)
         {
+            bool literal = false;
             var prefixo = porReferencias ? await PrefixoAsync(pasta, consulta, ct).ConfigureAwait(false) : null;
             while (true)
             {
                 Conferir();
-                var criterio = Limitar(Consulta(consulta, gmail, utf8, prefixo, marcador));
+                var criterio = Limitar(Consulta(consulta, gmail, utf8, prefixo, marcador, literal));
                 try
                 {
                     if (cliente.Capabilities.Contains(ImapCapability.Partial))
@@ -429,6 +491,11 @@ public sealed partial class CorreioMailKit : IListaPorData
                     // IMAP4rev1 sem PARTIAL devolve apenas os identificadores.
                     var uids = await pasta.SearchAsync(criterio, ct).ConfigureAwait(false);
                     return (uids, uids.Count);
+                }
+                catch (ImapCommandException ex) when (!literal && consulta.Texto != null &&
+                    ex.Response == ImapCommandResponse.Bad)
+                {
+                    literal = true;
                 }
                 catch (ImapCommandException ex) when (porReferencias && ex.Response == ImapCommandResponse.Bad)
                 {

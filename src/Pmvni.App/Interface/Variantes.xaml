@@ -259,6 +259,10 @@
     <Setter Property="MinHeight" Value="27"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
   </Style>
+  <Style x:Key="PmvniVarBalaoEmail" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoSutil}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+  </Style>
   <Style x:Key="PmvniVarItemHistoricoEmail" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}">
     <Setter Property="Template" Value="{StaticResource PmvniConteudoInterativoEmail}"/>
   </Style>

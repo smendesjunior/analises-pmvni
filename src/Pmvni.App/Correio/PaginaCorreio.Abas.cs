@@ -164,9 +164,9 @@ public sealed partial class PaginaCorreio
 
     async Task ConcluirRetomadaAsync(AbaEmail? consulta, EstadoListaEmail? estado, CancellationToken ct)
     {
-        // Uma busca extensa pode levar segundos por lote. A volta solicita
-        // no máximo mais uma página. As demais ficam em Continuar pesquisa.
-        if (retomarEspera && ListaDeEspera && consulta != null && pesquisa != null && proximasPesquisas.Count > 0)
+        // Ao voltar da leitura, conserve os resultados clicados e retome a etapa
+        // automática que estava em curso, inclusive nas pesquisas de texto.
+        if (retomarPesquisa && consulta != null && pesquisa != null && proximasPesquisas.Count > 0)
             await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
         else if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
         {
@@ -282,7 +282,10 @@ public sealed partial class PaginaCorreio
     }, destino: a);
 
     IReadOnlyList<CursorPesquisa> proximasPesquisas = [];
-    bool retomarEspera;
+    bool retomarPesquisa;
+    CancellationToken buscaEmCurso;
+    bool ResultadosDisponiveis => aba?.Tipo == TipoAbaEmail.Pesquisa && alvo == null &&
+        linhas.Count > 0 && !buscaEmCurso.IsCancellationRequested && transicao?.Token == buscaEmCurso;
     bool herancaLimitada;
 
     async Task PesquisarPaginaAsync(AbaEmail a, Pesquisa consulta, IReadOnlyList<CursorPesquisa>? proximas, CancellationToken ct)
@@ -294,6 +297,7 @@ public sealed partial class PaginaCorreio
         var falhas = new List<string>();
         var pasta = a.Alcance == AlcancePesquisa.Pasta ? a.Pasta : null;
         Mais.Content = "Continuar pesquisa";
+        buscaEmCurso = ct;
         try
         {
             await foreach (var resultado in Buscador.EtapasPesquisaAsync(ativas, consulta, pasta, proximas, ct))
@@ -302,7 +306,7 @@ public sealed partial class PaginaCorreio
                 proximasPesquisas = resultado.Proximas;
                 // Se a leitura interromper um lote automático, prossiga ao voltar.
                 // Uma falha ou um cancelamento explícito permanece sob controle do usuário.
-                retomarEspera = ListaDeEspera && resultado.ProximaEtapaAutomatica &&
+                retomarPesquisa = resultado.ProximaEtapaAutomatica &&
                     falhas.Count == 0 && resultado.Avisos.Count == 0;
                 herancaLimitada = resultado.HerancaLimitada;
                 falhas.AddRange(resultado.Avisos);
@@ -320,6 +324,10 @@ public sealed partial class PaginaCorreio
         {
             if (Ativa && transicao?.Token == ct && ReferenceEquals(aba, a) && linhas.Count == 0) ListaVazia.Text = "Pesquisa cancelada.";
             throw;
+        }
+        finally
+        {
+            if (buscaEmCurso == ct) buscaEmCurso = default;
         }
         ct.ThrowIfCancellationRequested();
         if (a.Alcance == AlcancePesquisa.Todas)

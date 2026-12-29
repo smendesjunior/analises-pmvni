@@ -196,6 +196,7 @@ public sealed partial class MainWindow
             {
                 tipo = "pmvni-whatsapp-visual", integrado = ajustes.VisualWhatsApp
             }));
+            CorDeCabecalhoWeb.Reamostrar(webWhatsApp);
         }
         catch (Exception e) { if (!fechada) RegistroErros.Gravar("whatsapp.visual", e); }
     }
@@ -213,10 +214,65 @@ public sealed partial class MainWindow
               folha.replaceSync({{JsonSerializer.Serialize(leitor.ReadToEnd())}});
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
               let integrado = false;
+              const contraste = matchMedia("(forced-colors: active)");
+              const linha = '.message-in,.message-out,[data-id^="false_"],[data-id^="true_"]';
+              const texto = '[data-pre-plain-text],[data-testid="msg-text"],.selectable-text';
+              // Há balões agrupados sem cauda, com classes geradas pelo site. Identifique
+              // só a superfície atrás do texto, sem consultar o conteúdo da conversa.
+              function marcarBaloes(novos) {
+                const marcar = new Set();
+                for (const bloco of novos) {
+                  if (bloco.nodeType !== 1 || !bloco.isConnected ||
+                      bloco.closest('header,footer,#pane-side,[contenteditable="true"]')) continue;
+                  const trecho = bloco.closest("#main") ? bloco : bloco.querySelector("#main");
+                  if (!trecho) continue;
+                  const itens = trecho.matches(texto) ? [trecho] : trecho.querySelectorAll(texto);
+                  for (const item of itens) {
+                    if (item.closest('[data-pmvni-balao],[data-testid*="quoted"],[data-quoted-message]')) continue;
+                    const limite = item.closest(linha);
+                    if (!limite) continue;
+                    for (let el = item; el; el = el.parentElement) {
+                      if (marcar.has(el)) break;
+                      const fundo = getComputedStyle(el).backgroundColor;
+                      if (fundo !== "transparent" && fundo !== "rgba(0, 0, 0, 0)") {
+                        marcar.add(el);
+                        break;
+                      }
+                      if (el === limite) break;
+                    }
+                  }
+                }
+                for (const el of marcar) el.setAttribute("data-pmvni-balao", "");
+              }
+              let baloes;
+              function acompanharBaloes() {
+                if (!integrado || contraste.matches) {
+                  baloes?.disconnect();
+                  baloes = null;
+                  return;
+                }
+                if (baloes || !document.body) return;
+                const painel = document.getElementById("main");
+                if (painel) marcarBaloes([painel]);
+                baloes = new MutationObserver(mudancas => {
+                  const novos = [];
+                  for (const mudanca of mudancas) {
+                    if (mudanca.target.closest('header,footer,#pane-side,[contenteditable="true"]')) continue;
+                    for (const no of mudanca.addedNodes)
+                      if (no.nodeType === 1) novos.push(no);
+                  }
+                  if (novos.length) marcarBaloes(novos);
+                });
+                // O próprio painel pode ser recriado na troca de conversa. Não observe
+                // texto ou atributos, inclusive a marca aplicada acima.
+                baloes.observe(document.body, {childList:true, subtree:true});
+              }
+              contraste.addEventListener("change", acompanharBaloes);
               window.chrome?.webview?.addEventListener("message", ({data}) => {
                 if (data?.tipo !== "pmvni-whatsapp-visual" || typeof data.integrado !== "boolean") return;
                 integrado = data.integrado;
                 document.documentElement?.classList.toggle("pmvni-wa-fluent", integrado);
+                acompanharBaloes();
               });
               function aplicar() {
                 const raiz = document.documentElement;
@@ -237,6 +293,7 @@ public sealed partial class MainWindow
               aplicar();
               document.addEventListener("DOMContentLoaded", () => {
                 aplicar();
+                acompanharBaloes();
                 const observar = new MutationObserver(aplicar);
                 for (const el of [document.documentElement, document.body])
                   if (el) observar.observe(el, {attributes:true,attributeFilter:["class", "data-theme"]});
@@ -281,6 +338,7 @@ public sealed partial class MainWindow
                     }
                     if (chegada.Pronta)
                     {
+                        CorDeCabecalhoWeb.Reamostrar(web);
                         pendenciasWhatsApp.PaginaPronta(Environment.TickCount64);
                         AjustarIntervaloWhatsApp();
                         esperaAvisoWhatsApp.Stop();

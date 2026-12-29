@@ -251,5 +251,6 @@ internal sealed class CartaoVisual(Cartao cartao, Conta conta, string dia, bool 
     public string Autor => LinhaMensagemEmail.Nome(Mensagem.De);
     public string Dia { get; set; } = dia;
     public bool Expandido { get; set; } = expandido;
-    public string Acessivel => $"{Direcao} · {Autor} · {Mensagem.Data.LocalDateTime:g} · {Conta.Endereco}";
+    public string DataHora => Formatos.DataHora(Mensagem.Data.LocalDateTime);
+    public string Acessivel => $"{Direcao} · {Autor} · {DataHora} · {Conta.Endereco}";
 }
