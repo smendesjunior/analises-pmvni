@@ -2,7 +2,6 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Pmvni.Correio;
 using Pmvni.Correio.Composicao;
 using Windows.ApplicationModel.DataTransfer;
@@ -308,8 +307,9 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
 
             // Apenas a camada XAML desenha o original. O objeto transparente mantém
             // a altura da linha, o cursor e o CID. O MIME usa o arquivo intacto do cofre.
-            var bitmap = new BitmapImage();
-            await bitmap.SetSourceAsync(stream);
+            var imagem = new Image { Tag = arquivo, Width = medida.Largura, Height = medida.Altura,
+                Stretch = Stretch.Fill, IsHitTestVisible = false };
+            await AssinaturaEmTela.PrepararAsync(imagem, origem, caixa.XamlRoot?.RasterizationScale ?? 1, ct);
             var reserva = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, png);
             reserva.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, 1, 1, 96, 96, new byte[4]);
             await reserva.FlushAsync();
@@ -317,8 +317,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
             int posicao = (intervalo ?? Selecao).StartPosition;
             Colocar(medida.Largura, medida.Altura);
             objeto = Documento.GetRange(posicao, posicao + 1);
-            cartoes["cid:" + arquivo.Cid] = new Image { Source = bitmap, Tag = arquivo, Width = medida.Largura, Height = medida.Altura,
-                Stretch = Stretch.Fill, IsHitTestVisible = false };
+            cartoes["cid:" + arquivo.Cid] = imagem;
             AgendarPrevia();
             return;
         }

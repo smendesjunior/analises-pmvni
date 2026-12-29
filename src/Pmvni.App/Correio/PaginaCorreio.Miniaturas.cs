@@ -18,14 +18,14 @@ public sealed partial class PaginaCorreio
     readonly Dictionary<(Chave, string), ImageSource> cacheMiniaturas = [];
 
     internal async Task<ImageSource?> MiniaturaAsync(Resumo mensagem, AnexoRemoto anexo, CancellationToken ct,
-        bool assinatura = false)
+        Microsoft.UI.Xaml.Controls.Image? assinatura = null)
     {
         if (!Ativa || ct.IsCancellationRequested || anexo.Bytes is not (> 0 and <= ICorreioRemoto.LimiteMiniatura) ||
             string.IsNullOrEmpty(anexo.Parte) || (!Imagem(anexo) && !Pdf(anexo))) return null;
         var id = (mensagem.Chave, anexo.Parte);
         // A assinatura precisa de mais pixels do que a miniatura de anexo.
         // O cartão visível mantém essa imagem só até sair da área de leitura.
-        if (!assinatura && cacheMiniaturas.TryGetValue(id, out var pronta)) return pronta;
+        if (assinatura == null && cacheMiniaturas.TryGetValue(id, out var pronta)) return pronta;
 
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct, vida.Token);
         limite.CancelAfter(TimeSpan.FromSeconds(12));
@@ -34,16 +34,20 @@ public sealed partial class PaginaCorreio
         await filaMiniaturas.WaitAsync(token);
         try
         {
-            if (!assinatura && cacheMiniaturas.TryGetValue(id, out pronta)) return pronta;
+            if (assinatura == null && cacheMiniaturas.TryGetValue(id, out pronta)) return pronta;
             // O decodificador recebe um único fluxo nativo. A leitura IMAP já limita a parte
             // a 1,5 MiB e o semáforo permite apenas uma miniatura de cada vez.
             using var dados = new InMemoryRandomAccessStream();
             await using var tmp = dados.AsStream(0);
             if (!await Sessao(mensagem.Chave).ObterParaMiniaturaAsync(mensagem.Chave, anexo.Parte, tmp, token) ||
                 tmp.Length is < 12 or > ICorreioRemoto.LimiteMiniatura) return null;
-            var fonte = await DecodificarMiniaturaAsync(dados, tmp, Pdf(anexo), Imagem(anexo), token,
-                assinatura ? 6 * CartaoInstitucional.AlturaCartao : LadoMiniatura);
-            if (assinatura || fonte == null) return fonte;
+            if (assinatura != null)
+            {
+                await AssinaturaEmTela.PrepararAsync(assinatura, tmp, XamlRoot?.RasterizationScale ?? 1, token);
+                return assinatura.Source;
+            }
+            var fonte = await DecodificarMiniaturaAsync(dados, tmp, Pdf(anexo), Imagem(anexo), token);
+            if (fonte == null) return null;
             if (cacheMiniaturas.Count >= 32) cacheMiniaturas.Remove(cacheMiniaturas.Keys.First());
             cacheMiniaturas[id] = fonte;
             return fonte;
@@ -80,7 +84,7 @@ public sealed partial class PaginaCorreio
     }
 
     static async Task<ImageSource?> DecodificarMiniaturaAsync(IRandomAccessStream dados, Stream tmp,
-        bool pdf, bool imagem, CancellationToken ct, int lado = LadoMiniatura)
+        bool pdf, bool imagem, CancellationToken ct)
     {
         if (tmp.Length is < 12 or > ICorreioRemoto.LimiteMiniatura) return null;
         var assinatura = new byte[12];
@@ -89,7 +93,7 @@ public sealed partial class PaginaCorreio
         dados.Seek(0);
         using var bitmap = pdf && assinatura.AsSpan().StartsWith("%PDF-"u8)
             ? await Task.Run(() => MiniaturaPdfAsync(dados, ct), ct)
-            : imagem && AssinaturaImagem(assinatura) ? await ReduzirAsync(dados, lado, ct) : null;
+            : imagem && AssinaturaImagem(assinatura) ? await ReduzirAsync(dados, LadoMiniatura, ct) : null;
         if (bitmap == null) return null;
         ct.ThrowIfCancellationRequested();
         var fonte = CopiarPixels(bitmap);

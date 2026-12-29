@@ -6,15 +6,15 @@ namespace Pmvni.Correio.Testes.Composicao;
 public class HerancaAssinaturaTestes
 {
     [Theory]
-    [InlineData(1400, 700, 0, 454, 227)]
-    [InlineData(1400, 700, 840, 454, 227)]
+    [InlineData(1400, 700, 0, 378, 189)]
+    [InlineData(1400, 700, 840, 378, 189)]
     [InlineData(1400, 700, 270, 270, 135)]
-    [InlineData(1600, 400, 1000, 908, 227)]
-    [InlineData(200, 300, 900, 151, 227)]
-    public void CartaoMedeSeisCentimetrosMantendoProporcaoMesmoAntesDeCarregarOPainel(
+    [InlineData(1600, 400, 1000, 756, 189)]
+    [InlineData(200, 300, 900, 126, 189)]
+    public void CartaoMedeCincoCentimetrosMantendoProporcaoMesmoAntesDeCarregarOPainel(
         int origemX, int origemY, double larguraDisponivel, int largura, int altura)
     {
-        Assert.Equal(CartaoInstitucional.AlturaCartao, (int)Math.Round(6 * 96 / 2.54));
+        Assert.Equal(CartaoInstitucional.AlturaCartao, (int)Math.Round(5 * 96 / 2.54));
         Assert.Equal((largura, altura), CartaoInstitucional.Medida(origemX, origemY, larguraDisponivel));
     }
 
@@ -93,7 +93,7 @@ public class HerancaAssinaturaTestes
         var cartao = await CartoesInstitucionais.GuardarAsync(lab.Cofre, "Analista", "Equipe", LaboratorioComposicao.Pixel, default);
         await PadraoDeAssinatura.SalvarAsync(lab.Cofre, conta, identidade, cartao, false, default);
         await mensagem.SelecionarRemetenteAsync(lab.Cofre, identidade, null, default);
-        Assert.Contains("height=\"227\"", mensagem.Assinatura!.CorpoHtml(mensagem.Assinatura.Cid));
+        Assert.Contains("height=\"189\"", mensagem.Assinatura!.CorpoHtml(mensagem.Assinatura.Cid));
         using var rascunho = mensagem.Montar(true);
         using var relido = await RelidoAsync(rascunho);
         using var reaberta = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, null, relido, ModoEscrita.Rascunho, default);
@@ -105,11 +105,23 @@ public class HerancaAssinaturaTestes
             using var bytes = new MemoryStream();
             await png.Content!.DecodeToAsync(bytes);
             Assert.Equal(LaboratorioComposicao.Pixel, bytes.ToArray());
-            Assert.Contains("width=\"227\"", mime.HtmlBody);
-            Assert.Contains("height=\"227\"", mime.HtmlBody);
+            Assert.Contains("width=\"189\"", mime.HtmlBody);
+            Assert.Contains("height=\"189\"", mime.HtmlBody);
             Assert.Contains("max-width:100%;height:auto", mime.HtmlBody);
             Assert.Equal(2, mime.HtmlBody!.Split("cid:" + png.ContentId).Length);
         }
+    }
+
+    [Fact]
+    public void LeituraDeCartaoAntigoRecuperaAlturaSemRedimensionarOutrasImagens()
+    {
+        var html = "<div>Atenciosamente,<br><img alt='Equipe' height='700' src='cid:cartao'></div>" +
+            "<img src='cid:planta' alt='Planta'>";
+        var leitura = LeituraFormatada.Preparar(html,
+            [new("1", "c.png", "image/png", 500, "cartao"), new("2", "p.png", "image/png", 900, "planta")],
+            false, "Atenciosamente,\nEquipe");
+        Assert.Contains("imagem/0\" alt=\"Equipe\" style=\"height:189px;width:auto;max-width:100%;object-fit:contain;object-position:left", leitura.Html);
+        Assert.DoesNotContain("189px", leitura.Html.Split("imagem/1")[1]);
     }
 
     static Conta ContaComAssinaturas()

@@ -31,10 +31,23 @@ internal static class CorDeCabecalhoWeb
             const ctx = new OffscreenCanvas(n, 1).getContext('2d', {willReadFrequently:true});
             ctx.fillStyle = 'white';
             ctx.fillRect(0, 0, n, 1);
-            const estilos = new Map();
+            const estilos = new Map(), fundos = new Map();
+            function fundoDoPainel(e) {
+                if (fundos.has(e)) return fundos.get(e);
+                // Botões, avatares e selos também ocupam a linha de amostragem.
+                // Remova só o primeiro plano e mantenha o painel logo atrás dele.
+                let usar = !e.closest('button, a[href], input, textarea, select, img, svg, [role="button"], [role="img"], [role="tab"], [role="textbox"], [role="searchbox"], [contenteditable="true"]');
+                if (usar && !e.matches('html, body, header, nav, aside, main, [role="banner"], [role="navigation"]')) {
+                    // Alguns sites desenham os controles em divs sem papel acessível.
+                    const caixa = e.getBoundingClientRect();
+                    usar = caixa.width > 88 || caixa.height > 72 || caixa.height >= innerHeight - 1;
+                }
+                fundos.set(e, usar);
+                return usar;
+            }
             function pilha(i) {
-                const x = Math.max(0, Math.min(largura - 3, (i + .5) * innerWidth / n));
-                const elementos = document.elementsFromPoint(x, y);
+                const x = Math.max(0, Math.min(largura - 3, Math.floor((i + .5) * innerWidth / n)));
+                const elementos = document.elementsFromPoint(x, y).filter(fundoDoPainel);
                 if (!elementos.includes(document.body)) elementos.push(document.body);
                 return elementos;
             }

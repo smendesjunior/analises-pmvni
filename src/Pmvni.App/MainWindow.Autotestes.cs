@@ -198,6 +198,10 @@ public sealed partial class MainWindow
                 await core.ExecuteScriptAsync("""
                     const topo = document.createElement('header');
                     topo.style.cssText = 'position:fixed;inset:0 0 auto;height:80px;background:white;border-top:3px solid #202020';
+                    // Controles sobre o cabeçalho, como o botão de nova conversa e o avatar.
+                    topo.innerHTML = '<button style="position:absolute;left:25%;top:4px;width:42px;height:42px;border-radius:50%;background:#161616">+</button>' +
+                        '<div role="button" style="position:absolute;left:48%;top:0"><span style="display:block;background:red;width:105px;height:30px">Ação</span></div>' +
+                        '<div style="position:absolute;right:5%;top:2px;background:#888;width:36px;height:36px"></div>';
                     document.body.prepend(topo);
                     """);
                 await EsperarCorAsync(255);

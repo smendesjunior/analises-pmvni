@@ -89,7 +89,9 @@ public sealed partial class MainWindow
             var imagens = NosDe(lido).OfType<Image>().Where(i => AutomationProperties.GetAutomationId(i) == "EmailAssinaturaImagem").ToArray();
             if (imagens.Length != (mostrarImagem ? 1 : 0) || imagens.Any(i => i.Visibility != Visibility.Visible ||
                 i.ActualWidth <= 0 || i.ActualHeight <= 0 || AutomationProperties.GetName(i).ReplaceLineEndings("\n") != descricao ||
-                i.Source is not BitmapSource { PixelWidth: 1152, PixelHeight: 480 }))
+                i.ActualHeight > CartaoInstitucional.AlturaCartao + 1 || i.Source is not BitmapSource fonte ||
+                Math.Abs(fonte.PixelWidth - Math.Min(1152, i.ActualWidth * i.XamlRoot.RasterizationScale)) > 1 ||
+                Math.Abs(fonte.PixelHeight - Math.Min(480, i.ActualHeight * i.XamlRoot.RasterizationScale)) > 1))
                 throw new InvalidOperationException($"Imagem da assinatura ausente, inválida ou indevida em {caso}.");
             var complementos = (Panel)lido.FindName("Complementos");
             var expansores = complementos.Children.OfType<Expander>().ToArray();

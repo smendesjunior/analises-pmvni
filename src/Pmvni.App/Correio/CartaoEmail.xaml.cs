@@ -4,8 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using Pmvni.Correio;
-using Pmvni.Correio.Composicao;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Pmvni.App;
 
@@ -258,15 +256,9 @@ public sealed partial class CartaoEmail : UserControl
             var anexos = Mensagem.Anexos;
             var arquivo = await Task.Run(() => partes.ImagemDaAssinatura(html, anexos), ct);
             if (arquivo == null || ct.IsCancellationRequested || pagina == null || !Visual.Expandido) return;
-            var origem = await pagina.MiniaturaAsync(Mensagem, arquivo, ct, assinatura: true);
-            if (ct.IsCancellationRequested || pagina == null || !Visual.Expandido ||
-                origem is not WriteableBitmap { PixelWidth: > 0, PixelHeight: > 0 } bitmap) return;
-            var (largura, altura) = CartaoInstitucional.Medida(bitmap.PixelWidth, bitmap.PixelHeight);
-            var imagem = new Image
-            {
-                Source = bitmap, MaxWidth = largura, MaxHeight = altura,
-                HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform
-            };
+            var imagem = new Image { HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
+            await pagina.MiniaturaAsync(Mensagem, arquivo, ct, assinatura: imagem);
+            if (ct.IsCancellationRequested || pagina == null || !Visual.Expandido || imagem.Source == null) return;
             var linha = partes.Assinatura.IndexOf('\n');
             AutomationProperties.SetAutomationId(imagem, "EmailAssinaturaImagem");
             AutomationProperties.SetName(imagem, partes.Assinatura[(linha + 1)..].Trim());

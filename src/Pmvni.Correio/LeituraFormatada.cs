@@ -10,10 +10,13 @@ public sealed record LeituraFormatada(string Html, IReadOnlyList<FonteImagem> Fo
     public bool PodeAutorizarExternas { get; private init; }
     internal static bool TipoPermitido(string tipo) => tipo is "image/jpeg" or "image/png" or "image/gif" or "image/webp";
 
-    public static LeituraFormatada Preparar(string conteudo, IReadOnlyList<AnexoRemoto> anexos, bool externas)
+    public static LeituraFormatada Preparar(string conteudo, IReadOnlyList<AnexoRemoto> anexos, bool externas, string? texto = null)
     {
         var seguro = HtmlSeguro.Limpar(conteudo, imagensExternas: true);
         using var doc = new HtmlParser().ParseDocument(seguro);
+        // A limpeza remove as dimensões do remetente. Restaure apenas as do cartão
+        // identificado pelo mesmo texto alternativo e CID usados na conversa.
+        var cartao = texto == null ? null : PartesDoTexto.Separar(texto).ImagemDaAssinatura(conteudo, anexos.ToArray());
         const int limiteFontes = 24;
         int bloqueadas = 0;
         bool podeAutorizar = false;
@@ -46,6 +49,8 @@ public sealed record LeituraFormatada(string Html, IReadOnlyList<FonteImagem> Fo
                 continue;
             }
             img.SetAttribute("src", "imagem/" + fontes.Count);
+            if (cartao != null && recurso.Incorporada == cartao)
+                img.SetAttribute("style", $"height:{Composicao.CartaoInstitucional.AlturaCartao}px;width:auto;max-width:100%;object-fit:contain;object-position:left");
             fontes.Add(recurso);
         }
         return new("<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">" +

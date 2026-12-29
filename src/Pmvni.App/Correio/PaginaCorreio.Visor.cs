@@ -186,9 +186,9 @@ public sealed partial class PaginaCorreio
         var chave = m.Chave.ContaId + "\n" + remetente;
         var autorizado = remetente != null && Opcoes.RemetentesComImagens.Contains(chave, StringComparer.OrdinalIgnoreCase);
         // Os comandos de autorização permanecem na barra. Não capture o corpo original com eles.
-        static Task<LeituraFormatada> PrepararHtmlAsync(string html, AnexoRemoto[] anexos, bool externas, CancellationToken token) =>
-            Task.Run(() => LeituraFormatada.Preparar(html, anexos, externas), token);
-        var leitura = await PrepararHtmlAsync(corpo.Html, m.Anexos, permitir || autorizado, ct);
+        static Task<LeituraFormatada> PrepararHtmlAsync(string html, string texto, AnexoRemoto[] anexos, bool externas, CancellationToken token) =>
+            Task.Run(() => LeituraFormatada.Preparar(html, anexos, externas, texto), token);
+        var leitura = await PrepararHtmlAsync(corpo.Html, corpo.Texto, m.Anexos, permitir || autorizado, ct);
         ct.ThrowIfCancellationRequested();
         var painel = new Grid();
         var barra = PrepararVisor(a, m.Assunto, painel);
