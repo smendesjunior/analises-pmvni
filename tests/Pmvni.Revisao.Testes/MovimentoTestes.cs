@@ -97,9 +97,18 @@ public class MovimentoTestes
         Assert.DoesNotContain("SaltoLateral(", pastas);
         var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
         Assert.Contains("!AceitaEscala(elemento)", movimento);
-        Assert.Contains("animacao.InsertKeyFrame(.62f", movimento);
-        Assert.Contains("InsertExpressionKeyFrame(0, \"this.StartingValue\")", movimento);
         Assert.DoesNotContain("Ritmo.PicoMaximo", movimento);
+    }
+
+    [Fact]
+    public void inverter_um_clique_nao_repete_a_compressao_nem_forca_um_segundo_pico()
+    {
+        var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        var escala = movimento[movimento.IndexOf("static Vector3KeyFrameAnimation EscalaDoBotao(", StringComparison.Ordinal)..
+            movimento.IndexOf("static CompositionEasingFunction Curva(", StringComparison.Ordinal)];
+        Assert.Contains("InsertExpressionKeyFrame(0, \"this.StartingValue\")", escala);
+        Assert.Contains("InsertKeyFrame(1,", escala);
+        Assert.Equal(2, escala.Split("InsertKeyFrame(").Length);
     }
 
     [Fact]
@@ -113,7 +122,6 @@ public class MovimentoTestes
         }
         Assert.Contains("new PropertyMetadata(true, AoMudarAmpliacao)", movimento);
         Assert.Contains("AplicarEscalaBotao(botao, botao.IsPressed, botao.IsPointerOver)", movimento);
-        Assert.Contains("animacao.InsertKeyFrame(.15f", movimento);
         foreach (var evento in new[] { "PointerPressed", "PointerReleased" })
         {
             Assert.Contains($"aba.AddHandler(UIElement.{evento}Event, PonteiroAba, true)", movimento);

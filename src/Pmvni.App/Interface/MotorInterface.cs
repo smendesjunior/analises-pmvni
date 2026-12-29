@@ -199,25 +199,25 @@ internal static class MotorInterface
             $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
         css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
         if (Movimento.Permitido)
-            css += $$"""
+            css += FormattableString.Invariant($$"""
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
                   /* A escala não refaz o layout. A cor assume o estado de destino já no primeiro quadro. */
                   button:enabled:not(:where(#mesa *,[contenteditable=true] *)) {
                     transform-origin:center;
-                    transition:scale {{Ritmo.Soltar}}ms cubic-bezier(.2,.85,.3,1.35)
+                    transition:scale {{Ritmo.Soltar}}ms var(--pmvni-curva)
                   }
                   @media (hover:hover) {
-                    button:enabled:hover:not(:where(#mesa *,[contenteditable=true] *)) {
-                      scale:{{(1 + Ritmo.AmpliacaoMaxima).ToString(System.Globalization.CultureInfo.InvariantCulture)}};
-                      transition:scale {{Ritmo.SaltoBotao}}ms cubic-bezier(.22,.85,.35,1.65)
+                    button:enabled:hover:not(:active):not(:where(#mesa *,[contenteditable=true] *)) {
+                      scale:{{1 + Ritmo.AmpliacaoMaxima}};
+                      transition:scale {{Ritmo.SaltoBotao}}ms cubic-bezier({{Ritmo.SaltoX1}},{{Ritmo.SaltoY1}},{{Ritmo.SaltoX2}},{{Ritmo.SaltoY2}})
                     }
                   }
                   button:enabled:active:not(:where(#mesa *,[contenteditable=true] *)) {
-                    scale:{{(1 - Ritmo.RecuoMaximo).ToString(System.Globalization.CultureInfo.InvariantCulture)}};
+                    scale:{{1 - Ritmo.RecuoMaximo}};
                     transition:scale var(--pmvni-pressionar) var(--pmvni-curva)
                   }
                 }
-                """;
+                """);
         else if (arquivo == "despacho.html")
             css += """
                 @media screen {
@@ -244,8 +244,9 @@ internal static class Ritmo
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
     internal const int Fundo = 83, AcenderBrilho = 160, ApagarBrilho = 220;
     internal const float OpacidadeConteudo = .72f, DuracaoRelativaOpacidade = .85f;
-    internal const float RecuoMaximo = .055f, RecuoBordas = 5f;
-    internal const float AmpliacaoMaxima = .035f, AmpliacaoBordas = 4f;
+    internal const float RecuoMaximo = .035f, RecuoBordas = 3f;
+    internal const float AmpliacaoMaxima = .025f, AmpliacaoBordas = 3f;
+    internal const float SaltoX1 = .24f, SaltoY1 = .65f, SaltoX2 = .32f, SaltoY2 = 1.16f;
     // Reserva de espaço do modelo da faixa, independente da escala animada.
     internal const float PicoMaximo = .045f, PicoBordas = 4f;
     internal const float OpacidadeMenu = .72f, OpacidadeDestino = .40f;

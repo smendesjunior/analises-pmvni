@@ -227,10 +227,13 @@ public static class PreenchimentoDocx
         // alinhamento, lista e os runs formatados; antes = o número da exigência, depois = o fundamento.
         IEnumerable<XElement> VagasRicas(TextoRico rico, TrechoRico? antes, TrechoRico? depois)
         {
-            foreach (var b in TextoRicoDocx.Blocos(rico, antes, depois))
+            var blocos = TextoRicoDocx.Blocos(rico, antes, depois);
+            for (int i = 0; i < blocos.Count; i++)
             {
+                var b = blocos[i];
                 if (b.Paragrafo.Tabela is { } tabela) { yield return TextoRicoDocx.Tabela(rPrRotulo, tabela, larguraTabela); continue; }
                 var p = Vaga([]);
+                AjustarEspacoInterno(p, i, blocos.Count);
                 TextoRicoDocx.FormatarParagrafo(p, b.Paragrafo.Alinhamento, b.Paragrafo.Lista, b.Recuo);
                 if (b.Antes is not null && b.Paragrafo.Vazio) ManterComProximo(p);
                 if (b.Antes is { } a) p.Add(TextoRicoDocx.Run(rPrRotulo, a));
@@ -479,8 +482,10 @@ public static class PreenchimentoDocx
         var negrito = primeiro is not null && RunNegrito(primeiro);
         var secao = p.Element(W + "pPr")?.Element(W + "sectPr");
         XElement anterior = p;
-        foreach (var bloco in TextoRicoDocx.Blocos(rico))
+        var blocos = TextoRicoDocx.Blocos(rico);
+        for (int i = 0; i < blocos.Count; i++)
         {
+            var bloco = blocos[i];
             XElement novo;
             if (bloco.Paragrafo.Tabela is { } tabela) novo = TextoRicoDocx.Tabela(rPr, tabela, larguraTwips);
             else
@@ -488,6 +493,7 @@ public static class PreenchimentoDocx
                 novo = Clonar(p);
                 foreach (var e in novo.Elements().Where(e => e.Name != W + "pPr").ToList()) e.Remove();
                 novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                AjustarEspacoInterno(novo, i, blocos.Count);
                 TextoRicoDocx.FormatarParagrafo(novo, bloco.Paragrafo.Alinhamento, bloco.Paragrafo.Lista, bloco.Recuo);
                 novo.Add(TextoRicoDocx.Runs(rPr, bloco.Paragrafo, bloco.Marcador, negrito));
             }
@@ -569,6 +575,22 @@ public static class PreenchimentoDocx
         if (l.CompensacaoInicialPt <= 0 || doc.Root!.Element(W + "body")!.Elements(W + "p").FirstOrDefault() is not { } primeiro) return;
         var espaco = Espacamento(primeiro);
         espaco.SetAttributeValue(W + "after", Twips(Math.Max(0, l.Formatos[0].DepoisPt - l.CompensacaoInicialPt)));
+    }
+
+    // Preserve a entrelinha e as margens externas do modelo uma única vez por campo.
+    static void AjustarEspacoInterno(XElement p, int indice, int total)
+    {
+        if (total < 2) return;
+        var espaco = Espacamento(p);
+        if (indice > 0) Zerar("before");
+        if (indice < total - 1) Zerar("after");
+
+        void Zerar(string lado)
+        {
+            espaco.SetAttributeValue(W + lado, "0");
+            espaco.SetAttributeValue(W + (lado + "Lines"), null);
+            espaco.SetAttributeValue(W + (lado + "Autospacing"), "0");
+        }
     }
 
     static XElement Espacamento(XElement paragrafo)

@@ -1021,10 +1021,9 @@
     [data-direto='true'] {
       display: inline;
     }
-    /* O DOCX aplica o espaçamento do modelo a cada parágrafo rico, inclusive nas listas. */
-    [data-direto='true'] > :is(div, p, ol, ul, table):not(:first-child),
-    [data-direto='true'] > :is(ol, ul) > li + li {
-      margin-top: var(--entre-paragrafos);
+    /* As margens do modelo pertencem ao campo inteiro. Enter só abre outra linha de texto. */
+    [data-direto='true'] :is(div, p, li) {
+      margin-block: 0;
     }
     /* O primeiro parágrafo continua na linha do número ou do rótulo que vem antes do campo. */
     [data-direto='true'] > :is(div, p):first-child:not([style*='text-align']),
@@ -1037,7 +1036,6 @@
       &::before {
         content: '';
         display: block;
-        margin-top: var(--entre-paragrafos);
       }
     }
     /* O Chromium só divide o parágrafo na posição do cursor se o campo e o primeiro bloco
@@ -2424,7 +2422,6 @@ SOFTWARE.
       el.dataset.grupo = p.grupo || '';
       el.dataset.estilo = p.estilo || '';
       el.classList.toggle('manter', !!f.mantemComProximo);
-      el.style.setProperty('--entre-paragrafos', pt(Math.max(f.antesPt, f.depoisPt)));
       faixa(el, {
         margin: pt(f.antesPt) + ' 0 ' + pt(f.depoisPt) + ' ' + pt(f.recuoEsquerdoPt),
         lineHeight: String(Math.max(1, 1.2153 * f.entrelinha)),
@@ -3119,7 +3116,7 @@ SOFTWARE.
         !ctrl &&
         !e.altKey &&
         !e.isComposing &&
-        textoDeExigencia(campo) &&
+        campo.dataset.direto === 'true' && campo.dataset.formatavel === 'true' && campo.dataset.curto !== 'true' &&
         !campo.closest('.fora') &&
         !celulaAtual() &&
         !naLista()
@@ -3429,9 +3426,27 @@ SOFTWARE.
       c.classList.add('dividindo');
       setTimeout(() => c.classList.remove('dividindo'));
     });
+    // Ao editar texto que continua em outra folha, o Chromium rola até a primeira
+    // coluna depois do input. Guarde a posição da primeira tecla do quadro.
+    let vistaDigitacao;
+    function acompanharDigitacao(campo) {
+      if (!nativo || vistaDigitacao?.campo === campo) return;
+      const vista = vistaDigitacao = { campo, y: area.scrollTop };
+      requestAnimationFrame(() => {
+        if (vistaDigitacao !== vista) return;
+        vistaDigitacao = null;
+        const sel = getSelection();
+        if (document.activeElement !== campo || !sel.isCollapsed || !campo.contains(sel.focusNode)) return;
+        const r = retCursor(), a = area.getBoundingClientRect();
+        if (!r || (r.top >= a.top && r.bottom <= a.bottom)) return;
+        area.scrollTop = vista.y;
+        rolarAoCursor(campo);
+      });
+    }
     fluxo.addEventListener('input', (e) => {
-      if (formatando) return;
       const s = e.target.closest('[data-chave]');
+      if (s) acompanharDigitacao(s);
+      if (formatando) return;
       if (!s || e.isComposing) return;
       s.classList.remove('dividindo');
       // O Chromium pode deixar um <br> quando a última letra é apagada.

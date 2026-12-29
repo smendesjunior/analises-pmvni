@@ -28,7 +28,9 @@ public static partial class Movimento
             new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
         public ScalarKeyFrameAnimation? OpacidadeMenu;
         public ScalarKeyFrameAnimation? OpacidadeConteudo;
-        public readonly Dictionary<(float Destino, int Ms, float Recuo), Vector3KeyFrameAnimation> Botoes = [];
+        public readonly CompositionEasingFunction Sobre = c.CreateCubicBezierEasingFunction(
+            new Vector2(Ritmo.SaltoX1, Ritmo.SaltoY1), new Vector2(Ritmo.SaltoX2, Ritmo.SaltoY2));
+        public readonly Dictionary<(float Destino, int Ms), Vector3KeyFrameAnimation> Botoes = [];
         public readonly Dictionary<(float X, float Y, int Ms), Vector3KeyFrameAnimation> Entradas = [];
     }
 
@@ -326,12 +328,10 @@ public static partial class Movimento
                 estado.Tamanho = tamanho;
             }
             if (estado.Destino == escala) return true;
-            // Inverta a partir do valor apresentado. A entrada tem um pequeno retorno.
-            // Um clique rápido pode começar e acabar entre dois quadros. Inclua
-            // a compressão na volta para que o clique ainda seja perceptível.
-            bool soltar = !pressionado && estado.Destino < 1;
-            var ms = pressionado ? Ritmo.Pressionar : ampliar || soltar ? Ritmo.SaltoBotao : Ritmo.Soltar;
-            var animacao = EscalaDoBotao(estado.Escala, escala, ms, soltar ? estado.Destino : 1);
+            // A troca na mesma propriedade parte da escala apresentada. Soltar
+            // durante a pressão não deve completar nem repetir a compressão.
+            var ms = pressionado ? Ritmo.Pressionar : ampliar ? Ritmo.SaltoBotao : Ritmo.Soltar;
+            var animacao = EscalaDoBotao(estado.Escala, escala, ms);
             raiz.StartAnimation(animacao);
             estado.Animacao = animacao;
             estado.Destino = escala;
@@ -345,24 +345,17 @@ public static partial class Movimento
         }
     }
 
-    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, int ms, float recuo)
+    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, int ms)
     {
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var roteiros = RoteirosDe(compositor);
-        var chave = (escala, ms, recuo);
+        var chave = (escala, ms);
         if (original == Vector3.One && roteiros.Botoes.TryGetValue(chave, out var pronta)) return pronta;
         var animacao = compositor.CreateVector3KeyFrameAnimation();
         animacao.Target = nameof(UIElement.Scale);
         animacao.Duration = TimeSpan.FromMilliseconds(ms);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
-        if (recuo < 1)
-            animacao.InsertKeyFrame(.15f, original * new Vector3(recuo, recuo, 1), roteiros.Curva);
-        if (escala > 1)
-        {
-            float pico = 1 + (escala - 1) * 1.75f;
-            animacao.InsertKeyFrame(.62f, original * new Vector3(pico, pico, 1), roteiros.Curva);
-        }
-        animacao.InsertKeyFrame(1, original * new Vector3(escala, escala, 1), roteiros.Curva);
+        animacao.InsertKeyFrame(1, original * new Vector3(escala, escala, 1), escala > 1 ? roteiros.Sobre : roteiros.Curva);
         if (original == Vector3.One)
         {
             // Larguras dos controles variam durante o redimensionamento da janela.

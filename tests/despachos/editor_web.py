@@ -1529,6 +1529,46 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual({"texto": esperado[:2], "negrito": True}, ts[0])
                 self.assertEqual(esperado, self.js("getSelection().toString()"))
 
+    def test_digitacao_na_continuacao_do_paragrafo_mantem_a_pagina_e_o_cursor(self):
+        for fator in (1, 1.4, 0.75):
+            with self.subTest(zoom=fator):
+                self.js("""z => {
+                    const p = dados.paragrafos[0];
+                    p.trechos[0].texto = 'Conferir planta e corte. '.repeat(600);
+                    receber({...dados, versao:dados.versao+1, paragrafos:[p]});
+                    definirZoom(z);
+                    area.scrollTop = 1280*z;
+                }""", fator)
+                self.page.mouse.click(520, 410)
+                self.assertEqual(2, self.js("paginaDe(retCursor().top)"))
+                antes = self.js("area.scrollTop")
+                self.page.keyboard.type("abc")
+                self.page.keyboard.press("Backspace")
+                self.js("new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok())))")
+                self.assertTrue(self.js("""() => {
+                    const s = getSelection();
+                    return document.activeElement === buscar('texto') && buscar('texto').contains(s.focusNode)
+                        && s.focusNode.data.slice(s.focusOffset-2, s.focusOffset) === 'ab';
+                }"""))
+                self.assertAlmostEqual(antes, self.js("area.scrollTop"), delta=1)
+                self.assertEqual(2, self.js("paginaDe(retCursor().top)"))
+
+    def test_enter_separa_paragrafos_sem_repetir_a_margem_do_campo(self):
+        self.page.keyboard.insert_text("Primeiro")
+        self.page.keyboard.press("Enter")
+        self.page.keyboard.insert_text("Segundo")
+        self.js("""() => {
+            const p = dados.paragrafos[0];
+            p.trechos[0].rico = mensagens.at(-1).rico;
+            receber({...dados, versao:2});
+        }""")
+        self.assertEqual(["Primeiro", "Segundo"], self.js("ler(ativo).map(p=>p.trechos.map(t=>t.texto).join(''))"))
+        self.assertAlmostEqual(0, self.js("""() => {
+            const [a,b] = ativo.querySelectorAll('span');
+            return b.getBoundingClientRect().top - a.getBoundingClientRect().top -
+                parseFloat(getComputedStyle(ativo).lineHeight);
+        }"""), delta=1)
+
     def test_enter_cria_paragrafo_e_so_o_comando_cria_exigencia(self):
         for marcador in ("01. ", "• "):
             with self.subTest(marcador=marcador):

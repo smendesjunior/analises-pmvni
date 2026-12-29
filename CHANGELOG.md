@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.11
+
+- Nos despachos, o cursor permanece visível ao digitar ou apagar na continuação de um parágrafo em outra página.
+- Enter abre um único parágrafo. A prévia e o documento gerado preservam o espaçamento do modelo nas extremidades do campo, sem repetir as margens entre os parágrafos internos.
+- Os botões respondem com um movimento mais suave ao passar o mouse e clicar. Soltar o botão durante a animação já inicia o retorno, sem repetir a pressão.
+
 ## 9.3.10
 
 - As pastas do e-mail voltam a reagir ao passar o mouse e clicar. O realce das reticências da faixa fica circular.

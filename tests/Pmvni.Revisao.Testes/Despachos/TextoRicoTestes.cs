@@ -97,6 +97,25 @@ public sealed class TextoRicoTestes
         Assert.True(i >= 0);
         Assert.Equal("Apresentar a planta" + d.Grupos[0].Exigencias[0].Fundamento, Texto(ps[i + 1]));
         Assert.StartsWith(segundo, Texto(ps[i + 2]), StringComparison.Ordinal);
+        var layout = LayoutDespacho.Ler(docx);
+        Assert.Equal(10, layout.Formato(i).AntesPt);
+        Assert.Equal(0, layout.Formato(i).DepoisPt);
+        Assert.Equal(0, layout.Formato(i + 1).AntesPt);
+        Assert.Equal(16, layout.Formato(i + 1).DepoisPt);
+        Assert.Equal(10, layout.Formato(i + 2).AntesPt);
+    }
+
+    [Fact]
+    public void texto_do_modelo_mantem_espacamento_so_nas_extremidades()
+    {
+        var p = new XElement(W + "p", new XElement(W + "pPr", new XElement(W + "spacing",
+            new XAttribute(W + "before", 200), new XAttribute(W + "after", 320), new XAttribute(W + "line", 360))));
+        var corpo = new XElement(W + "body", p);
+        PreenchimentoDocx.TrocarParagrafo(p, TextoRico.DeTexto("Primeiro\nSegundo\nTerceiro"), 9000);
+        var espacos = corpo.Descendants(W + "spacing").ToArray();
+        Assert.Equal(["200", "0", "0"], espacos.Select(e => (string?)e.Attribute(W + "before")));
+        Assert.Equal(["0", "0", "320"], espacos.Select(e => (string?)e.Attribute(W + "after")));
+        Assert.All(espacos, e => Assert.Equal("360", (string?)e.Attribute(W + "line")));
     }
 
     [Fact]
