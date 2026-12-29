@@ -56,7 +56,7 @@ public sealed partial class PaginaCorreio
         foreach (var c in Opcoes.Contas)
         {
             var configurar = Botao(central.Ativa(c.Id) ? "Servidores e acesso" : "Conectar conta", Glifos.Conta, () => ContaAsync(c));
-            var acoes = new MenuFlyout();
+            var acoes = PartesDoMotor.CriarMenu();
             acoes.Items.Add(Item("Identidades, assinaturas e certificados", Glifos.Certificado, () => IdentidadesAsync(c)));
             acoes.Items.Add(Item("Chaves OpenPGP", Glifos.Certificado, () => ChavesOpenPgpAsync(c)));
             acoes.Items.Add(Item("Pastas especiais", Glifos.Pasta, () => MapearPastasAsync(c)));

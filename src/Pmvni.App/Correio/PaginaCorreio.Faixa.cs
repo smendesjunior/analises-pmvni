@@ -201,7 +201,7 @@ public sealed partial class PaginaCorreio
         if (!Ativa || grupo != null && (alvo != null || PainelLista.Visibility != Visibility.Visible)) return;
         var m = item.Mensagem;
         var c = grupo ?? conversa;
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         var origem = transicao;
         Resumo[] itens = grupo == null ? [m] : MensagensDaLista(m);
         bool varias = itens.Length > 1;
@@ -314,7 +314,7 @@ public sealed partial class PaginaCorreio
     void MenuConversa(object sender, RoutedEventArgs e)
     {
         if (conversa is not { } c) return;
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         var origem = c.Ultima.Mensagem;
         Task Marcar(bool lida) => NaConversaInteiraAsync(origem, todas => AlterarAsync(todas, new(Lida: lida)));
         menu.Items.Add(MenuOpcoesConversa(c));

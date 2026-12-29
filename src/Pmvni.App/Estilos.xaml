@@ -756,8 +756,7 @@
             <Border x:Name="AppBarToggleButtonInnerBorder" Margin="{ThemeResource AppBarButtonInnerBorderMargin}"
                     Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                    BackgroundSizing="{TemplateBinding BackgroundSizing}" Control.IsTemplateFocusTarget="True"
-                    local:Movimento.TransicaoFundo="True"/>
+                    BackgroundSizing="{TemplateBinding BackgroundSizing}" Control.IsTemplateFocusTarget="True"/>
             <Grid x:Name="ContentRoot" MinHeight="{ThemeResource AppBarThemeMinHeight}">
 
               <Grid.ColumnDefinitions>

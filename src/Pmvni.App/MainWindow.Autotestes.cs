@@ -727,6 +727,9 @@ public sealed partial class MainWindow
                 atualizar.ActualWidth > 0 && !atualizar.IsInOverflow, "e-mail nos dois lados do divisor");
             ConferirRealce(pesquisar);
             ConferirRealce(atualizar);
+            var realce = NosDe(atualizar).OfType<Border>().Single(b => b.Name == "AppBarButtonInnerBorder");
+            if (realce.BackgroundTransition != null)
+                throw new InvalidOperationException("Atualizar voltou a interpolar o fundo antes de mostrar a cor do ponteiro.");
             var rolagem = (ScrollViewer)TrilhoModulos.FindName("Rolagem");
             var topo = ((StackPanel)TrilhoModulos.FindName("Cima")).Children.OfType<Button>().First();
             ConferirRealce(topo);

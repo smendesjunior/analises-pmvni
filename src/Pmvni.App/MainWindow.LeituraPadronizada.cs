@@ -506,7 +506,7 @@ public sealed partial class MainWindow
         {
             if (ReferenceEquals(documentoLei, texto) && texto.IsLoaded && !fechada) AtualizarSelecaoDaLei();
         };
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         var copiar = new MenuFlyoutItem { Text = "Copiar", KeyboardAcceleratorTextOverride = "Ctrl+C" };
         var citar = new MenuFlyoutItem { Text = "Copiar citação", KeyboardAcceleratorTextOverride = "Ctrl+Shift+C" };
         Dicas.Aplicar(citar, citar.Text, "Copia o trecho selecionado com a referência da norma e das páginas.", "Ctrl+Shift+C");
@@ -654,6 +654,7 @@ public sealed partial class MainWindow
         };
         var flyout = new Flyout
         {
+            ShouldConstrainToRootBounds = true,
             Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } },
         };
         string? anterior = null;

@@ -346,7 +346,7 @@ public sealed partial class PaginaCorreio
     void MostrarFiltros()
     {
         var filtro = navegacao.Filtro;
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         if (pesquisa?.Analistas != null)
         {
             menu.Items.Add(MenuEscolherAnalista());

@@ -404,6 +404,7 @@
   </Style>
   <Style TargetType="SelectorBar" BasedOn="{StaticResource PmvniBaseSelectorBar}"/>
   <Style x:Key="PmvniBaseSelectorBarItem" TargetType="SelectorBarItem">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>

@@ -40,7 +40,7 @@ static class MenuTexto
     static MenuFlyout Menu()
     {
         if (menu is not null) return menu;
-        var m = new MenuFlyout();
+        var m = PartesDoMotor.CriarMenu();
         var copiar = new MenuFlyoutItem { Text = "Copiar", Icon = new FontIcon { Glyph = Glifos.Copiar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, KeyboardAcceleratorTextOverride = "Ctrl+C" };
         var tudo = new MenuFlyoutItem { Text = "Selecionar tudo", Icon = new FontIcon { Glyph = Glifos.SelecionarTudo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, KeyboardAcceleratorTextOverride = "Ctrl+A" };
         Dicas.Aplicar(tudo, tudo.Text, "Seleciona todo o texto deste bloco.", "Ctrl+A");

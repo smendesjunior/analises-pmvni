@@ -142,7 +142,7 @@
                 <TextBlock Text="Ordenar"/>
               </StackPanel>
               <DropDownButton.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuFlyout ShouldConstrainToRootBounds="True" Placement="BottomEdgeAlignedRight">
                   <ToggleMenuFlyoutItem x:Name="ItemOrdemNome" x:FieldModifier="internal" Text="Nome" Click="AoEscolherOrdem"
                       local:Dicas.Titulo="Ordenar por nome" local:Dicas.Descricao="Ordena os arquivos pelo nome, sem incluir o caminho da pasta."/>
                   <ToggleMenuFlyoutItem x:Name="ItemOrdemData" x:FieldModifier="internal" Text="Data" Click="AoEscolherOrdem"
@@ -164,7 +164,7 @@
                 <TextBlock Text="Agrupar"/>
               </StackPanel>
               <DropDownButton.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuFlyout ShouldConstrainToRootBounds="True" Placement="BottomEdgeAlignedRight">
                   <ToggleMenuFlyoutItem x:Name="ItemGrupoEtapa" x:FieldModifier="internal" Text="Etapa ou pasta" Click="AoEscolherGrupo"
                       local:Dicas.Titulo="Agrupar por etapa ou pasta" local:Dicas.Descricao="Reúne os arquivos de cada despacho ou pasta do processo."/>
                   <ToggleMenuFlyoutItem x:Name="ItemGrupoTipo" x:FieldModifier="internal" Text="Tipo de arquivo" Click="AoEscolherGrupo"
@@ -184,7 +184,7 @@
                 <TextBlock Text="Visualizar"/>
               </StackPanel>
               <DropDownButton.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuFlyout ShouldConstrainToRootBounds="True" Placement="BottomEdgeAlignedRight">
                   <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo"
                       local:Dicas.Titulo="Lista" local:Dicas.Descricao="Organiza os arquivos nas colunas Relatórios, Despachos e Projeto.">
                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>

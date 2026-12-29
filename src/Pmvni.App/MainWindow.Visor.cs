@@ -438,7 +438,7 @@ public sealed partial class MainWindow
         painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["PmvniTextoForte"] });
         painel.Children.Add(seletor);
         painel.Children.Add(botoes);
-        var flyout = new Flyout { Content = painel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Right };
+        var flyout = new Flyout { ShouldConstrainToRootBounds = true, Content = painel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Right };
         aplicar.Click += (_, _) =>
         {
             var c = seletor.Color;

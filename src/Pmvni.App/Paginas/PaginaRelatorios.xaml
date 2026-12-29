@@ -268,7 +268,7 @@
                       local:Dicas.Descricao="As alterações feitas neste grupo, da mais recente para a mais antiga.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Recentes}" Style="{StaticResource PmvniIconeAcao}"/>
                 <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight">
+                  <Flyout ShouldConstrainToRootBounds="True" Placement="BottomEdgeAlignedRight">
                     <ScrollViewer MaxHeight="360" Width="360" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
                       <StackPanel x:Name="PropHistorico" x:FieldModifier="internal" Spacing="6"/>
                     </ScrollViewer>

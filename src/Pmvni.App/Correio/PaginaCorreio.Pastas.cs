@@ -244,7 +244,7 @@ public sealed partial class PaginaCorreio
 
     void MostrarMenuPasta(FrameworkElement elemento, LinhaPastaEmail l, RightTappedRoutedEventArgs? e = null)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         string id = l.ContaId;
         if (l.GrupoEtiquetas || l.CriarEtiqueta || l.Etiqueta != null)
         {

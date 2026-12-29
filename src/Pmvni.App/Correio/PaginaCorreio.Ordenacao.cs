@@ -98,7 +98,7 @@ public sealed partial class PaginaCorreio
 
     void EscolherOrdem(object sender, RoutedEventArgs e)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         foreach (var tipo in Enum.GetValues<OrdemMensagens>())
         {
             bool mesma = tipo == ordemMensagens;
@@ -117,7 +117,7 @@ public sealed partial class PaginaCorreio
 
     void EscolherPeriodo(object sender, RoutedEventArgs e)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         foreach (var linha in linhas.Where(m => m.Periodo.Length > 0))
             menu.Items.Add(Item(linha.Periodo, Glifos.Ano, () =>
             {

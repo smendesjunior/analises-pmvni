@@ -36,7 +36,7 @@ public class MenusDoMotorTestes
             if (chave == "PmvniAcrilicoMenu")
             {
                 Assert.Equal("DesfoqueDoFundo", fundo.Name.LocalName);
-                Assert.Equal(tema == "Light" ? "#5FFFFFFF" : "#91101010", fundo.Attribute("Tinta")!.Value);
+                Assert.Equal(tema, fundo.Attribute("TemaMenu")!.Value);
                 Assert.NotNull(fundo.Attribute("FallbackColor"));
                 continue;
             }

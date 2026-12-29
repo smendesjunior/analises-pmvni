@@ -1,7 +1,9 @@
 """Exercita o despacho.html incorporado, com o Chromium do Edge e mensagens locais.
 Na raiz do Editor, execute python tests/despachos/editor_web.py (requer playwright).
 """
+from base64 import b64encode
 from pathlib import Path
+import re
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -531,6 +533,36 @@ class DespachoWeb(unittest.TestCase):
         })"""))
         self.page.locator("[data-revisao=revisar]").click()
         self.assertEqual(["revisar"], self.js("mensagens.map(m=>m.acao)"))
+
+    def test_menu_ia_desfoca_a_margem_da_folha_na_webview_transparente(self):
+        # Usar os mesmos fragmentos do hospedeiro. Capturar com fundo branco faria
+        # este teste passar mesmo se o alfa vazasse no limite do papel.
+        motor = (Path(__file__).parents[2] / "src/Pmvni.App/Interface/MotorInterface.cs").read_text("utf-8")
+        material = (Path(__file__).parents[2] / "src/Pmvni.App/Interface/DesfoqueDoFundo.cs").read_text("utf-8")
+        valores = dict(re.findall(r'const (?:int|string) (\w+) = "?([a-f0-9]+)"?;', material))
+        def trecho(nome):
+            bloco = motor.split(f'string {nome} = ', 1)[1].split('"""', 2)[1]
+            return re.sub(r'{{DesfoqueDoFundo\.(\w+)}}', lambda m: valores[m[1]], bloco)
+        self.page.emulate_media(color_scheme="dark", reduced_motion="reduce", forced_colors="none")
+        self.js("svg => document.body.insertAdjacentHTML('afterbegin',svg)", trecho("BaseDaAmostra"))
+        self.page.add_style_tag(content=trecho("VidroWeb"))
+        self.page.locator("#revisarComIa").click()
+        x = round(self.js("document.querySelector('.folha').getBoundingClientRect().right"))
+        y = round(self.js("document.querySelector('#popRevisaoIa button').getBoundingClientRect().bottom"))
+        menu = self.page.locator("#popRevisaoIa").bounding_box()
+        self.assertTrue(menu["x"] + 32 < x < menu["x"] + menu["width"] - 32)
+        faixa = self.page.screenshot(omit_background=True, clip=dict(x=x-32, y=y, width=65, height=1))
+        cores = self.js("""async bytes => {
+            const img = new Image();
+            img.src = 'data:image/png;base64,' + bytes;
+            await img.decode();
+            const ctx = document.createElement('canvas').getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            return [...ctx.getImageData(0, 0, 65, 1).data].filter((_, i) => i % 4 === 0);
+        }""", b64encode(faixa).decode("ascii"))
+        # A diferença precisa sobreviver ao vidro, distribuída por vários pixels.
+        self.assertGreater(cores[0] - cores[-1], 50)
+        self.assertLess(max(abs(a-b) for a, b in zip(cores, cores[1:])), 9)
 
     def test_menus_de_despacho_compartilham_material_rolagem_e_alto_contraste(self):
         self.js(self.dicas)

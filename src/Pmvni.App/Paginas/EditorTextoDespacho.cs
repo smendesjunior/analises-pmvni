@@ -140,7 +140,7 @@ internal sealed class EditorTextoDespacho
 
         iconeLista = new FontIcon { Glyph = Glifos.Lista, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(iconeLista, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var menuLista = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menuLista = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         menuLista.Items.Add(ItemLista("Lista com marcadores", MarkerType.Bullet));
         menuLista.Items.Add(ItemLista("Lista numerada", MarkerType.Arabic));
         menuLista.Items.Add(new MenuFlyoutSeparator());
@@ -743,7 +743,7 @@ internal sealed class EditorTextoDespacho
             grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         }
-        var fly = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var fly = new Flyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var quadros = new Border[Max, Max];
         var normal = (Brush)Application.Current.Resources["ControlFillColorDefaultBrush"];
         var marcado = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
@@ -1015,7 +1015,7 @@ internal sealed class EditorTextoDespacho
         var grade = new StackPanel { Spacing = 8 };
         grade.Children.Add(new TextBlock { Text = "Cor do marca-texto", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var fly = new Flyout { Content = grade, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var fly = new Flyout { ShouldConstrainToRootBounds = true, Content = grade, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var c in Cores)
         {
             var amostra = new Border

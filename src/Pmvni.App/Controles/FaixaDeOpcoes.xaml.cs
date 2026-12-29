@@ -72,7 +72,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             var presente = (CommandBar)sender;
             if (Descendente(presente, "OverflowPopup") is Microsoft.UI.Xaml.Controls.Primitives.Popup overflow)
             {
-                overflow.ShouldConstrainToRootBounds = false;
+                PartesDoMotor.ManterNaJanela(overflow);
                 if (aoAbrirPopup is not null) { overflow.Opened -= AoAbrir; overflow.Opened += AoAbrir; }
                 if (aoFecharPopup is not null) { overflow.Closed -= AoFechar; overflow.Closed += AoFechar; }
             }
@@ -197,7 +197,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     internal void AbrirMenuDespacho(FrameworkElement ancora, Windows.Foundation.Point posicao)
     {
         if (definicao is not { Modulo: Modulo.Despachos } f) return;
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         void Adicionar(IList<MenuFlyoutItemBase> destino, ComandoFaixa c)
         {
             // O menu compacto é temporário. Não substitua as referências que Habilitar usa na faixa.
@@ -716,7 +716,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Button b;
         if (c.Tipo == TipoComando.Menu && c.Itens is { Count: > 0 } itens)
         {
-            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+            var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
             menu.Opened += (_, _) => AoAbrirPopup?.Invoke();
             menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             foreach (var i in itens)
@@ -900,7 +900,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Dicas.Aplicar(b, dica);
         if (c.Tipo == TipoComando.Menu && c.Itens is { } itens)
         {
-            var menu = new MenuFlyout();
+            var menu = PartesDoMotor.CriarMenu();
             menu.Opened += (_, _) => AoAbrirPopup?.Invoke();
             menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             if (itens.Count == 0)

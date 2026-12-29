@@ -103,6 +103,25 @@ public class MovimentoTestes
     }
 
     [Fact]
+    public void botoes_observam_o_estado_nativo_e_as_abas_ouvem_o_clique_tratado()
+    {
+        var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        foreach (var estado in new[] { "IsPointerOver", "IsPressed" })
+        {
+            Assert.Contains($"RegisterPropertyChangedCallback(ButtonBase.{estado}Property, AoMudarEstado)", movimento);
+            Assert.Contains($"UnregisterPropertyChangedCallback(ButtonBase.{estado}Property,", movimento);
+        }
+        Assert.Contains("new PropertyMetadata(true, AoMudarAmpliacao)", movimento);
+        Assert.Contains("AplicarEscalaBotao(botao, botao.IsPressed, botao.IsPointerOver)", movimento);
+        Assert.Contains("animacao.InsertKeyFrame(.15f", movimento);
+        foreach (var evento in new[] { "PointerPressed", "PointerReleased" })
+        {
+            Assert.Contains($"aba.AddHandler(UIElement.{evento}Event, PonteiroAba, true)", movimento);
+            Assert.Contains($"aba.RemoveHandler(UIElement.{evento}Event, PonteiroAba)", movimento);
+        }
+    }
+
+    [Fact]
     public void pressao_e_revelacao_preservam_a_elevacao_xaml()
     {
         var motor = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));

@@ -36,7 +36,7 @@
                     AutomationProperties.Name="Opções da conexão">
                 <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
                 <Button.Flyout>
-                    <MenuFlyout>
+                    <MenuFlyout ShouldConstrainToRootBounds="True">
                         <MenuFlyoutItem Text="Editar conexão" Click="EditarPerfil">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind app:Glifos.Editar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>

@@ -298,7 +298,7 @@ public sealed partial class PaginaProcessos : UserControl
     {
         if (sender is not ListViewBase visao || Recipiente(e.OriginalSource as DependencyObject) is not { Content: ItemArquivo { Linha: { } linha } item } recipiente) return;
         visao.SelectedItem = item;
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         void Entrada(string texto, string glifo, AcaoArquivo acao, string? tecla = null)
         {
             var entrada = new MenuFlyoutItem { Text = texto, Icon = new FontIcon { Glyph = glifo, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };

@@ -302,8 +302,11 @@ public sealed record Preferencias
                     .Select(chave => (Chave: chave, Gmail: false)))
                 .Where(k => !k.Chave.StartsWith('\\') && k.Chave.Length > 0).DistinctBy(k => k.Chave, comparador)
                 .Select(k => Etiqueta.Desconhecida(contaId, k.Chave, daConta, ReferenciasEtiquetas, k.Gmail)))
+            // A chave anunciada pelo servidor pode reaparecer sem o nome após o filtro.
+            // Primeiro decida a representação, respeitando as renomeações do usuário.
+            .DistinctBy(e => e.Chave, comparador)
             .Where(e => gmail || e.Tipo != TipoEtiqueta.Categoria || !CategoriaPadrao(e))
-            .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);
+            .OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);
     }
 }
 

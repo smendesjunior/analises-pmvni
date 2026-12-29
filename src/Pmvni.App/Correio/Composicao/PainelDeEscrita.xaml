@@ -127,7 +127,7 @@
                     <Button x:Name="MaisFormato" Grid.Column="1" Style="{StaticResource AcaoDeFormato}"
                             ToolTipService.ToolTip="Mais opções de formatação" AutomationProperties.Name="Mais opções de formatação">
                         <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
-                        <Button.Flyout><MenuFlyout x:Name="MenuDeFormato"/></Button.Flyout>
+                        <Button.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuDeFormato"/></Button.Flyout>
                     </Button>
                 </Grid>
             </ContentControl>
@@ -205,7 +205,7 @@
                     <Button x:Name="MaisAcoes" Style="{StaticResource AcaoDiscreta}"
                             AutomationProperties.Name="Mais ações da mensagem" ToolTipService.ToolTip="Mais ações da mensagem">
                         <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
-                        <Button.Flyout><MenuFlyout x:Name="MenuDaMensagem"/></Button.Flyout>
+                        <Button.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuDaMensagem"/></Button.Flyout>
                     </Button>
                 </StackPanel>
             </ContentControl>

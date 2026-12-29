@@ -494,7 +494,7 @@
                     <TextBlock Text="Filtrar"/>
                   </StackPanel>
                   <DropDownButton.Flyout>
-                    <MenuFlyout>
+                    <MenuFlyout ShouldConstrainToRootBounds="True">
                       <RadioMenuFlyoutItem x:Name="FiltroTodas" Text="Todas as classificações" GroupName="Classificacao" IsChecked="True" Click="FiltrarDescobertas"/>
                       <RadioMenuFlyoutItem Text="Atende" Tag="ATENDE" GroupName="Classificacao" Click="FiltrarDescobertas"/>
                       <RadioMenuFlyoutItem Text="Não atende" Tag="NAO_ATENDE" GroupName="Classificacao" Click="FiltrarDescobertas"/>

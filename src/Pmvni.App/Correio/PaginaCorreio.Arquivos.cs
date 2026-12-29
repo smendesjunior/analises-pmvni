@@ -64,7 +64,7 @@ public sealed partial class PaginaCorreio
 
     internal void MenuAnexo(FrameworkElement elemento, Resumo m, AnexoRemoto a, RightTappedRoutedEventArgs? e = null)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         if (UsaVisor(a)) menu.Items.Add(Item("Abrir em aba", Glifos.Visualizar, () => AbrirAnexoAsync(m, a)));
         menu.Items.Add(Item("Salvar como…", Glifos.SalvarComo, () => SalvarAnexoAsync(m, a)));
         menu.Items.Add(Item("Salvar no processo", Glifos.Pasta, () => ProcessoAsync(m, [a])));

@@ -78,7 +78,7 @@ public sealed partial class PaginaAlvaras : UserControl
 
     void MostrarDocumentos(LinhaAlvara linha, Button botao)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         foreach (var relativo in linha.Arquivos)
         {
             var item = new MenuFlyoutItem { Text = "Alfresco · " + relativo };

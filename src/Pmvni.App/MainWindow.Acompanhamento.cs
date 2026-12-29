@@ -163,7 +163,7 @@ public sealed partial class MainWindow
         Ac.Lista.ContextRequested += (_, e) =>
         {
             if (LinhaEscolhida is not { } l || e.Handled) return;
-            var m = new MenuFlyout();
+            var m = PartesDoMotor.CriarMenu();
             MontarMenuDoProcesso(m, l);
             var alvo = Ac.Lista.ContainerFromItem(Ac.Lista.SelectedItem) as FrameworkElement ?? Ac.Lista;
             m.ShowAt(alvo);
@@ -967,7 +967,7 @@ public sealed partial class MainWindow
             if (origem is { } inicio && Math.Abs(inicio.X - ponto.X) >= 5 && alvo.Limites.Width > 0)
                 MoverColuna(inicio.Chave, alvo.Coluna);
         };
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         foreach (var (texto, alvo) in new[] { ("Mover para a esquerda", indice - 1), ("Mover para a direita", indice + 1) })
         {
             var item = new MenuFlyoutItem { Text = texto, IsEnabled = alvo >= 0 && alvo < ColunasVisiveis.Count };
@@ -1321,7 +1321,7 @@ public sealed partial class MainWindow
         mais.Click += (origem, _) =>
         {
             if (origem is not Button { Tag: LinhaAc atual } botao) return;
-            var menu = new MenuFlyout();
+            var menu = PartesDoMotor.CriarMenu();
             MontarMenuDoProcesso(menu, atual);
             menu.ShowAt(botao);
         };
@@ -1330,7 +1330,7 @@ public sealed partial class MainWindow
         g.ContextRequested += (origem, e) =>
         {
             if (origem is not Grid { Tag: LinhaAc atual } grade) return;
-            var menu = new MenuFlyout();
+            var menu = PartesDoMotor.CriarMenu();
             MontarMenuDoProcesso(menu, atual);
             if (e.TryGetPosition(grade, out var ponto)) menu.ShowAt(grade, new FlyoutShowOptions { Position = ponto });
             else menu.ShowAt(grade);

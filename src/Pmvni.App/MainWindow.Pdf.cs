@@ -263,7 +263,7 @@ public sealed partial class MainWindow
             if (processo && pasta is null) { StatusPdf.Text="Selecione o processo na página Processos."; MostrarLateralPdf(); return; }
             var arquivos = processo ? await Task.Run(() => Directory.EnumerateFiles(pasta!,"*.pdf",
                 new EnumerationOptions { RecurseSubdirectories=true, IgnoreInaccessible=true, AttributesToSkip=FileAttributes.ReparsePoint }).Take(300).ToList()) : preferenciasPdf.Recentes;
-            var menu = new MenuFlyout();
+            var menu = PartesDoMotor.CriarMenu();
             foreach (var arquivo in arquivos)
             {
                 var item = new MenuFlyoutItem { Text = processo ? Path.GetRelativePath(pasta!,arquivo) : arquivo };

@@ -333,6 +333,31 @@ public sealed partial class PainelDeEscrita
                 if (!atalho.CornerRadius.Equals(MotorInterface.Raio) || atalho.Height != MotorInterface.Altura)
                     throw new InvalidOperationException("Os atalhos de cópia ainda não têm a forma do botão ao abrir a janela.");
             painel.ConferirArcosDeEscrita();
+
+            // Mesmo compositor e mesmo cartão do RichEdit, agora com a camada de
+            // alta resolução montada. O PNG é a amostra local e não será enviado.
+            if (new FrameworkElement[] { painel.Remetente, painel.Para, painel.Cc, painel.Cco, painel.Assunto, painel.Corpo }
+                .Any(campo => campo.Shadow != null))
+                throw new InvalidOperationException("Um campo da nova mensagem ainda projeta sombra na folha.");
+            escrita.Edicao.Simples = false;
+            using var dadosCartao = imagem.AbrirLeitura();
+            var cartaoPng = await ArquivoDaMensagem.CopiarAsync(local.Cofre, dadosCartao, "assinatura.png",
+                imagem.Tipo, ArquivoDaMensagem.NovoCid(), null, ct);
+            escrita.Edicao.DefinirAssinatura(new("Equipe", "Equipe do laboratório"), cartaoPng);
+            await painel.editor.AplicarAssinaturaAsync(ct);
+            painel.UpdateLayout();
+            for (int i = 0; i < 40 && painel.PreviaCartao.Children.Count == 0; i++)
+                await Task.Delay(25, ct);
+            documento.GetText(TextGetOptions.None, out string textoComCartao);
+            if (textoComCartao.Split("Atenciosamente,").Length != 2 ||
+                painel.PreviaCartao.Children.Count != 1 || painel.PreviaCartao.Children[0] is not Image { Source: not null } ||
+                painel.PreviaCartao.IsHitTestVisible)
+                throw new InvalidOperationException("A prévia precisa de uma saudação e um único cartão no corpo da mensagem.");
+            escrita.Edicao.Corpo = painel.editor.Capturar();
+            using var mensagem = escrita.Edicao.Montar(rascunho: true);
+            if (!ArquivoDaMensagem.Referido(mensagem.HtmlBody, cartaoPng.Cid) ||
+                mensagem.HtmlBody?.Split("Atenciosamente,").Length != 2)
+                throw new InvalidOperationException("A prévia alterou a saudação ou a referência da imagem no rascunho.");
         }
         finally
         {

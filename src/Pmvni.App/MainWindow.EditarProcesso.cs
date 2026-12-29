@@ -851,7 +851,7 @@ public sealed partial class MainWindow
         var caixa = new TextBox { Text = texto, PlaceholderText = "dd/mm/aaaa", MaxLength = 12, Padding = MotorInterface.RecuoBuscaCurta };
         ToolTipService.SetToolTip(caixa, "Digite a data (05/11/2026, 5/11/26 ou \"hoje\") ou escolha no calendário. Apague para deixar em branco.");
         var calendario = new CalendarView { SelectionMode = CalendarViewSelectionMode.Single, Language = "pt-BR", FirstDayOfWeek = Windows.Globalization.DayOfWeek.Sunday };
-        var janela = new Flyout { Content = calendario, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var janela = new Flyout { ShouldConstrainToRootBounds = true, Content = calendario, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var botao = new Button
         {
             Content = new FontIcon { Glyph = Glifos.Ano, Style = Estilo("PmvniIconeAcao") }, Flyout = janela, Style = Estilo("PmvniComandoFaixa"),

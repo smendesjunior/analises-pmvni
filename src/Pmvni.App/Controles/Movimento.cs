@@ -6,8 +6,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
@@ -28,7 +28,7 @@ public static partial class Movimento
             new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
         public ScalarKeyFrameAnimation? OpacidadeMenu;
         public ScalarKeyFrameAnimation? OpacidadeConteudo;
-        public readonly Dictionary<(float Destino, int Ms), Vector3KeyFrameAnimation> Botoes = [];
+        public readonly Dictionary<(float Destino, int Ms, float Recuo), Vector3KeyFrameAnimation> Botoes = [];
         public readonly Dictionary<(float X, float Y, int Ms), Vector3KeyFrameAnimation> Entradas = [];
     }
 
@@ -93,7 +93,7 @@ public static partial class Movimento
     public static void SetPressao(DependencyObject o, bool valor) => o.SetValue(PressaoProperty, valor);
 
     public static readonly DependencyProperty AmpliarAoApontarProperty = DependencyProperty.RegisterAttached(
-        "AmpliarAoApontar", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarAmpliacao));
+        "AmpliarAoApontar", typeof(bool), typeof(Movimento), new PropertyMetadata(true, AoMudarAmpliacao));
     public static bool GetAmpliarAoApontar(DependencyObject o) => (bool)o.GetValue(AmpliarAoApontarProperty);
     public static void SetAmpliarAoApontar(DependencyObject o, bool valor) => o.SetValue(AmpliarAoApontarProperty, valor);
 
@@ -106,7 +106,6 @@ public static partial class Movimento
         public readonly Vector3 Escala = raiz.Scale;
         public Vector3KeyFrameAnimation? Animacao;
         public Vector2 Tamanho;
-        public bool MouseSobre;
         public float Destino = 1;
     }
     [ThreadStatic] static ConditionalWeakTable<FrameworkElement, EstadoEscala>? escalas;
@@ -121,42 +120,86 @@ public static partial class Movimento
     static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
         "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
 
+    static readonly DependencyProperty RegistroSobreProperty = DependencyProperty.RegisterAttached(
+        "RegistroSobre", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
+
     static void AoMudarPressao(DependencyObject o, DependencyPropertyChangedEventArgs e)
     {
+        if (o is SelectorBarItem aba)
+        {
+            LigarAba(aba, e.NewValue is true);
+            return;
+        }
         if (o is not ButtonBase botao) return;
-        // IsPressed acompanha também Espaço, cancelamento e perda da captura.
+        // Observe o estado já atualizado pelo controle. O modelo de uma barra pode
+        // tratar o evento de entrada antes de o botão receber PointerEntered.
         if (e.NewValue is true)
         {
-            if (botao.ReadLocalValue(AmpliarAoApontarProperty) == DependencyProperty.UnsetValue) SetAmpliarAoApontar(botao, true);
-            var registro = botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoPressionar);
-            botao.SetValue(RegistroProperty, registro);
+            PartesDoMotor.RealceImediato(botao);
+            botao.SetValue(RegistroProperty,
+                botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoMudarEstado));
+            botao.SetValue(RegistroSobreProperty,
+                botao.RegisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, AoMudarEstado));
+            if (botao.IsPointerOver || botao.IsPressed) EscalarBotao(botao);
         }
         else
         {
             botao.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (long)botao.GetValue(RegistroProperty));
+            botao.UnregisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, (long)botao.GetValue(RegistroSobreProperty));
             botao.ClearValue(RegistroProperty);
+            botao.ClearValue(RegistroSobreProperty);
             RestaurarEscala(botao);
         }
     }
 
-    // A maioria dos botões já destaca o fundo em PointerOver. Só os comandos
-    // que pedem realce de ícone precisam acompanhar a passagem do ponteiro.
-    static void AoMudarAmpliacao(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    // SelectorBarItem não deriva de ButtonBase. A aba trata o pressionamento
+    // para selecionar a página, portanto observe também os eventos já tratados.
+    static readonly PointerEventHandler PonteiroAba = AoApontarAba;
+    static void LigarAba(SelectorBarItem aba, bool ligar)
     {
-        if (o is not ButtonBase botao) return;
-        if (e.NewValue is true)
+        if (ligar)
         {
-            botao.PointerEntered += ApontarBotao;
-            botao.PointerExited += SairBotao;
-            botao.PointerCanceled += SairBotao;
+            aba.PointerEntered += AoApontarAba;
+            aba.PointerExited += AoSairDaAba;
+            aba.PointerCanceled += AoSairDaAba;
+            aba.AddHandler(UIElement.PointerPressedEvent, PonteiroAba, true);
+            aba.AddHandler(UIElement.PointerReleasedEvent, PonteiroAba, true);
         }
         else
         {
-            botao.PointerEntered -= ApontarBotao;
-            botao.PointerExited -= SairBotao;
-            botao.PointerCanceled -= SairBotao;
-            RestaurarEscala(botao);
+            aba.PointerEntered -= AoApontarAba;
+            aba.PointerExited -= AoSairDaAba;
+            aba.PointerCanceled -= AoSairDaAba;
+            aba.RemoveHandler(UIElement.PointerPressedEvent, PonteiroAba);
+            aba.RemoveHandler(UIElement.PointerReleasedEvent, PonteiroAba);
+            RestaurarEscala(aba);
         }
+    }
+
+    static void AoSairDaAba(object sender, PointerRoutedEventArgs args)
+    {
+        var aba = (SelectorBarItem)sender;
+        if (Permitido && aba.IsLoaded && aba.IsEnabled) AplicarEscalaBotao(aba, false, false);
+        else RestaurarEscala(aba);
+    }
+
+    static void AoApontarAba(object sender, PointerRoutedEventArgs args)
+    {
+        var aba = (SelectorBarItem)sender;
+        if (!Permitido || !aba.IsEnabled || !aba.IsLoaded || args.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse)
+        {
+            RestaurarEscala(aba);
+            return;
+        }
+        var ponto = args.GetCurrentPoint(aba);
+        var posicao = ponto.Position;
+        bool sobre = posicao.X >= 0 && posicao.Y >= 0 && posicao.X < aba.ActualWidth && posicao.Y < aba.ActualHeight;
+        AplicarEscalaBotao(aba, sobre && ponto.Properties.IsLeftButtonPressed, sobre);
+    }
+
+    static void AoMudarAmpliacao(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        if (o is ButtonBase { IsPointerOver: true } botao) EscalarBotao(botao);
     }
 
     static FrameworkElement? RaizDoModelo(FrameworkElement controle) =>
@@ -165,7 +208,7 @@ public static partial class Movimento
     static void RestaurarEscala(FrameworkElement botao)
     {
         if (!Escalas.Remove(botao, out var estado)) return;
-        if (botao is ButtonBase b)
+        if (botao is Control b)
         {
             b.SizeChanged -= RedimensionarBotao;
             b.IsEnabledChanged -= HabilitarBotao;
@@ -189,19 +232,6 @@ public static partial class Movimento
         erro is UnauthorizedAccessException or ObjectDisposedException ||
         erro.HResult == unchecked((int)0x80000013); // RO_E_CLOSED
 
-    static void ApontarBotao(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is ButtonBase b &&
-            e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
-            EscalarBotao(b, true);
-    }
-
-    static void SairBotao(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is ButtonBase b && e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
-            EscalarBotao(b, false);
-    }
-
     static void HabilitarBotao(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is false) LimparBotao(sender);
@@ -209,11 +239,11 @@ public static partial class Movimento
 
     static void RedimensionarBotao(object sender, SizeChangedEventArgs e)
     {
-        if (sender is ButtonBase botao && Escalas.TryGetValue(botao, out var estado))
+        if (sender is ButtonBase botao && Escalas.TryGetValue(botao, out _))
         {
             // O trilho pode expandir sob o ponteiro. Não estique a nova largura
             // com a escala que havia sido calculada para o ícone recolhido.
-            EscalarBotao(botao, estado.MouseSobre);
+            EscalarBotao(botao);
         }
     }
 
@@ -221,37 +251,40 @@ public static partial class Movimento
 
     static void LimparBotao(object sender)
     {
-        if (sender is ButtonBase b) RestaurarEscala(b);
+        if (sender is Control b) RestaurarEscala(b);
     }
 
-    static void AoPressionar(DependencyObject o, DependencyProperty propriedade)
+    static void AoMudarEstado(DependencyObject o, DependencyProperty propriedade)
     {
         // Soltar o botão não é o mesmo que tirar o mouse de cima dele.
         if (o is ButtonBase botao) EscalarBotao(botao);
     }
 
-    static void EscalarBotao(ButtonBase botao, bool? mouseSobre = null)
+    static void EscalarBotao(ButtonBase botao)
     {
         if (!Permitido || !botao.IsLoaded || !botao.IsEnabled || !GetPressao(botao))
         {
             RestaurarEscala(botao);
             return;
         }
-        bool mouse = mouseSobre ?? (Escalas.TryGetValue(botao, out var anterior) && anterior.MouseSobre);
-        AplicarEscalaBotao(botao, botao.IsPressed, mouse && botao.IsPointerOver);
+        AplicarEscalaBotao(botao, botao.IsPressed, botao.IsPointerOver);
     }
 
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
-    static bool AceitaEscala(ButtonBase botao) =>
+    static bool AceitaEscala(Control botao) =>
         botao is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
 
-    internal static bool AplicarEscalaBotao(ButtonBase elemento, bool pressionado, bool sobre)
+    internal static bool AplicarEscalaBotao(Control elemento, bool pressionado, bool sobre)
     {
         try
         {
             var raiz = RaizDoModelo(elemento);
+            // A faixa pode aplicar uma translação no conteúdo para centralizar
+            // o rótulo. Preserve esse alinhamento e use a camada externa livre.
+            if (raiz?.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
+                raiz = elemento;
             if (raiz is not { IsLoaded: true, ActualSize: { X: > 0, Y: > 0 } tamanho } ||
                 raiz.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
             {
@@ -276,7 +309,6 @@ public static partial class Movimento
                 elemento.IsEnabledChanged += HabilitarBotao;
                 elemento.Unloaded += DescarregarBotao;
             }
-            estado.MouseSobre = sobre;
             // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
             var lado = Math.Max(tamanho.X, tamanho.Y);
             var escala = pressionado ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
@@ -289,8 +321,11 @@ public static partial class Movimento
             }
             if (estado.Destino == escala) return true;
             // Inverta a partir do valor apresentado. A entrada tem um pequeno retorno.
-            var ms = pressionado ? Ritmo.Pressionar : ampliar ? Ritmo.Sobre : Ritmo.Soltar;
-            var animacao = EscalaDoBotao(estado.Escala, escala, ms);
+            // Um clique rápido pode começar e acabar entre dois quadros. Inclua
+            // a compressão na volta para que o clique ainda seja perceptível.
+            bool soltar = !pressionado && estado.Destino < 1;
+            var ms = pressionado ? Ritmo.Pressionar : ampliar || soltar ? Ritmo.SaltoBotao : Ritmo.Soltar;
+            var animacao = EscalaDoBotao(estado.Escala, escala, ms, soltar ? estado.Destino : 1);
             raiz.StartAnimation(animacao);
             estado.Animacao = animacao;
             estado.Destino = escala;
@@ -304,19 +339,21 @@ public static partial class Movimento
         }
     }
 
-    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, int ms)
+    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, int ms, float recuo)
     {
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var roteiros = RoteirosDe(compositor);
-        var chave = (escala, ms);
+        var chave = (escala, ms, recuo);
         if (original == Vector3.One && roteiros.Botoes.TryGetValue(chave, out var pronta)) return pronta;
         var animacao = compositor.CreateVector3KeyFrameAnimation();
         animacao.Target = nameof(UIElement.Scale);
         animacao.Duration = TimeSpan.FromMilliseconds(ms);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
+        if (recuo < 1)
+            animacao.InsertKeyFrame(.15f, original * new Vector3(recuo, recuo, 1), roteiros.Curva);
         if (escala > 1)
         {
-            float pico = 1 + (escala - 1) * 1.35f;
+            float pico = 1 + (escala - 1) * 1.75f;
             animacao.InsertKeyFrame(.62f, original * new Vector3(pico, pico, 1), roteiros.Curva);
         }
         animacao.InsertKeyFrame(1, original * new Vector3(escala, escala, 1), roteiros.Curva);

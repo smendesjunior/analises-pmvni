@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.4
+
+- Menus, submenus, listas suspensas e balões deixam passar mais cor do fundo e desfocam mais o texto atrás. A revisão com IA suaviza a divisão entre a folha e a margem.
+- Os botões da faixa e as abas reagem ao ponteiro e ao clique. O realce verde aparece de imediato, sem a passagem pelo cinza.
+- O novo e-mail exibe um único cartão nítido abaixo de “Atenciosamente,”, inclusive ao rolar o texto. O envio conserva a imagem original. As cinco categorias padrão do Thunderbird permanecem ocultas quando o servidor volta a anunciá-las.
+
 ## 9.3.3
 
 - Os menus e a revisão com IA usam o desfoque do painel do mapa. Os botões com texto voltaram a reagir ao ponteiro e ao clique.

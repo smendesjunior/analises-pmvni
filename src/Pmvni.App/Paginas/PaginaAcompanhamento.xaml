@@ -40,7 +40,7 @@
       <DropDownButton x:Name="BotaoExportar" x:FieldModifier="internal" AutomationProperties.Name="Exportar">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.SalvarComo}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Exportar"/></StackPanel>
         <DropDownButton.Flyout>
-          <MenuFlyout Placement="Bottom">
+          <MenuFlyout ShouldConstrainToRootBounds="True" Placement="Bottom">
             <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"
                 local:Dicas.Titulo="Abrir no Excel" local:Dicas.Descricao="Abre a planilha de acompanhamento no Excel.">
               <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
@@ -60,7 +60,7 @@
       <DropDownButton x:Name="BotaoFiltrar" x:FieldModifier="internal" AutomationProperties.Name="Filtrar">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock x:Name="TextoFiltrar" x:FieldModifier="internal" Text="Filtrar"/></StackPanel>
         <DropDownButton.Flyout>
-          <Flyout Placement="Bottom">
+          <Flyout ShouldConstrainToRootBounds="True" Placement="Bottom">
             <ScrollViewer MaxHeight="520" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
               <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Spacing="4" MinWidth="260"/>
             </ScrollViewer>
@@ -72,7 +72,7 @@
                       local:Dicas.Titulo="Colunas" local:Dicas.Descricao="Escolha as colunas que aparecem na tabela. Para mudar a largura, arraste a borda do título da coluna.">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock x:Name="TextoColunas" x:FieldModifier="internal" Text="Colunas"/></StackPanel>
         <DropDownButton.Flyout>
-          <MenuFlyout x:Name="MenuColunas" x:FieldModifier="internal" Placement="Bottom"/>
+          <MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuColunas" x:FieldModifier="internal" Placement="Bottom"/>
         </DropDownButton.Flyout>
       </DropDownButton>
         <ComboBox x:Name="CaixaAba" x:FieldModifier="internal" VerticalAlignment="Center" MinWidth="140" Visibility="Collapsed"
@@ -129,12 +129,12 @@
             <DropDownButton x:Name="StatusRapido" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status"
                             AutomationProperties.ItemStatus="{Binding Content, RelativeSource={RelativeSource Self}}" local:Dicas.Titulo="{Binding Content, RelativeSource={RelativeSource Self}}"
                             local:Dicas.Descricao="Filtra a tabela por um status da planilha.">
-              <DropDownButton.Flyout><MenuFlyout x:Name="MenuStatusRapido" x:FieldModifier="internal"/></DropDownButton.Flyout>
+              <DropDownButton.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuStatusRapido" x:FieldModifier="internal"/></DropDownButton.Flyout>
             </DropDownButton>
             <DropDownButton x:Name="Ordenacao" x:FieldModifier="internal" Content="Ordenar" AutomationProperties.Name="Ordenar processos"
                             AutomationProperties.ItemStatus="{Binding Content, RelativeSource={RelativeSource Self}}" local:Dicas.Titulo="{Binding Content, RelativeSource={RelativeSource Self}}"
                             local:Dicas.Descricao="Escolhe a coluna usada para ordenar a tabela.">
-              <DropDownButton.Flyout><MenuFlyout x:Name="MenuOrdenacao" x:FieldModifier="internal"/></DropDownButton.Flyout>
+              <DropDownButton.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuOrdenacao" x:FieldModifier="internal"/></DropDownButton.Flyout>
             </DropDownButton>
           </local:PainelQuebra>
         </local:LinhaComAcoes>

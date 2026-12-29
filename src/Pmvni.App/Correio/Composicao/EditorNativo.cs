@@ -1,8 +1,11 @@
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Pmvni.Correio;
 using Pmvni.Correio.Composicao;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -19,34 +22,58 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
     bool herdada;
     bool aplicandoAssinatura;
     Canvas? camada;
-    Image? previaPng;
+    ScrollViewer? rolagem;
     ITextRange? objeto;
-    string? cidPrevia;
     bool agendada;
+    // O RichEdit pode restaurar outro cartão ao desfazer a troca de remetente.
+    readonly Dictionary<string, Image> cartoes = [];
 
-    // O RichEdit mantém o objeto editável e o CID. Desenhe o PNG original diretamente
-    // na grade física, sem ampliar a rasterização intermediária de 96 dpi do RichEdit.
     internal void LigarPrevia(Canvas alvo)
     {
         camada = alvo;
+        caixa.CopyingToClipboard += (_, e) =>
+        {
+            // Apenas o cartão isolado precisa trocar o marcador pelo arquivo.
+            // As seleções de texto permanecem sob controle do RichEdit.
+            if (cartoes.Count == 0 || Cartao(Selecao)?.Tag is not ArquivoDaMensagem arquivo) return;
+            e.Handled = true;
+            try
+            {
+                using var leitura = arquivo.AbrirLeitura();
+                var original = new MemoryStream();
+                leitura.CopyTo(original);
+                original.Position = 0;
+                var dados = new DataPackage();
+                dados.SetBitmap(RandomAccessStreamReference.CreateFromStream(original.AsRandomAccessStream()));
+                Clipboard.SetContent(dados);
+            }
+            catch (Exception erro) when (erro is IOException or ObjectDisposedException or
+                UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            {
+                System.Diagnostics.Debug.WriteLine(erro.Message);
+            }
+        };
         caixa.TextChanged += (_, _) => AgendarPrevia();
         caixa.SelectionChanged += (_, _) => AgendarPrevia();
         alvo.SizeChanged += (_, _) => AgendarPrevia();
+        caixa.SizeChanged += (_, _) => AgendarPrevia();
         caixa.Loaded += (_, _) =>
         {
-            if (Rolagem(caixa) is { } barra)
-            {
-                barra.ViewChanged -= AoRolar;
-                barra.ViewChanged += AoRolar;
-            }
+            rolagem = Rolagem(caixa);
+            if (rolagem != null) rolagem.ViewChanged += AoRolar;
             AgendarPrevia();
+        };
+        caixa.Unloaded += (_, _) =>
+        {
+            if (rolagem != null) rolagem.ViewChanged -= AoRolar;
+            rolagem = null;
         };
 
         static ScrollViewer? Rolagem(DependencyObject pai)
         {
-            if (pai is ScrollViewer rolagem) return rolagem;
-            for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(pai); ++i)
-                if (Rolagem(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(pai, i)) is { } filho) return filho;
+            if (pai is ScrollViewer barra) return barra;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(pai); ++i)
+                if (Rolagem(VisualTreeHelper.GetChild(pai, i)) is { } filho) return filho;
             return null;
         }
     }
@@ -55,33 +82,68 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
 
     void AgendarPrevia()
     {
-        if (agendada || previaPng == null || camada == null) return;
-        agendada = caixa.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            agendada = false;
-            if (previaPng == null || camada == null) return;
-            previaPng.Visibility = Visibility.Collapsed;
-            if (!caixa.IsLoaded || objeto == null || caixa.XamlRoot == null) return;
-            try
-            {
-                objeto.GetText(TextGetOptions.UseObjectText, out string alt);
-                if (alt != cidPrevia || (Selecao.StartPosition < objeto.EndPosition && Selecao.EndPosition > objeto.StartPosition)) return;
-                objeto.GetRect(PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var r, out _);
-                if (Math.Abs(r.Width - previaPng.Width) > 2 || r.Height < previaPng.Height - 2) return;
-                objeto.GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline,
-                    PointOptions.Start | PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var baseLinha);
-                double dpi = caixa.XamlRoot.RasterizationScale;
-                double Pixel(double v) => Math.Round(v * dpi) / dpi;
-                var p = caixa.Padding;
-                camada.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(
-                    p.Left, p.Top, Math.Max(0, camada.ActualWidth - p.Left - p.Right), Math.Max(0, camada.ActualHeight - p.Top - p.Bottom)) };
-                Canvas.SetLeft(previaPng, Pixel(r.X));
-                Canvas.SetTop(previaPng, Pixel(baseLinha.Y - previaPng.Height));
-                previaPng.Visibility = Visibility.Visible;
-            }
-            catch (System.Runtime.InteropServices.COMException) { } // Objeto removido ou fora da área visível.
-        });
+        if (agendada || cartoes.Count == 0 || camada == null) return;
+        agendada = caixa.DispatcherQueue.TryEnqueue(PosicionarPrevia);
     }
+
+    Image? Cartao(ITextRange? intervalo)
+    {
+        if (intervalo == null || intervalo.EndPosition - intervalo.StartPosition != 1) return null;
+        intervalo.GetText(TextGetOptions.UseObjectText, out string alt);
+        return cartoes.GetValueOrDefault(alt);
+    }
+
+    Image? LocalizarCartao()
+    {
+        if (Cartao(objeto) is { } atual) return atual;
+        // Após desfazer/refazer, o intervalo TOM pode ter sido recolhido.
+        var busca = Documento.GetRange(0, 0);
+        while (busca.FindText("\uFFFC", TextConstants.MaxUnitCount, FindOptions.None) > 0)
+        {
+            if (Cartao(busca) is { } encontrado)
+            {
+                objeto = busca;
+                return encontrado;
+            }
+            busca.Collapse(false);
+        }
+        return null;
+    }
+
+    void PosicionarPrevia()
+    {
+        agendada = false;
+        if (camada == null || !caixa.IsLoaded || caixa.XamlRoot == null) return;
+        try
+        {
+            if (LocalizarCartao() is not { } imagem || objeto == null)
+            {
+                camada.Children.Clear();
+                return;
+            }
+            // TOM fornece coordenadas do conteúdo editável. A margem, a borda e o
+            // padding do RichEditBox ficam fora desse espaço, assim como a rolagem.
+            objeto.GetRect(PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var r, out _);
+            var p = caixa.Padding;
+            var b = caixa.BorderThickness;
+            var origem = caixa.TransformToVisual(camada).TransformPoint(new(p.Left + b.Left, p.Top + b.Top));
+            var largura = Math.Max(0, caixa.ActualWidth - p.Left - p.Right - b.Left - b.Right);
+            var altura = Math.Max(0, caixa.ActualHeight - p.Top - p.Bottom - b.Top - b.Bottom);
+            camada.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(origem.X, origem.Y, largura, altura) };
+            double dpi = caixa.XamlRoot.RasterizationScale;
+            double Pixel(double v) => Math.Round(v * dpi) / dpi;
+            Canvas.SetLeft(imagem, Pixel(origem.X + r.X - (rolagem?.HorizontalOffset ?? 0)));
+            Canvas.SetTop(imagem, Pixel(origem.Y + r.Y - (rolagem?.VerticalOffset ?? 0)));
+            imagem.Opacity = Selecao.StartPosition < objeto.EndPosition && Selecao.EndPosition > objeto.StartPosition ? .7 : 1;
+            if (camada.Children.Count != 1 || camada.Children[0] != imagem)
+            {
+                camada.Children.Clear();
+                camada.Children.Add(imagem);
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException) { camada.Children.Clear(); }
+    }
+
     readonly HashSet<string> imagensDosCartoes = [];
     string textoDaPrevia = "";
     int Fim => Math.Max(0, Documento.GetRange(0, 0).StoryLength - 1);
@@ -136,7 +198,6 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
             await edicao.PrepararImagensDaAssinaturaAsync(cofre, ct);
             ct.ThrowIfCancellationRequested();
             camada?.Children.Clear();
-            previaPng = null;
             objeto = null;
             assinatura = edicao.Assinatura;
             herdada = edicao.AssinaturaHerdada;
@@ -226,27 +287,30 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         {
             // A primeira carga acontece antes de o painel ganhar largura. Nesse
             // momento use a altura de referência completa, sem reduzir a imagem à miniatura.
-            // O RichEdit recebe todos os pixels, inclusive em monitores de alta densidade.
             double espaco = caixa.ActualWidth - caixa.Padding.Left - caixa.Padding.Right - 8;
             var medida = CartaoInstitucional.Medida(cartao.Largura, cartao.Altura, espaco);
-            await RandomAccessStream.CopyAsync(stream, png);
-            ct.ThrowIfCancellationRequested();
-            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-            png.Seek(0);
-            await bitmap.SetSourceAsync(png);
+            if (camada == null)
+            {
+                await RandomAccessStream.CopyAsync(stream, png);
+                ct.ThrowIfCancellationRequested();
+                Colocar(medida.Largura, medida.Altura);
+                return;
+            }
+
+            // Apenas a camada XAML desenha o original. O objeto transparente mantém
+            // a altura da linha, o cursor e o CID. O MIME usa o arquivo intacto do cofre.
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            var reserva = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, png);
+            reserva.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, 1, 1, 96, 96, new byte[4]);
+            await reserva.FlushAsync();
             ct.ThrowIfCancellationRequested();
             int posicao = (intervalo ?? Selecao).StartPosition;
             Colocar(medida.Largura, medida.Altura);
-            if (camada != null)
-            {
-                objeto = Documento.GetRange(posicao, posicao + 1);
-                cidPrevia = "cid:" + arquivo.Cid;
-                previaPng = new Image { Source = bitmap, Width = medida.Largura, Height = medida.Altura,
-                    Stretch = Microsoft.UI.Xaml.Media.Stretch.Fill, Visibility = Visibility.Collapsed };
-                camada.Children.Clear();
-                camada.Children.Add(previaPng);
-                AgendarPrevia();
-            }
+            objeto = Documento.GetRange(posicao, posicao + 1);
+            cartoes["cid:" + arquivo.Cid] = new Image { Source = bitmap, Tag = arquivo, Width = medida.Largura, Height = medida.Altura,
+                Stretch = Stretch.Fill, IsHitTestVisible = false };
+            AgendarPrevia();
             return;
         }
         var decoder = await BitmapDecoder.CreateAsync(stream);

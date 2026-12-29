@@ -708,7 +708,7 @@ public sealed partial class PaginaNovoRelatorio
         var linhas = filtroAchados is null ? achadosExibidos : achadosExibidos.Where(a => Classificacao(a) == filtroAchados).ToArray();
         var filtro = new DropDownButton { Content = BotaoConteudo(Glifos.Filtro, filtroAchados ?? "Filtrar") };
         AutomationProperties.SetName(filtro, "Filtrar descobertas");
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         foreach (var opcao in new string?[] { null }.Concat(achadosExibidos.Select(Classificacao).Distinct()))
         {
             var item = new RadioMenuFlyoutItem { Text = opcao ?? "Todas as classificações", GroupName = "Classificacao", IsChecked = opcao == filtroAchados };

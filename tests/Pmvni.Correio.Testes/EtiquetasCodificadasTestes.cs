@@ -36,6 +36,21 @@ public sealed class EtiquetasCodificadasTestes
         Assert.Empty(opcoes.Etiquetas);
     }
 
+    [Fact]
+    public void CategoriasPadraoNaoReaparecemNoCatalogoPorFlagsOuAnuncios()
+    {
+        string[] nomes = ["Importante", "Trabalho", "Pessoal", "Pendente", "Mais tarde"];
+        var padrao = nomes.Select((nome, i) => new Etiqueta("a", $"$label{i + 1}", nome, "#123456", TipoEtiqueta.Categoria)).ToArray();
+        var opcoes = new Preferencias { Etiquetas = padrao };
+        var mensagens = padrao.Select(e => Mensagem(e.Chave)).ToArray();
+        var anunciadas = padrao.Select(e => e.Chave.ToUpperInvariant()).ToArray();
+        Assert.Empty(opcoes.Catalogo("a", mensagens, anunciadas));
+        Assert.Equal(padrao[0].Chave, Assert.Single(mensagens[0].Etiquetas));
+        var alterada = padrao[0] with { Nome = "Projeto especial" };
+        opcoes = opcoes with { Etiquetas = [alterada, .. padrao.Skip(1)] };
+        Assert.Equal(alterada.Nome, Assert.Single(opcoes.Catalogo("a", mensagens, anunciadas)).Nome);
+    }
+
     [Theory]
     [InlineData("urgente")]
     [InlineData("$label1")]

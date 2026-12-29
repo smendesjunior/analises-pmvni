@@ -39,17 +39,6 @@
                       Background="{StaticResource PmvniFundoTransparente}" OverflowButtonVisibility="Auto">
             <CommandBar.Resources>
               <ResourceDictionary>
-                <ResourceDictionary.ThemeDictionaries>
-                  <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="AppBarButtonBackgroundPointerOver" Color="#385C49"/>
-                    <SolidColorBrush x:Key="AppBarToggleButtonBackgroundPointerOver" Color="#385C49"/>
-                  </ResourceDictionary>
-                  <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="AppBarButtonBackgroundPointerOver" Color="#D8EFE0"/>
-                    <SolidColorBrush x:Key="AppBarToggleButtonBackgroundPointerOver" Color="#D8EFE0"/>
-                  </ResourceDictionary>
-                  <ResourceDictionary x:Key="HighContrast"/>
-                </ResourceDictionary.ThemeDictionaries>
                 <!-- O motor fornece as mesmas medidas para esta barra e as janelas auxiliares. -->
                 <Style TargetType="AppBarButton" BasedOn="{StaticResource PmvniVarFaixaDeOpcoesAppBarButton}"/>
               </ResourceDictionary>

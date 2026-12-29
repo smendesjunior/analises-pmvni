@@ -8,8 +8,20 @@ namespace Pmvni.App;
 // antes da tinta e da textura do Windows. O conteúdo e o foco ficam acima dos dois.
 public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 {
-    // A tinta é aplicada depois do filtro, como no painel flutuante do mapa.
-    public Windows.UI.Color Tinta { get; set; }
+    // A tinta é aplicada depois do filtro. Menus deixam passar mais cor que o painel
+    // do mapa e dispersam a amostra sobre uma área maior, para não revelar letras.
+    internal const int RaioMenu = 29;
+    internal const int SaturacaoMenu = 145;
+    // RGBA compartilhado com os menus HTML do motor.
+    internal const string MenuClaro = "ffffff4c";
+    internal const string MenuEscuro = "10101073";
+    public Microsoft.UI.Xaml.ElementTheme TemaMenu { get; set; }
+
+    Windows.UI.Color CorMenu()
+    {
+        var rgba = Convert.ToUInt32(TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark ? MenuEscuro : MenuClaro, 16);
+        return Windows.UI.Color.FromArgb((byte)rgba, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+    }
     CompositionEffectFactory? fabrica;
     CompositionBackdropBrush? fundo;
 
@@ -23,18 +35,19 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             // A abertura de outra superfície não precisa recompilar o efeito.
             if (fabrica == null || fabrica.Compositor != compositor)
             {
+                bool menu = TemaMenu != Microsoft.UI.Xaml.ElementTheme.Default;
                 using var filtro = new GaussianBlurEffect
                 {
                     Source = new CompositionEffectSourceParameter("Fundo"),
-                    BlurAmount = 18,
+                    BlurAmount = menu ? RaioMenu : 18,
                     BorderMode = EffectBorderMode.Hard,
                     Optimization = EffectOptimization.Speed
                 };
-                if (Tinta.A == 0) fabrica = compositor.CreateEffectFactory(filtro);
+                if (!menu) fabrica = compositor.CreateEffectFactory(filtro);
                 else
                 {
-                    using var cores = new SaturationEffect { Source = filtro, Saturation = 1.2f };
-                    using var tinta = new ColorSourceEffect { Color = Tinta };
+                    using var cores = new SaturationEffect { Source = filtro, Saturation = SaturacaoMenu / 100f };
+                    using var tinta = new ColorSourceEffect { Color = CorMenu() };
                     using var vidro = new CompositeEffect { Sources = { cores, tinta } };
                     fabrica = compositor.CreateEffectFactory(vidro);
                 }

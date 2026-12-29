@@ -34,6 +34,32 @@ public static class PartesDoMotor
     public static void SetIntegrar(DependencyObject alvo, bool valor) => alvo.SetValue(IntegrarProperty, valor);
     static void AoCarregar(object sender, RoutedEventArgs _) => Aplicar((FrameworkElement)sender);
 
+    // O WinUI inclui uma BrushTransition de 83 ms no modelo dos botões, inclusive
+    // no fundo interno da faixa. Interpolar do branco transparente até o verde
+    // mostra cinza nos primeiros quadros. A escala tem sua própria animação.
+    internal static void RealceImediato(ButtonBase botao)
+    {
+        // Ao passar da barra para Mais comandos, o WinUI pode recriar o modelo.
+        bool montado = botao.IsLoaded;
+        botao.Loaded -= PrepararRealce;
+        botao.Loaded += PrepararRealce;
+        if (montado) PrepararRealce(botao, null);
+    }
+
+    static void PrepararRealce(object sender, RoutedEventArgs? _)
+    {
+        var botao = (ButtonBase)sender;
+        if (VisualTreeHelper.GetChildrenCount(botao) == 0) return;
+        var raiz = VisualTreeHelper.GetChild(botao, 0);
+        if (raiz is ContentPresenter conteudo) conteudo.BackgroundTransition = null;
+        if (raiz is not Grid grade) return;
+        grade.BackgroundTransition = null;
+        if (botao is not (AppBarButton or AppBarToggleButton)) return;
+        foreach (var filho in grade.Children)
+            if (filho is Border { Name: "AppBarButtonInnerBorder" or "AppBarToggleButtonInnerBorder" } fundo)
+                fundo.BackgroundTransition = null;
+    }
+
     // O WinUI publica o estilo do relógio apenas por tipo. Um estilo implícito novo
     // cairia no modelo antigo, sem a máscara que contrasta os algarismos na seleção.
     static void PreservarModeloDoRelogio(TimePickerFlyoutPresenter relogio)
@@ -75,6 +101,22 @@ public static class PartesDoMotor
             e.NewSize.Width > 0 && e.NewSize.Height > 0) Aplicar((FrameworkElement)sender);
     }
 
+    // A janela externa do WinUI separa o menu do fundo que o pincel precisa desfocar.
+    // O submenu acompanha o modo do pai. Configure antes da primeira abertura.
+    internal static MenuFlyout CriarMenu() => new() { ShouldConstrainToRootBounds = true };
+
+    internal static void ManterNaJanela(Popup popup)
+    {
+        if (popup.IsOpen || popup.ShouldConstrainToRootBounds) return;
+        try { popup.ShouldConstrainToRootBounds = true; }
+        catch (Exception erro) when (erro is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            // Uma parte reutilizada pode já ter aberto em janela própria. O WinUI
+            // impede a troca nesse caso. Preserve a lista e a navegação do controle.
+            System.Diagnostics.Debug.WriteLine(erro);
+        }
+    }
+
     static void Aplicar(FrameworkElement dono)
     {
         // Só na composição do modelo. Não atravessar o conteúdo do usuário ou percorrer itens de listas.
@@ -84,6 +126,11 @@ public static class PartesDoMotor
             for (int i = 0; i < total; i++)
             {
                 var filho = VisualTreeHelper.GetChild(pai, i);
+                // O ComboBox liga a janela externa ao aplicar o template, inclusive
+                // quando o XAML da parte não declara ShouldConstrainToRootBounds.
+                if (filho is Popup popup && (dono is ComboBox or AutoSuggestBox or NumberBox ||
+                    dono is CommandBar && popup.Name == "OverflowPopup"))
+                    ManterNaJanela(popup);
                 // O painel de seleção está em outra árvore visual. A raiz de Popup.Child
                 // recebe Loaded a cada abertura, inclusive quando o WinUI intercala um Canvas.
                 if (filho is Popup { Child: FrameworkElement painel } && dono is ComboBox or AutoSuggestBox)

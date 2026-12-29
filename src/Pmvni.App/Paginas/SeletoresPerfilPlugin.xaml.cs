@@ -102,7 +102,7 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
 
     static MenuFlyout Menu(Func<IEnumerable<(string Id, string Nome)>> opcoes, Func<string> ativo, Action<string> escolher)
     {
-        var menu = new MenuFlyout();
+        var menu = PartesDoMotor.CriarMenu();
         // Cada seletor tem seu grupo. Marcar o nível não desmarca o modelo.
         var grupo = Guid.NewGuid().ToString("N");
         menu.Opening += (_, _) =>

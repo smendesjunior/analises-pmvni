@@ -87,6 +87,29 @@ internal static class MotorInterface
     internal static CornerRadius RaioJanelaGrupo => Recurso<CornerRadius>("PmvniRaioJanelaGrupo");
     internal static CornerRadius TopoCartao => Recurso<CornerRadius>("PmvniRaioTopoCartao");
 
+    // No WebView transparente a faixa sem papel não tem pixels do Mica. Desfocar
+    // o alfa sozinho ainda deixa a borda original aparecer por baixo do menu.
+    // Complete só o alfa restante após o desfoque, inclusive perto das bordas.
+    const string BaseDaAmostra = """
+        <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
+          <filter id="pmvni-base-amostra" color-interpolation-filters="sRGB">
+            <feFlood style="flood-color:light-dark(#eff3f0,#192226)" result="base"/>
+            <feComposite in="SourceGraphic" in2="base" operator="over"/>
+          </filter>
+        </svg>
+        """;
+
+    static readonly string VidroWeb = $$"""
+        @supports (backdrop-filter:blur(1px)) {
+          @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
+            :root:has(#pmvni-base-amostra){--pmvni-base-amostra:url(#pmvni-base-amostra)}
+            :root{--pmvni-vidro:light-dark(#ffffff5f,#10101091);--pmvni-desfoque:blur(18px) saturate(120%) var(--pmvni-base-amostra,)}
+            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#{{DesfoqueDoFundo.MenuClaro}},#{{DesfoqueDoFundo.MenuEscuro}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
+            #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#101010,#ffffff)}
+          }
+        }
+        """;
+
     // Medidas das superfícies e das ações próprias dos visores, só em tela.
     static string ControlesHtml(string arquivo)
     {
@@ -122,20 +145,14 @@ internal static class MotorInterface
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
             @media (forced-colors:active){:root{--pmvni-sombra:none;--pmvni-vidro:Canvas}}
             """);
-        if (Movimento.TransparenciaPermitida)
-            css.Append("""
-                @supports (backdrop-filter:blur(1px)) {
-                  @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
-                    :root{--pmvni-vidro:light-dark(#ffffff5f,#10101091);--pmvni-desfoque:blur(18px) saturate(120%)}
-                  }
-                }
-                """);
+        if (Movimento.TransparenciaPermitida) css.Append(VidroWeb);
 
         // Só os itens de lista, segmentos e amostras diferem da ação comum.
         // O raio único também alcança essas variantes.
         switch (arquivo)
         {
             case "despacho.html":
+                css.Append("@media (forced-colors:none){:root,.popup,#lateral,#busca,dialog{--passa:light-dark(#d8efe0,#385c49)}}");
                 css.Append(".popup button,#navegacao button,#achadosTexto button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
                 css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;
@@ -182,30 +199,22 @@ internal static class MotorInterface
             $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
         css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
         if (Movimento.Permitido)
-            css += """
+            css += $$"""
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  /* O alvo do ponteiro e o contorno ficam parados. O retorno elástico
-                     atua só no glifo, sem deslocar listas, miniaturas ou a folha. */
-                  :where(button:enabled:not(#mesa *)) {
-                    --tempo-acao:var(--pmvni-soltar);
-                    transition-property:background-color,border-color,color;
-                    transition-duration:var(--tempo-acao);
-                    transition-timing-function:var(--pmvni-curva)
-                  }
-                  :where(button:enabled:not(#mesa *, .popup *, #revisarComIa)) > :is(svg,.glifo),
-                  :where(#openAside,#openEmpty,#run,#closeAside):enabled::before {
-                    pointer-events:none;
+                  /* A escala não refaz o layout. A cor assume o estado de destino já no primeiro quadro. */
+                  button:enabled:not(:where(#mesa *,[contenteditable=true] *)) {
                     transform-origin:center;
-                    scale:var(--escala-glifo,1);
-                    transition:scale var(--tempo-acao) var(--curva-glifo,cubic-bezier(.2,.85,.3,1.22))
+                    transition:scale {{Ritmo.Soltar}}ms cubic-bezier(.2,.85,.3,1.35)
                   }
                   @media (hover:hover) {
-                    :where(button:enabled:hover:not(#mesa *)) {
-                      --tempo-acao:var(--pmvni-sobre); --escala-glifo:1.04
+                    button:enabled:hover:not(:where(#mesa *,[contenteditable=true] *)) {
+                      scale:{{(1 + Ritmo.AmpliacaoMaxima).ToString(System.Globalization.CultureInfo.InvariantCulture)}};
+                      transition:scale {{Ritmo.SaltoBotao}}ms cubic-bezier(.22,.85,.35,1.65)
                     }
                   }
-                  :where(button:enabled:active:not(#mesa *)) {
-                    --tempo-acao:var(--pmvni-pressionar); --escala-glifo:.94; --curva-glifo:var(--pmvni-curva)
+                  button:enabled:active:not(:where(#mesa *,[contenteditable=true] *)) {
+                    scale:{{(1 - Ritmo.RecuoMaximo).ToString(System.Globalization.CultureInfo.InvariantCulture)}};
+                    transition:scale var(--pmvni-pressionar) var(--pmvni-curva)
                   }
                 }
                 """;
@@ -220,6 +229,8 @@ internal static class MotorInterface
         css += ControlesHtml(arquivo);
         var inicio = html.IndexOf("</style>", StringComparison.OrdinalIgnoreCase);
         if (inicio < 0) throw new InvalidDataException($"Faltam os estilos de {arquivo}.");
+        if (arquivo is "despacho.html" or "pdf.html")
+            html = html.Insert(inicio + "</style>".Length, BaseDaAmostra);
         return Encoding.UTF8.GetBytes(html.Insert(inicio, css));
     }
 }
@@ -227,7 +238,7 @@ internal static class MotorInterface
 /// <summary>Milissegundos de interface. O tempo das operações vem dos próprios serviços.</summary>
 internal static class Ritmo
 {
-    internal const int Pressionar = 90, Soltar = 165, Sobre = 135;
+    internal const int Pressionar = 90, Soltar = 165, Sobre = 135, SaltoBotao = 210;
     internal const int Menu = 210, Revelar = 155, Glifo = 135, Dica = 140;
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
