@@ -136,6 +136,7 @@ public sealed partial class CartaoEmail : UserControl
             ToolTipService.SetToolTip(Autor, m.De + "\n" + m.Assunto);
             AutomationProperties.SetHelpText(Autor, m.Assunto);
             Direcao.Text = Visual.Direcao;
+            Direcao.Style = (Style)Application.Current.Resources[Visual.Saida ? "PmvniTextoSeloSucesso" : "PmvniSecondaryTextStyle"];
             Para.Text = "Para " + m.Para + (m.Cc.Length > 0 ? "  ·  Cc " + m.Cc : "");
             ToolTipService.SetToolTip(Para, Para.Text);
             Horario.Text = m.Data.ToLocalTime().ToString("HH:mm");

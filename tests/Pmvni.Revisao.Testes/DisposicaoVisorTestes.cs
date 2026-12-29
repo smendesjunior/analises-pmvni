@@ -49,7 +49,7 @@ public class DisposicaoVisorTestes
         Assert.False((d with { Altura = 361 }).RodapeFixo);
         Assert.Equal(216, d.LarguraPainel);
         Assert.Equal(188, (d with { Altura = 350 }).LarguraPainel);
-        Assert.Equal(264, (d with { FichaAberta = false }).LarguraPainel);
+        Assert.Equal(336, (d with { FichaAberta = false }).LarguraPainel);
     }
     [Fact]
     public void os_paineis_se_ajustam_ao_espaco_sem_perder_a_preferencia()

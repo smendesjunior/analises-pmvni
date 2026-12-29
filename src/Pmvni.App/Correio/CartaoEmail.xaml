@@ -34,9 +34,9 @@
             </ResourceDictionary>
             <ResourceDictionary x:Key="Dark">
               <SolidColorBrush x:Key="FundoRecebida" Color="#203550"/>
-              <SolidColorBrush x:Key="FundoEnviada" Color="#154531"/>
+              <SolidColorBrush x:Key="FundoEnviada" Color="#383838"/>
               <SolidColorBrush x:Key="BordaRecebida" Color="#405E80"/>
-              <SolidColorBrush x:Key="BordaEnviada" Color="#337356"/>
+              <SolidColorBrush x:Key="BordaEnviada" Color="#585858"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
               <SolidColorBrush x:Key="FundoRecebida" Color="{ThemeResource SystemColorWindowColor}"/>

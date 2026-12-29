@@ -660,16 +660,24 @@ public sealed partial class MainWindow
             var largura = comando.ActualWidth;
             var altura = comando.ActualHeight;
             var id = comando.Tag ?? comando.Name;
-            if (!Movimento.GetAmpliarAoApontar(comando) || !Movimento.GetPressao(comando))
-                throw new InvalidOperationException($"O comando {id} perdeu o realce.");
             var marcado = comando is AppBarToggleButton { IsChecked: true };
+            var compacto = comando switch
+            {
+                AppBarButton b => b.LabelPosition == CommandBarLabelPosition.Collapsed,
+                AppBarToggleButton b => b.LabelPosition == CommandBarLabelPosition.Collapsed,
+                _ => largura <= altura * 1.5,
+            };
+            if ((compacto && !Movimento.GetAmpliarAoApontar(comando)) || !Movimento.GetPressao(comando))
+                throw new InvalidOperationException($"O comando {id} perdeu o realce (compacto={compacto}, pressão={Movimento.GetPressao(comando)}, ampliação={Movimento.GetAmpliarAoApontar(comando)}).");
             void Estado(string nome, bool pressionado, bool sobre)
             {
                 VisualStateManager.GoToState(comando, nome, false);
                 if (!Movimento.AplicarEscalaBotao(comando, pressionado, sobre))
                     throw new InvalidOperationException($"Não animou {id} em {nome} ({largura} x {altura}).");
                 var escala = Movimento.EscalaDestino(comando);
-                if ((pressionado ? escala >= 1 : sobre ? escala <= 1 || (escala - 1) * largura > Ritmo.PicoBordas : escala != 1)
+                if ((pressionado ? escala >= 1 : sobre && compacto
+                        ? escala <= 1 || escala > 1 + Ritmo.AmpliacaoMaxima || (escala - 1) * largura > Ritmo.AmpliacaoBordas + .01
+                        : escala != 1)
                     || largura != comando.ActualWidth || altura != comando.ActualHeight)
                     throw new InvalidOperationException($"Escala ou medida incorreta em {id} no estado {nome}.");
             }

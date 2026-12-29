@@ -51,7 +51,6 @@ public static partial class Movimento
         readonly HashSet<FrameworkElement> montados = [];
         readonly Microsoft.UI.Dispatching.DispatcherQueue fila;
         readonly BrushTransition cor = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) };
-        readonly Vector3Transition elevacao = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Elevacao) };
         bool ativo = Permitido;
 
         public FundosAtivos(Microsoft.UI.Dispatching.DispatcherQueue fila)
@@ -98,14 +97,12 @@ public static partial class Movimento
 
         void Configurar(FrameworkElement alvo, bool animar)
         {
+            // Os itens usam o modelo nativo. Só interpolar o fundo se a raiz
+            // der suporte a isso, sem animar a posição dos rótulos.
+            if (alvo is Control && RaizDoModelo(alvo) is { } raiz) alvo = raiz;
             var fundo = animar ? cor : null;
             if (alvo is Border borda) borda.BackgroundTransition = fundo;
-            else if (alvo is Grid grade)
-            {
-                grade.BackgroundTransition = fundo;
-                if (grade.Shadow is ThemeShadow)
-                    grade.TranslationTransition = animar ? elevacao : null;
-            }
+            else if (alvo is Grid grade) grade.BackgroundTransition = fundo;
         }
     }
 }

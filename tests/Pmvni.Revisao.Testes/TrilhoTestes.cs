@@ -91,6 +91,36 @@ public class TrilhoTestes
     }
 
     [Fact]
+    public void rodapes_de_zoom_mantem_o_mesmo_recuo_das_pilulas_nos_dois_eixos()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var janela = XDocument.Load(Path.Combine(app, "MainWindow.xaml"));
+        XElement Elemento(string id) => janela.Descendants().Single(e => (string?)e.Attribute(X + "Name") == id);
+        var moldura = Elemento("MolduraBarras");
+        var colunas = Elemento("Raiz").Attribute("ColumnDefinitions")!.Value.Split(',');
+        var margem = moldura.Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        var basePagina = int.Parse(Elemento("AreaPaginas").Attribute("Margin")!.Value.Split(',')[3]) - margem[3];
+        var formas = XDocument.Load(Path.Combine(app, "Interface", "FormasDoMotor.xaml"));
+        var raio = (int)formas.Root!.Elements().Single(e => (string?)e.Attribute(X + "Key") == "PmvniRaioBotaoPadrao");
+        var recuo = int.Parse(Medida(app, moldura, "CornerRadius")) - raio;
+        Assert.True(recuo > basePagina);
+        foreach (var pagina in new[] { "PaginaRelatorios", "PaginaNovoDespacho", "PaginaLegislacao" })
+        {
+            var arquivo = XDocument.Load(Path.Combine(app, "Paginas", pagina + ".xaml"));
+            var barra = arquivo.Descendants().Single(e => (string?)e.Attribute("Padding") == "{StaticResource PmvniRecuoRodapeZoom}");
+            var lados = Medida(app, barra, "Padding").Split(',').Select(int.Parse).ToArray();
+            var adicional = pagina == "PaginaNovoDespacho"
+                ? int.Parse(arquivo.Root!.Elements().Single().Attribute("Padding")!.Value.Split(',')[0]) +
+                  int.Parse(barra.Attribute("Margin")!.Value.Split(',')[0])
+                : 0;
+            Assert.Equal(recuo, int.Parse(colunas[1]) - margem[0] + adicional + lados[0]);
+            Assert.Equal(recuo, int.Parse(colunas[3]) - margem[2] + lados[2]);
+            Assert.Equal(recuo, basePagina + lados[3]);
+            Assert.Equal(recuo, int.Parse(Medida(app, barra, "BorderThickness").Split(',')[1]) + lados[1]);
+        }
+    }
+
+    [Fact]
     public void selo_e_botao_de_dica_seguem_os_dois_arcos_da_faixa()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");

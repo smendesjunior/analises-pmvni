@@ -106,7 +106,7 @@
                               HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="396" Spacing="8" Padding="6">
                         <FontIcon Glyph="{x:Bind app:Glifos.Comentario, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo30}"
-                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw"/>
+                                  Foreground="{ThemeResource PmvniTonalTexto}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock x:Name="Orientacao" TextWrapping="Wrap" TextAlignment="Center"
                                    Style="{StaticResource PmvniTextoForte}"/>
                         <TextBlock x:Name="Explicacao" TextWrapping="Wrap" TextAlignment="Center"

@@ -73,14 +73,13 @@ public sealed partial class PaginaCorreio
         // Um único ponto de mudança para cabeçalho e linhas, inclusive nas
         // escalas fracionárias. Atualize só os contêineres já materializados.
         bool espera = ListaDeEspera;
-        if (ColunasMensagens.Visibility == Ver(exibir) && OrdenarEspera.Visibility == Ver(espera)) return;
+        if (ColunasMensagens.Visibility == Ver(exibir) && ColunaContato.Text == (espera ? "Contato" : "De")) return;
         ColunasMensagens.Visibility = Ver(exibir);
-        OrdenarEspera.Visibility = Ver(espera);
         ColunaContato.Text = espera ? "Contato" : "De";
         ColunaData.Text = espera ? "Data" : "Recebido";
         AutomationProperties.SetName(OrdenarContato, espera ? "Ordenar por contato" : "Ordenar por remetente");
         AutomationProperties.SetName(OrdenarData, espera ? "Ordenar por data da mensagem" : "Ordenar por data de recebimento");
-        LargurasDaLista(TitulosMensagens, true, espera);
+        LargurasDaLista(TitulosMensagens, true);
         if (Lista.ItemsPanelRoot is not Panel painel) return;
         foreach (var item in painel.Children.OfType<ListViewItem>())
             if (item.Content is LinhaMensagemEmail linha && item.ContentTemplateRoot is Grid raizLinha &&
@@ -97,20 +96,38 @@ public sealed partial class PaginaCorreio
             DistribuirResultado(dados, linha);
     }
 
-    readonly record struct DisposicaoLinhaEmail(bool Larga, bool Complemento, (int Numero, int Ano)? Processo,
-        bool Acompanhamento, bool Vencido, bool Prazo);
+    readonly record struct DisposicaoLinhaEmail(bool Larga, bool Estreita, (int Numero, int Ano)? Processo,
+        bool NaoLida, int? Dias, bool Prazo);
 
-    // Cabeçalho e linhas compartilham as larguras e os recuos. Fora das
-    // pendências a data usa também a coluna recolhida e seu espaçamento.
-    static void LargurasDaLista(Grid grade, bool larga, bool acompanhamento)
+    // Cabeçalho e linhas reservam a mesma largura para os dias e a data.
+    // Mesmo sem etiquetas ou espera, a prévia termina na coluna do assunto.
+    static void LargurasDaLista(Grid grade, bool larga)
     {
         var colunas = grade.ColumnDefinitions;
-        colunas[0].Width = new(larga ? acompanhamento ? 28 : 24 : 1, GridUnitType.Star);
-        colunas[1].Width = larga ? new(48, GridUnitType.Star) : GridLength.Auto;
-        colunas[2].Width = larga ? new(acompanhamento ? 24 : 28, GridUnitType.Star) : new(0);
-        colunas[3].Width = new(larga && acompanhamento ? 134 : 0);
-        colunas[4].Width = new(larga ? acompanhamento ? 148 : 122 : 0);
-        grade.ColumnSpacing = larga ? 14 : 0;
+        colunas[0].Width = new(larga ? 27 : 1, GridUnitType.Star);
+        colunas[1].Width = larga ? new(50, GridUnitType.Star) : GridLength.Auto;
+        colunas[2].Width = larga ? new(23, GridUnitType.Star) : new(0);
+        colunas[3].Width = new(larga ? 136 : 0);
+        colunas[4].Width = new(larga ? 148 : 0);
+        grade.ColumnSpacing = larga ? 12 : 0;
+    }
+
+    void TemaSeloDias(FrameworkElement sender, object? args)
+    {
+        if (sender is Border { Child: TextBlock texto } selo)
+        {
+            if (selo.Tag is int dias && janela is MainWindow principal &&
+                principal.CoresDosDiasSemResposta(dias, selo.ActualTheme) is { } cores)
+            {
+                selo.Background = cores.Fundo;
+                texto.Foreground = cores.Texto;
+            }
+            else
+            {
+                selo.ClearValue(Border.BackgroundProperty);
+                texto.ClearValue(TextBlock.ForegroundProperty);
+            }
+        }
     }
 
     // Reutiliza a mesma árvore e os mesmos comandos da lista virtualizada em ambas
@@ -118,18 +135,30 @@ public sealed partial class PaginaCorreio
     void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
     {
         bool larga = ColunasMensagens.Visibility == Visibility.Visible;
-        bool complemento = item.MostrarComplemento == Visibility.Visible;
-        bool acompanhamento = ListaDeEspera;
-        var estado = new DisposicaoLinhaEmail(larga, complemento, item.ProcessoDaLista, acompanhamento,
-            item.PrazoVencido, item.MostrarPrazo == Visibility.Visible);
+        bool estreita = !larga && dados.ActualWidth is > 0 and < 260;
+        var estado = new DisposicaoLinhaEmail(larga, estreita, item.ProcessoDaLista, item.TemNaoLidas,
+            item.Espera?.Dias, item.MostrarPrazo == Visibility.Visible);
         var anterior = dados.Tag as DisposicaoLinhaEmail?;
         if (anterior == estado) return;
         dados.Tag = estado;
         if (anterior?.Processo != estado.Processo)
             PreencherProtocolo((Grid)dados.FindName("ProtocoloNaLista"), estado.Processo);
+        if (anterior?.NaoLida != estado.NaoLida)
+        {
+            var estilo = (Style)Resources[estado.NaoLida ? "MensagemNaoLidaEmail" : "MensagemLidaEmail"];
+            ((TextBlock)dados.FindName("AutorNaLista")).Style = estilo;
+            ((TextBlock)dados.FindName("AssuntoNaLista")).Style = estilo;
+        }
+        if (anterior == null || anterior.Value.Dias != estado.Dias)
+        {
+            var selo = (Border)dados.FindName("SeloDias");
+            selo.Tag = estado.Dias;
+            TemaSeloDias(selo, null);
+        }
+        if (anterior is { } ultima && ultima.Larga == larga && ultima.Estreita == estreita && ultima.Prazo == estado.Prazo) return;
         // O modelo é estável, inclusive durante a reciclagem do ListView.
         // Nunca retirar colunas da árvore visual enquanto o WinUI mede as linhas.
-        LargurasDaLista(dados, larga, acompanhamento);
+        LargurasDaLista(dados, larga);
         void Posicionar(string nome, int original, int coluna, int linha, int altura)
         {
             var elemento = (FrameworkElement)dados.FindName(nome);
@@ -138,42 +167,35 @@ public sealed partial class PaginaCorreio
             Grid.SetColumnSpan(elemento, larga ? 1 : 2);
             Grid.SetRowSpan(elemento, larga ? altura : 1);
         }
-        // Com espaço para colunas, a prévia cede a primeira ao selo e à conta.
-        // Na lista estreita, cada item visível ocupa uma linha de altura automática.
-        bool selo = estado.Processo.HasValue;
-        int linhasLargas = complemento && selo ? 3 : 2;
-        Posicionar("ProtocoloNaLista", 1, 0, 1, 1);
-        Posicionar("TituloDaLinha", 2, 1, 0, 1);
-        Posicionar("PreviaNaLista", 3, complemento || selo ? 1 : 0, 1, linhasLargas - 1);
-        Posicionar("ContaDaLinha", 6, 0, selo ? 2 : 1, 1);
-        Posicionar("EtiquetasDaLinha", 7, 2, 0, 1);
-        Posicionar("EsperaNaLista", 4, 3, 0, linhasLargas);
-        Posicionar("PrazoNaLista", 5, 4, 1, linhasLargas - 1);
+        Posicionar("DetalhesContato", 1, 0, 1, 1);
+        Posicionar("AssuntoEPrevia", 2, 1, 0, 2);
+        Posicionar("EtiquetasDaLinha", 3, 2, 0, 2);
+        Posicionar("EsperaNaLista", 4, 3, 0, 2);
+        Posicionar("PrazoNaLista", 5, 4, 1, 1);
         var espera = (StackPanel)dados.FindName("EsperaNaLista");
-        espera.Orientation = larga ? Orientation.Vertical : Orientation.Horizontal;
+        espera.Orientation = larga || estreita ? Orientation.Vertical : Orientation.Horizontal;
         espera.Spacing = larga ? 2 : 6;
         espera.Margin = larga ? new(0) : new(0, 3, 0, 3);
         ((TextBlock)dados.FindName("RotuloSemResposta")).Visibility = Ver(!larga);
-        ((Border)dados.FindName("SeloDias")).Style = (Style)Application.Current.Resources[
-            estado.Vencido ? "PmvniSeloStatusAtencaoStyle" : "PmvniSeloPesquisa"];
         var prazo = (TextBlock)dados.FindName("PrazoNaLista");
         prazo.HorizontalAlignment = larga ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         prazo.Margin = larga ? new(0, 0, 27, 0) : new(0);
         var acoes = (StackPanel)dados.FindName("AcoesDaLinha");
         acoes.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetRowSpan(acoes, larga && !estado.Prazo ? linhasLargas : 1);
-        Grid.SetColumn(acoes, larga ? acompanhamento ? 4 : 3 : 1);
-        Grid.SetColumnSpan(acoes, larga && !acompanhamento ? 2 : 1);
+        Grid.SetRow(acoes, estreita ? 6 : 0);
+        Grid.SetRowSpan(acoes, larga && !estado.Prazo ? 2 : 1);
+        Grid.SetColumn(acoes, larga ? 4 : estreita ? 0 : 1);
+        Grid.SetColumnSpan(acoes, estreita ? 2 : 1);
         var autor = (TextBlock)dados.FindName("AutorNaLista");
-        autor.Margin = larga ? new(0) : new(0, 0, 6, 0);
+        autor.Margin = larga || estreita ? new(0) : new(0, 0, 6, 0);
+        autor.TextWrapping = TextWrapping.Wrap;
+        autor.MaxLines = 2;
         var etiquetas = (Grid)dados.FindName("EtiquetasDaLinha");
         etiquetas.VerticalAlignment = larga ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         var assunto = (TextBlock)dados.FindName("AssuntoNaLista");
-        assunto.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        assunto.MaxLines = larga ? 2 : 1;
+        assunto.TextWrapping = TextWrapping.Wrap;
+        assunto.MaxLines = 2;
         var previa = (TextBlock)dados.FindName("PreviaNaLista");
-        Grid.SetColumnSpan(previa, larga && !complemento && !selo ? 3 : 2);
-        previa.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        previa.MaxLines = larga ? 2 : 1;
+        previa.MaxLines = larga ? 3 : 2;
     }
 }

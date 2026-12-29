@@ -47,12 +47,12 @@
             </LinearGradientBrush>
             <SolidColorBrush x:Key="VoceSabiaBorda" Color="#29FFFFFF"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#4D3F7A57" Offset="0"/>
-              <GradientStop Color="#33285C3F" Offset="1"/>
+              <GradientStop Color="#21FFFFFF" Offset="0"/>
+              <GradientStop Color="#12FFFFFF" Offset="1"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8070C493"/>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#32FFFFFF"/>
             <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF8FD9AE"/>
-            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFD3F0DE"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFF5F5F5"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="HighContrast">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>

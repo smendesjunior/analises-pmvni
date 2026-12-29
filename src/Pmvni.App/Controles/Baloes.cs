@@ -35,7 +35,8 @@ internal sealed class Baloes
     Baloes()
     {
         espera.Tick += (_, _) => Exibir();
-        cartao.Loaded += (_, _) => Movimento.Dica(cartao, PopupAtivo.DesiredPlacement == PopupPlacementMode.Right);
+        cartao.Margin = new Thickness(8);
+        cartao.Loaded += (_, _) => Movimento.Dica(cartao);
         popupFlutuante.Opened += (_, _) => PrepararJanelaFlutuante();
     }
 
@@ -201,8 +202,7 @@ internal sealed class Baloes
         var dica = dicaPendente ?? Conteudo(botao);
         if (dica is null) { Ocultar(); return; }
         var lateral = botao is MenuFlyoutItemBase || NoTrilho(botao) is not null;
-        cartao.Margin = new Thickness(8);
-        cartao.RequestedTheme = botao.ActualTheme;
+        if (cartao.RequestedTheme != botao.ActualTheme) cartao.RequestedTheme = botao.ActualTheme;
         ((TextBlock)cartao.FindName("Titulo")).Text = dica.Titulo;
         ((TextBlock)cartao.FindName("Descricao")).Text = dica.Descricao;
         var motivo = (TextBlock)cartao.FindName("Motivo");
@@ -234,7 +234,7 @@ internal sealed class Baloes
         var ativo = PopupAtivo;
         var outro = flutuante ? popup : popupFlutuante;
         if (outro.IsOpen) outro.IsOpen = false;
-        outro.PlacementTarget = null;
+        if (outro.PlacementTarget is not null) outro.PlacementTarget = null;
         if (outro.Child is not null) outro.Child = null;
         if (ativo.XamlRoot != raiz) ativo.XamlRoot = raiz;
         ativo.Child ??= cartao;
@@ -301,10 +301,11 @@ internal sealed class Baloes
         botao.PointerExited -= AoSair;
         botao.LostFocus -= AoPerderFoco;
         botao.Unloaded -= AoPerderFoco;
-        popup.IsOpen = false;
-        popup.PlacementTarget = null;
-        popupFlutuante.IsOpen = false;
-        popupFlutuante.PlacementTarget = null;
+        // Na passagem rápida só havia uma espera. Não reposicionar nem fechar
+        // janelas que não chegaram a ser apresentadas.
+        var ativo = PopupAtivo;
+        if (ativo.IsOpen) ativo.IsOpen = false;
+        if (ativo.PlacementTarget is not null) ativo.PlacementTarget = null;
         visiveisAntesDeAbrir = null;
         usandoFlutuante = false;
         if (dicaNativa is not null && ToolTipService.GetToolTip(botao) is null)
@@ -318,8 +319,7 @@ internal sealed class Baloes
         // Mantém o alvo até PointerExited para não reabrir ao mover do ícone ao texto durante o clique.
         // Não consumir o evento nem tocar no foco ou na captura do botão.
         b.espera.Stop();
-        b.popup.IsOpen = false;
-        b.popupFlutuante.IsOpen = false;
+        if (b.PopupAtivo.IsOpen) b.PopupAtivo.IsOpen = false;
         b.porTeclado = false;
     }
 

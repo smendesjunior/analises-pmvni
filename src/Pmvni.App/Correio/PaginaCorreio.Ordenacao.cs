@@ -55,7 +55,8 @@ public sealed partial class PaginaCorreio
         bool temNaoLidos = resultado.FirstOrDefault()?.TemNaoLidas == true;
         foreach (var linha in resultado)
         {
-            var periodo = porEspera ? linha.Espera is { } tempo ? FaixaDeData(tempo.Desde.LocalDateTime.Date, hoje) : "Prazos manuais" :
+            var periodo = porEspera ? linha.Espera is { } tempo ? FaixaDeData(tempo.Desde.LocalDateTime.Date, hoje) :
+                    ListaDeEspera ? "Prazos manuais" : "Sem espera" :
                 linha.TemNaoLidas ? "Não lidos" :
                 ordemMensagens != OrdemMensagens.Data ? (temNaoLidos ? "Lidos" : "") :
                 linha.Opcoes.Fixada ? "Fixadas" : FaixaDeData(linha.Mensagem.Data.LocalDateTime.Date, hoje);
@@ -100,7 +101,6 @@ public sealed partial class PaginaCorreio
         var menu = new MenuFlyout();
         foreach (var tipo in Enum.GetValues<OrdemMensagens>())
         {
-            if (tipo == OrdemMensagens.Espera && !ListaDeEspera) continue;
             bool mesma = tipo == ordemMensagens;
             var rotulo = tipo switch
             {

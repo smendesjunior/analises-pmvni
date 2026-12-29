@@ -532,7 +532,9 @@ public sealed partial class MainWindow
             if (o is not null) campos.Add(o);
         }
         var foco = FocusManager.GetFocusedElement(dlg.XamlRoot) as FrameworkElement;
-        var sombra = NosDe(dlg).OfType<Border>().FirstOrDefault(b => b.Style == Estilo("PmvniSombraJanela"));
+        var sombra = NosDe(dlg).OfType<Border>().FirstOrDefault(b => b.Name == "BackgroundElement" && b.Shadow != null);
+        if (NosDe(dlg).OfType<Border>().Any(b => b.Background is DesfoqueDoFundo && b.Shadow != null))
+            throw new InvalidOperationException("A camada de desfoque está projetando uma segunda sombra.");
         return new JsonObject
         {
             ["titulo"] = AutomationProperties.GetName(dlg), ["gravar_habilitado"] = dlg.IsPrimaryButtonEnabled,

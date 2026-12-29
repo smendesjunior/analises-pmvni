@@ -48,12 +48,48 @@ public class MenusDoMotorTestes
     }
 
     [Fact]
+    public void dicas_e_menus_compartilham_o_vidro_e_a_borda_neutra_do_motor()
+    {
+        var balao = Recurso(Ler("Estilos.xaml"), "PmvniBalao").Elements().Single();
+        var menu = Recurso(Ler("Interface/Motor.xaml"), "PmvniBaseMenuFlyoutPresenter");
+        foreach (var propriedade in new[] { "Background", "BorderBrush" })
+            Assert.Equal(Valor(menu, propriedade), (string?)balao.Attribute(propriedade));
+        foreach (var tema in new[] { "Light", "Dark" })
+        {
+            var cores = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
+            var rgb = Recurso(cores, "PmvniBordaMenu").Attribute("Color")!.Value[^6..];
+            Assert.Equal(rgb[..2], rgb[2..4]);
+            Assert.Equal(rgb[..2], rgb[4..]);
+        }
+    }
+
+    [Fact]
+    public void tema_escuro_conserva_as_acoes_do_claro_e_os_fundos_neutros()
+    {
+        var cores = Ler("Recursos/IconesModulos.xaml");
+        var claro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
+        var escuro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Dark");
+        foreach (var item in new[] { "AccentButtonBackground", "AccentButtonForeground", "AccentButtonBorderBrush", "ToggleSwitchFillOn" })
+            foreach (var estado in new[] { "", "PointerOver", "Pressed" })
+                Assert.Equal(Recurso(claro, item + estado).Attribute("Color")!.Value, Recurso(escuro, item + estado).Attribute("Color")!.Value);
+        foreach (var item in new[] { "PmvniFundoPesquisa", "PmvniBordaPesquisa", "PmvniFundoSoltura", "PmvniBordaSoltura",
+            "TextControlBackground", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrush",
+            "ButtonBackground", "ToggleButtonBackground", "CardBackgroundFillColorDefaultBrush", "PmvniSuperficieSuave",
+            "PmvniTonalTexto", "PmvniTonalFundo", "PmvniTonalBorda", "PmvniTonalFundoSobre", "ContentDialogSmokeFill" })
+        {
+            var rgb = Recurso(escuro, item).Attribute("Color")!.Value[^6..];
+            Assert.True(rgb[..2] == rgb[2..4] && rgb[2..4] == rgb[4..], item + " tem tinta colorida.");
+        }
+    }
+
+    [Fact]
     public void moldura_e_recorte_do_relatorio_tem_o_mesmo_raio_e_folga_para_acoes()
     {
         var janela = Ler("Paginas/PaginaRelatorios.xaml").Descendants()
             .Single(e => (string?)e.Attribute(Chave.Namespace + "Name") == "JanelaGrupo");
         var camadas = janela.Elements().Where(e => e.Name.LocalName == "Border").ToArray();
         Assert.Equal(2, camadas.Length);
+        Assert.Single(camadas.SelectMany(c => c.Descendants()), e => e.Name.LocalName == "ThemeShadow");
         Assert.All(camadas, c => Assert.Equal("{StaticResource PmvniRaioJanelaGrupo}", (string?)c.Attribute("CornerRadius")));
         var externo = (int)Recurso(Ler("Interface/Motor.xaml"), "PmvniRaioJanelaGrupo");
         var acao = (int)Recurso(Ler("Interface/FormasDoMotor.xaml"), "PmvniRaioBotaoPadrao");

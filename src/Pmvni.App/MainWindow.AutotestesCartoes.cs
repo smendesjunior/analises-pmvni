@@ -68,17 +68,28 @@ public sealed partial class MainWindow
             foreach (var (botao, esperado) in botoes.Zip(esperados))
             {
                 if (!arvore.Contains(botao) || !botao.IsLoaded || !botao.IsEnabled || !botao.IsHitTestVisible ||
-                    botao.ActualWidth <= 0 || botao.ActualHeight <= 0 || !Movimento.GetPressao(botao))
+                    botao.ActualWidth <= 0 || botao.ActualHeight <= 0)
                     throw new InvalidOperationException($"Cartão sem interação: {esperado}.");
 
-                // Invoke não altera IsPressed e o autoteste desliga as animações gerais.
-                // Exercitar o mesmo motor sobre o template já elevado em cada estado visual.
+                // O atalho no rodapé é um botão comum. Cartões e recentes devem
+                // manter o texto e a sombra no lugar inclusive na inversão rápida.
+                var cartao = !ReferenceEquals(botao, tela.FindName("BotaoRodape"));
+                var raiz = (FrameworkElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(botao, 0);
+                if (cartao && (Movimento.GetPressao(botao) || !Movimento.GetTransicaoFundo(raiz)))
+                    throw new InvalidOperationException($"Realce incorreto em {esperado}.");
+                var posicao = raiz.Translation;
+                var tamanho = raiz.ActualSize;
                 void Estado(string nome, bool pressionado, bool sobre)
                 {
                     if (!VisualStateManager.GoToState(botao, nome, false) ||
-                        !Movimento.AplicarEscalaBotao(botao, pressionado, sobre))
+                        (!cartao && !Movimento.AplicarEscalaBotao(botao, pressionado, sobre)))
                         throw new InvalidOperationException($"Falha na animação de {esperado} em {nome}.");
+                    if (cartao && (raiz.Scale != System.Numerics.Vector3.One || raiz.Translation != posicao ||
+                        raiz.ActualSize != tamanho || Movimento.EscalaDestino(botao) != 1))
+                        throw new InvalidOperationException($"O cartão {esperado} se moveu em {nome}.");
                 }
+                Estado("PointerOver", false, true);
+                Estado("Normal", false, false);
                 Estado("PointerOver", false, true);
                 Estado("Pressed", true, true);
                 Estado("PointerOver", false, true);

@@ -29,6 +29,59 @@ public class EsperaDeProcessoTestes
     static EsperaDeProcesso? Calcular(params Resumo[] mensagens) =>
         EsperaDeProcesso.Calcular(Agrupar(mensagens), conta, opcoes, enviados);
 
+    static DateTimeOffset? NaLista(Conversa conversa, Cartao? alvo = null, PreferenciaConversa? preferencia = null,
+        FuncaoPasta pasta = FuncaoPasta.Entrada, bool acompanhadas = false) =>
+        EsperaDeProcesso.DesdeNaLista(conversa, alvo ?? conversa.Ultima, conta, preferencia ?? new(conversa.Id),
+            pasta, enviados, segunda.AddDays(25), acompanhadas);
+
+    [Fact]
+    public void ListaGeralUsaUltimaEntradaAteOcorrerRespostaEReiniciaComNovoPedido()
+    {
+        var entrada = resposta with { Lida = true };
+        Assert.Equal(entrada.Data, NaLista(Agrupar(entrada)));
+        Assert.Null(NaLista(Agrupar(entrada with { Respondida = true })));
+        var copia = entrada with { Chave = new("a", "Arquivo", 1, 99), Respondida = true };
+        Assert.Null(NaLista(Agrupar(entrada, copia)));
+        var saida = envio with { Data = segunda.AddDays(1) };
+        var resolvida = Agrupar(entrada, saida);
+        Assert.Null(NaLista(resolvida, resolvida.Cartoes[0]));
+        Assert.Null(NaLista(resolvida));
+        var novo = entrada with { MessageId = "novo@exemplo.invalid", Data = segunda.AddDays(4),
+            Chave = new("a", "INBOX", 7, 81) };
+        var reaberta = Agrupar(entrada, novo, saida);
+        Assert.Null(NaLista(reaberta, reaberta.Cartoes[0]));
+        Assert.Equal(novo.Data, NaLista(reaberta));
+        var rascunho = Agrupar(entrada, saida with { Rascunho = true });
+        Assert.Equal(entrada.Data, NaLista(rascunho, rascunho.Cartoes[0]));
+        Assert.Null(NaLista(rascunho));
+    }
+
+    [Fact]
+    public void AvisosSemDataEPastasDeDescarteNaoGeramDias()
+    {
+        foreach (var m in new[] { resposta with { Automatica = true }, resposta with { Data = default },
+            resposta with { Data = segunda.AddDays(27) }, resposta with { De = "noreply@exemplo.invalid" },
+            resposta with { De = "" }, resposta with { Rascunho = true }, envio })
+            Assert.Null(NaLista(Agrupar(m)));
+        foreach (var pasta in new[] { FuncaoPasta.Rascunhos, FuncaoPasta.Modelos, FuncaoPasta.Spam,
+            FuncaoPasta.Lixeira, FuncaoPasta.Enviados })
+            Assert.Null(NaLista(Agrupar(resposta), pasta: pasta));
+    }
+
+    [Fact]
+    public void EsperaDoEnvioNaoSeConfundeComPrazoManualOuMensagemJaRespondida()
+    {
+        var grupo = Agrupar(envio);
+        var v = PreferenciaConversa.Criar(grupo) with { EnvioAutomatico = envio.Data, PrazoAutomatico = segunda.AddDays(7) };
+        Assert.Equal(envio.Data, NaLista(grupo, preferencia: v, pasta: FuncaoPasta.Enviados));
+        Assert.Equal(envio.Data, NaLista(grupo, preferencia: v, acompanhadas: true));
+        var resolvida = Agrupar(envio, resposta);
+        Assert.Null(NaLista(resolvida, resolvida.Cartoes[0], v, acompanhadas: true));
+        Assert.Null(NaLista(Agrupar(resposta), preferencia: v, acompanhadas: true));
+        Assert.Null(NaLista(resolvida, preferencia: new(resolvida.Id, Prazo: segunda.AddDays(1)), acompanhadas: true));
+        Assert.Equal(resposta.Data, NaLista(resolvida, preferencia: new(resolvida.Id, Aguardando: true), acompanhadas: true));
+    }
+
     [Fact]
     public void UsaDataDoEnvioComEtiquetaHerdadaEPreservaReferenciaEmEnviados()
     {

@@ -73,7 +73,12 @@ internal static class AutotesteGrupoDespacho
 
         pagina.UpdateLayout();
         var barra = pagina.BarraRodape;
-        if (barra.ActualHeight == 0 || (barra.ActualWidth >= 960 && barra.ActualHeight > 34))
+        var alturaComandos = barra.ActualHeight - barra.Padding.Top - barra.Padding.Bottom - barra.BorderThickness.Top;
+        var recuoZoom = GeometriaDoMotor.Recuo(
+            ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).BottomLeft,
+            MotorInterface.Raio.BottomLeft, MotorInterface.Borda.Bottom);
+        if (barra.Padding.Top != recuoZoom || barra.Padding.Bottom != recuoZoom || alturaComandos <= 0 ||
+            (barra.ActualWidth >= 960 && alturaComandos > MotorInterface.Altura + 2))
             throw new InvalidOperationException($"Altura inesperada da barra do despacho: {barra.ActualHeight}.");
 
         // O PNG do Chromium não inclui o fundo que o WinUI coloca atrás do navegador.

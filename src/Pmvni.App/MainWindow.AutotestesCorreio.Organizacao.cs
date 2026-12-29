@@ -89,11 +89,24 @@ public sealed partial class MainWindow
                 }
                 throw new InvalidOperationException($"A lateral não confirmou {total} mensagens não lidas da etiqueta.");
             }
+            LinhaMensagemEmail ConferirRemetente(bool lida)
+            {
+                var item = lista.Items.OfType<LinhaMensagemEmail>().Single(l => l.Mensagem.Chave == antiga.Chave);
+                lista.ScrollIntoView(item);
+                lista.UpdateLayout();
+                if (item.Mensagem.Lida != lida ||
+                    lista.ContainerFromItem(item) is not ListViewItem { ContentTemplateRoot: Grid raiz } ||
+                    raiz.FindName("AutorNaLista") is not TextBlock autor ||
+                    autor.FontWeight.Weight != (lida ? 400 : 700))
+                    throw new InvalidOperationException("O remetente da mesma mensagem precisa acompanhar a mudança de leitura.");
+                return item;
+            }
             await ConferirIndicadorAsync();
             await fotoAsync("etiqueta-nao-lidas");
-            await pagina.AlterarAsync([lista.Items.OfType<LinhaMensagemEmail>()
-                .Single(l => l.Mensagem.Chave == antiga.Chave).Mensagem], new(Lida: true));
+            var antes = ConferirRemetente(lida: false);
+            await pagina.AlterarAsync([antes.Mensagem], new(Lida: true));
             await ConferirIndicadorAsync();
+            ConferirRemetente(lida: true);
         }
         await fotoAsync("etiqueta-claro");
         if (abas.SelectedItem is not TabViewItem { Tag: AbaEmail { EtiquetaExata: { ContaId: "ana", Chave: "equipeA" } } } ||

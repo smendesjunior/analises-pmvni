@@ -19,7 +19,16 @@
     }
     @media (prefers-color-scheme: dark) {
       html.pmvni-wa-fluent #app:has(#pane-side) > div {
+        /* Preserve a luminosidade do site mesmo durante a troca de tema. */
+        --pmvni-wa-neutro: var(--pmvni-wa-base);
+        --pmvni-wa-painel: color-mix(in srgb, var(--pmvni-wa-neutro) 92%, #808080);
+        --WDS-components-surface-nav-bar: color-mix(in srgb, var(--pmvni-wa-neutro) 88%, #808080);
         --pmvni-wa-selecao: color-mix(in srgb, var(--pmvni-wa-base) 66%, #30a063);
+      }
+      @supports (color: oklch(from black l 0 0)) {
+        html.pmvni-wa-fluent #app:has(#pane-side) > div {
+          --pmvni-wa-neutro: oklch(from var(--pmvni-wa-base) l 0 0);
+        }
       }
     }
     /* Fundo translúcido das ações iniciais. Abrir uma conversa desativa a regra. */
@@ -159,8 +168,8 @@ html.pmvni-rx .shortcut { gap: 8px; margin-bottom: 8px; }
 html.pmvni-rx .shortcut-sortable.drag-over-before { box-shadow: inset 0 3px var(--rx-accent); }
 html.pmvni-rx .shortcut-sortable.drag-over-after { box-shadow: inset 0 -3px var(--rx-accent); }
 html.pmvni-rx .login-link { background: transparent; color: var(--rx-accent); border-color: transparent; margin-top: 8px; }
-html.pmvni-rx :is(.login-mark,.btn.primary) { background: var(--rx-accent); color: var(--rx-on); border-color: transparent; }
-html.pmvni-rx .login-mark { border-radius: 8px; }
+html.pmvni-rx .login-mark { background: var(--rx-accent); color: var(--rx-on); border-color: transparent; border-radius: 8px; }
+html.pmvni-rx .btn.primary { background: var(--pmvni-acao, #187246); color: #fff; border-color: var(--pmvni-acao-borda, #14653d); }
 html.pmvni-rx .pill { background: var(--rx-hover); color: var(--rx-ink); font-size: 12px; font-weight: 600; }
 html.pmvni-rx :is(.ok,#googleBackupMsg.ok) { color: var(--rx-good); }
 html.pmvni-rx :is(.bad,#googleBackupMsg.bad) { color: var(--rx-bad); }
@@ -181,6 +190,8 @@ body #rxwa-shortcut-panel button:hover, body #rxwa-drag-handle:hover {
   border-color: var(--rx-edge);
 }
 html.pmvni-rx .btn.danger:not(:disabled):hover { color: var(--rx-bad); border-color: var(--rx-bad); }
+html.pmvni-rx .btn.primary:enabled:hover { background: var(--pmvni-acao-sobre, #105e39); color: #fff; border-color: transparent; }
+html.pmvni-rx .btn.primary:enabled:active { background: var(--pmvni-acao-pressionada, #0d4c30); }
 html.pmvni-rx :is(button,input,textarea,select):focus-visible, body #rxwa-toolbar button:focus-visible,
 body #rxwa-attendant-panel button:focus-visible, body #rxwa-shortcut-panel button:focus-visible {
   outline: 2px solid var(--rx-accent);

@@ -15,6 +15,7 @@
           <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0"/></VisualState.StateTriggers>
           <VisualState.Setters>
             <Setter Target="GrupoZoom.(Grid.ColumnSpan)" Value="4"/>
+            <Setter Target="BarraRodape.RowSpacing" Value="4"/>
             <Setter Target="IndicadorLayout.(Grid.Row)" Value="1"/>
             <Setter Target="IndicadorLayout.(Grid.Column)" Value="0"/>
             <Setter Target="TextoComposicao.(Grid.Row)" Value="1"/>
@@ -220,9 +221,8 @@
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Duas alturas para separar a janela da folha, com sombra próxima e sombra difusa. -->
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
-              <Border.Shadow><ThemeShadow/></Border.Shadow>
+            <!-- A amostra não projeta sombra. Só o contorno da janela recebe elevação. -->
+            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
               <Grid>
                 <Canvas>
@@ -461,31 +461,35 @@
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e
          "Folha n de M" com caixa para ir direto à folha. -->
-    <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="3" RowDefinitions="Auto,Auto" Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
+    <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="3" RowDefinitions="Auto,Auto" Padding="{StaticResource PmvniRecuoRodapeZoom}" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-        <Button x:Name="BotaoMenos" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Diminuir o zoom"
-                ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
-          <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
-        </Button>
-        <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="50" Maximum="300" Value="100"
-                StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center" IsEnabled="False"
-                AutomationProperties.Name="Zoom do relatório em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do relatório"/>
-        <TextBlock x:Name="TextoZoom" x:FieldModifier="internal" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}" MinWidth="52" TextAlignment="Center" VerticalAlignment="Center"/>
-        <Button x:Name="BotaoMais" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Aumentar o zoom"
-                ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
-          <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
-        </Button>
-        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" x:Name="BotaoLargura" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Content="Ajustar largura" Margin="10,0,0,0"
-                ToolTipService.ToolTip="Abra um relatório para ajustar a largura." IsEnabled="False"/>
-        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.PaginaInteira}" x:Name="BotaoPagina" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Content="Página inteira"
-                ToolTipService.ToolTip="Abra um relatório para ver a página inteira." IsEnabled="False"/>
-      </StackPanel>
+      <local:PainelQuebra x:Name="GrupoZoom" Espaco="12" EspacoLinhas="4" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button x:Name="BotaoMenos" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Diminuir o zoom"
+                  ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
+            <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
+          </Button>
+          <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="50" Maximum="300" Value="100"
+                  StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center" IsEnabled="False"
+                  AutomationProperties.Name="Zoom do relatório em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do relatório"/>
+          <TextBlock x:Name="TextoZoom" x:FieldModifier="internal" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}" MinWidth="52" TextAlignment="Center" VerticalAlignment="Center"/>
+          <Button x:Name="BotaoMais" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Aumentar o zoom"
+                  ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
+            <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
+          </Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" x:Name="BotaoLargura" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Content="Ajustar largura"
+                  ToolTipService.ToolTip="Abra um relatório para ajustar a largura." IsEnabled="False"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.PaginaInteira}" x:Name="BotaoPagina" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Content="Página inteira"
+                  ToolTipService.ToolTip="Abra um relatório para ver a página inteira." IsEnabled="False"/>
+        </StackPanel>
+      </local:PainelQuebra>
       <local:IndicadorAvisos x:Name="IndicadorLayout" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center"/>
       <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoComposicao" x:FieldModifier="internal" Grid.Column="2" Text="" Style="{StaticResource PmvniSecondaryTextStyle}"
                  VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
@@ -493,7 +497,7 @@
         <TextBlock Text="Folha" Style="{StaticResource PmvniPainelRotulo}" VerticalAlignment="Center"/>
         <NumberBox x:Name="CaixaFolha" x:FieldModifier="internal" MinWidth="72" Minimum="1" Maximum="1" Value="1" SpinButtonPlacementMode="Hidden"
                    AutomationProperties.Name="Ir à folha" ToolTipService.ToolTip="Digite o número da folha e tecle Enter"/>
-        <TextBlock x:Name="TextoFolha" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <TextBlock x:Name="TextoFolha" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
       </StackPanel>
     </Grid>
   </Grid>

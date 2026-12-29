@@ -72,26 +72,28 @@ canvas.medindo{cursor:crosshair}
 .flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 #busca,#cartaoLugares{font:var(--pmvni-detalhe,13px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
 #busca{z-index:4;top:var(--margem);padding:0;height:var(--altura-controle);border-radius:var(--pmvni-raio-busca,var(--pmvni-raio,6px))}
-#busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:inherit}
-#busca input::placeholder,#buscarLugar::placeholder{color:var(--texto2)}
+#busca input{display:block;width:100%;height:100%;border:0;background:transparent;font:inherit;padding:0 10px 0 32px;outline:none;border-radius:inherit}
+#busca input,#busca svg,#buscarLugar{color:light-dark(#1b1b1b,#fff)}
+#busca input::placeholder,#buscarLugar::placeholder{color:inherit;opacity:1}
 #busca:has(input:enabled:hover),#buscarLugar:enabled:hover,#categoriaLugar:enabled:hover{border-color:var(--acento)}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
-#busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2;pointer-events:none}
+#busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;pointer-events:none}
 #sugestoes{top:calc(100% + 9px);left:-1px;right:-1px;max-height:min(280px,calc(100vh - 64px));overflow:auto;display:none;overflow-wrap:anywhere;border-radius:var(--pmvni-raio-menu,22px);padding:var(--pmvni-recuo-menu,7px);scrollbar-width:thin;box-shadow:var(--pmvni-sombra,0 2px 6px rgba(0,0,0,.12))}
 #sugestoes button{display:block;width:100%;text-align:left;border:0;border-radius:var(--pmvni-raio-item-menu,14px);background:transparent;color:var(--texto);font:inherit;font-size:var(--pmvni-botao,13px);padding:8px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
 #ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
 /* A faixa de ferramentas fica dentro do mapa, ao lado da ficha nativa do lote. */
 #ferramentas.flutua{border-radius:var(--pmvni-raio-cartao,16px);box-shadow:var(--pmvni-sombra,0 2px 5px #0001,0 8px 22px -4px #0002)}
-/* Só o material dos controles nativos fica no mapa. O texto, as sombras, as
-   bordas, o foco e os eventos continuam no WinUI. Não há cópia do canvas. */
+/* O vidro e sua sombra externa compartilham o recorte. A sombra CSS deixa o
+   interior livre. Texto, bordas, foco e eventos continuam no WinUI. */
 #vidroNativo{position:absolute;inset:var(--margem);z-index:5;pointer-events:none}
 #vidroFicha,#vidroCamadas,#vidroBotoes span{position:absolute;background:var(--cartao);border-radius:var(--pmvni-raio-painel,26px)}
+#vidroFicha,#vidroCamadas{box-shadow:var(--pmvni-sombra,0 2px 5px #0001,0 8px 22px -4px #0002)}
 #vidroFicha{right:0;top:0;bottom:0}
 #vidroCamadas{left:0}
 #vidroBotoes{position:absolute;display:flex;gap:8px;left:0;top:0}
 #mapa.visor-estreito #vidroBotoes{top:var(--linha)}
-#vidroBotoes span{position:static;height:var(--altura-controle);border-radius:var(--pmvni-raio-botao,16px)}
+#vidroBotoes span{position:static;height:var(--altura-controle);border-radius:var(--pmvni-raio-botao,16px);box-shadow:0 2px 6px light-dark(#0002,#0004)}
 @supports (backdrop-filter:blur(18px)){
   @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){
     /* O fundo da busca fica separado para a lista de sugestões também enxergar o mapa. */
@@ -102,12 +104,17 @@ canvas.medindo{cursor:crosshair}
       background:var(--pmvni-vidro,light-dark(#ffffff70,#101010a6));
       backdrop-filter:var(--pmvni-desfoque,blur(18px) saturate(120%))
     }
+    /* Na barra, o texto pequeno precisa continuar legível também sobre uma foto escura. */
+    @media (prefers-color-scheme:light){
+      #busca::before,#vidroBotoes span{background:color-mix(in srgb,var(--pmvni-vidro,#ffffff70) 78%,white)}
+    }
   }
 }
 @media (forced-colors:active){#ferramentas.flutua,#cartaoLugares{border-color:ButtonText;box-shadow:none}#cartaoLugares{--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
 @media (forced-colors:active){
-  #vidroFicha,#vidroCamadas{background:Canvas}
-  #vidroBotoes span{background:ButtonFace}
+  #vidroFicha,#vidroCamadas{background:Canvas;box-shadow:none}
+  #vidroBotoes span{background:ButtonFace;box-shadow:none}
+  #busca input,#busca svg,#buscarLugar{color:FieldText}
   #busca input:focus{outline:2px solid Highlight;outline-offset:-2px}
   #sugestoes button.ativa,#ferramentas button:is(.ligado,[aria-pressed=true]){outline:2px solid Highlight;outline-offset:-3px}
   #ferramentas button:is(.ligado,[aria-pressed=true]):focus-visible{outline:3px double Highlight}

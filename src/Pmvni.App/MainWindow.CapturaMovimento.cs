@@ -64,13 +64,29 @@ public sealed partial class MainWindow
             menu.Hide();
             await Task.Delay(220);
             await Medir("apontar", i, () => {
-                if (Movimento.Permitido && !Movimento.AplicarEscalaBotao(botao, false, true))
+                if (!VisualStateManager.GoToState(botao, "PointerOver", true) ||
+                    (Movimento.Permitido && (!Movimento.AplicarEscalaBotao(botao, false, true) ||
+                        Movimento.EscalaDestino(botao) <= 1)))
                     throw new InvalidOperationException("O botão não recebeu a animação.");
                 return Task.CompletedTask;
             });
+            VisualStateManager.GoToState(botao, "Normal", true);
             if (Movimento.Permitido) Movimento.AplicarEscalaBotao(botao, false, false);
             await Task.Delay(200);
             await Medir("relatorios", i, () => MudarModuloAsync(Modulo.Relatorios));
+            var cartao = R.TextoVazio.Clicaveis.Where(b => b.IsLoaded && b.IsEnabled).ElementAt(i % 3);
+            var superficie = (Grid)VisualTreeHelper.GetChild(cartao, 0);
+            var posicao = superficie.Translation;
+            await Medir("cartao", i, () => {
+                if (!VisualStateManager.GoToState(cartao, "PointerOver", true) ||
+                    (Movimento.Permitido && superficie.BackgroundTransition is null))
+                    throw new InvalidOperationException("O cartão não recebeu o realce.");
+                return Task.CompletedTask;
+            });
+            if (superficie.Translation != posicao || superficie.Scale != System.Numerics.Vector3.One ||
+                Movimento.GetPressao(cartao) || !VisualStateManager.GoToState(cartao, "Normal", true))
+                throw new InvalidOperationException("O cartão se moveu ao apontar.");
+            await Task.Delay(120);
         }
         TrilhoModulos.AbrirPrevia();
         await Task.Delay(100);

@@ -144,7 +144,7 @@
 
       <!-- O rodapé pertence ao acervo e sai da navegação por teclado durante a consulta. -->
       <Grid Grid.Row="2" Grid.ColumnSpan="2" Visibility="{x:Bind CaixaPagina.IsEnabled, Mode=OneWay}" Margin="{StaticResource PmvniRecuoPaginaModulo}"
-            Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
+            Padding="{StaticResource PmvniRecuoRodapeZoom}" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>

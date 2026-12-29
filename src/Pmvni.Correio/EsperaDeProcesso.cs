@@ -6,6 +6,49 @@ namespace Pmvni.Correio;
 
 internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOffset Envio, DateTimeOffset Vencimento)
 {
+    // A lista geral também mostra a idade do último pedido recebido. Isso não
+    // cadastra uma pendência de processo nem dispara lembrete para o usuário.
+    internal static DateTimeOffset? DesdeNaLista(Conversa conversa, Cartao alvo, Conta conta,
+        PreferenciaConversa preferencia, FuncaoPasta pasta, string? enviados, DateTimeOffset agora,
+        bool somenteAcompanhadas)
+    {
+        var mensagem = alvo.Mensagem;
+        if (pasta is FuncaoPasta.Rascunhos or FuncaoPasta.Modelos or FuncaoPasta.Spam or FuncaoPasta.Lixeira ||
+            mensagem.Chave.ContaId != conta.Id || mensagem.Rascunho || mensagem.Automatica) return null;
+
+        bool Apta(DateTimeOffset data) => data > DateTimeOffset.UnixEpoch && data <= agora && data.Year != 9999;
+        if (preferencia.EmEspera)
+        {
+            // Várias linhas de uma pesquisa podem pertencer à mesma conversa.
+            // Uma espera marcada acompanha seu envio, inclusive se houver cópia.
+            if (!somenteAcompanhadas && preferencia.Referencia is { } chave &&
+                !alvo.Ocorrencias.Any(m => m.Chave == chave)) return null;
+            var desde = preferencia.EnvioAutomatico ?? mensagem.Data;
+            if (!Apta(desde)) return null;
+            if (preferencia.EnvioAutomatico == null && alvo.Ocorrencias.Any(m => m.Respondida)) return null;
+            foreach (var outro in conversa.Cartoes)
+                if ((preferencia.EnvioAutomatico != null || !ReferenceEquals(outro, alvo)) &&
+                    outro.Mensagem.Data >= desde && Resposta(conta, outro.Mensagem) &&
+                    !outro.Saida(conta, enviados)) return null;
+            return desde;
+        }
+
+        // A vista de prazos pode conter tarefas manuais que não aguardam resposta.
+        if (somenteAcompanhadas || pasta == FuncaoPasta.Enviados || !Apta(mensagem.Data) ||
+            alvo.Ocorrencias.Any(m => m.Respondida)) return null;
+        // Os cartões são cronológicos. Uma resposta enviada encerra a contagem
+        // e um novo pedido do remetente inicia outra, somente na linha mais recente.
+        for (int i = conversa.Cartoes.Count - 1; i >= 0; i--)
+        {
+            var outro = conversa.Cartoes[i];
+            if (ReferenceEquals(outro, alvo))
+                return Resposta(conta, mensagem) && !alvo.Saida(conta, enviados) ? mensagem.Data : null;
+            if (!outro.Mensagem.Rascunho && !outro.Mensagem.Automatica &&
+                (outro.Saida(conta, enviados) || Resposta(conta, outro.Mensagem))) break;
+        }
+        return null;
+    }
+
     // Só consulte um envio sem número se houver vínculo com uma espera automática.
     // A leitura do histórico ainda precisa confirmar o processo e o analista.
     internal static bool Candidato(Resumo mensagem, Conta conta, string pastaEnviados, Preferencias? opcoes = null) =>

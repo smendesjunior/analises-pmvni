@@ -655,13 +655,13 @@ public sealed partial class MainWindow
         var celula = (ListViewItem)lista.ContainerFromItem(linha);
         if (celula.ContentTemplateRoot is not Grid raizLinha ||
             raizLinha.FindName("AutorNaLista") is not TextBlock autor ||
-            autor.Style != Estilo("PmvniRequerenteProcesso") || autor.FontSize != Tipografia.Subtitulo ||
+            autor.FontWeight.Weight != linha.Peso.Weight || autor.FontSize != Tipografia.Subtitulo ||
             raizLinha.FindName("ProtocoloNaLista") is not Grid { Children.Count: 1 } selo ||
             selo.Children[0] is not Button abrirPasta || AutomationProperties.GetName(abrirPasta) != "Abrir processo 3210/2026" ||
             abrirPasta.Content is not Border { Child: TextBlock numero } ||
             numero.Inlines.First().FontSize != Tipografia.Bloco ||
             abrirPasta.ActualHeight <= 0 || abrirPasta.TransformToVisual(autor).TransformPoint(default).Y < autor.ActualHeight - 1)
-            throw new InvalidOperationException("Confira o contato em destaque e o selo do processo abaixo dele na Entrada.");
+            throw new InvalidOperationException("Confira o peso do contato conforme a leitura e o selo do processo abaixo dele na Entrada.");
         pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
         var menu = await AguardarMenu(m => AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas",
             "Etiqueta ausente no menu do resultado.");

@@ -10,6 +10,8 @@
 
   <!-- Cartão de ação: o botão inteiro é a superfície clicável (teclado, Narrador e foco do sistema vêm do Button). -->
   <Style x:Key="PmvniCartaoAcao" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
+    <!-- O realce e a pressão mudam apenas a cor. Texto, imagem e sombra ficam na mesma grade de pixels. -->
+    <Setter Property="local:Movimento.Pressao" Value="False"/>
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
@@ -38,15 +40,11 @@
                 <VisualState x:Name="PointerOver">
                   <VisualState.Setters>
                     <Setter Target="Raiz.Background" Value="{ThemeResource ControlFillColorSecondaryBrush}"/>
-                    <Setter Target="Raiz.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-                    <Setter Target="Raiz.(local:Elevacao.Altura)" Value="{StaticResource PmvniElevacaoCartaoSobre}"/>
                   </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Pressed">
                   <VisualState.Setters>
                     <Setter Target="Raiz.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}"/>
-                    <Setter Target="Raiz.(local:Elevacao.Altura)" Value="{StaticResource PmvniElevacaoSutil}"/>
-                    <Setter Target="Conteudo.Opacity" Value="0.8"/>
                   </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Disabled">

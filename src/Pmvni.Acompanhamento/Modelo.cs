@@ -13,6 +13,20 @@ public enum TipoColuna { Texto, Data, Numero, Lista, Calculada }
 /// <summary>Uma cor da formatação condicional: fundo e texto em "#RRGGBB" (null = a regra não muda aquele lado).</summary>
 public sealed record Cor(string? Fundo, string? Texto);
 
+/// <summary>A coluna calculada da planilha tem prioridade. Antes da primeira
+/// leitura, o Correio usa as faixas da planilha padrão sem abrir o arquivo.</summary>
+public static class CoresDeEspera
+{
+    static readonly Cor recente = new("#C6EFCE", "#375623");
+    static readonly Cor atencao = new("#FFEB9C", "#7F6000");
+    static readonly Cor atrasada = new("#F4CCCC", "#9C0006");
+
+    public static Cor? Para(int dias, Coluna? configurada = null) =>
+        configurada is { Chave: ChaveColuna.DiasSemAtualizacao, Regras.Count: > 0 }
+            ? configurada.CorDe(dias.ToString(CultureInfo.InvariantCulture), dias)
+            : dias switch { <= 0 => null, <= 10 => recente, <= 20 => atencao, _ => atrasada };
+}
+
 public enum TipoRegra { Igual, Contem, Entre, MaiorOuIgual, MenorOuIgual, Maior, Menor }
 
 /// <summary>Uma regra de formatação condicional portada da planilha (igual a um texto, contém um texto, faixa numérica). <see cref="Prioridade"/>

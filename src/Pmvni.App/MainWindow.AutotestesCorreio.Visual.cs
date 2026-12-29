@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Pmvni.Composicao.Web;
 using Pmvni.Correio;
 
@@ -303,9 +304,27 @@ public sealed partial class MainWindow
                     var assunto = assuntos.First(t => t.DataContext is LinhaMensagemEmail l && (l.NaoLida == Visibility.Visible) == naoLida);
                     var dados = NosDe(lista).OfType<Grid>().First(g => g.Name == "DadosDaLinha" && g.DataContext == assunto.DataContext);
                     var peso = naoLida ? 700 : 400;
-                    if (assunto.FontWeight.Weight != peso || ((TextBlock)dados.FindName("HorarioNaLista")).FontWeight.Weight != peso ||
-                        (((Border)dados.FindName("IndicadorNaoLido")).Visibility == Visibility.Visible) != naoLida)
-                        throw new InvalidOperationException("O assunto e o horário precisam diferenciar as mensagens lidas e não lidas.");
+                    var remetente = (TextBlock)dados.FindName("AutorNaLista");
+                    var indicador = (Border)dados.FindName("IndicadorNaoLido");
+                    if (remetente.FontWeight.Weight != peso ||
+                        assunto.FontWeight.Weight != peso || ((TextBlock)dados.FindName("HorarioNaLista")).FontWeight.Weight != peso ||
+                        (indicador.Visibility == Visibility.Visible) != naoLida ||
+                        remetente.Foreground is not SolidColorBrush corAutor || assunto.Foreground is not SolidColorBrush corAssunto ||
+                        corAutor.Color != corAssunto.Color ||
+                        naoLida && (indicador.Background is not SolidColorBrush faixa || faixa.Color != corAutor.Color))
+                        throw new InvalidOperationException("O remetente, o assunto e o horário precisam diferenciar as mensagens lidas e não lidas.");
+                    if (pagina.FindName("ColunasMensagens") is Grid { Visibility: Visibility.Visible })
+                    {
+                        var cabecalho = (Grid)pagina.FindName("TitulosMensagens");
+                        var bloco = (StackPanel)dados.FindName("AssuntoEPrevia");
+                        var previa = (TextBlock)dados.FindName("PreviaNaLista");
+                        if (Grid.GetColumn(bloco) != 1 || Grid.GetColumnSpan(bloco) != 1 ||
+                            previa.ActualWidth > dados.ColumnDefinitions[1].ActualWidth + 1 ||
+                            Math.Abs(dados.TransformToVisual(cabecalho).TransformPoint(default).X) > 2 ||
+                            dados.ColumnDefinitions.Zip(cabecalho.ColumnDefinitions).Any(c =>
+                                Math.Abs(c.First.ActualWidth - c.Second.ActualWidth) > 2))
+                            throw new InvalidOperationException("As mensagens devem respeitar as cinco colunas do cabeçalho.");
+                    }
                 }
                 if (tema == ElementTheme.Light)
                 {

@@ -1,8 +1,9 @@
 namespace Pmvni.App;
 
 /// <summary>Dimensões em DIPs da superfície inteira, incluindo a moldura que envolve o WebView2.</summary>
-internal readonly record struct DisposicaoVisor(double Largura, double Altura, bool FichaAberta, double Ficha = 300, double Painel = 264)
+internal readonly record struct DisposicaoVisor(double Largura, double Altura, bool FichaAberta, double Ficha = 300, double Painel = DisposicaoVisor.LarguraCamadas)
 {
+    public const int LarguraCamadas = 336;
     public const int Borda = 1, Margem = 6, Espaco = 8, AlturaBotao = 32, LarguraIcone = 36;
     public int LarguraFicha => Math.Min((int)Math.Round(Ficha), (int)(Largura / 2));
     public int Direita => FichaAberta ? LarguraFicha + Margem : 0;

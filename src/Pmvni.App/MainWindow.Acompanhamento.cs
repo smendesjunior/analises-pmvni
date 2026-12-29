@@ -400,8 +400,11 @@ public sealed partial class MainWindow
     static Color Misturar(Color a, Color b, double t) =>
         Color.FromArgb(255, (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
+    internal (Brush Fundo, Brush Texto)? CoresDosDiasSemResposta(int dias, ElementTheme tema) =>
+        CoresEtiqueta(CoresDeEspera.Para(dias, planilha?.Coluna(ChaveColuna.DiasSemAtualizacao)), tema == ElementTheme.Dark);
+
     /// <summary>As cores de uma etiqueta: no tema claro, as da planilha (fundo claro, texto escuro); no escuro, invertidas.</summary>
-    (Brush Fundo, Brush Texto)? CoresEtiqueta(Cor? c)
+    (Brush Fundo, Brush Texto)? CoresEtiqueta(Cor? c, bool? escuro = null)
     {
         if (acessibilidadeConsulta.HighContrast) return null;
         var fundo = Hex(c?.Fundo);
@@ -409,7 +412,7 @@ public sealed partial class MainWindow
         if (fundo is null && texto is null) return null;
         var f = fundo ?? Misturar(texto!.Value, Colors.White, .85);
         var t = texto ?? Misturar(fundo!.Value, Colors.Black, .7);
-        return Escuro
+        return (escuro ?? Escuro)
             ? (new SolidColorBrush(Misturar(t, Colors.Black, .1)), new SolidColorBrush(f))
             : (new SolidColorBrush(f), new SolidColorBrush(t));
     }

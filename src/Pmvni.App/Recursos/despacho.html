@@ -25,13 +25,13 @@
       :root {
         --sombra-ampla: rgba(0, 0, 0, 0.36);
         --sombra-curta: rgba(0, 0, 0, 0.18);
-        --faixa: #2a2c2d;
+        --faixa: #2c2c2c;
         --azul-icone: #74c4ff;
         --laranja-icone: #ffb268;
         --separador: #ffffff47;
-        --texto: #f1f2f1;
-        --suave: #a9b8ae;
-        --borda: #6b7a7066;
+        --texto: #f2f2f2;
+        --suave: #c4c4c4;
+        --borda: #ffffff26;
         --realce: #4fae78;
         --realce2: #4fae7833;
         --passa: #ffffff18;
@@ -249,7 +249,7 @@
     #busca input[type='text'] {
       background: Field;
       color: FieldText;
-      border-color: #85968a80;
+      border-color: light-dark(#85968a80, #ffffff30);
     }
     header .painel button,
     #ia button,
@@ -735,16 +735,16 @@
       }
     }
     .acao {
-      background: var(--realce) !important;
+      background: var(--pmvni-acao, #187246) !important;
+      border-color: var(--pmvni-acao-borda, #14653d) !important;
       color: #fff !important;
     }
-    @media (prefers-color-scheme: dark) {
-      .acao {
-        color: #10210f !important;
-      }
-    }
     .acao:hover:enabled {
-      filter: brightness(0.9);
+      background: var(--pmvni-acao-sobre, #105e39) !important;
+      border-color: transparent !important;
+    }
+    .acao:active:enabled {
+      background: var(--pmvni-acao-pressionada, #0d4c30) !important;
     }
     label {
       display: inline-flex;
@@ -901,7 +901,7 @@
     #grade i {
       width: 18px;
       height: 18px;
-      border: 1px solid #85968a;
+      border: 1px solid light-dark(#85968a, #949494);
       border-radius: 2px;
       cursor: pointer;
     }
@@ -1313,7 +1313,7 @@
       bottom: 14px;
       transform: translateX(-50%);
       z-index: 40;
-      background: #24302a;
+      background: light-dark(#24302a, #303030);
       color: #fff;
       padding: 12px 16px;
       border-radius: 10px;

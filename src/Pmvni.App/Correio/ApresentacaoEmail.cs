@@ -79,7 +79,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     bool unificada, PreferenciaConversa opcoes, AcaoRapida? acao, bool meusProcessos = false,
     IReadOnlyDictionary<Chave, string>? previas = null, bool resultadoPesquisa = false,
     FuncaoPasta funcaoPasta = FuncaoPasta.Comum, string? pastaEnviados = null,
-    DateTimeOffset? instanteDaLista = null) : INotifyPropertyChanged
+    DateTimeOffset? instanteDaLista = null, bool listaDeEspera = false) : INotifyPropertyChanged
 {
     readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, resultadoPesquisa);
     public bool ResultadoPesquisa { get; } = resultadoPesquisa;
@@ -96,8 +96,9 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public bool Unificada { get; } = unificada;
     public PreferenciaConversa Opcoes { get; } = opcoes;
     internal bool PrazoVencido { get; } = opcoes.PrazoEfetivo is { } prazo && prazo <= (instanteDaLista ?? DateTimeOffset.Now);
-    internal TempoSemResposta? Espera { get; } = opcoes.EmEspera && instanteDaLista is { } agora
-        ? TempoSemResposta.Calcular(opcoes.EnvioAutomatico ?? alvo.Mensagem.Data, agora) : null;
+    internal TempoSemResposta? Espera { get; } = instanteDaLista is { } agora &&
+        EsperaDeProcesso.DesdeNaLista(conversa, alvo, conta, opcoes, funcaoPasta, pastaEnviados, agora, listaDeEspera) is { } desde
+        ? TempoSemResposta.Calcular(desde, agora) : null;
     public string DiasSemResposta => Espera is { } e ? CalendarioDoCorreio.TextoDiasCorridos(e.Dias) : "";
     public string DiasUteis => Espera is { } e ? CalendarioDoCorreio.TextoDiasUteis(e.Uteis) : "";
     public string DescricaoEspera => Espera is { } e
@@ -195,8 +196,8 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Unificada ? Conta.Endereco : "", Opcoes.Silenciada ? "Silenciada" : "",
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : ""
     }.Where(s => s.Length > 0));
-    public string Detalhe => instanteDaLista == null ? Complemento : Unificada ? "Conta · " + Conta.Endereco : "";
-    public string PrazoCurto => instanteDaLista != null && Opcoes.PrazoEfetivo is { } limite
+    public string Detalhe => !listaDeEspera ? Complemento : Unificada ? "Conta · " + Conta.Endereco : "";
+    public string PrazoCurto => listaDeEspera && Opcoes.PrazoEfetivo is { } limite
         ? $"{(PrazoVencido ? "Venceu" : "Prazo")} {limite.LocalDateTime:dd/MM HH:mm}" : "";
     public Visibility MostrarPrazo => Visivel(PrazoCurto.Length > 0);
     public FontWeight Peso => TemNaoLidas ? Tipografia.PesoNegrito : Tipografia.PesoNormal;

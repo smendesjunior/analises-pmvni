@@ -50,7 +50,7 @@
       <SolidColorBrush x:Key="MnAzul" Color="#3DB5E3"/>
       <SolidColorBrush x:Key="MnVerdeMarca" Color="#3FAE6F"/>
       <SolidColorBrush x:Key="MnAmarelo" Color="#F0CA3E"/>
-      <SolidColorBrush x:Key="MnTrilho" Color="#3A3D3B"/>
+      <SolidColorBrush x:Key="MnTrilho" Color="#3C3C3C"/>
       <SolidColorBrush x:Key="MnFundoSuave" Color="#2B2B2B"/>
       <SolidColorBrush x:Key="MnFundoCabecalho" Color="#262626"/>
       <SolidColorBrush x:Key="MnIaFundo" Color="#263247"/>

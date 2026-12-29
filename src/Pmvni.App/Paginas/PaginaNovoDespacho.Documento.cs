@@ -157,6 +157,7 @@ public sealed partial class PaginaNovoDespacho
     void AcomodarBarra(object sender, SizeChangedEventArgs e)
     {
         var estreita = e.NewSize.Width < 960;
+        BarraRodape.RowSpacing = estreita ? 4 : 0;
         Grid.SetColumnSpan(GrupoZoom, estreita ? 3 : 1);
         Grid.SetRow(EstadoFolha, estreita ? 1 : 0);
         Grid.SetRow(EstadoCampo, estreita ? 1 : 0);

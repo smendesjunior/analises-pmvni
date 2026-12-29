@@ -494,7 +494,7 @@ public sealed partial class MainWindow
         {
             Raiz.SizeChanged += Redimensionar;
             DisporRodapeDoProcesso(dlg, contador);
-            AplicarSombraDoProcesso(dlg);
+            DesfocarFundoDoProcesso(dlg);
             atualizar();
             _ = DetectarNoDialogoAsync();
             // Na edição, o foco vai para o Status (o que mais se muda); no novo, para o número do processo.
@@ -571,27 +571,28 @@ public sealed partial class MainWindow
         rodape.SizeChanged += (_, e) => Ajustar(e.NewSize.Width);
     }
 
-    // O ContentDialog ocupa a tela toda. Só o cartão interno deve projetar a sombra sobre o véu.
-    // Se o modelo do WinUI mudar, mantém-se a sombra nativa.
-    static void AplicarSombraDoProcesso(ContentDialog dlg)
+    // O WinUI aplica a sombra de BackgroundElement ao terminar a abertura.
+    // A camada de desfoque não deve projetar outra sombra sob a mesma área.
+    static void DesfocarFundoDoProcesso(ContentDialog dlg)
     {
-        if (VisualTreeHelper.GetChildrenCount(dlg) == 0 ||
+        if (!Movimento.TransparenciaPermitida || VisualTreeHelper.GetChildrenCount(dlg) == 0 ||
             VisualTreeHelper.GetChild(dlg, 0) is not FrameworkElement raiz ||
             raiz.FindName("BackgroundElement") is not Border fundo || VisualTreeHelper.GetParent(fundo) is not Grid grade) return;
         var indice = grade.Children.IndexOf(fundo);
         if (indice < 0) return;
-        var sombra = new Border
+        var desfoque = new Border
         {
-            Style = Estilo("PmvniSombraJanela"),
+            Background = (Brush)Application.Current.Resources["PmvniDesfoqueDoFundo"],
+            CornerRadius = fundo.CornerRadius,
+            IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Width = fundo.ActualWidth, Height = fundo.ActualHeight,
         };
-        grade.Children.Insert(indice, sombra);
-        fundo.Shadow = null;
+        grade.Children.Insert(indice, desfoque);
         fundo.SizeChanged += (_, args) =>
         {
-            sombra.Width = args.NewSize.Width;
-            sombra.Height = args.NewSize.Height;
+            desfoque.Width = args.NewSize.Width;
+            desfoque.Height = args.NewSize.Height;
         };
     }
 

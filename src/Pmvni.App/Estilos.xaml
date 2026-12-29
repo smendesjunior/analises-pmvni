@@ -70,7 +70,7 @@
   <local:DesfoqueDoFundo x:Key="PmvniDesfoqueDoFundo" FallbackColor="Transparent"/>
   <Style x:Key="PmvniSombraJanela" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="Background" Value="{StaticResource PmvniDesfoqueDoFundo}"/>
+    <Setter Property="Background" Value="Transparent"/>
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoJanela}"/>
     <Setter Property="Opacity" Value="0.52"/>
@@ -90,6 +90,7 @@
         <ControlTemplate TargetType="ContentControl">
           <Grid>
             <Border Style="{StaticResource PmvniSombraJanela}"/>
+            <Border Background="{StaticResource PmvniDesfoqueDoFundo}" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
             <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                               CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
@@ -1302,6 +1303,13 @@
   </Style>
   <!-- Painéis sobre o mapa. O mesmo material das janelas flutuantes mantém o fundo
        sólido do sistema quando o usuário desativa a transparência. -->
+  <Style x:Key="PmvniContornoAmostraCamada" TargetType="Border">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCampoCodigo}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+  </Style>
   <Style x:Key="PmvniPainelMapa" TargetType="Grid" BasedOn="{StaticResource PmvniPainelLateral}">
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>

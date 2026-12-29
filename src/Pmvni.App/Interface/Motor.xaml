@@ -27,12 +27,15 @@
   <x:Double x:Key="PmvniElevacaoCartaoSobre">18</x:Double>
   <x:Double x:Key="PmvniElevacaoFlutuante">24</x:Double>
   <x:Double x:Key="PmvniElevacaoPainel">32</x:Double>
-  <x:Double x:Key="PmvniElevacaoTrilho">80</x:Double>
+  <x:Double x:Key="PmvniElevacaoTrilho">32</x:Double>
   <x:Double x:Key="PmvniElevacaoJanela">88</x:Double>
-  <x:Double x:Key="PmvniElevacaoGrupo">96</x:Double>
+  <x:Double x:Key="PmvniElevacaoGrupo">40</x:Double>
   <x:Double x:Key="PmvniLarguraComandoFaixa">40</x:Double>
   <Thickness x:Key="PmvniRecuoComandoFaixa">10,0</Thickness>
   <Thickness x:Key="PmvniRecuoBarra">10,5,10,6</Thickness>
+  <!-- A página já reserva 8 DIP nas laterais e 1 na base. Com 7 de folga,
+       a pílula de raio 16 acompanha o arco de raio 24 da moldura. -->
+  <Thickness x:Key="PmvniRecuoRodapeZoom">0,7,0,7</Thickness>
   <Thickness x:Key="PmvniRecuoTonal">11,5,11,6</Thickness>
   <Thickness x:Key="PmvniRecuoPainelComandos">8,4</Thickness>
   <!-- A diferença entre os raios inclui o traço de 1 e as margens do WinUI.

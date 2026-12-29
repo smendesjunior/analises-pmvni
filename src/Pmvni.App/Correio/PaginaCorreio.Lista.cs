@@ -261,7 +261,7 @@ public sealed partial class PaginaCorreio
 
     internal void AtualizarDiasSemResposta(DateTimeOffset agora)
     {
-        if (!Ativa || !ListaDeEspera || carregando || operacao != null || paginaAuxiliar != 0) return;
+        if (!Ativa || carregando || operacao != null || paginaAuxiliar != 0) return;
         // Use o relógio já ativo na página. Somente uma virada de dia, hora útil
         // ou vencimento muda as linhas. Esta verificação não exige acesso IMAP.
         if (linhas.Any(l => l.Espera is { } e && TempoSemResposta.Calcular(e.Desde, agora) != e ||
@@ -341,7 +341,7 @@ public sealed partial class PaginaCorreio
                 novas.Add(new(c, item, conta, opcoes.Compacta, navegacao.ListaUnificada ||
                     pesquisa != null && navegacao.Alcance == AlcancePesquisa.Todas, preferencia, acao,
                     pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao,
-                    pastaEnviados: enviados[conta.Id], instanteDaLista: ListaDeEspera ? agora : null));
+                    pastaEnviados: enviados[conta.Id], instanteDaLista: agora, listaDeEspera: ListaDeEspera));
             }
         }
         var ordenadas = OrdenarLista(novas);

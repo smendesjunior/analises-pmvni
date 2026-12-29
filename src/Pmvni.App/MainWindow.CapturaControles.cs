@@ -231,8 +231,17 @@ public sealed partial class MainWindow
         await Esperar(() => modoZoom == "pagina", "Página inteira");
         Raiz.UpdateLayout();
         var barra = R.BarraRodape;
-        var linhas = Grid.GetRow(R.PainelFolha) + 1;
-        Conferir(R.PainelFolha.Visibility == Visibility.Visible && barra.ActualHeight > 0 && barra.ActualHeight <= 32 * linhas + 2,
+        var quebrou = R.BotaoPagina.TransformToVisual(barra).TransformPoint(default).Y >
+            R.BotaoMenos.TransformToVisual(barra).TransformPoint(default).Y + MotorInterface.Altura / 2;
+        var linhas = Grid.GetRow(R.PainelFolha) + (quebrou ? 2 : 1);
+        var alturaComandos = barra.ActualHeight - barra.Padding.Top - barra.Padding.Bottom - barra.BorderThickness.Top;
+        var recuoZoom = MolduraBarras.CornerRadius.BottomLeft - R.BotaoMenos.CornerRadius.BottomLeft;
+        var posicaoZoom = R.BotaoMenos.TransformToVisual(MolduraBarras).TransformPoint(default);
+        var baseZoom = MolduraBarras.ActualHeight - posicaoZoom.Y - R.BotaoMenos.ActualHeight;
+        Conferir(Math.Abs(posicaoZoom.X - recuoZoom) <= 1.5 && (linhas != 1 || Math.Abs(baseZoom - recuoZoom) <= 1.5),
+            $"Recuo do zoom de {posicaoZoom.X:F1} DIP à esquerda e {baseZoom:F1} na base");
+        Conferir(R.PainelFolha.Visibility == Visibility.Visible && alturaComandos > 0 &&
+            alturaComandos <= MotorInterface.Altura * linhas + barra.RowSpacing * (linhas - 1) + 2,
             $"Barra do relatório com {linhas} linha(s): {barra.ActualHeight:F1} DIP");
         await CapturaXaml.CapturarXamlAsync(barra, Path.Combine(pasta, "barra-relatorio.png"));
 

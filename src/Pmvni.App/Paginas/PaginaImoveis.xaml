@@ -196,6 +196,29 @@
                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="120" Padding="{StaticResource PmvniRecuoAcaoCurta}"
                 Background="{StaticResource PmvniFundoTransparente}" AutomationProperties.Name="Abrir Street View no navegador"
                 ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
+          <!-- O estado Disabled substitui o fundo do botão. Reserve contraste para
+               o rótulo e a câmera mesmo antes de o mapa exibir o vidro da barra. -->
+          <Button.Resources>
+            <ResourceDictionary>
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                  <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#D82C2C2C"/>
+                  <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#D1D1D1"/>
+                  <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#727272"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#D8F5F5F5"/>
+                  <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#515151"/>
+                  <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#898989"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                  <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+                  <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{ThemeResource SystemColorGrayTextColor}"/>
+                  <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="{ThemeResource SystemColorGrayTextColor}"/>
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+          </Button.Resources>
           <Button.Shadow><ThemeShadow/></Button.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Camera}" FontSize="{StaticResource PmvniGlifo15}"/>
@@ -203,26 +226,42 @@
           </StackPanel>
         </Button>
         <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
-        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="6,46,6,34" Style="{StaticResource PmvniPainelMapa}" RowDefinitions="Auto,*,Auto" Padding="16">
+        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" HorizontalAlignment="Left" Margin="6,46,6,34" Style="{StaticResource PmvniPainelMapa}" RowDefinitions="Auto,*" Padding="16">
           <local:AlcaDeLargura x:Name="AlcaCamadasVisor" x:FieldModifier="internal" Borda="Right" Minimo="200" Maximo="620"
                               Chave="imoveis.camadas" AutomationProperties.Name="Redimensionar camadas do mapa"/>
-          <StackPanel Spacing="10" Margin="0,0,0,8">
-            <TextBlock Text="Camadas" Style="{StaticResource PmvniTituloFlutuante}" AutomationProperties.HeadingLevel="Level2"/>
+          <StackPanel Spacing="12" Margin="0,0,0,6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Camadas" Style="{StaticResource PmvniTituloFlutuante}" AutomationProperties.HeadingLevel="Level2"/>
+                <TextBlock x:Name="TotalCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniLegendaCurtaStyle}" AutomationProperties.LiveSetting="Polite"/>
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="FecharCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}"
+                      Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}"
+                      VerticalAlignment="Top" AutomationProperties.Name="Fechar camadas" ToolTipService.ToolTip="Fechar camadas">
+                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo16}"/>
+              </Button>
+            </Grid>
             <Grid>
               <TextBox x:Name="FiltroCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                      PlaceholderText="Filtrar camadas" AutomationProperties.Name="Filtrar camadas" MaxLength="80"/>
               <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
             </Grid>
           </StackPanel>
-          <TextBlock x:Name="SemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Margin="0,8" Visibility="Collapsed"
-                     Text="Nenhuma camada encontrada." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <!-- Os 10 DIPs mais à direita pertencem à alça de largura. -->
           <ScrollViewer x:Name="RolagemCamadasVisor" x:FieldModifier="internal" Grid.Row="1"
                         Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-6,0">
-            <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" Spacing="0" AutomationProperties.Name="Camadas do mapa"/>
+            <StackPanel Margin="0,0,10,0">
+              <TextBlock x:Name="SemCamadasVisor" x:FieldModifier="internal" Margin="0,12" Visibility="Collapsed"
+                         Text="Nenhuma camada encontrada." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" AutomationProperties.Name="Camadas do mapa"/>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Margin="0,12,0,0" Padding="0,12,0,2">
+                <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Top"/>
+                <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
+                           Text="Base QGIS somente para leitura. O satélite requer internet."/>
+              </Grid>
+            </StackPanel>
           </ScrollViewer>
-          <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
-                     Text="A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura)."/>
         </Grid>
 
         <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->

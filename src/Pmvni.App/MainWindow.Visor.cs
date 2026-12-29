@@ -20,6 +20,7 @@ public sealed partial class MainWindow
 
     WebView2? webVisor;
     CoreWebView2? CoreVisor => webVisor?.CoreWebView2;
+    readonly Dictionary<UIElement, Microsoft.UI.Xaml.Media.Shadow?> sombrasLocaisVisor = new();
     BaseQgis? baseDoVisor;            // a base cujas camadas estão na página
     readonly PreparacaoVisor camadasVisor = new();
     Task? abrindoVisor;
@@ -89,9 +90,15 @@ public sealed partial class MainWindow
             await MostrarVistaDeImoveisAsync();
         };
         I.AlcaFichaVisor.Ligar(I.PainelFichaVisor, 300, DisporPaineisDoVisor);
-        I.AlcaCamadasVisor.Ligar(I.PainelCamadasVisor, 264, DisporPaineisDoVisor);
+        I.AlcaCamadasVisor.Ligar(I.PainelCamadasVisor, DisposicaoVisor.LarguraCamadas, DisporPaineisDoVisor);
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
+        I.FecharCamadasVisor.Click += (_, _) =>
+        {
+            I.AlternarCamadasVisor.IsChecked = false;
+            DisporPaineisDoVisor();
+            I.AlternarCamadasVisor.Focus(FocusState.Programmatic);
+        };
         I.FiltroCamadasVisor.TextChanged += (_, _) =>
         {
             FiltrarCamadasVisor();
@@ -231,23 +238,42 @@ public sealed partial class MainWindow
         I.ListaCamadasVisor.Children.Clear();
         // 2026-11-28: as camadas que podem mudar de lugar, de cima para baixo, como o mapa as desenha agora (id e linha do painel).
         var reordenaveis = new List<(string Id, Grid Linha)>();
-        // 2026-11-29: cada linha é [alça de arraste] [caixa de seleção] [amostra da cor] [nome]. A cor muda clicando na amostra; a
-        // posição no mapa, arrastando a linha pela alça. Sem o menu "…".
+        // O nome é parte da caixa de seleção. Só a direita da linha é reservada à cor
+        // e à alça, para os nomes começarem no mesmo eixo mesmo quando não há amostra.
+        string? secaoAnterior = null;
         void Item(string id, string nome, string? preenche, string? traco, string tipo, bool ligada, bool reordenavel = false, bool temCor = false, string? amostraCor = null)
         {
-            // A amostra da cor (2026-11-29): um quadrado do tamanho da caixa de seleção (20 × 20, cantos de 4), igual em todas as
-            // camadas: preenchimento e traço da camada; nas linhas, o quadrado cheio com a cor da linha. Rótulos e números (texto, sem
-            // cor própria) ficam sem amostra.
+            var secao = id switch
+            {
+                "rotulos" or "limites" or "numeros" or "numeracao" => "Rótulos e números",
+                "satelite" => "Imagem de fundo",
+                _ => "Camadas do mapa"
+            };
+            if (secao != secaoAnterior)
+            {
+                var titulo = new TextBlock { Text = secao, Style = Estilo("PmvniPainelRotulo"),
+                    Margin = new Thickness(0, secaoAnterior is null ? 8 : 16, 0, 4) };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(titulo, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+                I.ListaCamadasVisor.Children.Add(titulo);
+                secaoAnterior = secao;
+            }
             var amostra = new Border
             {
-                Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
                 CornerRadius = MotorInterface.RaioDetalhe,
                 Background = tipo == "linha" ? Pincel(traco ?? preenche) : Pincel(preenche),
                 BorderBrush = Pincel(tipo == "linha" ? traco ?? preenche : traco ?? "#888780"),
                 BorderThickness = MotorInterface.BordaFoco,
                 Visibility = tipo == "texto" ? Visibility.Collapsed : Visibility.Visible,
             };
-            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Center };
+            var caixa = new CheckBox
+            {
+                IsChecked = ligada, MinWidth = 0, MinHeight = 36, Padding = new Thickness(10, 5, 0, 5),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new TextBlock { Text = nome, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center }
+            };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
             caixa.Checked += (_, _) => EnviarCamada(id, true);
             caixa.Unchecked += (_, _) => EnviarCamada(id, false);
@@ -259,16 +285,15 @@ public sealed partial class MainWindow
                 caixa.Checked += (_, _) => I.AlternarSateliteVisor.IsChecked = true;
                 caixa.Unchecked += (_, _) => I.AlternarSateliteVisor.IsChecked = false;
             }
-            // o nome também liga e desliga a camada, como o rótulo de uma caixa de seleção
-            var texto = new TextBlock { Text = nome, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) };
-            texto.Tapped += (_, _) => caixa.IsChecked = caixa.IsChecked != true;
-
+            // O contorno neutro permanece legível quando o traço da própria
+            // camada coincide com o mapa que aparece através do acrílico.
+            var moldura = new Border { Style = Estilo("PmvniContornoAmostraCamada"), Child = amostra };
             FrameworkElement cor;
             if (temCor)
             {
                 var botao = new Button
                 {
-                    Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
+                    Content = moldura, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
                     VerticalAlignment = VerticalAlignment.Center, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = MotorInterface.SemBorda,
                 };
@@ -277,7 +302,8 @@ public sealed partial class MainWindow
                 botao.Click += (_, _) => EscolherCorDaCamada(id, nome, amostraCor, botao);
                 cor = botao;
             }
-            else cor = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center, Children = { amostra } };
+            else cor = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center, Children = { moldura } };
+            if (tipo == "texto" && !temCor) cor.Visibility = Visibility.Collapsed;
 
             var chave = DeteccaoPesquisa.Chave(nome + " " + id + (id switch
             {
@@ -288,29 +314,27 @@ public sealed partial class MainWindow
                 _ => ""
             }));
             var linha = new Grid { Tag = chave, ColumnSpacing = 4, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             if (reordenavel)
             {
                 var alca = new Border
                 {
+                    Width = 24,
                     Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), VerticalAlignment = VerticalAlignment.Stretch,
                     Child = new FontIcon { Glyph = Glifos.Arrastar, FontSize = Tipografia.Glifo14, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] },
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(alca, "Mover a camada " + nome);
                 ToolTipService.SetToolTip(alca, "Arraste para mudar a posição da camada no mapa (por cima ou por baixo das outras)");
                 LigarArrasteDaCamada(alca, linha, reordenaveis);
+                Grid.SetColumn(alca, 2);
                 linha.Children.Add(alca);
                 reordenaveis.Add((id, linha));
             }
-            Grid.SetColumn(caixa, 1);
-            Grid.SetColumn(cor, 2);
-            Grid.SetColumn(texto, 3);
+            Grid.SetColumn(cor, 1);
             linha.Children.Add(caixa);
             linha.Children.Add(cor);
-            linha.Children.Add(texto);
             I.ListaCamadasVisor.Children.Add(linha);
         }
         string? Texto(JsonElement c, string nome) => c.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -318,12 +342,12 @@ public sealed partial class MainWindow
         foreach (var c in lista.EnumerateArray())
             Item(Texto(c, "id")!, Texto(c, "nome")!, Texto(c, "preenche"), Texto(c, "traco") ?? Texto(c, "amostra"), Texto(c, "tipo") ?? "poligono",
                 Logico(c, "visivel"), Logico(c, "reordenavel"), Logico(c, "cor"), Texto(c, "amostra"));
-        I.ListaCamadasVisor.Children.Add(new MenuFlyoutSeparator { Margin = new Thickness(0, 6, 0, 6) });
         Item("satelite", "Imagem de satélite", "#5f5e5a", "#444441", "poligono", false);
+        ContarCamadasDoVisor();
         FiltrarCamadasVisor();
         var faltam = new[] { Camada.Zoneamento, Camada.HidroApp, Camada.FaixaDominioDer, Camada.Logradouros }
             .Where(c => baseDoVisor?[c] is not { Feicoes.Count: > 0 }).Select(FontesQgis.Rotulo).ToList();
-        notaBaseVisor = "Base QGIS em modo de leitura. Satélite requer internet." +
+        notaBaseVisor = "Base QGIS somente para leitura. O satélite requer internet." +
             (faltam.Count == 0 ? "" : "\nSem dados de " + string.Join(", ", faltam) + ".");
         I.NotaCamadasVisor.Text = notaBaseVisor;
     }
@@ -376,8 +400,20 @@ public sealed partial class MainWindow
         return new(Microsoft.UI.Colors.Transparent);
     }
 
+    void ContarCamadasDoVisor()
+    {
+        int total = 0, visiveis = 0;
+        foreach (var linha in I.ListaCamadasVisor.Children.OfType<Grid>())
+        {
+            total++;
+            if (linha.Children.OfType<CheckBox>().Any(c => c.IsChecked == true)) visiveis++;
+        }
+        I.TotalCamadasVisor.Text = $"{visiveis} de {total} no mapa";
+    }
+
     void EnviarCamada(string id, bool visivel)
     {
+        ContarCamadasDoVisor();
         if (id == "satelite") I.NotaCamadasVisor.Text = notaBaseVisor;
         CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "camada", id, visivel }, JsonVisor));
     }
@@ -1020,8 +1056,18 @@ public sealed partial class MainWindow
                 // O canvas e o iframe estão fora do fundo que o AcrylicBrush do WinUI
                 // consegue desfocar. A página pinta o material sob as molduras nativas.
                 if (CoreVisor is not null)
+                {
                     I.PainelCamadasVisor.Background = I.PainelFichaVisor.Background =
                         (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PmvniFundoTransparente"];
+                    // A sombra externa acompanha o recorte CSS. Uma sombra XAML
+                    // sob o controle transparente escureceria o vidro já composto.
+                    foreach (var elemento in new UIElement[] { I.PainelCamadasVisor, I.PainelFichaVisor,
+                        I.AlternarCamadasVisor, I.AlternarSateliteVisor, I.AbrirStreetViewVisor })
+                    {
+                        if (sombrasLocaisVisor.TryAdd(elemento, elemento.ReadLocalValue(UIElement.ShadowProperty)
+                            as Microsoft.UI.Xaml.Media.Shadow)) elemento.Shadow = null;
+                    }
+                }
                 DisporPaineisDoVisor();
                 if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
                 EnviarSelecaoPendenteAoVisor();
@@ -1329,6 +1375,11 @@ public sealed partial class MainWindow
         visorPronto = false;
         I.PainelCamadasVisor.ClearValue(Panel.BackgroundProperty);
         I.PainelFichaVisor.ClearValue(Panel.BackgroundProperty);
+        // As grades herdam a sombra do estilo. Os botões têm uma sombra local no XAML.
+        foreach (var (elemento, sombra) in sombrasLocaisVisor)
+            if (sombra is null) elemento.ClearValue(UIElement.ShadowProperty);
+            else elemento.Shadow = sombra;
+        sombrasLocaisVisor.Clear();
         I.AlternarCamadasVisor.IsChecked = false;
         AtualizarVisibilidadeDaFicha(false);
         referenciasStreetView = null;

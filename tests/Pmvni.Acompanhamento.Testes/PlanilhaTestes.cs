@@ -67,6 +67,21 @@ public sealed class PlanilhaTestes : IDisposable
         var dias = p.Coluna(ChaveColuna.DiasSemAtualizacao)!;
         Assert.Equal("#9C0006", dias.CorDe("", 30)!.Texto);
         Assert.Equal("#375623", dias.CorDe("", 5)!.Texto);
+        foreach (var n in new[] { 0, 1, 10, 11, 20, 21, 30, 120 })
+            Assert.Equal(dias.CorDe("", n), CoresDeEspera.Para(n));
+    }
+
+    [Fact]
+    public void O_correio_respeita_faixas_personalizadas_e_lacunas_da_planilha_aberta()
+    {
+        var personalizada = new Cor("#000000", "#FFFFFF");
+        var coluna = new Coluna
+        {
+            Chave = ChaveColuna.DiasSemAtualizacao, Indice = 11, Tipo = TipoColuna.Calculada, Titulo = "Dias",
+            Regras = [new(TipoRegra.MaiorOuIgual, "", 8, 0, personalizada, 1)]
+        };
+        Assert.Null(CoresDeEspera.Para(7, coluna));
+        Assert.Equal(personalizada, CoresDeEspera.Para(8, coluna));
     }
 
     [Fact]

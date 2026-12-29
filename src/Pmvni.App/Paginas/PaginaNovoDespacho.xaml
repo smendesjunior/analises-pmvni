@@ -171,33 +171,38 @@
         </WebView2>
       </Grid>
 
+      <!-- Descontar à esquerda só nesta barra os 4 DIP reservados para a prévia. -->
       <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
-            Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"
+            Margin="-4,0,0,0" Padding="{StaticResource PmvniRecuoRodapeZoom}" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"
             Visibility="Collapsed" SizeChanged="AcomodarBarra">
-        <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button Tag="zoomMenos" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
-                  AutomationProperties.Name="Diminuir o zoom" ToolTipService.ToolTip="Diminuir o zoom">
-            <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
-          </Button>
-          <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="10" Maximum="250" Value="100"
-                  StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
-                  AutomationProperties.Name="Zoom do despacho em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do despacho"/>
-          <Button Tag="zoom100" Click="AcaoBarra" MinWidth="52" Height="Auto" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
-                  AutomationProperties.Name="{x:Bind TextoZoom.Text, Mode=OneWay}" AutomationProperties.HelpText="Voltar ao zoom de 100%" ToolTipService.ToolTip="Voltar a 100%">
-            <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-          </Button>
-          <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
-                  AutomationProperties.Name="Aumentar o zoom" ToolTipService.ToolTip="Aumentar o zoom">
-            <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
-          </Button>
-          <Button Tag="zoomLargura" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" Style="{StaticResource PmvniBarraButtonStyle}"
-                  Content="Ajustar largura" Margin="10,0,0,0" ToolTipService.ToolTip="Ajustar o zoom à largura disponível"/>
-          <Button Tag="zoomPagina" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.PaginaInteira}" Style="{StaticResource PmvniBarraButtonStyle}"
-                  Content="Página inteira" ToolTipService.ToolTip="Ver a página inteira"/>
-        </StackPanel>
+        <local:PainelQuebra x:Name="GrupoZoom" Espaco="12" EspacoLinhas="4" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Tag="zoomMenos" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
+                    AutomationProperties.Name="Diminuir o zoom" ToolTipService.ToolTip="Diminuir o zoom">
+              <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
+            </Button>
+            <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="10" Maximum="250" Value="100"
+                    StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
+                    AutomationProperties.Name="Zoom do despacho em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do despacho"/>
+            <Button Tag="zoom100" Click="AcaoBarra" MinWidth="52" Height="Auto" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
+                    AutomationProperties.Name="{x:Bind TextoZoom.Text, Mode=OneWay}" AutomationProperties.HelpText="Voltar ao zoom de 100%" ToolTipService.ToolTip="Voltar a 100%">
+              <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+            </Button>
+            <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
+                    AutomationProperties.Name="Aumentar o zoom" ToolTipService.ToolTip="Aumentar o zoom">
+              <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Button Tag="zoomLargura" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" Style="{StaticResource PmvniBarraButtonStyle}"
+                    Content="Ajustar largura" ToolTipService.ToolTip="Ajustar o zoom à largura disponível"/>
+            <Button Tag="zoomPagina" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.PaginaInteira}" Style="{StaticResource PmvniBarraButtonStyle}"
+                    Content="Página inteira" ToolTipService.ToolTip="Ver a página inteira"/>
+          </StackPanel>
+        </local:PainelQuebra>
         <TextBlock x:Name="EstadoCampo" Grid.Column="1" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        <StackPanel x:Name="EstadoFolha" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel x:Name="EstadoFolha" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Button x:Name="Pendentes" Tag="pendencia" Click="AcaoBarra" Style="{StaticResource PmvniBarraButtonStyle}"
                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" ToolTipService.ToolTip="Ir ao próximo campo a preencher (F8)"/>
           <Button x:Name="EstadoPalavras" Tag="contar" Click="AcaoBarra" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Contar palavras"/>

@@ -87,13 +87,52 @@ async function abrirVisor(t){
 }
 
 async function conferirVidro(elemento,pseudo=null){
-    const [cor,filtro]=await elemento.evaluate((e,p)=>{
+    const [alfa,filtro]=await elemento.evaluate((e,p)=>{
         const s=getComputedStyle(e,p);
-        return [s.backgroundColor,s.backdropFilter];
+        const ctx=document.createElement('canvas').getContext('2d');
+        ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);
+        return [ctx.getImageData(0,0,1,1).data[3],s.backdropFilter];
     },pseudo);
-    assert.match(cor,/^rgba\(.+, 0\.[0-8]\d*\)$/);
+    assert.ok(alfa>0 && alfa<230);
     assert.match(filtro,/blur\([1-9]/);
 }
+
+test('busca e Street View mantêm contraste sobre o mapa, inclusive sem lote selecionado',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const {pagina,reservar}=await abrirVisor(t);
+    await reservar(0,0,false,[100,96,120]);
+    const xaml=require('node:fs').readFileSync(join(__dirname,'../../src/Pmvni.App/Paginas/PaginaImoveis.xaml'),'utf8');
+    const temas=await pagina.evaluate(fonte=>{
+        const xml=new DOMParser().parseFromString(fonte,'application/xml');
+        const rua=[...xml.getElementsByTagName('Button')].find(e=>e.getAttribute('x:Name')==='AbrirStreetViewVisor');
+        return Object.fromEntries([...rua.getElementsByTagName('ResourceDictionary')].filter(d=>d.hasAttribute('x:Key'))
+            .map(d=>[d.getAttribute('x:Key'),Object.fromEntries([...d.children].map(e=>[e.getAttribute('x:Key'),e.getAttribute('Color')]))]));
+    },xaml);
+    assert.match(temas.HighContrast.ButtonForegroundDisabled,/SystemColorGrayTextColor/);
+    const luz=v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4;
+    const contraste=(a,b)=>(luz(Math.max(a,b))+.05)/(luz(Math.min(a,b))+.05);
+    for(const escuro of [false,true]){
+        await pagina.emulateMedia({colorScheme:escuro?'dark':'light'});
+        const barra=await pagina.evaluate(()=>{
+            const busca=document.getElementById('campoBusca'),lupa=document.querySelector('#busca svg');
+            const campo=getComputedStyle(busca),dica=getComputedStyle(busca,'::placeholder');
+            const botoes=[...document.querySelectorAll('#vidroBotoes span')].map(e=>getComputedStyle(e).backgroundColor);
+            const centro=e=>e.getBoundingClientRect().top+e.getBoundingClientRect().height/2;
+            return {cores:[campo.color,dica.color,getComputedStyle(lupa).stroke],opacidade:dica.opacity,
+                desvio:Math.abs(centro(busca)-centro(lupa)),botoes};
+        });
+        assert.deepEqual(barra.cores,Array(3).fill(escuro?'rgb(255, 255, 255)':'rgb(27, 27, 27)'));
+        assert.equal(barra.opacidade,'1');
+        assert.equal(barra.desvio,0);
+        assert.equal(barra.botoes[2],barra.botoes[1]);
+        // Mistura dos pincéis ARGB do WinUI com o pior fundo possível, antes mesmo de chegar o vidro.
+        const tema=escuro?temas.Default:temas.Light;
+        const fundo=tema.ButtonBackgroundDisabled,opacidade=parseInt(fundo.slice(1,3),16)/255;
+        const canal=cor=>parseInt(cor.slice(-2),16);
+        const composto=opacidade*canal(fundo)+(1-opacidade)*(escuro?255:0);
+        assert.ok(contraste(composto,canal(tema.ButtonForegroundDisabled))>=4.5);
+    }
+});
 
 test('o vidro acompanha cada controle do WinUI, sem cobrir o mapa nem interceptar cliques',
     {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
@@ -106,6 +145,11 @@ test('o vidro acompanha cada controle do WinUI, sem cobrir o mapa nem intercepta
     assert.deepEqual(await botoes.nth(2).boundingBox(),{x:217,y:5,width:120,height:32});
     assert.equal(await pagina.evaluate(()=>document.elementFromPoint(810,160).id),'tela');
     for(const el of [ficha,camadas,barra,botoes.first()])await conferirVidro(el);
+    const sombras=()=>pagina.locator('#vidroFicha,#vidroCamadas,#vidroBotoes span:visible')
+        .evaluateAll(itens=>itens.map(e=>getComputedStyle(e).boxShadow));
+    const normais=await sombras();
+    assert.equal(normais.length,5);
+    for(const sombra of normais)assert.doesNotMatch(sombra,/none|inset/);
     await conferirVidro(pagina.locator('#busca'),'::before');
     await reservar(286,222,true,[36,0,36]);
     assert.deepEqual(await camadas.boundingBox(),{x:5,y:85,width:216,height:498});
@@ -120,6 +164,7 @@ test('o vidro acompanha cada controle do WinUI, sem cobrir o mapa nem intercepta
     await pagina.emulateMedia({forcedColors:'active'});
     await solido(ficha);
     await solido(barra);
+    assert.deepEqual(await sombras(),['none','none','none','none']);
     await pagina.emulateMedia({forcedColors:'none'});
     await pagina.addStyleTag({content:':root{--pmvni-desfoque:none;--pmvni-vidro:#fff}'});
     await solido(ficha);

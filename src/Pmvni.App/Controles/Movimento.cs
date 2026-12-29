@@ -28,7 +28,7 @@ public static partial class Movimento
             new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
         public Vector3KeyFrameAnimation? ZoomMenu;
         public ScalarKeyFrameAnimation? OpacidadeMenu;
-        public readonly Dictionary<(float Destino, float Pico, int Ms), Vector3KeyFrameAnimation> Botoes = [];
+        public readonly Dictionary<(float Destino, int Ms), Vector3KeyFrameAnimation> Botoes = [];
         public readonly Dictionary<(float X, float Y, int Ms), Vector3KeyFrameAnimation> Entradas = [];
     }
 
@@ -91,21 +91,12 @@ public static partial class Movimento
         Deslocar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu, c, curva);
     }
 
+    // O estado nativo realça o fundo. Deslocar toda a linha a cada entrada também
+    // deslocava o texto e a área sob o ponteiro nas bordas do item.
     public static readonly DependencyProperty ItemMenuProperty = DependencyProperty.RegisterAttached(
-        "ItemMenu", typeof(bool), typeof(Movimento), new PropertyMetadata(false, (o, e) =>
-        {
-            if (o is not FrameworkElement item) return;
-            if (e.NewValue is true) item.PointerEntered += ApontarItem;
-            else item.PointerEntered -= ApontarItem;
-        }));
+        "ItemMenu", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarFundo));
     public static bool GetItemMenu(DependencyObject o) => (bool)o.GetValue(ItemMenuProperty);
     public static void SetItemMenu(DependencyObject o, bool valor) => o.SetValue(ItemMenuProperty, valor);
-
-    static void ApontarItem(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Control { IsEnabled: true } item && RaizDoModelo(item) is { } raiz)
-            Entrar(raiz, Ritmo.EntradaItem, 0, Ritmo.Sobre);
-    }
 
     public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(
         "Pressao", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarPressao));
@@ -113,11 +104,11 @@ public static partial class Movimento
     public static void SetPressao(DependencyObject o, bool valor) => o.SetValue(PressaoProperty, valor);
 
     public static readonly DependencyProperty AmpliarAoApontarProperty = DependencyProperty.RegisterAttached(
-        "AmpliarAoApontar", typeof(bool), typeof(Movimento), new PropertyMetadata(true));
+        "AmpliarAoApontar", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarAmpliacao));
     public static bool GetAmpliarAoApontar(DependencyObject o) => (bool)o.GetValue(AmpliarAoApontarProperty);
     public static void SetAmpliarAoApontar(DependencyObject o, bool valor) => o.SetValue(AmpliarAoApontarProperty, valor);
 
-    // A elevação dos cartões já usa UIElement.Translation. No mesmo elemento,
+    // A elevação do modelo já usa UIElement.Translation. No mesmo elemento,
     // buscar o Visual de composição impede o WinUI de entregar a pressão do botão.
     sealed class EstadoEscala(FrameworkElement raiz)
     {
@@ -142,13 +133,27 @@ public static partial class Movimento
         {
             var registro = botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoPressionar);
             botao.SetValue(RegistroProperty, registro);
-            botao.PointerEntered += ApontarBotao;
-            botao.PointerExited += SairBotao;
         }
         else
         {
             botao.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (long)botao.GetValue(RegistroProperty));
             botao.ClearValue(RegistroProperty);
+            RestaurarEscala(botao);
+        }
+    }
+
+    // A maioria dos botões já destaca o fundo em PointerOver. Só os comandos
+    // que pedem realce de ícone precisam acompanhar a passagem do ponteiro.
+    static void AoMudarAmpliacao(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        if (o is not ButtonBase botao) return;
+        if (e.NewValue is true)
+        {
+            botao.PointerEntered += ApontarBotao;
+            botao.PointerExited += SairBotao;
+        }
+        else
+        {
             botao.PointerEntered -= ApontarBotao;
             botao.PointerExited -= SairBotao;
             RestaurarEscala(botao);
@@ -229,7 +234,7 @@ public static partial class Movimento
 
     static void EscalarBotao(ButtonBase botao, bool? mouseSobre = null)
     {
-        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled)
+        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled || !GetPressao(botao))
         {
             RestaurarEscala(botao);
             return;
@@ -254,6 +259,14 @@ public static partial class Movimento
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
+    static bool IconeCompacto(ButtonBase botao, Vector2 tamanho) => botao switch
+    {
+        AppBarButton b => !b.IsInOverflow && b.LabelPosition == CommandBarLabelPosition.Collapsed,
+        AppBarToggleButton b => !b.IsInOverflow && b.LabelPosition == CommandBarLabelPosition.Collapsed,
+        // Os botões do trilho ganham rótulos na expansão.
+        _ => tamanho.X <= tamanho.Y * 1.5f,
+    };
+
     internal static bool AplicarEscala(FrameworkElement elemento, bool pressionado, bool sobre)
     {
         try
@@ -265,9 +278,12 @@ public static partial class Movimento
                 RestaurarEscala(elemento);
                 return false;
             }
+            var ampliar = sobre && (elemento is not ButtonBase b ||
+                (GetAmpliarAoApontar(b) && IconeCompacto(b, tamanho)));
             if (!Escalas.TryGetValue(elemento, out var estado) || estado.Raiz != raiz)
             {
-                RestaurarEscala(elemento);
+                if (estado is not null) RestaurarEscala(elemento);
+                if (!pressionado && !ampliar) return true;
                 estado = new EstadoEscala(raiz);
                 Escalas.Add(elemento, estado);
                 // Não tratar o layout e a desmontagem de todos os botões da página
@@ -280,11 +296,10 @@ public static partial class Movimento
                 }
             }
             estado.MouseSobre = sobre;
-            sobre &= GetAmpliarAoApontar(elemento);
             // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
             var lado = Math.Max(tamanho.X, tamanho.Y);
             var escala = pressionado ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
-                : sobre ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
+                : ampliar ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
             var mudouTamanho = estado.Tamanho != tamanho;
             if (mudouTamanho)
             {
@@ -292,12 +307,9 @@ public static partial class Movimento
                 estado.Tamanho = tamanho;
             }
             if (estado.Destino == escala) return true;
-            // Mudar de largura com o mouse parado deve só ajustar a escala. Repetir
-            // o pico em todo SizeChanged faz o botão pulsar enquanto a barra abre.
-            var pico = sobre && !pressionado && estado.Destino <= 1
-                ? 1 + Math.Min(Ritmo.PicoMaximo, Ritmo.PicoBordas / lado) : 0;
-            var ms = pressionado ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar;
-            var animacao = EscalaDoBotao(estado.Escala, escala, pico, ms);
+            // Inverta a partir do valor apresentado, sem ultrapassar o destino.
+            var ms = pressionado ? Ritmo.Pressionar : ampliar ? Ritmo.Sobre : Ritmo.Soltar;
+            var animacao = EscalaDoBotao(estado.Escala, escala, ms);
             raiz.StartAnimation(animacao);
             estado.Animacao = animacao;
             estado.Destino = escala;
@@ -311,22 +323,20 @@ public static partial class Movimento
         }
     }
 
-    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, float pico, int ms)
+    static Vector3KeyFrameAnimation EscalaDoBotao(Vector3 original, float escala, int ms)
     {
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var roteiros = RoteirosDe(compositor);
-        var chave = (escala, pico, ms);
+        var chave = (escala, ms);
         if (original == Vector3.One && roteiros.Botoes.TryGetValue(chave, out var pronta)) return pronta;
         var animacao = compositor.CreateVector3KeyFrameAnimation();
         animacao.Target = nameof(UIElement.Scale);
         animacao.Duration = TimeSpan.FromMilliseconds(ms);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
-        if (pico > 0)
-            animacao.InsertKeyFrame(.64f, original * new Vector3(pico, pico, 1), roteiros.Curva);
         animacao.InsertKeyFrame(1, original * new Vector3(escala, escala, 1), roteiros.Curva);
         if (original == Vector3.One)
         {
-            // Larguras de cartões variam durante o redimensionamento da janela.
+            // Larguras dos controles variam durante o redimensionamento da janela.
             if (roteiros.Botoes.Count >= 64) roteiros.Botoes.Clear();
             roteiros.Botoes[chave] = animacao;
         }
@@ -405,7 +415,7 @@ public static partial class Movimento
     }
 
     internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, Ritmo.Revelar);
-    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, Ritmo.Dica);
+    internal static void Dica(FrameworkElement alvo) => Revelar(alvo, 0, 0, Ritmo.Dica);
 
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {
@@ -425,7 +435,7 @@ public static partial class Movimento
         if (!PodeEntrar(alvo, ms)) return;
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var curva = Curva(compositor);
-        Deslocar(alvo, x, y, ms, compositor, curva);
+        if (x != 0 || y != 0) Deslocar(alvo, x, y, ms, compositor, curva);
         var mostrar = compositor.CreateScalarKeyFrameAnimation();
         mostrar.Target = nameof(UIElement.Opacity);
         mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);

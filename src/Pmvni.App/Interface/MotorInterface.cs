@@ -104,6 +104,19 @@ internal static class MotorInterface
         // Os WebViews têm superfície própria. Uma camada por painel, com reserva sólida
         // se a preferência do Windows ou o navegador impedir a composição.
         css.Append("--pmvni-vidro:light-dark(#f5f5f5,#252525);--pmvni-desfoque:none;");
+        // As ações primárias acompanham AccentButton nos dois temas. Foco e seleção têm cores próprias.
+        void CorCss(string nome, string chave)
+        {
+            if (Application.Current.Resources[chave] is Microsoft.UI.Xaml.Media.SolidColorBrush pincel)
+            {
+                var cor = pincel.Color;
+                css.Append($"--pmvni-{nome}:#{cor.R:x2}{cor.G:x2}{cor.B:x2};");
+            }
+        }
+        CorCss("acao", "AccentButtonBackground");
+        CorCss("acao-borda", "AccentButtonBorderBrush");
+        CorCss("acao-sobre", "AccentButtonBackgroundPointerOver");
+        CorCss("acao-pressionada", "AccentButtonBackgroundPressed");
         css.Append("""
             --pmvni-recuo-menu:max(0px,calc(var(--pmvni-raio-menu) - var(--pmvni-raio-item-menu) - 1px));
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
@@ -205,11 +218,11 @@ internal static class Ritmo
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
     internal const int Expandir = 260, Colecao = 285;
-    internal const int Fundo = 83, Elevacao = 167, AcenderBrilho = 160, ApagarBrilho = 220;
+    internal const int Fundo = 83, AcenderBrilho = 160, ApagarBrilho = 220;
     internal const float OpacidadeConteudo = .5f, DuracaoRelativaOpacidade = .85f;
-    internal const float RecuoMaximo = .05f, RecuoBordas = 4f;
-    internal const float AmpliacaoMaxima = .035f, AmpliacaoBordas = 3f, EntradaItem = -2f;
-    // Expansão total nos dois lados. No pico, reserve até 2 DIP em cada ponta.
+    internal const float RecuoMaximo = .025f, RecuoBordas = 1.5f;
+    internal const float AmpliacaoMaxima = .0125f, AmpliacaoBordas = 1f;
+    // Reserva de espaço do modelo da faixa, independente da escala animada.
     internal const float PicoMaximo = .045f, PicoBordas = 4f;
     internal const float EscalaMenuX = .978f, EscalaMenuY = .965f, OpacidadeMenu = .42f;
     internal const float AlturaMenu = -6, OpacidadeDestino = .40f;
