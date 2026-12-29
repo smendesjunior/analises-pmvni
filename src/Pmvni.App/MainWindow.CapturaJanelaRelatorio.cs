@@ -455,13 +455,25 @@ public sealed partial class MainWindow
             sessao is { Estado: EstadoGravacao.Salvo, Atual: not null, Desatualizada: false, TemAlteracoesNaoGravadas: false } &&
             R.Navegador is { IsLoaded: true, CoreWebView2: not null } && R.AbaSecoes.IsLoaded &&
             Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0;
-        var limiteLeitura = Environment.TickCount64 + 8000;
-        while (!LeituraPronta() && Environment.TickCount64 < limiteLeitura) await Task.Delay(30);
-        if (!LeituraPronta() || ultimoErroInesperado != default || !R.AbaSecoes.Focus(FocusState.Keyboard))
-            throw new InvalidOperationException("A leitura ou o foco na aba de seções não ficou disponível após reabrir.");
-        await Task.Yield();
-        if (!TemFoco(R.AbaSecoes) || !LeituraPronta() || ultimoErroInesperado != default)
-            throw new InvalidOperationException("O foco ou a prévia não se manteve após reabrir o relatório.");
+        // O ponteiro pode estar sobre um comando da janela de teste. Dispense só
+        // a dica passiva, sem aceitar menus ou diálogos durante a prova de leitura.
+        var limiteLeitura = Environment.TickCount64 + 18000;
+        bool pronto = false;
+        do
+        {
+            Baloes.Fechar(Raiz);
+            await Task.Delay(40);
+            if (ultimoErroInesperado != default) break;
+            if (!LeituraPronta()) continue;
+            await Microsoft.UI.Xaml.Input.FocusManager.TryFocusAsync(R.AbaSecoes, FocusState.Keyboard);
+            await Task.Yield();
+            pronto = TemFoco(R.AbaSecoes) && LeituraPronta();
+        } while (!pronto && Environment.TickCount64 < limiteLeitura);
+        if (!pronto || ultimoErroInesperado != default)
+            throw new InvalidOperationException($"Reabertura do relatório. Foco {TemFoco(R.AbaSecoes)}, aba {R.AbaSecoes.IsLoaded}, " +
+                $"ocupado {ocupado}, aplicando {aplicando}, fila {naFila}, verificação {verificandoLeitura}, " +
+                $"edição {ContextoDaEdicao()}, gravação {sessao?.Estado}, prévia {sessao?.Atual != null}, " +
+                $"popups {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count}, erro {ultimoErroInesperado}.");
         AvisarErroInesperado(Nativa(0x8000FFFF));
         await Task.Delay(120);
         if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)
