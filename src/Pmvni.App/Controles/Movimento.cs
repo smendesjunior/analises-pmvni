@@ -127,6 +127,7 @@ public static partial class Movimento
         // IsPressed acompanha também Espaço, cancelamento e perda da captura.
         if (e.NewValue is true)
         {
+            if (botao.ReadLocalValue(AmpliarAoApontarProperty) == DependencyProperty.UnsetValue) SetAmpliarAoApontar(botao, true);
             var registro = botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoPressionar);
             botao.SetValue(RegistroProperty, registro);
         }
@@ -243,13 +244,8 @@ public static partial class Movimento
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
-    static bool IconeCompacto(ButtonBase botao, Vector2 tamanho) => botao switch
-    {
-        AppBarButton b => !b.IsInOverflow && b.LabelPosition == CommandBarLabelPosition.Collapsed,
-        AppBarToggleButton b => !b.IsInOverflow && b.LabelPosition == CommandBarLabelPosition.Collapsed,
-        // Os botões do trilho ganham rótulos na expansão.
-        _ => tamanho.X <= tamanho.Y * 1.5f,
-    };
+    static bool AceitaEscala(ButtonBase botao) =>
+        botao is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
 
     internal static bool AplicarEscalaBotao(ButtonBase elemento, bool pressionado, bool sobre)
     {
@@ -262,9 +258,7 @@ public static partial class Movimento
                 RestaurarEscala(elemento);
                 return false;
             }
-            // Ao expandir o trilho sob o mouse, desfaça a escala do ícone
-            // antes de desenhar o rótulo, inclusive durante a pressão.
-            if (!IconeCompacto(elemento, tamanho))
+            if (!AceitaEscala(elemento))
             {
                 RestaurarEscala(elemento);
                 return true;
@@ -320,6 +314,11 @@ public static partial class Movimento
         animacao.Target = nameof(UIElement.Scale);
         animacao.Duration = TimeSpan.FromMilliseconds(ms);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
+        if (escala > 1)
+        {
+            float pico = 1 + (escala - 1) * 1.35f;
+            animacao.InsertKeyFrame(.62f, original * new Vector3(pico, pico, 1), roteiros.Curva);
+        }
         animacao.InsertKeyFrame(1, original * new Vector3(escala, escala, 1), roteiros.Curva);
         if (original == Vector3.One)
         {

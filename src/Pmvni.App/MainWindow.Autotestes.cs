@@ -661,12 +661,7 @@ public sealed partial class MainWindow
             var altura = comando.ActualHeight;
             var id = comando.Tag ?? comando.Name;
             var marcado = comando is AppBarToggleButton { IsChecked: true };
-            var compacto = comando switch
-            {
-                AppBarButton b => b.LabelPosition == CommandBarLabelPosition.Collapsed,
-                AppBarToggleButton b => b.LabelPosition == CommandBarLabelPosition.Collapsed,
-                _ => largura <= altura * 1.5,
-            };
+            var compacto = comando is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
             if ((compacto && !Movimento.GetAmpliarAoApontar(comando)) || !Movimento.GetPressao(comando))
                 throw new InvalidOperationException($"O comando {id} perdeu o realce (compacto={compacto}, pressão={Movimento.GetPressao(comando)}, ampliação={Movimento.GetAmpliarAoApontar(comando)}).");
             void Estado(string nome, bool pressionado, bool sobre)

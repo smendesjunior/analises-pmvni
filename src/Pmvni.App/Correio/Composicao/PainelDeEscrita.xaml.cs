@@ -24,7 +24,6 @@ public sealed partial class PainelDeEscrita : UserControl
     bool emLinha, preenchendo = true, corpoAlterado, encerrado, confirmando, formatacaoVisivel;
     string? corpoInicial;
     ElementTheme temaDoTexto;
-    bool relevoPreparado;
     int dialogos, quantidadeExibida;
     internal bool Ocupado => operacao != null || confirmando || dialogos > 0 || sessao.Enviando;
     MensagemEmEdicao Edicao => sessao.Edicao;
@@ -55,6 +54,7 @@ public sealed partial class PainelDeEscrita : UserControl
         foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
             Movimento.SetPressao(botao, true);
         editor = new(Corpo, Edicao, Servicos.Cofre);
+        editor.LigarPrevia(PreviaCartao);
         IconeEnviar.Glyph = Glifos.Enviar;
         IconeFechar.Glyph = Glifos.Fechar;
         IconeExpandir.Glyph = Glifos.AbrirEmOutraJanela;
@@ -345,34 +345,10 @@ public sealed partial class PainelDeEscrita : UserControl
         Fundo.Opacity = MaterialFlutuante.OpacidadeFundo(acrilico, altoContraste);
         bool sombras = !emLinha && !altoContraste;
         if (sombras == (Folha.Shadow != null)) return;
-        // Em versões que usam projeção, o receptor precisa ser irmão do alvo ou
-        // de um dos seus ancestrais. Compartilhe as duas sombras entre os campos.
-        ThemeShadow? plano = null, campos = null;
-        if (sombras)
-        {
-            if (!relevoPreparado)
-            {
-                MaterialFlutuante.Relevo(Remetente, De);
-                MaterialFlutuante.Relevo(Para, Para);
-                MaterialFlutuante.Relevo(Cc, Cc);
-                MaterialFlutuante.Relevo(Cco, Cco);
-                MaterialFlutuante.Relevo(Assunto, Assunto);
-                MaterialFlutuante.Relevo(Corpo, Corpo);
-                relevoPreparado = true;
-            }
-            plano = new ThemeShadow();
-            plano.Receivers.Add(Fundo);
-            campos = new ThemeShadow();
-            campos.Receivers.Add(Folha);
-        }
-        MaterialFlutuante.Elevar(Remetente, campos);
+        // Uma única sombra externa. Os campos ficam no plano da folha.
+        ThemeShadow? plano = sombras ? new ThemeShadow() : null;
+        plano?.Receivers.Add(Fundo);
         MaterialFlutuante.Elevar(Folha, plano, MaterialFlutuante.ElevacaoFolha);
-        MaterialFlutuante.Elevar(Para, campos);
-        MaterialFlutuante.Elevar(Cc, campos);
-        MaterialFlutuante.Elevar(Cco, campos);
-        MaterialFlutuante.Elevar(Assunto, campos);
-        MaterialFlutuante.Elevar(Corpo, campos);
-        MaterialFlutuante.Elevar(Enviar, campos, MaterialFlutuante.ElevacaoAcao);
     }
 
     internal void ModoJanela()
@@ -449,7 +425,7 @@ public sealed partial class PainelDeEscrita : UserControl
         Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(12, 10, 12, 10);
         Corpo.Margin = emLinha ? default : new Thickness(0, 4, 0, 4);
         // Os centros do remetente e de Enviar acompanham os cantos direitos da folha.
-        // O recuo interno do ScrollViewer evita cortar a sombra dos campos.
+        // O recuo interno do ScrollViewer mantém os campos alinhados.
         Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
         GradeCampos.Padding = emLinha ? default : new Thickness(6, 0, 6, 0);
         double lateral = margem + recuo - GradeCampos.Padding.Right;

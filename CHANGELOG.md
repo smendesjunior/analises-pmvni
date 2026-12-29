@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.3
+
+- Os menus e a revisão com IA usam o desfoque do painel do mapa. Os botões com texto voltaram a reagir ao ponteiro e ao clique.
+- A nova mensagem ganhou campos sem sombras e prévia da assinatura em alta resolução. As cinco categorias padrão do Thunderbird ficam ocultas no catálogo, sem alterar as mensagens.
+
 ## 9.3.2
 
 - O verde voltou aos números dos processos e à pasta selecionada. Os submenus mantêm a cor ao abrir.

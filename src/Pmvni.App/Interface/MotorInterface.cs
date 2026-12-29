@@ -136,8 +136,6 @@ internal static class MotorInterface
         switch (arquivo)
         {
             case "despacho.html":
-                if (Movimento.TransparenciaPermitida)
-                    css.Append("@supports (backdrop-filter:blur(1px)){@media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){.popup{--pmvni-vidro:light-dark(#ffffffd6,#191919d6);--pmvni-desfoque:blur(34px) saturate(120%)}}}");
                 css.Append(".popup button,#navegacao button,#achadosTexto button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
                 css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;
@@ -235,8 +233,8 @@ internal static class Ritmo
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
     internal const int Fundo = 83, AcenderBrilho = 160, ApagarBrilho = 220;
     internal const float OpacidadeConteudo = .72f, DuracaoRelativaOpacidade = .85f;
-    internal const float RecuoMaximo = .025f, RecuoBordas = 1.5f;
-    internal const float AmpliacaoMaxima = .0125f, AmpliacaoBordas = 1f;
+    internal const float RecuoMaximo = .055f, RecuoBordas = 5f;
+    internal const float AmpliacaoMaxima = .035f, AmpliacaoBordas = 4f;
     // Reserva de espaço do modelo da faixa, independente da escala animada.
     internal const float PicoMaximo = .045f, PicoBordas = 4f;
     internal const float OpacidadeMenu = .72f, OpacidadeDestino = .40f;

@@ -33,6 +33,13 @@ public class MenusDoMotorTestes
                 Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)cartao.Attribute("Color"));
                 continue;
             }
+            if (chave == "PmvniAcrilicoMenu")
+            {
+                Assert.Equal("DesfoqueDoFundo", fundo.Name.LocalName);
+                Assert.Equal(tema == "Light" ? "#5FFFFFFF" : "#91101010", fundo.Attribute("Tinta")!.Value);
+                Assert.NotNull(fundo.Attribute("FallbackColor"));
+                continue;
+            }
             Assert.Equal("AcrylicBrush", fundo.Name.LocalName);
             Assert.Matches("^#[0-9A-F]{6}$", fundo.Attribute("FallbackColor")!.Value);
             Assert.InRange((double)fundo.Attribute("TintLuminosityOpacity")!, .1, .38);

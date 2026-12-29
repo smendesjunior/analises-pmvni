@@ -668,7 +668,7 @@ public sealed partial class MainWindow
         var itens = NosDe(menu).OfType<MenuFlyoutItem>().ToArray();
         if (itens.Length == 0 || AutomationProperties.GetAutomationId(itens[0]) != "EmailMenuEtiquetas")
             throw new InvalidOperationException("Etiquetas não é a primeira ação do menu de contexto.");
-        if (!Movimento.GetMenu(menu) || (Movimento.TransparenciaPermitida && menu.Background is not AcrylicBrush))
+        if (!Movimento.GetMenu(menu) || (Movimento.TransparenciaPermitida && menu.Background is not DesfoqueDoFundo))
             throw new InvalidOperationException("O menu não recebeu o estilo compartilhado do Editor.");
         await Foto(menu, "menu-mensagem");
         ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(itens[0])).Invoke();

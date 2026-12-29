@@ -321,7 +321,7 @@ public sealed partial class Trilho : UserControl
 
     void PintarAlternador()
     {
-        FundoAlternar.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
+        FundoAlternar.BackgroundTransition = Movimento.Permitido && ActualTheme != ElementTheme.Dark ? transicaoDoFundo : null;
         FundoAlternar.Style = Estilo(Alternar.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle" :
             Alternar.IsPointerOver ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle");
     }
@@ -583,7 +583,7 @@ public sealed partial class Trilho : UserControl
         };
         var estilo = Estilo(chave);
         if (i.Fundo.Style == estilo) return;
-        i.Fundo.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
+        i.Fundo.BackgroundTransition = Movimento.Permitido && ActualTheme != ElementTheme.Dark ? transicaoDoFundo : null;
         i.Fundo.Style = estilo;
     }
 }

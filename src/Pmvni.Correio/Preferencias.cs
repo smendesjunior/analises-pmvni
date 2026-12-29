@@ -283,6 +283,12 @@ public sealed record Preferencias
         return this with { Etiquetas = etiquetas };
     }
 
+    // As cinco categorias do Thunderbird continuam intactas nos FLAGS do servidor.
+    static bool CategoriaPadrao(Etiqueta e) =>
+        (e.Chave.ToLowerInvariant(), e.Nome.Trim().ToUpperInvariant()) is
+            ("$label1", "IMPORTANTE") or ("$label2", "TRABALHO") or ("$label3", "PESSOAL")
+            or ("$label4", "PENDENTE") or ("$label5", "MAIS TARDE");
+
     public IEnumerable<Etiqueta> Catalogo(string contaId, IEnumerable<Resumo> itens, IEnumerable<string>? anunciadas = null)
     {
         bool gmail = UsaMarcadoresGmail(contaId);
@@ -296,6 +302,7 @@ public sealed record Preferencias
                     .Select(chave => (Chave: chave, Gmail: false)))
                 .Where(k => !k.Chave.StartsWith('\\') && k.Chave.Length > 0).DistinctBy(k => k.Chave, comparador)
                 .Select(k => Etiqueta.Desconhecida(contaId, k.Chave, daConta, ReferenciasEtiquetas, k.Gmail)))
+            .Where(e => gmail || e.Tipo != TipoEtiqueta.Categoria || !CategoriaPadrao(e))
             .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);
     }
 }

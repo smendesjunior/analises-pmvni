@@ -96,7 +96,8 @@ public class MovimentoTestes
         var pastas = File.ReadAllText(Path.Combine(App, "Correio", "PaginaCorreio.MovimentoPastas.cs"));
         Assert.DoesNotContain("SaltoLateral(", pastas);
         var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
-        Assert.Contains("!IconeCompacto(elemento, tamanho)", movimento);
+        Assert.Contains("!AceitaEscala(elemento)", movimento);
+        Assert.Contains("animacao.InsertKeyFrame(.62f", movimento);
         Assert.Contains("InsertExpressionKeyFrame(0, \"this.StartingValue\")", movimento);
         Assert.DoesNotContain("Ritmo.PicoMaximo", movimento);
     }

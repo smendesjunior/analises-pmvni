@@ -8,6 +8,8 @@ namespace Pmvni.App;
 // antes da tinta e da textura do Windows. O conteúdo e o foco ficam acima dos dois.
 public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 {
+    // A tinta é aplicada depois do filtro, como no painel flutuante do mapa.
+    public Windows.UI.Color Tinta { get; set; }
     CompositionEffectFactory? fabrica;
     CompositionBackdropBrush? fundo;
 
@@ -28,7 +30,14 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
                     BorderMode = EffectBorderMode.Hard,
                     Optimization = EffectOptimization.Speed
                 };
-                fabrica = compositor.CreateEffectFactory(filtro);
+                if (Tinta.A == 0) fabrica = compositor.CreateEffectFactory(filtro);
+                else
+                {
+                    using var cores = new SaturationEffect { Source = filtro, Saturation = 1.2f };
+                    using var tinta = new ColorSourceEffect { Color = Tinta };
+                    using var vidro = new CompositeEffect { Sources = { cores, tinta } };
+                    fabrica = compositor.CreateEffectFactory(vidro);
+                }
             }
             fundo = compositor.CreateBackdropBrush();
             var pincel = fabrica.CreateBrush();
@@ -38,7 +47,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException
             or NotSupportedException or InvalidOperationException or ArgumentException)
         {
-            // Se o driver não aceitar o filtro, permanece o acrílico do sistema.
+            // Se o driver não aceitar o filtro, permanece a cor de segurança.
             fabrica = null;
             Liberar();
         }
