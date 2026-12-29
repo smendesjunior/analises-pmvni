@@ -149,7 +149,6 @@ public sealed partial class MainWindow
     void MontarAreaWhatsApp()
     {
         if (avisoWhatsApp is not null) return;
-        PaginaSites.MontarMoldura(AreaWhatsApp);
         avisoWhatsApp = new InfoBar
         {
             IsClosable = true, IsOpen = false, VerticalAlignment = VerticalAlignment.Top,
@@ -261,7 +260,7 @@ public sealed partial class MainWindow
         MontarAreaWhatsApp();
         var web = new WebView2 { AllowDrop = true };
         AutomationProperties.SetName(web, "WhatsApp Web");
-        PaginaSites.EncaixarNaMoldura(AreaWhatsApp, web);
+        PaginaSites.EncaixarNaMoldura(AreaWhatsApp, web, FundoSite);
         try
         {
             // O perfil mantém as extensões após a atualização do Editor. Corrija a cópia incluída

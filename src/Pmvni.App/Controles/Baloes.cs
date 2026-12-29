@@ -18,9 +18,10 @@ internal sealed class Baloes
     readonly Popup popup = new() { IsHitTestVisible = false, ShouldConstrainToRootBounds = true, IsLightDismissEnabled = false };
     readonly Popup popupFlutuante = new() { IsHitTestVisible = false, ShouldConstrainToRootBounds = false, IsLightDismissEnabled = false };
     readonly DispatcherTimer espera = new() { Interval = TimeSpan.FromMilliseconds(450) };
-    readonly Border cartao = (Border)((DataTemplate)Application.Current.Resources["PmvniBalao"]).LoadContent();
+    readonly FlyoutPresenter cartao = (FlyoutPresenter)((DataTemplate)Application.Current.Resources["PmvniBalao"]).LoadContent();
     FrameworkElement? alvo;
     object? dicaNativa;
+    Microsoft.UI.Xaml.Data.Binding? vinculoDaDica;
     TextoDica? dicaPendente;
     bool porTeclado;
     bool usandoFlutuante;
@@ -36,7 +37,6 @@ internal sealed class Baloes
     {
         espera.Tick += (_, _) => Exibir();
         cartao.Margin = new Thickness(8);
-        cartao.Loaded += (_, _) => Movimento.Dica(cartao);
         popupFlutuante.Opened += (_, _) => PrepararJanelaFlutuante();
     }
 
@@ -110,7 +110,7 @@ internal sealed class Baloes
         for (DependencyObject? o = origem as UIElement; o is not null; o = VisualTreeHelper.GetParent(o))
         {
             if (o is FrameworkElement elemento && (EhBotao(elemento) ||
-                elemento is Border && Dicas.De(elemento) is not null)) return elemento;
+                ToolTipService.GetToolTip(elemento) is string { Length: > 0 } or ToolTip { Tag: TextoDica })) return elemento;
             if (o is ScrollViewer or ListViewItem) break;
         }
         return null;
@@ -160,7 +160,6 @@ internal sealed class Baloes
             return;
         }
         baloes.Ocultar();
-        if (!teclado && botao.Tag is Modulo && NoTrilho(botao) is { EmPrevia: true }) return;
         baloes.Agendar(botao, teclado);
     }
 
@@ -170,9 +169,16 @@ internal sealed class Baloes
         // botões, passar pela faixa não percorre rótulos nem monta descrições.
         if (ToolTipService.GetToolTip(botao) is { } nativa)
         {
-            if (Conteudo(botao) is not { } dica) return;
+            // Dicas de texto (prévias, pastas, datas) usavam um HWND separado
+            // sem acesso ao fundo. Mostre-as no mesmo cartão dos comandos.
+            var dica = EhBotao(botao) || nativa is ToolTip ? Conteudo(botao) : null;
+            if (dica is null && nativa is string texto && !string.IsNullOrWhiteSpace(texto))
+                dica = new TextoDica("", texto);
+            if (dica is null) return;
             dicaNativa = nativa;
             dicaPendente = dica;
+            vinculoDaDica = botao.GetBindingExpression(ToolTipService.ToolTipProperty)?.ParentBinding;
+            botao.DataContextChanged += AoReciclar;
             ToolTipService.SetToolTip(botao, null);
         }
         alvo = botao;
@@ -203,8 +209,13 @@ internal sealed class Baloes
         if (dica is null) { Ocultar(); return; }
         var lateral = botao is MenuFlyoutItemBase || NoTrilho(botao) is not null;
         if (cartao.RequestedTheme != botao.ActualTheme) cartao.RequestedTheme = botao.ActualTheme;
-        ((TextBlock)cartao.FindName("Titulo")).Text = dica.Titulo;
-        ((TextBlock)cartao.FindName("Descricao")).Text = dica.Descricao;
+        var titulo = (TextBlock)cartao.FindName("Titulo");
+        titulo.Text = dica.Titulo;
+        titulo.Visibility = dica.Titulo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var descricao = (TextBlock)cartao.FindName("Descricao");
+        descricao.Style = (Style)Application.Current.Resources[dica.Titulo.Length == 0
+            ? "PmvniTextoLegenda" : "PmvniSecondaryTextStyle"];
+        descricao.Text = dica.Descricao;
         var motivo = (TextBlock)cartao.FindName("Motivo");
         motivo.Text = dica.Motivo ?? "";
         motivo.Visibility = motivo.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -290,6 +301,7 @@ internal sealed class Baloes
     }
 
     void AoSair(object sender, PointerRoutedEventArgs e) => Ocultar();
+    void AoReciclar(FrameworkElement sender, DataContextChangedEventArgs e) => Ocultar();
     void AoPerderFoco(object sender, RoutedEventArgs e) => Ocultar();
 
     void Ocultar()
@@ -308,9 +320,19 @@ internal sealed class Baloes
         if (ativo.PlacementTarget is not null) ativo.PlacementTarget = null;
         visiveisAntesDeAbrir = null;
         usandoFlutuante = false;
-        if (dicaNativa is not null && ToolTipService.GetToolTip(botao) is null)
-            ToolTipService.SetToolTip(botao, dicaNativa);
-        dicaNativa = null;
+        if (dicaNativa is not null)
+        {
+            botao.DataContextChanged -= AoReciclar;
+            // Uma linha virtualizada pode representar outra mensagem na próxima
+            // entrada. Restaure o vínculo da prévia, nunca uma cópia do texto antigo.
+            if (ToolTipService.GetToolTip(botao) is null)
+            {
+                if (vinculoDaDica is not null) botao.SetBinding(ToolTipService.ToolTipProperty, vinculoDaDica);
+                else ToolTipService.SetToolTip(botao, dicaNativa);
+            }
+            vinculoDaDica = null;
+            dicaNativa = null;
+        }
     }
 
     static void CancelarClique(FrameworkElement area)
@@ -345,7 +367,9 @@ internal sealed class Baloes
         var ativo = PopupAtivo;
         if (espera.IsEnabled || !ativo.IsOpen || ativo.Child != cartao || ativo.PlacementTarget != botao)
             throw new InvalidOperationException($"Dica ausente ou em outro alvo ({botao.Tag}). Botão carregado: {botao.IsLoaded}, " +
-                $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {ativo.IsOpen}.");
+                $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {ativo.IsOpen}, " +
+                $"visibilidade: {botao.Visibility}, posição: {botao.TransformToVisual(botao.XamlRoot.Content).TransformPoint(default)}, " +
+                $"tamanho: {botao.ActualWidth}x{botao.ActualHeight}, dica: {Conteudo(botao)?.Titulo}.");
     }
 
     internal static async Task ConferirSobreCamadaNativaAsync(FrameworkElement botao, nint janelaNativa, Func<nint, nint, bool> estaAcima)
@@ -412,8 +436,15 @@ internal sealed class Baloes
             foreach (var exibir in new[] { false, true })
             {
                 faixa.EscolherAba("Arquivo");
+                // O comando anterior ainda pode ter tamanho válido, fora da
+                // janela. Aguarde a posição do novo comando antes de apontar.
+                faixa.UpdateLayout();
+                await Task.Delay(75);
                 var botao = barra.PrimaryCommands.OfType<AppBarButton>().Single(e => Equals(e.Tag, ComandosApp.ArquivoImportar));
                 await AguardarAlvoDoTesteAsync(botao);
+                for (var pai = VisualTreeHelper.GetParent(botao); pai is not null; pai = VisualTreeHelper.GetParent(pai))
+                    if (pai is FrameworkElement { Visibility: Visibility.Collapsed } parte)
+                        throw new InvalidOperationException($"O comando da aba Arquivo permaneceu em {parte.GetType().Name} oculto ({parte.Name}).");
                 b.ConferirAgendamento(botao, exibir);
                 faixa.EscolherAbaInicial();
                 // O CommandBar mantém elementos carregados durante a animação mesmo após removê-los.

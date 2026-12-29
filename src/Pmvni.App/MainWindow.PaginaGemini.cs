@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     {
         var web = webGemini = new WebView2 { AllowDrop = true };
         AutomationProperties.SetName(web, "Google Gemini");
-        PaginaSites.EncaixarNaMoldura(AreaGemini, web);
+        PaginaSites.EncaixarNaMoldura(AreaGemini, web, FundoSite);
         ProgressoGemini.Visibility = Visibility.Visible;
         AvisoGemini.IsOpen = false;
         try

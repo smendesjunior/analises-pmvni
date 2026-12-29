@@ -13,17 +13,18 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     internal const int RaioMenu = 29;
     internal const int SaturacaoMenu = 145;
     // RGBA compartilhado com os menus HTML do motor.
-    internal const string MenuClaro = "ffffff4c";
+    internal const string MenuClaro = "ffffff1a";
     internal const string MenuEscuro = "10101073";
     public Microsoft.UI.Xaml.ElementTheme TemaMenu { get; set; }
+    public Windows.UI.Color BaseAmostra { get; set; }
 
     Windows.UI.Color CorMenu()
     {
         var rgba = Convert.ToUInt32(TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark ? MenuEscuro : MenuClaro, 16);
         return Windows.UI.Color.FromArgb((byte)rgba, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
     }
-    // No painel escuro, a média direta dos canais sRGB apaga os detalhes claros
-    // (letras, marcas e ícones). Misture a luz antes de aplicar a mesma tinta da IA.
+    // No claro, letras escuras virariam manchas cinza. No escuro, a média em
+    // sRGB apaga marcas claras. Misture a luz antes de aplicar a tinta da IA.
     static GammaTransferEffect Gama(Windows.Graphics.Effects.IGraphicsEffectSource entrada, float expoente) =>
         new() { Source = entrada, RedExponent = expoente, GreenExponent = expoente, BlueExponent = expoente, AlphaDisable = true };
 
@@ -41,12 +42,17 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             if (fabrica == null || fabrica.Compositor != compositor)
             {
                 bool menu = TemaMenu != Microsoft.UI.Xaml.ElementTheme.Default;
-                bool escuro = TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark;
                 var entrada = new CompositionEffectSourceParameter("Fundo");
-                using var luz = escuro ? Gama(entrada, 2.2f) : null;
+                // Sobre Mica o backdrop do XAML pode ter alfa menor que 1. Se esse
+                // alfa atravessa o desfoque, o compositor volta a mostrar as letras
+                // originais por baixo do resultado. Complete só os pixels ausentes
+                // ANTES do filtro, conservando todas as cores do conteúdo já opaco.
+                using var baseTema = menu ? new ColorSourceEffect { Color = BaseAmostra } : null;
+                using var preenchido = menu ? new CompositeEffect { Sources = { baseTema!, entrada } } : null;
+                using var luz = menu ? Gama(preenchido!, 2.2f) : null;
                 using var filtro = new GaussianBlurEffect
                 {
-                    Source = escuro ? luz : entrada,
+                    Source = menu ? luz : entrada,
                     BlurAmount = menu ? RaioMenu : 18,
                     BorderMode = EffectBorderMode.Hard,
                     Optimization = EffectOptimization.Speed
@@ -54,8 +60,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
                 if (!menu) fabrica = compositor.CreateEffectFactory(filtro);
                 else
                 {
-                    using var srgb = escuro ? Gama(filtro, 1 / 2.2f) : null;
-                    using var cores = new SaturationEffect { Source = escuro ? srgb : filtro, Saturation = SaturacaoMenu / 100f };
+                    using var srgb = Gama(filtro, 1 / 2.2f);
+                    using var cores = new SaturationEffect { Source = srgb, Saturation = SaturacaoMenu / 100f };
                     using var tinta = new ColorSourceEffect { Color = CorMenu() };
                     using var vidro = new CompositeEffect { Sources = { cores, tinta } };
                     fabrica = compositor.CreateEffectFactory(vidro);

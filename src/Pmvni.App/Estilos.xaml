@@ -439,6 +439,15 @@
   </Style>
 
   <!-- A sombra nativa cai para baixo. O degradê ocupa apenas os 4 DIP da margem logo acima da faixa. -->
+  <Style x:Key="PmvniCartaoFaixa" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+  </Style>
+  <Style x:Key="PmvniFaixaWeb" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoFlutuante}"/>
+  </Style>
   <Style x:Key="PmvniSombraTopoFaixa" TargetType="Border">
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="VerticalAlignment" Value="Top"/>
@@ -882,18 +891,22 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
+  <!-- O mesmo apresentador dos menus se encarrega do vidro, da borda e da entrada.
+       O Popup da dica permanece passivo, inclusive quando aberto pelo teclado. -->
   <DataTemplate x:Key="PmvniBalao">
-    <Border MaxWidth="300" Padding="13,9,13,10" CornerRadius="{StaticResource PmvniRaioItemMenu}" BorderThickness="{StaticResource PmvniBorda}"
-            Background="{ThemeResource PmvniAcrilicoMenu}"
-            BorderBrush="{ThemeResource PmvniBordaMenu}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
-            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-      <Border.Shadow><ThemeShadow/></Border.Shadow>
-      <StackPanel Spacing="3">
+    <FlyoutPresenter Style="{StaticResource PmvniBaseFlyoutPresenter}"
+            ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+            MinWidth="0" MaxWidth="300" Padding="13,9,13,10" CornerRadius="{StaticResource PmvniRaioItemMenu}"
+            BorderThickness="{StaticResource PmvniBorda}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
+            IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
+      <FlyoutPresenter.Shadow><ThemeShadow/></FlyoutPresenter.Shadow>
+      <StackPanel Spacing="3" MaxWidth="272">
         <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
         <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
         <TextBlock x:Name="Motivo" Style="{StaticResource PmvniSecondaryTextStyle}" FontStyle="Italic" TextWrapping="Wrap"/>
       </StackPanel>
-    </Border>
+    </FlyoutPresenter>
   </DataTemplate>
   <Style x:Key="PmvniAjusteGrupoTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>

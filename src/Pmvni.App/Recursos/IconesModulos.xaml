@@ -51,7 +51,7 @@
       <SolidColorBrush x:Key="FundoEnviada" Color="#F1F1F1"/>
       <SolidColorBrush x:Key="BordaRecebida" Color="#B4DBC6"/>
       <SolidColorBrush x:Key="BordaEnviada" Color="#D0D0D0"/>
-      <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Light" FallbackColor="#F5F5F5"/>
+      <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Light" BaseAmostra="#DCEEE8" FallbackColor="#F5F5F5"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D22"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#211E7A46"/>
@@ -297,7 +297,7 @@
       <SolidColorBrush x:Key="FundoEnviada" Color="#383838"/>
       <SolidColorBrush x:Key="BordaRecebida" Color="#366750"/>
       <SolidColorBrush x:Key="BordaEnviada" Color="#585858"/>
-      <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Dark" FallbackColor="#252525"/>
+      <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Dark" BaseAmostra="#252525" FallbackColor="#252525"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#385C49"/>

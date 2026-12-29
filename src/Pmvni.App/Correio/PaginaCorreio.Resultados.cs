@@ -104,17 +104,17 @@ public sealed partial class PaginaCorreio
     static void LargurasDaLista(Grid grade, bool larga)
     {
         var colunas = grade.ColumnDefinitions;
-        colunas[0].Width = new(larga ? 25 : 1, GridUnitType.Star);
+        colunas[0].Width = new(larga ? 21 : 1, GridUnitType.Star);
         colunas[0].MinWidth = larga ? 110 : 0;
-        colunas[0].MaxWidth = larga ? 212 : double.PositiveInfinity;
+        colunas[0].MaxWidth = larga ? 176 : double.PositiveInfinity;
         colunas[1].Width = larga ? new(108) : GridLength.Auto;
-        colunas[2].Width = larga ? new(55, GridUnitType.Star) : GridLength.Auto;
+        colunas[2].Width = larga ? new(59, GridUnitType.Star) : GridLength.Auto;
         colunas[3].Width = larga ? new(20, GridUnitType.Star) : new(0);
-        colunas[3].MinWidth = larga ? 104 : 0;
-        colunas[3].MaxWidth = 132;
-        colunas[4].Width = new(larga ? 122 : 0);
-        colunas[5].Width = new(larga ? 144 : 0);
-        grade.ColumnSpacing = larga ? 8 : 0;
+        colunas[3].MinWidth = larga ? 112 : 0;
+        colunas[3].MaxWidth = 124;
+        colunas[4].Width = new(larga ? 76 : 0);
+        colunas[5].Width = new(larga ? 112 : 0);
+        grade.ColumnSpacing = larga ? 6 : 0;
     }
 
     void TemaSeloDias(FrameworkElement sender, object? args)
@@ -187,13 +187,14 @@ public sealed partial class PaginaCorreio
         ((TextBlock)dados.FindName("RotuloSemResposta")).Visibility = Ver(!larga);
         var prazo = (TextBlock)dados.FindName("PrazoNaLista");
         prazo.HorizontalAlignment = larga ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        prazo.Margin = larga ? new(0, 0, 27, 0) : new(0);
-        var acoes = (StackPanel)dados.FindName("AcoesDaLinha");
-        acoes.HorizontalAlignment = HorizontalAlignment.Right;
+        // Em colunas, o atalho só aparece na célula vazia de etiquetas.
+        // Em linhas compactas continua antes da data e da estrela.
+        var acoes = (Grid)dados.FindName("AcoesDaLinha");
+        acoes.HorizontalAlignment = larga ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         Grid.SetRow(acoes, estreita ? 6 : 0);
         Grid.SetRowSpan(acoes, larga && !estado.Prazo ? 2 : 1);
-        Grid.SetColumn(acoes, larga ? 5 : estreita ? 0 : 2);
-        Grid.SetColumnSpan(acoes, estreita ? 3 : 1);
+        Grid.SetColumn(acoes, larga ? 3 : estreita ? 0 : 2);
+        Grid.SetColumnSpan(acoes, larga || estreita ? 3 : 1);
         var autor = (TextBlock)dados.FindName("AutorNaLista");
         autor.Margin = larga ? default : new(0, 0, 6, 0);
         autor.TextWrapping = TextWrapping.Wrap;

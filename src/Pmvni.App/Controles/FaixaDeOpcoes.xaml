@@ -5,9 +5,8 @@
   <Grid>
     <Border x:Name="SombraFaixa" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="16,4,16,0"/>
   <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
-  <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniSuperficieElevada}"
-          CornerRadius="{StaticResource PmvniRaioCartao}" Margin="0,8,0,2" BorderThickness="{StaticResource PmvniBordaSemTopo}"
-          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+  <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoFaixa}"
+          CornerRadius="{StaticResource PmvniRaioCartao}" Margin="0,8,0,2" BorderThickness="{StaticResource PmvniBordaSemTopo}">
     <Grid RowDefinitions="Auto,Auto">
       <local:LinhaComAcoes x:Name="LinhaTopo" Margin="10,2,10,2" LarguraMinimaDoTexto="485">
         <Grid ColumnDefinitions="Auto,*" MinHeight="38">

@@ -40,6 +40,20 @@ public class FaixasTestes
     }
 
     [Fact]
+    public void apenas_os_modulos_web_exibem_somente_comandos_com_ajuda_no_menu()
+    {
+        foreach (var m in ComFaixa())
+        {
+            var f = Faixas.Para(m);
+            bool web = m is Modulo.Gemini or Modulo.WhatsApp or Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco;
+            Assert.Equal(web, f.SomenteComandos);
+            if (!web) continue;
+            Assert.Equal([ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre],
+                f.Abas.Skip(1).SelectMany(a => a.Comandos).Select(c => c.Id));
+        }
+    }
+
+    [Fact]
     public void catalogo_usa_um_glifo_distinto_para_cada_nome()
     {
         var glifos = typeof(Glifos).GetFields(BindingFlags.Public | BindingFlags.Static)

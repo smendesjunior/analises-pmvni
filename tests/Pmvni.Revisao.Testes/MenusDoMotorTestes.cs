@@ -71,9 +71,17 @@ public class MenusDoMotorTestes
     public void dicas_e_menus_compartilham_o_vidro_e_a_borda_neutra_do_motor()
     {
         var balao = Recurso(Ler("Estilos.xaml"), "PmvniBalao").Elements().Single();
+        Assert.Equal("FlyoutPresenter", balao.Name.LocalName);
+        Assert.Equal("{StaticResource PmvniBaseFlyoutPresenter}", (string?)balao.Attribute("Style"));
         var menu = Recurso(Ler("Interface/Motor.xaml"), "PmvniBaseMenuFlyoutPresenter");
+        var apresentador = Recurso(Ler("Interface/Motor.xaml"), "PmvniBaseFlyoutPresenter");
+        var web = Recurso(Ler("Estilos.xaml"), "PmvniFaixaWeb");
         foreach (var propriedade in new[] { "Background", "BorderBrush" })
-            Assert.Equal(Valor(menu, propriedade), (string?)balao.Attribute(propriedade));
+        {
+            Assert.Null(balao.Attribute(propriedade));
+            Assert.Equal(Valor(menu, propriedade), Valor(apresentador, propriedade));
+            Assert.Equal(Valor(menu, propriedade), Valor(web, propriedade));
+        }
         foreach (var tema in new[] { "Light", "Dark" })
         {
             var cores = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);

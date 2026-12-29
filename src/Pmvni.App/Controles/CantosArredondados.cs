@@ -7,7 +7,7 @@ namespace Pmvni.App;
 /// <summary>Recorta o contêiner do WebView2 na composição e acompanha seu tamanho em DIP.</summary>
 public static class CantosArredondados
 {
-    public static void Aplicar(FrameworkElement elemento, double raio)
+    public static void Aplicar(FrameworkElement elemento, double raio, bool somenteEmbaixo = false)
     {
         ArgumentNullException.ThrowIfNull(elemento);
         void Recortar()
@@ -21,8 +21,11 @@ public static class CantosArredondados
                 forma = visual.Compositor.CreateRoundedRectangleGeometry();
                 visual.Clip = visual.Compositor.CreateGeometricClip(forma);
             }
-            forma.Size = new System.Numerics.Vector2((float)largura, (float)altura);
-            forma.CornerRadius = new System.Numerics.Vector2((float)Math.Clamp(raio, 0, Math.Min(largura, altura) / 2));
+            var r = (float)Math.Clamp(raio, 0, Math.Min(largura, altura) / 2);
+            var topo = somenteEmbaixo ? r : 0;
+            forma.Offset = new System.Numerics.Vector2(0, -topo);
+            forma.Size = new System.Numerics.Vector2((float)largura, (float)altura + topo);
+            forma.CornerRadius = new System.Numerics.Vector2(r);
         }
         elemento.SizeChanged += (_, _) => Recortar();
         elemento.Loaded += (_, _) => Recortar();

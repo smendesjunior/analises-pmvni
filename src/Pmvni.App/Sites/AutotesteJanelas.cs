@@ -15,7 +15,7 @@ internal static class AutotesteJanelas
     const string Nome = "Documento fictício 123";
 
     const string Pagina = """
-        <!doctype html><html><head><meta charset="utf-8"><title>Origem PMVNI</title></head><body><p>Protocolo fictício</p>
+        <!doctype html><html><head><meta charset="utf-8"><title>Origem PMVNI</title></head><body style="background:#183a4f"><p>Protocolo fictício</p>
         <script>
         window.documento = { nome: "Documento fictício 123", paginas: 3 };
         setTimeout(function () {
@@ -39,10 +39,10 @@ internal static class AutotesteJanelas
 
     static void ConferirRecorte(Border superficie)
     {
-        var raio = MotorInterface.RaioCartao.TopLeft - superficie.Margin.Left;
+        var raio = GeometriaDoMotor.RaioSite.BottomLeft;
         if (superficie.ActualWidth <= 0 || superficie.ActualHeight <= 0 ||
             ElementCompositionPreview.GetElementVisual(superficie).Clip is not CompositionGeometricClip { Geometry: CompositionRoundedRectangleGeometry forma } ||
-            Math.Abs(forma.Size.X - superficie.ActualWidth) > .1 || Math.Abs(forma.Size.Y - superficie.ActualHeight) > .1 ||
+            Math.Abs(forma.Size.X - superficie.ActualWidth) > .1 || Math.Abs(forma.Size.Y - superficie.ActualHeight - raio) > .1 || Math.Abs(forma.Offset.Y + raio) > .1 ||
             Math.Abs(forma.CornerRadius.X - raio) > .1 || Math.Abs(forma.CornerRadius.Y - raio) > .1)
             throw new InvalidOperationException("O recorte do site não acompanhou a moldura.");
     }
@@ -56,8 +56,8 @@ internal static class AutotesteJanelas
             origem = new Window { Title = "Autoteste das janelas dos sites" };
             var web = new WebView2();
             var area = new Grid();
-            PaginaSites.MontarMoldura(area);
-            var superficie = PaginaSites.EncaixarNaMoldura(area, web);
+            var fundo = new Border { CornerRadius = GeometriaDoMotor.RaioSite };
+            var superficie = PaginaSites.EncaixarNaMoldura(area, web, fundo);
             origem.Content = area;
             try { origem.AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 320)); } catch (Exception) { }
             App.MostrarJanela(origem);
@@ -100,6 +100,12 @@ internal static class AutotesteJanelas
             var opener = raiz.TryGetProperty("opener", out var o) && o.ValueKind == JsonValueKind.True;
             var titulo = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.title")) ?? "";
             ConferirRecorte(superficie);
+            if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+            {
+                for (int i = 0; i < 30 && fundo.Background is null; i++) await Task.Delay(100);
+                if (fundo.Background is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color: { R: 24, G: 58, B: 79 } })
+                    throw new InvalidOperationException("O prolongamento não recebeu a cor do topo do site.");
+            }
             superficie.Width = 160;
             superficie.Height = 90;
             area.UpdateLayout();

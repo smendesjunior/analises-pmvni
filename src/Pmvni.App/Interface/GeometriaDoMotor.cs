@@ -7,6 +7,8 @@ namespace Pmvni.App;
 internal static partial class GeometriaDoMotor
 {
     // A folga vertical define também as laterais. A altura da linha permanece a mesma.
+    internal static CornerRadius RaioSite => new(RaioInterno(
+        ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft, 0, MotorInterface.Borda.Left));
     internal static Thickness RecuoFaixa => new(MotorInterface.RecuoPainelComandos.Bottom);
     internal static double LarguraComando => (double)Application.Current.Resources["PmvniLarguraComandoFaixa"];
     internal static CornerRadius RaioBarra => new(RaioExterno(

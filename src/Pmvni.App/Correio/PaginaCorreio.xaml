@@ -6,11 +6,7 @@
     <ResourceDictionary>
     <ResourceDictionary.ThemeDictionaries>
       <ResourceDictionary x:Key="Light">
-        <LinearGradientBrush x:Key="TabViewItemHeaderBackgroundSelected" StartPoint="0,0" EndPoint="0,1">
-          <GradientStop Color="#F5FFFFFF" Offset="0"/>
-          <GradientStop Color="#DEFFFFFF" Offset="0.55"/>
-          <GradientStop Color="#92FFFFFF" Offset="1"/>
-        </LinearGradientBrush>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#10176C47"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#30176C47"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
@@ -300,7 +296,7 @@
                                  AutomationProperties.Name="Filtros aplicados"/>
             <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource SubtleFillColorSecondaryBrush}" MinHeight="34"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
-              <Grid x:Name="TitulosMensagens" ColumnDefinitions="25*,108,55*,20*,122,144" ColumnSpacing="8" Margin="84,0,6,0">
+              <Grid x:Name="TitulosMensagens" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6" Margin="84,0,6,0">
                 <Button x:Name="OrdenarContato" Click="OrdenarPorRemetente" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por remetente">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="ColunaContato" Text="De" Style="{StaticResource PmvniTituloColunaProcessos}"/>
@@ -320,7 +316,7 @@
                         HorizontalAlignment="Center" AutomationProperties.Name="Ordenar por dias sem resposta"
                         ToolTipService.ToolTip="Ordenar por dias sem resposta">
                   <StackPanel Orientation="Horizontal" Spacing="5">
-                    <TextBlock Text="Dias sem resposta" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+                    <TextBlock Text="Dias" Style="{StaticResource PmvniTituloColunaProcessos}"/>
                     <FontIcon x:Name="SentidoEspera" FontSize="{StaticResource PmvniGlifo11}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Button>
@@ -402,7 +398,7 @@
                   <Border x:Name="IndicadorNaoLido" Width="4" Margin="-8,0,0,0" HorizontalAlignment="Left"
                           CornerRadius="{StaticResource PmvniRaioIndicador}" Background="{ThemeResource TextoNaoLidoCorreio}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
-                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="25*,108,55*,20*,122,144" ColumnSpacing="8"
+                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Autor}" Style="{StaticResource MensagemLidaEmail}"
                                  FontSize="{StaticResource PmvniTipoSubtitulo}" FontWeight="{Binding Peso}"
@@ -410,27 +406,29 @@
                       <TextBlock x:Name="ContaDaLinha" Grid.Row="1" Text="{Binding Detalhe}" Style="{StaticResource AuxiliarEmail}"
                                  Visibility="{Binding MostrarComplemento}" ToolTipService.ToolTip="{Binding Complemento}"/>
                       <Grid x:Name="ProtocoloNaLista" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      <StackPanel Grid.Column="1" x:Name="AcoesDaLinha" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                        <local:EstiloEmailEtiquetaRapida Style="{StaticResource AtalhoEmail}" Width="24"
+                      <Grid Grid.Column="1" x:Name="AcoesDaLinha" ColumnDefinitions="*,Auto" ColumnSpacing="3" VerticalAlignment="Center">
+                        <local:EstiloEmailEtiquetaRapida HorizontalAlignment="Left" Style="{StaticResource AtalhoEmail}" Width="24"
                                 Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"
                                 AutomationProperties.Name="{Binding DescricaoEtiqueta}" AutomationProperties.AutomationId="EmailEtiquetaRapida"
                                 IsEnabled="{Binding PodeEtiquetar}" ToolTipService.ToolTip="{Binding DescricaoEtiqueta}">
                           <FontIcon Glyph="{Binding IconeEtiqueta}" FontSize="{StaticResource PmvniGlifo14}" Foreground="{ThemeResource PmvniTonalTexto}"/>
                         </local:EstiloEmailEtiquetaRapida>
-                        <FontIcon Glyph="{Binding IconeAnexo}" FontSize="{StaticResource PmvniGlifo13}" Visibility="{Binding Anexos}"
-                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="Com anexos"/>
-                        <TextBlock x:Name="HorarioNaLista" Text="{Binding Horario}" Style="{StaticResource AuxiliarEmail}" FontWeight="{Binding Peso}"/>
-                        <Button Style="{StaticResource AtalhoEmail}" Width="24" AutomationProperties.AutomationId="EmailEstrelaRapida"
-                                Click="EstrelaRapida" AutomationProperties.Name="{Binding DescricaoEstrela}"
-                                ToolTipService.ToolTip="{Binding DescricaoEstrela}">
-                          <Grid>
-                            <FontIcon Glyph="{Binding IconeFavorito}" FontSize="{StaticResource PmvniGlifo14}" Visibility="{Binding Marcada}"
-                                      Foreground="{ThemeResource EstrelaCorreio}"/>
-                            <FontIcon Glyph="{Binding IconeFavoritar}" FontSize="{StaticResource PmvniGlifo14}" Visibility="{Binding Desmarcada}"
-                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                          </Grid>
-                        </Button>
-                      </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                          <FontIcon Glyph="{Binding IconeAnexo}" FontSize="{StaticResource PmvniGlifo13}" Visibility="{Binding Anexos}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="Com anexos"/>
+                          <TextBlock x:Name="HorarioNaLista" Text="{Binding Horario}" Style="{StaticResource AuxiliarEmail}" FontWeight="{Binding Peso}"/>
+                          <Button Style="{StaticResource AtalhoEmail}" Width="24" AutomationProperties.AutomationId="EmailEstrelaRapida"
+                                  Click="EstrelaRapida" AutomationProperties.Name="{Binding DescricaoEstrela}"
+                                  ToolTipService.ToolTip="{Binding DescricaoEstrela}">
+                            <Grid>
+                              <FontIcon Glyph="{Binding IconeFavorito}" FontSize="{StaticResource PmvniGlifo14}" Visibility="{Binding Marcada}"
+                                        Foreground="{ThemeResource EstrelaCorreio}"/>
+                              <FontIcon Glyph="{Binding IconeFavoritar}" FontSize="{StaticResource PmvniGlifo14}" Visibility="{Binding Desmarcada}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Grid>
+                          </Button>
+                        </StackPanel>
+                      </Grid>
                     <StackPanel x:Name="AssuntoEPrevia" Grid.Row="2" Grid.ColumnSpan="2" Spacing="2" VerticalAlignment="Top">
                     <Grid x:Name="TituloDaLinha" ColumnDefinitions="Auto,*,Auto">
                       <StackPanel Orientation="Horizontal">

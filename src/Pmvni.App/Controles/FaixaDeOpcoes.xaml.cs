@@ -99,7 +99,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 elipse.VerticalAlignment = VerticalAlignment.Center;
             }
             AutomationProperties.SetName(mais, "Mais comandos");
-            Dicas.Aplicar(mais, "Mais comandos", "Abre os comandos da faixa que não cabem na barra.");
+            Dicas.Aplicar(mais, "Mais comandos", "Mostra os demais comandos da faixa.");
         };
     }
 
@@ -115,7 +115,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     // A área das páginas também abriga controles WebView2. Só o cabeçalho
     // acompanha a seleção, sem expor o fundo da página durante a troca.
-    internal void AnimarTrocaDeModulo() => Movimento.Faixa(TemTitulo ? Identidade : Abas);
+    internal void AnimarTrocaDeModulo() => Movimento.Faixa(definicao?.SomenteComandos == true ? Barra : TemTitulo ? Identidade : Abas);
 
     internal void Integrar(Grid origem, Modulo modulo)
     {
@@ -336,11 +336,28 @@ public sealed partial class FaixaDeOpcoes : UserControl
         {
             Baloes.Fechar(this);
             DefinirFaixa(f);
+            LinhaTopo.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
+            SombraFaixa.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
+            CartaoFaixa.Style = (Style)Application.Current.Resources[f.SomenteComandos ? "PmvniFaixaWeb" : "PmvniCartaoFaixa"];
+            CartaoFaixa.BorderThickness = f.SomenteComandos ? MotorInterface.Borda : MotorInterface.BordaSemTopo;
+            CartaoFaixa.Margin = new Thickness(0, 8, 0, f.SomenteComandos ? 8 : 2);
+            if (f.SomenteComandos)
+            {
+                PainelComandos.BorderThickness = MotorInterface.SemBorda;
+                PainelComandos.Background = null;
+            }
+            else
+            {
+                PainelComandos.ClearValue(Border.BorderThicknessProperty);
+                PainelComandos.ClearValue(Border.BackgroundProperty);
+            }
             // A aba carrega apenas nome, dica e indicador. Reutilize os lugares já
             // medidos e escolha explicitamente a aba pedida para o novo módulo.
+            // Nos sites a navegação permanece ativa mesmo ao restaurar a antiga aba de Ajuda.
+            int quantidade = f.SomenteComandos ? 1 : f.Abas.Count;
             var itens = Abas.Items;
-            while (itens.Count > f.Abas.Count) itens.RemoveAt(itens.Count - 1);
-            for (int i = 0; i < f.Abas.Count; i++)
+            while (itens.Count > quantidade) itens.RemoveAt(itens.Count - 1);
+            for (int i = 0; i < quantidade; i++)
             {
                 var nome = f.Abas[i].Nome;
                 bool nova = i == itens.Count;
@@ -354,7 +371,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 AjustarIndicador(item);
                 itens.Add(item);
             }
-            indiceAba = Math.Clamp(aba, 0, f.Abas.Count - 1);
+            indiceAba = Math.Clamp(aba, 0, quantidade - 1);
             Abas.SelectedItem = itens[indiceAba];
             DimensionarIdentidade(ActualWidth);
             MontarBotoes();
@@ -597,8 +614,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (exibir != estavaVisivel)
         {
             PainelComandos.Visibility = exibir ? Visibility.Visible : Visibility.Collapsed;
-            CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(exibir);
         }
+        CartaoFaixa.CornerRadius = definicao?.SomenteComandos == true
+            ? MotorInterface.RaioCartao : GeometriaDoMotor.RaioFaixa(exibir);
         // A página inicial de Ajustes não usa a barra. Preserve no máximo a última
         // aba já medida, dentro do painel recolhido, sem remover e reinserir controles.
         if (!exibir && definicao?.Modulo == Modulo.Ajustes)
@@ -619,6 +637,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         comandosMontados = (definicao, aba);
         botaoEmissao = null;
         Barra.PrimaryCommands.Clear();
+        Barra.SecondaryCommands.Clear();
         visiveis.Clear();
         alternaveis.Clear();
         itensMenu.Clear();
@@ -636,6 +655,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Barra.PrimaryCommands.Add(botao);
             grupoAnterior = c.Grupo;
         }
+        if (definicao is { SomenteComandos: true } faixa)
+            foreach (var extra in faixa.Abas.Skip(1))
+                foreach (var comando in extra.Comandos)
+                    Barra.SecondaryCommands.Add(Botao(comando));
     }
 
     static bool AcaoPerigosa(string id) => id is ComandosApp.InicioExcluirRestaurar or ComandosApp.FigurasExcluir or ComandosApp.AcompanhamentoExcluir;

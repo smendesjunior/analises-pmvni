@@ -40,7 +40,7 @@ public sealed partial class MainWindow
                     case "rx": await ConferirRxAsync(); break;
                     case "avisos": await AreaDeAvisos.ConferirAsync(); break;
                     case "baloes":
-                        await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!);
+                        await ConferirBaloesDoTrilhoAsync();
                         await Baloes.ConferirTrocaDeAbaAsync(Faixa);
                         break;
                     case "sites":
@@ -521,6 +521,32 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A troca do plugin disparou uma escolha inesperada.");
         }
         finally { aplicarPreDefinicao = aplicar; }
+    }
+
+    async Task ConferirBaloesDoTrilhoAsync()
+    {
+        var trilho = TrilhoModulos;
+        var fixado = trilho.Expandido;
+        var emPrevia = trilho.EmPrevia;
+        try
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = false;
+            Raiz.UpdateLayout();
+            var botao = trilho.Botao(Modulo.Relatorios)!;
+            await Baloes.ConferirAsync(botao);
+            trilho.AbrirPrevia();
+            Raiz.UpdateLayout();
+            if (!trilho.EmPrevia) throw new InvalidOperationException("A prévia da barra não abriu para o teste de dicas.");
+            await Baloes.ConferirAsync(botao);
+        }
+        finally
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = fixado;
+            if (emPrevia) trilho.AbrirPrevia();
+            Raiz.UpdateLayout();
+        }
     }
 
     void ConferirPreviaDoTrilho()

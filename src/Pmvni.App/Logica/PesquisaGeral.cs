@@ -310,7 +310,7 @@ public static class PesquisaGeral
                 Acrescentar(c, rotulo);
             foreach (var aba in f.Abas)
                 foreach (var c in aba.Comandos)
-                    Acrescentar(c, $"{rotulo} › {aba.Nome}");
+                    Acrescentar(c, f.SomenteComandos ? rotulo : $"{rotulo} › {aba.Nome}");
             foreach (var c in Faixas.CartoesDaTelaInicial(m))
                 Acrescentar(c, $"{rotulo} › Começar");
 

@@ -146,7 +146,9 @@ public sealed partial class Trilho : UserControl
 
     void AtualizarApresentacao()
     {
-        Baloes.Fechar(this);
+        // A prévia abre antes da dica. Preserve a espera do ícone sob o ponteiro,
+        // pois a expansão só acrescenta o rótulo à direita do mesmo botão.
+        if (!EmPrevia) Baloes.Fechar(this);
         var aberta = Expandido || EmPrevia;
         if (transicao.EmCurso && transicao.Abrindo == aberta && Movimento.Permitido) return;
         // Uma inversão começa na posição atual, mesmo durante uma troca de módulo.

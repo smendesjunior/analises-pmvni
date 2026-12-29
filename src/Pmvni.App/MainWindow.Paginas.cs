@@ -77,9 +77,10 @@ public sealed partial class MainWindow
 
     PaginaSites PaginaDeSites => sitesCriados ?? CriarPagina(ref sitesCriados, p =>
     {
+        p.FundoCabecalho = FundoSite;
         p.EstadoMudou += AtualizarComandos;
         ObservarMemoriaWeb(p);
-    });
+    }, linhas: 2);
 
     PaginaImoveis PaginaDeImoveis => imoveisCriados ?? CriarPagina(ref imoveisCriados, p =>
     {

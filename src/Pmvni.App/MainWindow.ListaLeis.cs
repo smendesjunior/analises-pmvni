@@ -151,7 +151,10 @@ public sealed partial class MainWindow
         {
             var rotulo = tipo is { } t ? ListaLegislacao.RotuloBotaoTipo(t) : "Todas";
             var conteudo = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-            conteudo.Children.Add(new TextBlock { Text = rotulo, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
+            // No filtro ativo, o rótulo herda a mesma cor do contador em cada estado do botão.
+            var ativo = tipoDaLista == tipo;
+            var estiloRotulo = ativo ? "PmvniTextoLegenda" : "PmvniSecondaryTextStyle";
+            conteudo.Children.Add(new TextBlock { Text = rotulo, Style = (Style)Application.Current.Resources[estiloRotulo],
                 HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             conteudo.Children.Add(new TextBlock { Text = quantidade.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], HorizontalAlignment = HorizontalAlignment.Center });
@@ -164,8 +167,8 @@ public sealed partial class MainWindow
             }
             var b = (ToggleButton)grade.Children[coluna++];
             b.Content = conteudo;
-            b.IsChecked = tipoDaLista == tipo;
-            b.IsEnabled = quantidade > 0 || tipoDaLista == tipo;
+            b.IsChecked = ativo;
+            b.IsEnabled = quantidade > 0 || ativo;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{rotulo}: {quantidade}");
             Dicas.Aplicar(b, rotulo, "Filtra a lista por tipo de norma.",
                 motivo: b.IsEnabled ? null : "Nenhuma lei deste tipo corresponde aos filtros atuais.");

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -6,6 +7,19 @@ namespace Pmvni.App;
 
 public sealed partial class FaixaDeOpcoes
 {
+    internal void ConferirFaixaWeb(DefinicaoFaixa f)
+    {
+        if (LinhaTopo.Visibility != Visibility.Collapsed || PainelComandos.Visibility != Visibility.Visible ||
+            PainelComandos.BorderThickness.Top != 0 || AbaAtual != Faixas.NomePaginaInicial)
+            throw new InvalidOperationException($"A faixa de {f.Modulo} deve mostrar somente a linha de comandos.");
+        if (!Barra.PrimaryCommands.OfType<AppBarButton>().Select(b => b.Tag as string)
+            .SequenceEqual(f.Abas[0].Comandos.Select(c => c.Id)))
+            throw new InvalidOperationException($"Os comandos de navegação de {f.Modulo} mudaram.");
+        if (!Barra.SecondaryCommands.OfType<AppBarButton>().Select(b => b.Tag as string)
+            .SequenceEqual(f.Abas[^1].Comandos.Select(c => c.Id)))
+            throw new InvalidOperationException($"A Ajuda de {f.Modulo} não está em Mais comandos.");
+    }
+
     // Percorre os controles reais em uma faixa sem conexão com os módulos. Um clique em
     // Enviar, Excluir ou Imprimir só pode chegar ao coletor local deste teste.
     internal static async Task ConferirCliquesAsync()
@@ -94,6 +108,10 @@ public sealed partial class FaixaDeOpcoes
             {
                 consultas = 0;
                 faixa.Montar(f, i);
+                if (f.SomenteComandos) faixa.ConferirFaixaWeb(f);
+                else if (faixa.LinhaTopo.Visibility != Visibility.Visible || faixa.PainelComandos.BorderThickness.Top == 0 ||
+                    (faixa.PainelComandos.Visibility == Visibility.Visible && faixa.Barra.SecondaryCommands.Count != 0))
+                    throw new InvalidOperationException($"A faixa de {modulo} conservou o modo de navegação web.");
                 if (consultas != 0)
                     throw new InvalidOperationException($"A aba {f.Abas[i].Nome} consultou um menu fechado.");
                 esperados.Clear();

@@ -67,8 +67,6 @@ public sealed partial class PaginaSites : Grid
 
     public PaginaSites()
     {
-        Padding = (Thickness)Application.Current.Resources["PmvniRecuoPaginaModulo"];
-        MontarMoldura(this);
         progresso.VerticalAlignment = VerticalAlignment.Top;
         progresso.HorizontalAlignment = HorizontalAlignment.Center;
         progresso.Margin = new Thickness(12);
@@ -252,31 +250,18 @@ public sealed partial class PaginaSites : Grid
         return criando[m] = CriarAsync(m);
     }
 
-    const double FolgaDaMoldura = 3;
+    internal Border? FundoCabecalho { get; set; }
 
-    // Os navegadores ocupam a página inteira abaixo da faixa de comandos.
-    internal static void MontarMoldura(Grid area)
+    internal static Border EncaixarNaMoldura(Grid area, WebView2 web, Border? fundo)
     {
-        var r = Application.Current.Resources;
-        var moldura = new Border
+        // O recorte pertence ao pai, pois o WebView2 gerencia seu próprio visual.
+        // Em cima a emenda com o prolongamento do cabeçalho é reta.
+        var superficie = new Border { Child = web };
+        if (fundo is not null)
         {
-            CornerRadius = MotorInterface.RaioCartao, BorderThickness = MotorInterface.Borda, IsHitTestVisible = false,
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)r["CardStrokeColorDefaultBrush"],
-            Background = (Microsoft.UI.Xaml.Media.Brush)(r.TryGetValue("LayerOnMicaBaseAltFillColorDefaultBrush", out var mica) ? mica : r["LayerFillColorDefaultBrush"]),
-            Style = (Style)r["PmvniSuperficieElevada"],
-        };
-        AutomationProperties.SetAccessibilityView(moldura, AccessibilityView.Raw);
-        Canvas.SetZIndex(moldura, -1);
-        area.Children.Insert(0, moldura);
-    }
-
-    internal static Border EncaixarNaMoldura(Grid area, WebView2 web)
-    {
-        // O WebView2 gerencia seu próprio visual. O recorte fica no pai e vale também
-        // para a superfície do navegador criada depois de EnsureCoreWebView2Async.
-        var raio = GeometriaDoMotor.RaioInterno(MotorInterface.RaioCartao.TopLeft, FolgaDaMoldura, 0);
-        var superficie = new Border { Margin = new Thickness(FolgaDaMoldura), Child = web };
-        CantosArredondados.Aplicar(superficie, raio);
+            CantosArredondados.Aplicar(superficie, fundo.CornerRadius.BottomLeft, somenteEmbaixo: true);
+            CorDeCabecalhoWeb.Acompanhar(web, fundo);
+        }
         area.Children.Insert(0, superficie);
         return superficie;
     }
@@ -301,7 +286,7 @@ public sealed partial class PaginaSites : Grid
         {
             if (navegadores.GetValueOrDefault(m) != navegador) throw new OperationCanceledException();
         }
-        EncaixarNaMoldura(this, web);
+        EncaixarNaMoldura(this, web, FundoCabecalho);
         try
         {
             var ambiente = await Ambiente();

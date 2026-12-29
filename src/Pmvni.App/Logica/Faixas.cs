@@ -21,9 +21,10 @@ public sealed record AbaFaixa(string Nome, IReadOnlyList<ComandoFaixa> Comandos)
 /// <summary>A faixa inteira de um módulo: abas, a que abre por padrão (índice em <see cref="Abas"/>) e o botão primário, à
 /// esquerda dos comandos e visível em todas as abas do módulo (como "Novo email"); null = sem primário (Ajustes). O primário é verde
 /// (<see cref="DestaquePrimario"/>) quando é a ação que cria o trabalho do módulo; senão fica no lugar dele com o visual comum
-/// (Imóveis: o trabalho é a pesquisa, e o verde dela fica na página).</summary>
+/// (Imóveis: o trabalho é a pesquisa, e o verde dela fica na página). Em <see cref="SomenteComandos"/>,
+/// a primeira aba fornece a barra e as demais ficam no menu de mais comandos.</summary>
 public sealed record DefinicaoFaixa(Modulo Modulo, IReadOnlyList<AbaFaixa> Abas, int AbaPadrao = 0, ComandoFaixa? Primario = null, ComandoFaixa? Secundario = null,
-    bool DestaquePrimario = true, bool AcoesDaPagina = false);
+    bool DestaquePrimario = true, bool AcoesDaPagina = false, bool SomenteComandos = false);
 
 /// <summary>Faixa de opções por dados: cada módulo tem a sua definição, com Página Inicial primeiro e Ajuda por último.</summary>
 public static class Faixas
@@ -234,7 +235,7 @@ public static class Faixas
         Imprimir,
     ]);
 
-    static DefinicaoFaixa Site(Modulo m) => new(m, [NavegacaoDoSite, Ajuda]);
+    static DefinicaoFaixa Site(Modulo m) => new(m, [NavegacaoDoSite, Ajuda], SomenteComandos: true);
     static readonly DefinicaoFaixa SiteEssencial = Site(Modulo.Essencial);
     static readonly DefinicaoFaixa SiteGpi = Site(Modulo.Gpi);
     static readonly DefinicaoFaixa SiteAlfresco = Site(Modulo.Alfresco);
@@ -255,7 +256,7 @@ public static class Faixas
             new(ComandosApp.WhatsAppExtensoes, "Extensões", Glifos.Extensoes, Descricao: "Extensões do WhatsApp: ligar, desligar e remover"),
         ]),
         Ajuda,
-    ]);
+    ], SomenteComandos: true);
 
     /// <summary>Imóveis (2026-11-16): com um relatório aberto, voltar, PDF e imprimir; sempre, a releitura e a pasta QGIS.</summary>
     static readonly DefinicaoFaixa Imoveis = new(Modulo.Imoveis,

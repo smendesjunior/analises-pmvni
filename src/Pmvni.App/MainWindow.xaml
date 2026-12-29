@@ -268,6 +268,9 @@
         </Style>
       </Border.Style>
     </Border>
+    <!-- Fundo contínuo do site. A linha automática da faixa preserva o primeiro pixel clicável do navegador. -->
+    <Border x:Name="FundoSite" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Grid.ColumnSpan="3"
+            Margin="6,1,6,6" IsHitTestVisible="False" Visibility="Collapsed"/>
     <local:FaixaDeOpcoes x:Name="Faixa" Grid.Row="1" Grid.Column="2"/>
 
     <!-- Ao passar o ponteiro, só o trilho cresce. A página conserva a largura e a posição de rolagem. -->
@@ -276,7 +279,7 @@
     <!-- As páginas dos módulos são persistentes. Os leitores internos podem ser liberados quando ociosos. -->
     <!-- 5 da margem da moldura + 1 da borda. As páginas comuns mantêm o recuo de 13 (6 + 7).
          Só as barras de zoom usam a última linha, pois já têm espaçamento interno. -->
-    <Grid Grid.Row="2" Grid.Column="2" RowDefinitions="Auto,*">
+    <Grid x:Name="AreaComAvisos" Grid.Row="2" Grid.Column="2" RowDefinitions="Auto,*">
       <local:AreaDeAvisos RecuoAberto="0,6,0,0">
         <InfoBar x:Name="AvisoDaPagina" IsClosable="True" IsOpen="False"/>
       </local:AreaDeAvisos>
@@ -365,8 +368,8 @@
         </Grid>
         <Grid x:Name="AreaCad" Grid.Row="1"/>
       </Grid>
-      <Grid x:Name="AreaWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed"/>
-      <Grid x:Name="AreaGemini" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
+      <Grid x:Name="AreaWhatsApp" Grid.RowSpan="2" Visibility="Collapsed"/>
+      <Grid x:Name="AreaGemini" Grid.RowSpan="2" Visibility="Collapsed">
         <ProgressBar x:Name="ProgressoGemini" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Top"
                      Margin="12,4" local:Trabalhando.Automatico="False" AutomationProperties.Name="Carregando o Gemini"/>
         <InfoBar x:Name="AvisoGemini" VerticalAlignment="Top" Margin="12" Severity="Warning" IsOpen="False"/>

@@ -438,7 +438,6 @@ public static partial class Movimento
     }
 
     internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, Ritmo.Revelar);
-    internal static void Dica(FrameworkElement alvo) => Revelar(alvo, 0, 0, Ritmo.Dica, Ritmo.OpacidadeMenu);
 
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {

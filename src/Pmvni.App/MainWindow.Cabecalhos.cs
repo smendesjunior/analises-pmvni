@@ -171,6 +171,7 @@ public sealed partial class MainWindow
                 }
                 medidas.Add(medida);
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));
+                if (Faixas.Para(m) is { SomenteComandos: true } web) Faixa.ConferirFaixaWeb(web);
                 if (m == Modulo.Pdf)
                 {
                     var inicial = Faixa.Compacta;
@@ -193,11 +194,6 @@ public sealed partial class MainWindow
                         if (botao.ActualWidth <= 0 || x < -1 || x + botao.ActualWidth > Faixa.ActualWidth + 1)
                             throw new InvalidOperationException("Um botão do RX ficou fora da faixa do WhatsApp.");
                     }
-                    painelRxAberto = true;
-                    Faixa.EscolherAba("Ajuda");
-                    if (Faixa.RxVisivel || painelRxAberto) throw new InvalidOperationException("O RX ficou sobre a aba Ajuda.");
-                    Faixa.EscolherAba(Faixas.NomePaginaInicial);
-                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não voltou à Página Inicial.");
                 }
                 if (m == Modulo.Imoveis)
                 {

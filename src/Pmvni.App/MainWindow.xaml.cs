@@ -1101,6 +1101,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
         if (m == Modulo.Pdf) AtualizarModeloPdf();
+        // Nos sites, use toda a largura interna da moldura, inclusive o recuo
+        // lateral dos cartões. A página continua começando depois dos comandos.
+        bool web = Faixa.Definicao?.SomenteComandos == true;
+        FundoSite.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        ContrasteDaFaixaWeb();
+        Grid.SetColumn(AreaComAvisos, web ? 1 : 2);
+        Grid.SetColumnSpan(AreaComAvisos, web ? 3 : 1);
+        AreaComAvisos.Margin = web ? new Thickness(FundoSite.Margin.Left, 0, FundoSite.Margin.Right, 0) : default;
         TrilhoModulos.Marcar(m);
         if (anterior != m) Faixa.AnimarTrocaDeModulo();
         TrocarPesquisaDeModulo(anterior, m);
@@ -1119,12 +1127,26 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (ajustes.Modulo != m) { ajustes.Modulo = m; Soltar(GuardarNavegacaoAsync); }
     }
 
+    // A página e o Editor podem usar temas opostos. Acompanhe a luminosidade
+    // do cabeçalho somente na faixa que fica sobre ele.
+    void ContrasteDaFaixaWeb()
+    {
+        var tema = ElementTheme.Default;
+        if (FundoSite.Visibility == Visibility.Visible && FundoSite.Background is Microsoft.UI.Xaml.Media.SolidColorBrush cor)
+        {
+            var c = cor.Color;
+            tema = (299 * c.R + 587 * c.G + 114 * c.B) < 145000 ? ElementTheme.Dark : ElementTheme.Light;
+        }
+        if (Faixa.RequestedTheme != tema) Faixa.RequestedTheme = tema;
+    }
+
     void RegistrarManipuladores()
     {
         RegistrarComandosCad();
         RegistrarPdf();
+        FundoSite.CornerRadius = GeometriaDoMotor.RaioSite;
+        FundoSite.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ContrasteDaFaixaWeb());
         RegistrarComandosWhatsApp();
-        PaginaSites.MontarMoldura(AreaGemini);
         // A faixa controla somente o navegador do módulo visível.
         manipuladores[ComandosApp.SiteVoltar] = () => { if (SiteAtual is { CanGoBack: true } c) c.GoBack(); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteAvancar] = () => { if (SiteAtual is { CanGoForward: true } c) c.GoForward(); return Task.CompletedTask; };
