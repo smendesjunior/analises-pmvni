@@ -67,9 +67,10 @@
 
   <!-- Janelas flutuantes. A sombra fica em camada própria para suavizá-la sem desbotar
        o texto e os controles. O acrílico tem cor de reserva e variante de alto contraste. -->
+  <local:DesfoqueDoFundo x:Key="PmvniDesfoqueDoFundo" FallbackColor="Transparent"/>
   <Style x:Key="PmvniSombraJanela" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Background" Value="{StaticResource PmvniDesfoqueDoFundo}"/>
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoJanela}"/>
     <Setter Property="Opacity" Value="0.52"/>

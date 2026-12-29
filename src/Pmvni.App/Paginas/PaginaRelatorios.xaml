@@ -224,9 +224,12 @@
             <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
-              <Canvas>
-                <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
-              </Canvas>
+              <Grid>
+                <Canvas>
+                  <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
+                </Canvas>
+                <Border Background="{StaticResource PmvniDesfoqueDoFundo}"/>
+              </Grid>
             </Border>
             <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"
                     BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniBordaMenu}">

@@ -31,6 +31,7 @@ public sealed partial class Trilho : UserControl
     readonly RectangleGeometry recorteDaSelecao = new();
     InsetClip? recorteDaLista;
     CompositionScopedBatch? lote;
+    readonly List<(UIElement Alvo, ICompositionAnimationBase Efeito)> efeitosDaBarra = new(24);
     readonly TransicaoDoTrilho transicao = new();
     readonly double limiteRaio;
     Modulo? atual;
@@ -58,8 +59,24 @@ public sealed partial class Trilho : UserControl
         Raiz.PointerExited += (_, _) => FecharPrevia();
         Raiz.PointerCanceled += (_, _) => FecharPrevia();
         Raiz.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => espera.Stop()), true);
+        var preferencias = new Windows.UI.ViewManagement.UISettings();
+        var fila = DispatcherQueue;
+        void AoMudarMovimento(Windows.UI.ViewManagement.UISettings sender, object args) =>
+            fila.TryEnqueue(() =>
+            {
+                if (IsLoaded && transicao.EmCurso && !Movimento.Permitido)
+                    ConcluirTransicao(Expandido || EmPrevia);
+            });
+        Loaded += (_, _) =>
+        {
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return;
+            preferencias.AnimationsEnabledChanged -= AoMudarMovimento;
+            preferencias.AnimationsEnabledChanged += AoMudarMovimento;
+        };
         Unloaded += (_, _) =>
         {
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+                preferencias.AnimationsEnabledChanged -= AoMudarMovimento;
             espera.Stop();
             EmPrevia = false;
             ConcluirTransicao(Expandido);
@@ -134,7 +151,7 @@ public sealed partial class Trilho : UserControl
         if (transicao.EmCurso && transicao.Abrindo == aberta && Movimento.Permitido) return;
         // Uma inversão começa na posição atual, mesmo durante uma troca de módulo.
         if (lote != null) transicao.Avancar(Stopwatch.GetTimestamp());
-        lote = null;
+        DesvincularLote();
         transicao.Iniciar(aberta);
         if (!IsLoaded || !Movimento.Permitido || !transicao.EmCurso)
         {
@@ -166,11 +183,16 @@ public sealed partial class Trilho : UserControl
         var folga = Cima.Margin;
         recorteDaLista ??= c.CreateInsetClip(-(float)folga.Left, -(float)folga.Top, 0, -(float)folga.Bottom);
         visual.Clip = recorteDaLista;
+        // Na inversão, os novos efeitos substituem os anteriores na mesma entrega
+        // ao compositor. Não restaure o estado final entre os dois gestos.
+        efeitosDaBarra.Clear();
         var grupo = lote = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-        grupo.Completed += (_, _) =>
+        grupo.Completed += AoConcluirLote;
+        void Animar(UIElement alvo, ICompositionAnimationBase efeito)
         {
-            if (lote == grupo) ConcluirTransicao(Expandido || EmPrevia);
-        };
+            alvo.StartAnimation(efeito);
+            efeitosDaBarra.Add((alvo, efeito));
+        }
         // A borda, a sombra, os contadores e o recorte têm o mesmo relógio.
         // A thread de interface fica livre para criar a página de destino.
         var borda = c.CreateScalarKeyFrameAnimation();
@@ -183,7 +205,7 @@ public sealed partial class Trilho : UserControl
         opacidade.Target = nameof(Opacity);
         opacidade.InsertKeyFrame(0, de);
         opacidade.InsertKeyFrame(1, ate, curva);
-        Vidro.StartAnimation(opacidade);
+        Animar(Vidro, opacidade);
         Vector3KeyFrameAnimation Deslocar(string propriedade, Vector3 baseAberta, Vector3 delta)
         {
             var animacao = c.CreateVector3KeyFrameAnimation();
@@ -193,14 +215,14 @@ public sealed partial class Trilho : UserControl
             animacao.InsertKeyFrame(1, baseAberta + delta * (1 - ate), curva);
             return animacao;
         }
-        Vidro.StartAnimation(Deslocar(nameof(Scale), Vector3.One, new(-curso / (float)Vidro.Width, 0, 0)));
-        Alternar.StartAnimation(Deslocar(nameof(Translation), Vector3.Zero, new(-curso, -37, 0)));
+        Animar(Vidro, Deslocar(nameof(Scale), Vector3.One, new(-curso / (float)Vidro.Width, 0, 0)));
+        Animar(Alternar, Deslocar(nameof(Translation), Vector3.Zero, new(-curso, -37, 0)));
         var selo = Deslocar(nameof(Translation), Vector3.Zero, new(-curso + 12, -5, 0));
         var indice = 0;
         foreach (var i in itens.Values)
         {
             var temSelo = i.Selo.Visibility == Visibility.Visible;
-            if (temSelo) i.Selo.StartAnimation(selo);
+            if (temSelo) Animar(i.Selo, selo);
             var reservado = temSelo ? 38 : i.Botao.Parent == Baixo ? 40 : 0;
             var minimo = (36 + i.Rotulo.DesiredSize.Width + reservado - Alternar.Width) / curso;
             var nome = c.CreateScalarKeyFrameAnimation();
@@ -212,16 +234,35 @@ public sealed partial class Trilho : UserControl
                 var t = k / 12f;
                 nome.InsertKeyFrame(t, (float)TransicaoDoTrilho.ProgressoRotulo(indice, transicao.Amostra(t), minimo));
             }
-            i.Rotulo.StartAnimation(nome);
+            Animar(i.Rotulo, nome);
             indice++;
         }
         grupo.End();
     }
 
+    void DesvincularLote()
+    {
+        if (lote is not { } anterior) return;
+        lote = null;
+        anterior.Completed -= AoConcluirLote;
+    }
+
+    void AoConcluirLote(object? sender, CompositionBatchCompletedEventArgs args)
+    {
+        // Um evento já na fila pode chegar depois da inversão ou do descarregamento.
+        if (lote is null || !ReferenceEquals(sender, lote)) return;
+        efeitosDaBarra.Clear();
+        ConcluirTransicao(Expandido || EmPrevia);
+    }
+
     void ConcluirTransicao(bool aberta)
     {
         CompositionTarget.Rendering -= AnimarBarra;
-        lote = null;
+        DesvincularLote();
+        // Só há efeitos aqui quando a janela sai da árvore ou o usuário
+        // desliga as animações durante o gesto.
+        foreach (var (alvo, efeito) in efeitosDaBarra) alvo.StopAnimation(efeito);
+        efeitosDaBarra.Clear();
         transicao.Concluir(aberta);
         if (recorteDaLista != null)
         {
@@ -236,7 +277,10 @@ public sealed partial class Trilho : UserControl
         }
         Vidro.Scale = Vector3.One;
         Vidro.Opacity = aberta ? 1 : 0;
-        DisporConteudo(aberta);
+        // A abertura já mediu todos os rótulos antes do primeiro quadro.
+        // A abertura imediata (movimento reduzido) ainda precisa dispor a lista.
+        if (!aberta || Vidro.Visibility != Visibility.Visible || Raiz.Width != LarguraAberta)
+            DisporConteudo(aberta);
     }
 
     void DisporConteudo(bool aberta)

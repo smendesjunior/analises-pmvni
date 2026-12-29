@@ -74,6 +74,19 @@ public sealed partial class FaixaDeOpcoes
                 ((IInvokeProvider)new ButtonAutomationPeer((Button)controle!)).Invoke();
         }
 
+        var relatorios = Faixas.Para(Modulo.Relatorios);
+        faixa.Montar(relatorios, relatorios.AbaPadrao);
+        var editar = faixa.visiveis[ComandosApp.InicioEditarTexto];
+        faixa.Montar(Faixas.Para(Modulo.Ajustes), 0);
+        if (faixa.PainelComandos.Visibility != Microsoft.UI.Xaml.Visibility.Collapsed || faixa.Barra.IsOpen)
+            throw new InvalidOperationException("Ajustes manteve comandos visíveis.");
+        faixa.Habilitar(ComandosApp.InicioEditarTexto, false);
+        faixa.Montar(relatorios, relatorios.AbaPadrao);
+        if (!ReferenceEquals(editar, faixa.visiveis[ComandosApp.InicioEditarTexto]) || editar.IsEnabled ||
+            faixa.PainelComandos.Visibility != Microsoft.UI.Xaml.Visibility.Visible)
+            throw new InvalidOperationException("A faixa perdeu a posição ou o estado dos comandos ao voltar.");
+        faixa.Habilitar(ComandosApp.InicioEditarTexto, true);
+
         foreach (var modulo in Faixas.Disponiveis)
         {
             var f = Faixas.Para(modulo);

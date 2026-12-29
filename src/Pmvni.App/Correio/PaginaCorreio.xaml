@@ -15,7 +15,7 @@
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#30176C47"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#72FFFFFF"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.04" TintLuminosityOpacity="0.16" FallbackColor="#F5F5F5"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#C52B24"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
@@ -26,7 +26,7 @@
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#356CD69E"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#682C2C2C"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#202020" TintOpacity="0.13" TintLuminosityOpacity="0.30" FallbackColor="#252525"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#202020" TintOpacity="0.12" TintLuminosityOpacity="0.28" FallbackColor="#252525"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#D32F2F"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>

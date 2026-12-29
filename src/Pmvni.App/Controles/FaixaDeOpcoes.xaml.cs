@@ -583,11 +583,40 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (indiceAba >= 0 && indiceAba != anterior) Movimento.Aba(Barra, indiceAba - anterior);
     }
 
+    (DefinicaoFaixa? Faixa, AbaFaixa? Aba) comandosMontados;
+
     void MontarBotoes()
     {
         // A CommandBar pode reter o botão durante a transição. Solte o alvo antes de remover os comandos.
         Baloes.Fechar(this);
         ExibirRx();
+        var aba = definicao != null && AbaAtual is { } nome ? definicao.Abas.First(a => a.Nome == nome) : null;
+        var exibir = definicao != null && aba != null &&
+            (definicao.Primario != null || aba.Comandos.Count > 0 || definicao.AcoesDaPagina);
+        var estavaVisivel = PainelComandos.Visibility == Visibility.Visible;
+        if (exibir != estavaVisivel)
+        {
+            PainelComandos.Visibility = exibir ? Visibility.Visible : Visibility.Collapsed;
+            CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(exibir);
+        }
+        // A página inicial de Ajustes não usa a barra. Preserve no máximo a última
+        // aba já medida, dentro do painel recolhido, sem remover e reinserir controles.
+        if (!exibir && definicao?.Modulo == Modulo.Ajustes)
+        {
+            Barra.IsOpen = false;
+            return;
+        }
+        if (!estavaVisivel && aba != null && ReferenceEquals(comandosMontados.Faixa, definicao) &&
+            ReferenceEquals(comandosMontados.Aba, aba))
+        {
+            // Estados e rótulos continuaram recebendo atualizações. As dicas
+            // dependem também do catálogo do módulo que acaba de voltar.
+            foreach (var id in visiveis.Keys) AtualizarDicas(id);
+            foreach (var id in alternaveis.Keys) AtualizarDicas(id);
+            foreach (var id in itensMenu.Keys) AtualizarDicas(id);
+            return;
+        }
+        comandosMontados = (definicao, aba);
         botaoEmissao = null;
         Barra.PrimaryCommands.Clear();
         visiveis.Clear();
@@ -595,14 +624,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         itensMenu.Clear();
         // Os itens do menu do primário (Novo despacho ▾) ficam valendo em qualquer aba: Habilitar e DefinirDica os acham por id.
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
-        if (definicao is null || AbaAtual is not { } nome) return;
-        var aba = definicao.Abas.First(a => a.Nome == nome);
-        var exibir = definicao.Primario is not null || aba.Comandos.Count > 0 || definicao.AcoesDaPagina;
-        if (exibir != (PainelComandos.Visibility == Visibility.Visible))
-        {
-            PainelComandos.Visibility = exibir ? Visibility.Visible : Visibility.Collapsed;
-            CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(exibir);
-        }
+        if (aba is null) return;
         string? grupoAnterior = null;
         foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))
         {

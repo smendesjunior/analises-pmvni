@@ -113,7 +113,7 @@ internal static class MotorInterface
             css.Append("""
                 @supports (backdrop-filter:blur(1px)) {
                   @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
-                    :root{--pmvni-vidro:light-dark(#ffffff78,#101010ab);--pmvni-desfoque:blur(12px) saturate(120%)}
+                    :root{--pmvni-vidro:light-dark(#ffffff70,#101010a6);--pmvni-desfoque:blur(18px) saturate(120%)}
                   }
                 }
                 """);

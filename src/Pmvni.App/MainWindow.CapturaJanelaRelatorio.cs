@@ -448,7 +448,10 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
         // A confirmação da gravação não garante que a prévia já foi
         // apresentada. Injete o erro de foco só depois da reabertura efetiva.
+        // A amostra anterior do WebView pode terminar depois da gravação. A leitura só
+        // está em repouso quando não houver captura nem edição em andamento.
         bool LeituraPronta() => !ocupado && !aplicando && naFila == 0 && !verificandoLeitura &&
+            ContextoDaEdicao() is { AmostrandoCores: false, EdicaoPendente: false } &&
             sessao is { Estado: EstadoGravacao.Salvo, Atual: not null, Desatualizada: false, TemAlteracoesNaoGravadas: false } &&
             R.Navegador is { IsLoaded: true, CoreWebView2: not null } && R.AbaSecoes.IsLoaded &&
             Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0;
@@ -462,7 +465,8 @@ public sealed partial class MainWindow
         AvisarErroInesperado(Nativa(0x8000FFFF));
         await Task.Delay(120);
         if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)
-            throw new InvalidOperationException("Aviso nativo de foco em relatório salvo.");
+            throw new InvalidOperationException($"Aviso nativo de foco em relatório salvo. Estado {sessao.Estado}, " +
+                $"amostra {amostrandoCores}, pendências {pendentes.Quantidade}, erros {ultimosErros.Count}.");
         AvisarErroInesperado(Nativa(0x80004005));
         if (R.AvisoMensagem.IsOpen || ultimoErroInesperado == default)
             throw new InvalidOperationException("Uma exceção desconhecida deve ser detectada sem abrir uma faixa.");

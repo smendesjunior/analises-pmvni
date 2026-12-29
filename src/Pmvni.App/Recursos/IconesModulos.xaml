@@ -43,8 +43,8 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#187246"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0D4C30"/>
-      <AcrylicBrush x:Key="VidroCorreio" TintColor="#FFFFFF" TintOpacity="0.06" TintLuminosityOpacity="0.20" FallbackColor="#F5F5F5"/>
-      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#FFFFFF" TintOpacity="0.08" TintLuminosityOpacity="0.24" FallbackColor="#F5F5F5"/>
+      <AcrylicBrush x:Key="VidroCorreio" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#FFFFFF" TintOpacity="0.07" TintLuminosityOpacity="0.22" FallbackColor="#F5F5F5"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D22"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#211E7A46"/>
@@ -94,8 +94,8 @@
         <GradientStop Offset="1" Color="#16000000"/>
       </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
-      <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#52FFFFFF"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.04" TintLuminosityOpacity="0.16" FallbackColor="#F5F5F5"/>
+      <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#4BFFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#42136B"/>
@@ -274,8 +274,8 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#81DEAC"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#9BEAC0"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#66CB96"/>
-      <AcrylicBrush x:Key="VidroCorreio" TintColor="#202020" TintOpacity="0.14" TintLuminosityOpacity="0.32" FallbackColor="#252525"/>
-      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#191919" TintOpacity="0.16" TintLuminosityOpacity="0.36" FallbackColor="#252525"/>
+      <AcrylicBrush x:Key="VidroCorreio" TintColor="#202020" TintOpacity="0.13" TintLuminosityOpacity="0.30" FallbackColor="#252525"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#191919" TintOpacity="0.15" TintLuminosityOpacity="0.34" FallbackColor="#252525"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#385CB983"/>
@@ -324,8 +324,8 @@
         <GradientStop Offset="0.5" Color="#12000000"/>
         <GradientStop Offset="1" Color="#40000000"/>
       </LinearGradientBrush>
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#171717" TintOpacity="0.13" TintLuminosityOpacity="0.31" FallbackColor="#252525"/>
-      <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#66242424"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#171717" TintOpacity="0.12" TintLuminosityOpacity="0.29" FallbackColor="#252525"/>
+      <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#61242424"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#E9D5FF"/>

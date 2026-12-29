@@ -60,10 +60,11 @@
   <Grid x:Name="Raiz" Width="52" Background="{StaticResource PmvniFundoTransparente}"
         XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Border x:Name="Vidro" Margin="8" HorizontalAlignment="Left" Visibility="Collapsed"
-            Background="{ThemeResource PmvniAcrilicoFlutuante}" local:Elevacao.Altura="{StaticResource PmvniElevacaoTrilho}"
+            Background="{StaticResource PmvniDesfoqueDoFundo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoTrilho}"
             BorderBrush="{ThemeResource PmvniBordaMenu}" BorderThickness="{StaticResource PmvniBorda}"
             CornerRadius="{StaticResource PmvniRaioPainelCompacto}" IsHitTestVisible="False">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
+      <Border Background="{ThemeResource PmvniAcrilicoFlutuante}"/>
     </Border>
     <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,12,4,12">
       <Canvas x:Name="CamadaDaSelecao" Grid.RowSpan="2" IsHitTestVisible="False">
