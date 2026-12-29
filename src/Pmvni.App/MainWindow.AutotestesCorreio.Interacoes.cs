@@ -661,8 +661,9 @@ public sealed partial class MainWindow
             abrirPasta.Content is not Border { Child: TextBlock numero } ||
             numero.Inlines.First().FontSize != Tipografia.Corpo || numero.Inlines.Last().FontSize != Tipografia.Legenda ||
             numero.Inlines.First().FontSize >= autor.FontSize ||
-            abrirPasta.ActualHeight <= 0 || abrirPasta.TransformToVisual(autor).TransformPoint(default).Y < autor.ActualHeight - 1)
-            throw new InvalidOperationException("Confira o peso do contato conforme a leitura e o selo do processo abaixo dele na Entrada.");
+            abrirPasta.ActualHeight <= 0 || Grid.GetColumn(selo) != 1 ||
+            abrirPasta.TransformToVisual(autor).TransformPoint(default).X < autor.ActualWidth - 1)
+            throw new InvalidOperationException("Confira o peso do contato conforme a leitura e a coluna Processo ao lado dele na Entrada.");
         pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
         var menu = await AguardarMenu(m => AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas",
             "Etiqueta ausente no menu do resultado.");

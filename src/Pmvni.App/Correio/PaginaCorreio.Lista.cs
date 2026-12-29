@@ -557,7 +557,6 @@ public sealed partial class PaginaCorreio
         // veio da prévia. Não busca a mensagem nem seleciona anexos para copiar.
         var abrir = Botao("Abrir processo", "", () => TrabalharAsync(ct =>
             processo($"{p.Numero}/{p.Ano}", null, ct)), true);
-        abrir.Margin = new(0, 2, 0, 0);
         CoresEmail.Processo(abrir, p.Numero, p.Ano);
         AutomationProperties.SetAutomationId(abrir, "EmailProcessoLista");
         destino.Children.Add(abrir);

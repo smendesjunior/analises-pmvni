@@ -331,12 +331,15 @@ public sealed partial class MainWindow
                         var cabecalho = (Grid)pagina.FindName("TitulosMensagens");
                         var bloco = (StackPanel)dados.FindName("AssuntoEPrevia");
                         var previa = (TextBlock)dados.FindName("PreviaNaLista");
-                        if (Grid.GetColumn(bloco) != 1 || Grid.GetColumnSpan(bloco) != 1 ||
-                            previa.ActualWidth > dados.ColumnDefinitions[1].ActualWidth + 1 ||
+                        var processo = (Grid)dados.FindName("ProtocoloNaLista");
+                        if (dados.ColumnDefinitions.Count != 6 || cabecalho.ColumnDefinitions.Count != 6 ||
+                            Grid.GetColumn(processo) != 1 || Grid.GetColumn(bloco) != 2 || Grid.GetColumnSpan(bloco) != 1 ||
+                            previa.ActualWidth > dados.ColumnDefinitions[2].ActualWidth + 1 ||
+                            dados.ColumnDefinitions[3].ActualWidth > 133 ||
                             Math.Abs(dados.TransformToVisual(cabecalho).TransformPoint(default).X) > 2 ||
                             dados.ColumnDefinitions.Zip(cabecalho.ColumnDefinitions).Any(c =>
                                 Math.Abs(c.First.ActualWidth - c.Second.ActualWidth) > 2))
-                            throw new InvalidOperationException("As mensagens devem respeitar as cinco colunas do cabeçalho.");
+                            throw new InvalidOperationException("As mensagens devem respeitar as seis colunas do cabeçalho.");
                     }
                 }
                 if (tema == ElementTheme.Light)

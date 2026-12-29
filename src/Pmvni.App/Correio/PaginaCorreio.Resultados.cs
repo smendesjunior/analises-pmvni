@@ -99,17 +99,22 @@ public sealed partial class PaginaCorreio
     readonly record struct DisposicaoLinhaEmail(bool Larga, bool Estreita, (int Numero, int Ano)? Processo,
         bool NaoLida, int? Dias, bool Prazo);
 
-    // Cabeçalho e linhas reservam a mesma largura para os dias e a data.
-    // Mesmo sem etiquetas ou espera, a prévia termina na coluna do assunto.
+    // A largura do processo não depende de haver um selo nesta linha. O assunto
+    // absorve a sobra quando contato e etiquetas atingem suas larguras úteis.
     static void LargurasDaLista(Grid grade, bool larga)
     {
         var colunas = grade.ColumnDefinitions;
-        colunas[0].Width = new(larga ? 27 : 1, GridUnitType.Star);
-        colunas[1].Width = larga ? new(50, GridUnitType.Star) : GridLength.Auto;
-        colunas[2].Width = larga ? new(23, GridUnitType.Star) : new(0);
-        colunas[3].Width = new(larga ? 136 : 0);
-        colunas[4].Width = new(larga ? 148 : 0);
-        grade.ColumnSpacing = larga ? 12 : 0;
+        colunas[0].Width = new(larga ? 25 : 1, GridUnitType.Star);
+        colunas[0].MinWidth = larga ? 110 : 0;
+        colunas[0].MaxWidth = larga ? 212 : double.PositiveInfinity;
+        colunas[1].Width = larga ? new(108) : GridLength.Auto;
+        colunas[2].Width = larga ? new(55, GridUnitType.Star) : GridLength.Auto;
+        colunas[3].Width = larga ? new(20, GridUnitType.Star) : new(0);
+        colunas[3].MinWidth = larga ? 104 : 0;
+        colunas[3].MaxWidth = 132;
+        colunas[4].Width = new(larga ? 122 : 0);
+        colunas[5].Width = new(larga ? 144 : 0);
+        grade.ColumnSpacing = larga ? 8 : 0;
     }
 
     void TemaSeloDias(FrameworkElement sender, object? args)
@@ -135,7 +140,7 @@ public sealed partial class PaginaCorreio
     void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
     {
         bool larga = ColunasMensagens.Visibility == Visibility.Visible;
-        bool estreita = !larga && dados.ActualWidth is > 0 and < 260;
+        bool estreita = !larga && dados.ActualWidth is > 0 and < 410;
         var estado = new DisposicaoLinhaEmail(larga, estreita, item.ProcessoDaLista, item.TemNaoLidas,
             item.Espera?.Dias, item.MostrarPrazo == Visibility.Visible);
         var anterior = dados.Tag as DisposicaoLinhaEmail?;
@@ -164,14 +169,17 @@ public sealed partial class PaginaCorreio
             var elemento = (FrameworkElement)dados.FindName(nome);
             Grid.SetRow(elemento, larga ? linha : original);
             Grid.SetColumn(elemento, larga ? coluna : 0);
-            Grid.SetColumnSpan(elemento, larga ? 1 : 2);
+            Grid.SetColumnSpan(elemento, larga ? 1 : 3);
             Grid.SetRowSpan(elemento, larga ? altura : 1);
         }
-        Posicionar("DetalhesContato", 1, 0, 1, 1);
-        Posicionar("AssuntoEPrevia", 2, 1, 0, 2);
-        Posicionar("EtiquetasDaLinha", 3, 2, 0, 2);
-        Posicionar("EsperaNaLista", 4, 3, 0, 2);
-        Posicionar("PrazoNaLista", 5, 4, 1, 1);
+        Posicionar("ContaDaLinha", 1, 0, 1, 1);
+        var protocolo = (Grid)dados.FindName("ProtocoloNaLista");
+        Grid.SetRowSpan(protocolo, larga ? 2 : 1);
+        protocolo.Margin = larga || estreita ? default : new(0, 0, 8, 0);
+        Posicionar("AssuntoEPrevia", 2, 2, 0, 2);
+        Posicionar("EtiquetasDaLinha", 3, 3, 0, 2);
+        Posicionar("EsperaNaLista", 4, 4, 0, 2);
+        Posicionar("PrazoNaLista", 5, 5, 1, 1);
         var espera = (StackPanel)dados.FindName("EsperaNaLista");
         espera.Orientation = larga || estreita ? Orientation.Vertical : Orientation.Horizontal;
         espera.Spacing = larga ? 2 : 6;
@@ -184,10 +192,10 @@ public sealed partial class PaginaCorreio
         acoes.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetRow(acoes, estreita ? 6 : 0);
         Grid.SetRowSpan(acoes, larga && !estado.Prazo ? 2 : 1);
-        Grid.SetColumn(acoes, larga ? 4 : estreita ? 0 : 1);
-        Grid.SetColumnSpan(acoes, estreita ? 2 : 1);
+        Grid.SetColumn(acoes, larga ? 5 : estreita ? 0 : 2);
+        Grid.SetColumnSpan(acoes, estreita ? 3 : 1);
         var autor = (TextBlock)dados.FindName("AutorNaLista");
-        autor.Margin = larga || estreita ? new(0) : new(0, 0, 6, 0);
+        autor.Margin = larga ? default : new(0, 0, 6, 0);
         autor.TextWrapping = TextWrapping.Wrap;
         autor.MaxLines = 2;
         var etiquetas = (Grid)dados.FindName("EtiquetasDaLinha");

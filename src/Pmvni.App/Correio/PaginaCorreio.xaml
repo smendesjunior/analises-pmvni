@@ -300,21 +300,23 @@
                                  AutomationProperties.Name="Filtros aplicados"/>
             <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource SubtleFillColorSecondaryBrush}" MinHeight="34"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
-              <Grid x:Name="TitulosMensagens" ColumnDefinitions="27*,50*,23*,136,148" ColumnSpacing="12" Margin="84,0,6,0">
+              <Grid x:Name="TitulosMensagens" ColumnDefinitions="25*,108,55*,20*,122,144" ColumnSpacing="8" Margin="84,0,6,0">
                 <Button x:Name="OrdenarContato" Click="OrdenarPorRemetente" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por remetente">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="ColunaContato" Text="De" Style="{StaticResource PmvniTituloColunaProcessos}"/>
                     <FontIcon x:Name="SentidoRemetente" FontSize="{StaticResource PmvniGlifo11}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Button>
-                <Button Grid.Column="1" Click="OrdenarPorAssunto" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por assunto">
+                <TextBlock Grid.Column="1" x:Name="ColunaProcesso" Text="Processo" HorizontalAlignment="Center"
+                           Style="{StaticResource PmvniTituloColunaProcessos}"/>
+                <Button Grid.Column="2" Click="OrdenarPorAssunto" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por assunto">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="ColunaAssunto" Text="Assunto" Style="{StaticResource PmvniTituloColunaProcessos}"/>
                     <FontIcon x:Name="SentidoAssunto" FontSize="{StaticResource PmvniGlifo11}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="2" x:Name="ColunaEtiquetas" Text="Etiquetas" Style="{StaticResource PmvniTituloColunaProcessos}"/>
-                <Button Grid.Column="3" x:Name="OrdenarEspera" Click="OrdenarPorEspera" Style="{StaticResource OrdenarColunaEmail}"
+                <TextBlock Grid.Column="3" x:Name="ColunaEtiquetas" Text="Etiquetas" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+                <Button Grid.Column="4" x:Name="OrdenarEspera" Click="OrdenarPorEspera" Style="{StaticResource OrdenarColunaEmail}"
                         HorizontalAlignment="Center" AutomationProperties.Name="Ordenar por dias sem resposta"
                         ToolTipService.ToolTip="Ordenar por dias sem resposta">
                   <StackPanel Orientation="Horizontal" Spacing="5">
@@ -322,7 +324,7 @@
                     <FontIcon x:Name="SentidoEspera" FontSize="{StaticResource PmvniGlifo11}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Button>
-                <Button Grid.Column="4" Click="OrdenarPorData" x:Name="OrdenarData" Style="{StaticResource OrdenarColunaEmail}" HorizontalAlignment="Right" Margin="0,0,24,0"
+                <Button Grid.Column="5" Click="OrdenarPorData" x:Name="OrdenarData" Style="{StaticResource OrdenarColunaEmail}" HorizontalAlignment="Right" Margin="0,0,24,0"
                         AutomationProperties.Name="Ordenar por data de recebimento">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="ColunaData" Text="Recebido" Style="{StaticResource PmvniTituloColunaProcessos}"/>
@@ -400,16 +402,14 @@
                   <Border x:Name="IndicadorNaoLido" Width="4" Margin="-8,0,0,0" HorizontalAlignment="Left"
                           CornerRadius="{StaticResource PmvniRaioIndicador}" Background="{ThemeResource TextoNaoLidoCorreio}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
-                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="27*,50*,23*,136,148" ColumnSpacing="12"
+                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="25*,108,55*,20*,122,144" ColumnSpacing="8"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Autor}" Style="{StaticResource MensagemLidaEmail}"
                                  FontSize="{StaticResource PmvniTipoSubtitulo}" FontWeight="{Binding Peso}"
                                  x:Name="AutorNaLista" ToolTipService.ToolTip="{Binding Autor}"/>
-                      <StackPanel x:Name="DetalhesContato" Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Top">
-                        <Grid x:Name="ProtocoloNaLista" HorizontalAlignment="Left"/>
-                        <TextBlock x:Name="ContaDaLinha" Text="{Binding Detalhe}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarComplemento}"
-                                   ToolTipService.ToolTip="{Binding Complemento}"/>
-                      </StackPanel>
+                      <TextBlock x:Name="ContaDaLinha" Grid.Row="1" Text="{Binding Detalhe}" Style="{StaticResource AuxiliarEmail}"
+                                 Visibility="{Binding MostrarComplemento}" ToolTipService.ToolTip="{Binding Complemento}"/>
+                      <Grid x:Name="ProtocoloNaLista" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       <StackPanel Grid.Column="1" x:Name="AcoesDaLinha" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                         <local:EstiloEmailEtiquetaRapida Style="{StaticResource AtalhoEmail}" Width="24"
                                 Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"

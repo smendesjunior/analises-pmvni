@@ -267,7 +267,10 @@ internal static class CoresEmail
         if (destino.Children.Count == 1 && destino.Children[0] is Grid vista && ReferenceEquals(vista.Tag, marcas)) return;
         destino.Children.Clear();
         if (marcas.Count == 0) return;
-        var grade = new Grid { ColumnSpacing = 5, HorizontalAlignment = HorizontalAlignment.Left, Tag = marcas };
+        // Cada etiqueta pode aproveitar a coluna toda em vez de dividir sua
+        // largura com outra etiqueta. O contador cobre as duas linhas.
+        var grade = new Grid { ColumnSpacing = 5, RowSpacing = 2, HorizontalAlignment = HorizontalAlignment.Left, Tag = marcas };
+        grade.ColumnDefinitions.Add(new());
         // Mesmo com dois responsáveis explícitos, preserve uma categoria visível.
         var primeira = marcas.FirstOrDefault(m => m.Etiqueta.Tipo == TipoEtiqueta.Responsavel) ?? marcas[0];
         var segunda = marcas.FirstOrDefault(m => m.Etiqueta.Tipo != primeira.Etiqueta.Tipo)
@@ -275,15 +278,16 @@ internal static class CoresEmail
         foreach (var marca in segunda == null ? new[] { primeira } : new[] { primeira, segunda })
         {
             var selo = Selo(marca);
-            Grid.SetColumn(selo, grade.ColumnDefinitions.Count);
-            grade.ColumnDefinitions.Add(new());
+            Grid.SetRow(selo, grade.RowDefinitions.Count);
+            grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
             grade.Children.Add(selo);
         }
         if (marcas.Count > 2)
         {
             var extra = new TextBlock { Text = $"+{marcas.Count - 2}", FontSize = Tipografia.Legenda, VerticalAlignment = VerticalAlignment.Center };
             ToolTipService.SetToolTip(extra, string.Join("\n", marcas.Select(Descrever)));
-            Grid.SetColumn(extra, 2);
+            Grid.SetColumn(extra, 1);
+            Grid.SetRowSpan(extra, 2);
             grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             grade.Children.Add(extra);
         }
