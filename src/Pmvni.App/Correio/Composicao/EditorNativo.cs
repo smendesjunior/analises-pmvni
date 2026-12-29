@@ -133,6 +133,14 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
             camada.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(origem.X, origem.Y, largura, altura) };
             double dpi = caixa.XamlRoot.RasterizationScale;
             double Pixel(double v) => Math.Round(v * dpi) / dpi;
+            // O cartão pode ter sido inserido na janela destacada ou antes da
+            // primeira medida. Ajuste só a prévia quando a conversa ficar estreita.
+            var disponivel = Math.Max(0, largura - Math.Max(0, r.X));
+            if (imagem.MaxWidth != disponivel)
+            {
+                imagem.MaxWidth = disponivel;
+                imagem.MaxHeight = disponivel * imagem.Height / imagem.Width;
+            }
             Canvas.SetLeft(imagem, Pixel(origem.X + r.X - (rolagem?.HorizontalOffset ?? 0)));
             Canvas.SetTop(imagem, Pixel(origem.Y + r.Y - (rolagem?.VerticalOffset ?? 0)));
             imagem.Opacity = Selecao.StartPosition < objeto.EndPosition && Selecao.EndPosition > objeto.StartPosition ? .7 : 1;

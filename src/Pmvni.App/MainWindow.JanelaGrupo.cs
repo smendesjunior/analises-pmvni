@@ -490,9 +490,28 @@ public sealed partial class MainWindow
         R.JanelaGrupoRodape.ColumnSpacing = estreita ? 0 : 8;
     }
 
+    Point LimitarJanelaGrupo(Point p) => ArrasteDeJanela.Limitar(p, R.JanelaGrupo.Width,
+        Math.Min(R.JanelaGrupo.ActualHeight, R.JanelaGrupo.MaxHeight), R.AreaCentral.ActualWidth, R.AreaCentral.ActualHeight);
+
+    void MoverJanelaGrupo(Point destino)
+    {
+        posicaoJanelaGrupo = destino;
+        var p = LimitarJanelaGrupo(destino);
+        // Mova a camada, deixando o Visual da janela livre para o zoom de abertura.
+        // A amostra se desloca ao contrário para ficar alinhada à folha sob o vidro.
+        var delta = new System.Numerics.Vector3((float)(p.X - Canvas.GetLeft(R.JanelaGrupo)),
+            (float)(p.Y - Canvas.GetTop(R.JanelaGrupo)), 0);
+        if (R.CamadaJanelaGrupo.Translation == delta) return;
+        R.CamadaJanelaGrupo.Translation = delta;
+        R.CoresDaFolha.Translation = -delta;
+    }
+
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
     void PosicionarJanelaGrupo(double? direitaFixa = null)
     {
+        // Soltar, redimensionar ou mudar de escala consolida o arraste no layout.
+        R.CamadaJanelaGrupo.Translation = default;
+        R.CoresDaFolha.Translation = default;
         var area = R.AreaCentral;
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = DisposicaoVisor.Margem;
@@ -505,14 +524,11 @@ public sealed partial class MainWindow
         if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
         EstreitarJanelaGrupo(largura);
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
-        var p = posicaoJanelaGrupo ?? padrao;
-        var x = Math.Clamp(p.X, 0, Math.Max(0, area.ActualWidth - largura));
-        var y = Math.Clamp(p.Y, 0, Math.Max(0, area.ActualHeight - Math.Min(R.JanelaGrupo.ActualHeight, R.JanelaGrupo.MaxHeight)));
-        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(R.JanelaGrupo, x);
-        Microsoft.UI.Xaml.Controls.Canvas.SetTop(R.JanelaGrupo, y);
-        // Durante o arraste basta mover a mesma amostra, sem consultar o WebView.
-        Canvas.SetLeft(R.CoresDaFolha, -x);
-        Canvas.SetTop(R.CoresDaFolha, -y);
+        var p = LimitarJanelaGrupo(posicaoJanelaGrupo ?? padrao);
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(R.JanelaGrupo, p.X);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(R.JanelaGrupo, p.Y);
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(R.CoresDaFolha, -p.X);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(R.CoresDaFolha, -p.Y);
     }
 
     // A camada do WebView2 não aparece no fundo que o pincel XAML desfoca.
@@ -581,7 +597,7 @@ public sealed partial class MainWindow
         double? DireitaDoGrupo() => posicaoJanelaGrupo is null ? null : Canvas.GetLeft(R.JanelaGrupo) + R.JanelaGrupo.Width;
         R.AlcaGrupo.LimiteDeAjuste = DireitaDoGrupo;
         R.AlcaGrupo.Ligar(R.JanelaGrupo, 600, () => PosicionarJanelaGrupo(R.AlcaGrupo.LimiteAoPressionar ?? DireitaDoGrupo()));
-        ArrasteDeJanela.Ligar(R.JanelaGrupoCabecalho, R.JanelaGrupo, R.AreaCentral, p =>
+        ArrasteDeJanela.Ligar(R.JanelaGrupoCabecalho, R.JanelaGrupo, R.AreaCentral, MoverJanelaGrupo, p =>
         {
             posicaoJanelaGrupo = p;
             PosicionarJanelaGrupo();

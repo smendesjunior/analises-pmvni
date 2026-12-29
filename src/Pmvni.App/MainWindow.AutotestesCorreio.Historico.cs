@@ -57,6 +57,9 @@ public sealed partial class MainWindow
                 var (junto, livre) = cartao.Visual.Saida ? (direita, x) : (x, direita);
                 if (Math.Abs(junto) > 2 || livre < cartao.ActualWidth / 7 - 2)
                     throw new InvalidOperationException($"Posição do balão {cartao.Visual.Direcao} incorreta em {nome}.");
+                double fim = balao.TransformToVisual(lista).TransformPoint(new()).X + balao.ActualWidth;
+                if (lista.ActualWidth - fim < 14)
+                    throw new InvalidOperationException($"O balão invadiu a faixa da barra de rolagem em {nome}.");
                 var cabecalho = (FrameworkElement)cartao.FindName("CabecalhoCartao");
                 var etiquetas = (Panel)cartao.FindName("Etiquetas");
                 foreach (var selo in etiquetas.Children.OfType<FrameworkElement>().Where(s => s.Visibility == Visibility.Visible))
@@ -121,6 +124,8 @@ public sealed partial class MainWindow
                 await Esperar(() => Inteira(alvo.Chave) &&
                     ((TextBlock)CartaoDe(alvo.Chave)!.FindName("Texto")).Text.Contains("110"),
                     $"Mensagem inicial fora da área de leitura em {ordem}.");
+                if (lista.Items.OfType<CartaoVisual>().Any(item => !item.Expandido))
+                    throw new InvalidOperationException($"Uma mensagem abriu recolhida em {ordem}.");
                 await ConferirTela($"abertura-{ordem}");
                 if (!acima && lista.ActualWidth > 610)
                 {
@@ -173,6 +178,8 @@ public sealed partial class MainWindow
                     foco.Focus(FocusState.Keyboard);
                     Acionar((Button)pagina.FindName("Anteriores"));
                     await Esperar(() => lista.Items.Count > total && Inteira(primeira.Mensagem.Chave), "Falha ao trazer as anteriores.");
+                    if (lista.Items.OfType<CartaoVisual>().Any(item => !item.Expandido))
+                        throw new InvalidOperationException("Uma mensagem anterior abriu recolhida.");
                     await ConferirTela("anteriores");
                     if (CartaoDe(primeira.Mensagem.Chave) is not { } ancora || Math.Abs(Y(ancora)) > 1 ||
                         !ReferenceEquals(FocusManager.GetFocusedElement(lista.XamlRoot), foco))
@@ -262,6 +269,10 @@ public sealed partial class MainWindow
                 Raiz.UpdateLayout();
                 var rodape = (Grid)pagina.FindName("RodapeResposta");
                 var editor = NosDe(rodape).OfType<RichEditBox>().Single();
+                var inicioDaResposta = rodape.TransformToVisual(lista).TransformPoint(default).X;
+                if (rodape.ActualWidth <= 0 || inicioDaResposta <= 0 || inicioDaResposta + rodape.ActualWidth > lista.ActualWidth - 14 ||
+                    editor.ActualHeight < 100 || !DentroDe(rodape, lista))
+                    throw new InvalidOperationException("A resposta deve abrir à direita dentro do histórico, sem cobrir a barra de rolagem.");
                 const string resposta = "Em edição durante a conferência.";
                 editor.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, resposta);
                 editor.Focus(FocusState.Keyboard);

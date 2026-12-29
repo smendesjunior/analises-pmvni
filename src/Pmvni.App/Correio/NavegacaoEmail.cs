@@ -42,8 +42,17 @@ internal sealed record AbaEmail(TipoAbaEmail Tipo, string Titulo, string ContaId
     public EstadoListaEmail? Lista { get; set; }
     public Chave? Ancora { get; set; }
     public double Deslocamento { get; set; }
-    public HashSet<Chave> Recolhidas { get; } = [];
-    public HashSet<Chave> Expandidas { get; } = [];
+
+    // Somente uma escolha explícita nessa aba recolhe a mensagem.
+    readonly HashSet<Chave> recolhidas = [];
+    public bool Expandida(Chave chave) => !recolhidas.Contains(chave);
+    public void DefinirExpansao(Chave chave, bool expandida)
+    {
+        if (expandida) recolhidas.Remove(chave);
+        else recolhidas.Add(chave);
+    }
+    public void ExpandirTodas() => recolhidas.Clear();
+
     public bool Mesma(AbaEmail a) => a.Tipo == Tipo && a.ContaId == ContaId && a.Pasta == Pasta &&
         a.Chave == Chave && a.Parte == Parte && a.Termo == Termo && a.Alcance == Alcance &&
         a.Individual == Individual && a.MeusProcessos == MeusProcessos && a.EtiquetaExata == EtiquetaExata;

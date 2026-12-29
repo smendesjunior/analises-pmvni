@@ -181,14 +181,11 @@ public sealed partial class PainelDeEscrita
             Remetente.Padding.Right + Remetente.BorderThickness.Right, Remetente.Padding.Top + Remetente.BorderThickness.Top);
         if (emLinha)
         {
-            Conferir("fundo da resposta", Fundo.CornerRadius.TopLeft, Folha.CornerRadius.TopLeft, Folha.Margin.Left, Folha.Margin.Top);
-            Conferir("resumo", Folha.CornerRadius.TopRight, Resumo.CornerRadius.TopRight,
-                Envelope.Margin.Right - Folha.Margin.Right, Envelope.Margin.Top - Folha.Margin.Top);
-            Conferir("corpo", Folha.CornerRadius.BottomRight, Corpo.CornerRadius.BottomRight,
-                AreaCorpo.Margin.Right - Folha.Margin.Right, AreaCorpo.Margin.Bottom - Folha.Margin.Bottom);
-            if (Rodape.Visibility != Visibility.Visible)
-                Conferir("barra da resposta", Fundo.CornerRadius.BottomRight, Enviar.CornerRadius.BottomRight,
-                    Barra.Margin.Right + Barra.Padding.Right, Barra.Margin.Bottom + Barra.Padding.Bottom);
+            if (Balao.Visibility != Visibility.Visible || Fundo.Visibility != Visibility.Collapsed ||
+                Folha.Visibility != Visibility.Collapsed || Campos.Visibility != Visibility.Visible ||
+                Expandir.Visibility != Visibility.Visible || Fechar.Visibility != Visibility.Visible ||
+                !Balao.CornerRadius.Equals((CornerRadius)Application.Current.Resources["PmvniRaioMensagemEnviada"]))
+                throw new InvalidOperationException("A resposta deve usar a moldura de enviada com cabeçalho e campos completos.");
         }
         else
         {
@@ -222,16 +219,26 @@ public sealed partial class PainelDeEscrita
         {
             RequestedTheme = ElementTheme.Light, IsHitTestVisible = false, Opacity = 0
         };
+        void ConferirPapel()
+        {
+            if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
+            if (painel.Corpo.ActualTheme != ElementTheme.Light ||
+                painel.Corpo.Background is not Microsoft.UI.Xaml.Media.SolidColorBrush
+                    { Color: { A: 255, R: 255, G: 255, B: 255 }, Opacity: 1 } ||
+                painel.editor.TintaAutomatica is not { R: < 128, G: < 128, B: < 128 })
+                throw new InvalidOperationException("O corpo da mensagem precisa de papel branco e texto automático escuro.");
+        }
         try
         {
             await painel.PreencherAsync(ct);
             Grid.SetRowSpan(painel, Raiz.RowDefinitions.Count);
             Raiz.Children.Add(painel);
             await Task.Delay(100, ct);
+            ConferirPapel();
             painel.ConferirArcosDeEscrita();
-            painel.LimitarAltura(135);
+            painel.LimitarAltura(450);
             painel.ConferirArcosDeEscrita();
-            painel.LimitarAltura(184);
+            painel.LimitarAltura(520);
             var opcao = AmostraDeCor(Cor(amostras[0].Rgb));
             if (opcao.Content is not Border amostra || opcao.Width != opcao.Height ||
                 amostra.CornerRadius.TopLeft + (opcao.Width - amostra.Width) / 2 != opcao.CornerRadius.TopLeft)
@@ -266,6 +273,7 @@ public sealed partial class PainelDeEscrita
                 throw new InvalidOperationException("O rascunho divergiu antes da troca de tema.");
             painel.RequestedTheme = ElementTheme.Dark;
             await Task.Delay(120, ct);
+            ConferirPapel();
             if (escrita.Alterada || chave != escrita.Edicao.Rascunho || gravacoes != 1 || corpo != painel.editor.Capturar() ||
                 !ReferenceEquals(ultimo, painel.Anexos.Items[1]) || documento.GetRange(0, 7).CharacterFormat.ForegroundColor != escolhido ||
                 documento.GetRange(0, 7).CharacterFormat.Name != "Consolas")

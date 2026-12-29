@@ -24,15 +24,9 @@ public sealed partial class PainelDeEscrita
                 (emLinha && (direto == SalvarEdicao || direto == AjustarEnvio || direto == DescartarEdicao)));
         }
 
-        BotaoFormato.Click += async (_, _) =>
+        BotaoFormato.Click += (_, _) =>
         {
             formatacaoVisivel = BotaoFormato.IsChecked == true;
-            if (emLinha && alturaEmLinha < 194)
-            {
-                await ExecutarAsync(() => dono.ExpandirAsync(sessao));
-                return;
-            }
-            if (emLinha && alturaEmLinha < 280) Campos.Visibility = Visibility.Collapsed;
             Dimensionar();
             Corpo.Focus(FocusState.Programmatic);
         };

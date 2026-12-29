@@ -1,20 +1,46 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 
 namespace Pmvni.App;
 
-/// <summary>Arrastar uma janela flutuante (posta num <see cref="Canvas"/>) pelo cabeçalho; os botões do cabeçalho continuam clicáveis.
-/// Usado pela janela do grupo dos relatórios e pela dos despachos (2026-12-06).</summary>
+/// <summary>Arraste pelo cabeçalho de uma janela em <see cref="Canvas"/>, preservando os botões.</summary>
 internal static class ArrasteDeJanela
 {
-    /// <param name="mover">Recebe o canto de cima, à esquerda, pedido pelo arraste (quem chama limita à área e posiciona).</param>
-    public static void Ligar(UIElement cabecalho, FrameworkElement janela, UIElement area, Action<Point> mover)
+    /// <param name="mover">Mostra a última posição pedida, no máximo uma vez por quadro.</param>
+    /// <param name="confirmar">Consolida a posição ao soltar ou perder a captura, mesmo antes do próximo quadro.</param>
+    public static void Ligar(UIElement cabecalho, FrameworkElement janela, UIElement area, Action<Point> mover, Action<Point> confirmar)
     {
         uint? ponteiro = null;
         Point inicio = default;
         Point origem = default;
+        Point? destino = null;
+        bool quadroPendente = false;
+
+        Point Canto(Point agora) => new(origem.X + agora.X - inicio.X, origem.Y + agora.Y - inicio.Y);
+
+        void RetirarQuadro()
+        {
+            if (!quadroPendente) return;
+            CompositionTarget.Rendering -= AoQuadro;
+            quadroPendente = false;
+        }
+        void AoQuadro(object? sender, object e)
+        {
+            RetirarQuadro();
+            if (destino is { } p) mover(p);
+        }
+        void Encerrar()
+        {
+            ponteiro = null;
+            RetirarQuadro();
+            if (destino is not { } p) return;
+            destino = null;
+            confirmar(p);
+        }
+
         cabecalho.PointerPressed += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject o && DentroDeBotao(o)) return;
@@ -28,22 +54,35 @@ internal static class ArrasteDeJanela
         cabecalho.PointerMoved += (_, e) =>
         {
             if (ponteiro != e.Pointer.PointerId) return;
-            var agora = e.GetCurrentPoint(area).Position;
-            mover(new Point(origem.X + agora.X - inicio.X, origem.Y + agora.Y - inicio.Y));
+            destino = Canto(e.GetCurrentPoint(area).Position);
+            if (quadroPendente) return;
+            quadroPendente = true;
+            CompositionTarget.Rendering += AoQuadro;
         };
         cabecalho.PointerReleased += (_, e) =>
         {
             if (ponteiro != e.Pointer.PointerId) return;
-            ponteiro = null;
+            var fim = e.GetCurrentPoint(area).Position;
+            if (destino is not null || !fim.Equals(inicio)) destino = Canto(fim);
+            Encerrar();
             cabecalho.ReleasePointerCapture(e.Pointer);
             e.Handled = true;
         };
         void Cancelar(object _, PointerRoutedEventArgs e)
         {
-            if (ponteiro == e.Pointer.PointerId) ponteiro = null;
+            if (ponteiro == e.Pointer.PointerId) Encerrar();
         }
         cabecalho.PointerCanceled += Cancelar;
         cabecalho.PointerCaptureLost += Cancelar;
+        janela.Unloaded += (_, _) => Encerrar();
+        janela.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+        {
+            if (janela.Visibility != Visibility.Visible && ponteiro is not null)
+            {
+                Encerrar();
+                cabecalho.ReleasePointerCaptures();
+            }
+        });
     }
 
     /// <summary>O canto da janela dentro da área (nada sai para fora; numa área menor que a janela, encosta no canto de cima, à esquerda).</summary>
@@ -52,7 +91,7 @@ internal static class ArrasteDeJanela
 
     static bool DentroDeBotao(DependencyObject o)
     {
-        for (var a = o; a is not null; a = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(a))
+        for (var a = o; a is not null; a = VisualTreeHelper.GetParent(a))
             if (a is Button) return true;
         return false;
     }

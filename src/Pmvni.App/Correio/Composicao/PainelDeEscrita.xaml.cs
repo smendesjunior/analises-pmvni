@@ -18,7 +18,7 @@ public sealed partial class PainelDeEscrita : UserControl
     readonly EditorNativo editor;
     RemetenteDeEscrita[] remetentes = [];
     readonly CancellationTokenSource vida = new();
-    double alturaEmLinha = 184;
+    double alturaEmLinha = Compositor.AlturaInicial;
     PreferenciasDeEscrita preferencias;
     CancellationTokenSource? operacao;
     bool emLinha, preenchendo = true, corpoAlterado, encerrado, confirmando, formatacaoVisivel;
@@ -51,7 +51,7 @@ public sealed partial class PainelDeEscrita : UserControl
             Movimento.Painel(AreaCorpo);
             Movimento.Faixa(Barra);
         };
-        foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
+        foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, ConferirArquivos })
             Movimento.SetPressao(botao, true);
         editor = new(Corpo, Edicao, Servicos.Cofre);
         editor.LigarPrevia(PreviaCartao);
@@ -67,17 +67,6 @@ public sealed partial class PainelDeEscrita : UserControl
         Cc.LostFocus += (_, _) => { if (Cc.Text.Length == 0 && !Cc.IsSuggestionListOpen) ExibirCopia(Cc, RotuloCc, MostrarCc, false); };
         Cco.LostFocus += (_, _) => { if (Cco.Text.Length == 0 && !Cco.IsSuggestionListOpen) ExibirCopia(Cco, RotuloCco, MostrarCco, false); };
         Aviso.Closed += (_, _) => Dimensionar();
-        Resumo.Click += async (_, _) =>
-        {
-            if (emLinha && alturaEmLinha < 208)
-            {
-                await ExecutarAsync(() => dono.ExpandirAsync(sessao));
-                return;
-            }
-            if (emLinha && alturaEmLinha < 280) formatacaoVisivel = false;
-            Movimento.JanelaFlutuante(Campos, Campos.Visibility != Visibility.Visible);
-            Dimensionar();
-        };
         Expandir.Click += async (_, _) => await ExecutarAsync(() => dono.ExpandirAsync(sessao));
         Fechar.Click += async (_, _) => await dono.FecharAsync(sessao);
         Citacao.Click += async (_, _) => await ExecutarAsync(ExibirCitacaoAsync);
@@ -159,10 +148,6 @@ public sealed partial class PainelDeEscrita : UserControl
                     // Na dúvida, preserve a revisão para a rotina de gravação conferir o documento.
                 }
             }
-            // O RichEdit altera fonte e cor já escolhidas quando seu tema muda.
-            // Mantenha a folha em edição estável sem interferir no tema da janela.
-            if (!Edicao.Simples && Corpo.RequestedTheme == ElementTheme.Default)
-                Corpo.RequestedTheme = Corpo.ActualTheme;
             corpoAlterado = true;
             Alterar();
         };
@@ -262,7 +247,7 @@ public sealed partial class PainelDeEscrita : UserControl
         finally { preenchendo = antes; }
     }
 
-    internal async Task PreencherAsync(CancellationToken ct, ElementTheme tema = ElementTheme.Default)
+    internal async Task PreencherAsync(CancellationToken ct)
     {
         preenchendo = true;
         ListarRemetentes();
@@ -273,13 +258,11 @@ public sealed partial class PainelDeEscrita : UserControl
         Assunto.Text = Edicao.Assunto;
         ExibirCopia(Cc, RotuloCc, MostrarCc, Cc.Text.Length > 0);
         ExibirCopia(Cco, RotuloCco, MostrarCco, Cco.Text.Length > 0);
-        Campos.Visibility = Visivel(!emLinha);
-        formatacaoVisivel = !emLinha && !Edicao.Simples;
+        formatacaoVisivel = !Edicao.Simples;
         if (!string.IsNullOrEmpty(Edicao.Corpo.Html) || !Edicao.Simples && Edicao.Assinatura != null)
         {
             // A primeira medida aplica a fonte e a cor do WinUI. Faça isso com
             // o documento vazio, antes de importar os intervalos e as imagens.
-            Corpo.RequestedTheme = tema == ElementTheme.Default ? ActualTheme : tema;
             Corpo.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         }
         await editor.PreencherAsync(ct);
@@ -334,8 +317,9 @@ public sealed partial class PainelDeEscrita : UserControl
         De.CornerRadius = MotorInterface.RaioRotulo;
         De.Height = 2 * De.CornerRadius.TopLeft;
         De.Padding = new Thickness(8, 1, 28, 1);
-        Cabecalho.Visibility = Visivel(!emLinha);
-        Grid.SetRowSpan(Folha, emLinha ? 2 : 5);
+        Balao.Visibility = SetaResposta.Visibility = Expandir.Visibility = Fechar.Visibility = Visivel(emLinha);
+        Fundo.Visibility = Folha.Visibility = AcoesRascunho.Visibility = Visivel(!emLinha);
+        TituloEscrita.Margin = emLinha ? default : new Thickness(12, 0, 0, 0);
         MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
     }
 
@@ -359,7 +343,6 @@ public sealed partial class PainelDeEscrita : UserControl
             formatacaoVisivel = !Edicao.Simples;
         }
         PrepararMoldura();
-        Campos.Visibility = Visibility.Visible;
         AtualizarDestinoAssunto();
         Height = double.NaN;
         Dimensionar();
@@ -372,7 +355,7 @@ public sealed partial class PainelDeEscrita : UserControl
 
     internal void LimitarAltura(double altura)
     {
-        alturaEmLinha = altura;
+        alturaEmLinha = Math.Max(Compositor.AlturaMinima, altura);
         Dimensionar();
     }
 
@@ -399,14 +382,14 @@ public sealed partial class PainelDeEscrita : UserControl
         double largura = ActualWidth > 0 ? ActualWidth : 740;
         bool estreita = largura < 580;
         double margem = emLinha ? 4 : MaterialFlutuante.MargemTitulo;
-        double topoFolha = emLinha ? 4 : integrado ? 0 : margem;
-        int recuo = emLinha ? 4 : estreita ? 9 : 14;
+        double topoFolha = emLinha || integrado ? 0 : margem;
+        int recuo = emLinha ? 8 : estreita ? 9 : 14;
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
         // As três ações mantêm o mesmo passo dos três botões de legenda do
         // sistema. Ambos os grupos ficam centralizados na altura real do título.
         var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - MotorInterface.Altura);
         AcoesRascunho.Spacing = integrado ? intervalo : 4;
-        Cabecalho.Padding = new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
+        Cabecalho.Padding = emLinha ? new Thickness(14, 5, 8, 0) : new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
             integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
         Cabecalho.ColumnSpacing = integrado ? 44 : 8;
         // De fica dentro da borda do remetente. Desconte o traço ao calcular a folga.
@@ -417,13 +400,11 @@ public sealed partial class PainelDeEscrita : UserControl
         var fim = margem + recuo;
         bool rodapeAberto = Rodape.Visibility == Visibility.Visible;
         bool avisoVisivel = Aviso.IsOpen && Aviso.Visibility == Visibility.Visible;
-        Barra.Margin = emLinha ? new Thickness(margem, 8, margem, margem) :
+        Barra.Margin = emLinha ? new Thickness(fim, 6, fim, rodapeAberto ? 2 : 10) :
             new Thickness(fim, 6, fim, rodapeAberto || avisoVisivel ? 6 : fim);
-        Resumo.MinHeight = 2 * MotorInterface.RaioRotulo.TopLeft;
-        Resumo.Height = double.NaN;
         Corpo.MinHeight = 0;
-        Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(12, 10, 12, 10);
-        Corpo.Margin = emLinha ? default : new Thickness(0, 4, 0, 4);
+        Corpo.Padding = new Thickness(12, 10, 12, 10);
+        Corpo.Margin = new Thickness(0, 4, 0, 4);
         // Os centros do remetente e de Enviar acompanham os cantos direitos da folha.
         // O recuo interno do ScrollViewer mantém os campos alinhados.
         Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
@@ -440,37 +421,24 @@ public sealed partial class PainelDeEscrita : UserControl
         Grid.SetRow(AtalhosCopia, copiasAbaixo ? 2 : 1);
         Grid.SetColumn(AtalhosCopia, copiasAbaixo ? 0 : 2);
         Grid.SetColumnSpan(AtalhosCopia, copiasAbaixo ? 3 : 1);
-        AreaCorpo.Margin = new Thickness(fim, 0, fim, emLinha ? recuo : 0);
-        Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
-        // A resposta em linha já mostra a contagem no resumo de destinatários.
-        ConferirArquivos.Visibility = Visivel(!emLinha && Anexos.Items.Count > 1);
+        AreaCorpo.Margin = new Thickness(fim, 0, fim, 0);
+        // Uma identidade única já está definida. Se houver escolha ou pendência, deixe o remetente acessível.
+        RotuloDe.Visibility = Remetente.Visibility = Visivel(!emLinha || remetentes.Length != 1 || De.SelectedIndex < 0);
+        ConferirArquivos.Visibility = Visivel(Anexos.Items.Count > 1);
         Situacao.MaxLines = emLinha ? 1 : 0;
         Situacao.TextTrimming = emLinha ? TextTrimming.CharacterEllipsis : TextTrimming.None;
-        Grid.SetRow(Aviso, emLinha ? 1 : 4);
-        Grid.SetRowSpan(Aviso, emLinha ? 2 : 1);
         Aviso.VerticalAlignment = VerticalAlignment.Top;
         Aviso.Margin = !avisoVisivel ? default : emLinha ? new Thickness(8, 2, 8, 2) :
             new Thickness(fim, 2, fim, rodapeAberto ? 6 : fim);
-        if (emLinha)
-        {
-            bool abrirJanela = alturaEmLinha < 208;
-            if (abrirJanela) Campos.Visibility = Visibility.Collapsed;
-            bool exibindo = Campos.Visibility == Visibility.Visible;
-            Movimento.TrocarGlifo(IconeResumo, abrirJanela ? Glifos.AbrirEmOutraJanela :
-                exibindo ? Glifos.Proximo : Glifos.ExpandirLinha);
-            AutomationProperties.SetHelpText(Resumo, abrirJanela ? "Abrir a resposta em outra janela" :
-                exibindo ? "Recolher destinatários" : "Expandir destinatários");
-        }
-        if (emLinha && alturaEmLinha < 194) formatacaoVisivel = false;
         if (formatacaoVisivel && !Edicao.Simples)
         {
-            // A resposta curta e o modo texto não criam combos, menus e botões da faixa rica.
+            // Monte a faixa rica apenas quando o formato da mensagem permitir.
             if (ferramentas.Count == 0) MontarFormatacao();
             DimensionarFormato(largura - 2 * (margem + recuo));
             if (Formatacao.Visibility != Visibility.Visible) EstadoDaFormatacao();
         }
         // Mesmo em largura reduzida, as ações recolhidas continuam no menu.
-        bool icones = emLinha || largura < 688;
+        bool icones = largura < 688;
         bool envioCurto = largura < (emLinha ? 445 : 410);
         bool cabecalhoCurto = larguraTitulo < 448;
         AjustarAcao(Enviar, RotuloEnviar, envioCurto);
@@ -479,64 +447,33 @@ public sealed partial class PainelDeEscrita : UserControl
         AjustarAcao(InserirResposta, NomeResposta, icones);
         AjustarEnvio.Visibility = DescartarEdicao.Visibility = Visivel(!cabecalhoCurto);
         SalvarEdicao.Visibility = Visivel(larguraTitulo >= 335);
-        AcoesDaMensagem.Spacing = emLinha || estreita ? 2 : 7;
+        AcoesDaMensagem.Spacing = estreita ? 2 : 7;
         InserirResposta.Visibility = Visivel(largura >= (emLinha ? 370 : 334));
         SelecionarAssinatura.Visibility = Visivel(largura >= (emLinha ? 335 : 302));
         AnexarArquivos.Visibility = Visivel(largura >= (emLinha ? 295 : 260));
         Movimento.JanelaFlutuante(Formatacao, formatacaoVisivel && !Edicao.Simples);
         BotaoFormato.IsChecked = Formatacao.Visibility == Visibility.Visible;
         BotaoFormato.IsEnabled = !Edicao.Simples;
+        // A conversa rola por inteiro. Só textos longos precisam rolar dentro da folha.
+        Anexos.Visibility = Visivel(Anexos.Items.Count > 0);
         if (emLinha)
         {
-            // O rodapé da conversa informa o limite real em DIPs. Reserve primeiro a barra
-            // Enviar e o estado da gravação. O restante fica com o histórico e o texto.
-            var estado = Rodape.Visibility != Visibility.Visible ? 0 : Cancelar.Visibility == Visibility.Visible ? 43 : 24;
-            var formato = Formatacao.Visibility == Visibility.Visible
-                ? MotorInterface.Altura + Formatacao.Padding.Top + Formatacao.Padding.Bottom : 0;
-            Campos.MaxHeight = Math.Clamp(alturaEmLinha - estado - formato - 145, 36, 108);
-            var campos = Campos.Visibility == Visibility.Visible ? Campos.MaxHeight : 0;
-            var anexos = Anexos.Items.Count > 0 && alturaEmLinha - estado - formato - campos >= 184 ? 42 : 0;
+            if (Height != alturaEmLinha) Height = alturaEmLinha;
+            Campos.MaxHeight = Math.Clamp(alturaEmLinha * .3, 120, 210);
             Anexos.MaxHeight = 42;
-            Movimento.JanelaFlutuante(Anexos, anexos > 0);
-            var disponivel = alturaEmLinha - estado - campos - formato - anexos;
-            // Na altura inicial de 184 DIPs, os 24 DIPs do estado ainda deixam
-            // espaço para o histórico abaixo do texto.
-            FinalDoTexto.Visibility = Visivel(disponivel >= 160);
-            if (disponivel < 144)
-            {
-                Resumo.MinHeight = 0;
-                Resumo.Height = 23;
-                Barra.Margin = new Thickness(margem, 2, margem, rodapeAberto ? 0 : margem);
-                Corpo.Padding = new Thickness(8, 1, 8, 1);
-            }
-            if (disponivel < 130 && Cancelar.Visibility == Visibility.Visible)
-                Resumo.Visibility = Visibility.Collapsed;
-            Height = Math.Min(alturaEmLinha, 172 + campos + formato + anexos + estado);
-            Aviso.MaxHeight = Math.Max(72, Height - estado - 56);
-            Rodape.Padding = new Thickness(12, 2, 12, 2);
+            Aviso.MaxHeight = 80;
+            Rodape.Padding = new Thickness(fim, 2, fim, 6);
+            return;
         }
-        else
-        {
-            FinalDoTexto.Visibility = Visibility.Visible;
-            Aviso.MaxHeight = double.PositiveInfinity;
-            Anexos.Visibility = Visivel(Anexos.Items.Count > 0);
-            Rodape.Padding = new Thickness(fim, 0, fim, fim);
-            Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
-            Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
-        }
-        // Folha e Fundo são irmãos dos controles, então as margens já incluem a borda.
-        // Em linha, Enviar fica sob a folha, diretamente sobre o fundo.
+        Aviso.MaxHeight = double.PositiveInfinity;
+        Rodape.Padding = new Thickness(fim, 0, fim, fim);
+        Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
+        Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
         double envio = Math.Min(Enviar.CornerRadius.BottomRight, MotorInterface.Altura / 2);
-        double limiteResumo = (double.IsNaN(Resumo.Height) ? Resumo.MinHeight : Resumo.Height) / 2;
-        Resumo.CornerRadius = FormasDoMotor.Botao(new CornerRadius(limiteResumo));
-        double topo = emLinha && Resumo.Visibility == Visibility.Visible
-            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : Remetente.CornerRadius.TopRight;
-        double raioTopo = GeometriaDoMotor.RaioExterno(topo, recuo, 0);
-        double raioBase = GeometriaDoMotor.RaioExterno(emLinha ? Corpo.CornerRadius.BottomRight : envio, recuo, 0);
+        double raioTopo = GeometriaDoMotor.RaioExterno(Remetente.CornerRadius.TopRight, recuo, 0);
+        double raioBase = GeometriaDoMotor.RaioExterno(envio, recuo, 0);
         Folha.CornerRadius = new CornerRadius(raioTopo, raioTopo, raioBase, raioBase);
-        double topoFundo = GeometriaDoMotor.RaioExterno(raioTopo, topoFolha, 0);
-        double baseFundo = GeometriaDoMotor.RaioExterno(envio, Barra.Margin.Right, 0);
-        Fundo.CornerRadius = emLinha ? new CornerRadius(topoFundo, topoFundo, baseFundo, baseFundo) : MotorInterface.RaioReto;
+        Fundo.CornerRadius = MotorInterface.RaioReto;
     }
 
     internal void Desconectar()
@@ -585,9 +522,6 @@ public sealed partial class PainelDeEscrita : UserControl
 
     void AtualizarResumo()
     {
-        string copias = (Edicao.Cc.Length > 0 ? " · Cc " + Edicao.Cc : "") + (Edicao.Cco.Length > 0 ? " · Cco " + Edicao.Cco : "");
-        RotuloResumo.Text = $"De {Edicao.Identidade.Endereco}   →   {Edicao.Para}{copias}";
-        if (Edicao.TemAnexo) RotuloResumo.Text = $"Anexos · {Anexos.Items.Count}    " + RotuloResumo.Text;
         if (Anexos.Items.Count > 1 && quantidadeExibida != Anexos.Items.Count)
         {
             quantidadeExibida = Anexos.Items.Count;
@@ -596,8 +530,6 @@ public sealed partial class PainelDeEscrita : UserControl
             ToolTipService.SetToolTip(ConferirArquivos, titulo);
             AutomationProperties.SetName(ConferirArquivos, titulo);
         }
-        ToolTipService.SetToolTip(Resumo, RotuloResumo.Text);
-        AutomationProperties.SetName(Resumo, "Conferir destinatários. " + RotuloResumo.Text);
     }
 
     void AtualizarRodape()

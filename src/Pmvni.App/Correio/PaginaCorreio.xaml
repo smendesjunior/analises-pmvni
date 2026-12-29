@@ -39,6 +39,9 @@
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+    <!-- O indicador de não lida termina 4 DIPs antes da coluna de seleção.
+         O recuo interno mantém as duas caixas no mesmo eixo sem mover os avatares. -->
+    <Thickness x:Key="RecuoSelecaoEmail">7,0,0,0</Thickness>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
     <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}"/>
     <x:Double x:Key="AlturaBotaoPasta">36</x:Double>
@@ -219,7 +222,7 @@
                     ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
-            <Grid x:Name="CantoSelecao" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{ThemeResource FundoCorreio}">
+            <Grid x:Name="CantoSelecao" Padding="{StaticResource RecuoSelecaoEmail}" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{ThemeResource FundoCorreio}">
               <Viewbox Width="26" Height="32" Margin="6,3,0,0">
                 <CheckBox x:Name="MarcarLista" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
                           ToolTipService.ToolTip="Selecionar mensagens carregadas"
@@ -384,7 +387,7 @@
               <DataTemplate>
                 <Grid AutomationProperties.Name="{Binding Acessivel}" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                  <Viewbox Width="26" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center">
+                  <Viewbox Width="26" Height="32" Margin="{StaticResource RecuoSelecaoEmail}" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <CheckBox x:Name="SelecionarMensagem" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}"
                               IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
                               Click="MarcarMensagem" DoubleTapped="ConterDuploCliqueDaMarca" ToolTipService.ToolTip="Selecionar mensagem"
@@ -508,7 +511,7 @@
           <Button Grid.Column="2" Click="MenuConversa" Style="{StaticResource BotaoCantoCorreio}" AutomationProperties.Name="Ações da conversa inteira"
                   ToolTipService.ToolTip="Conversa inteira"><FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo17}"/></Button>
         </Grid>
-        <ListView x:Name="Historico" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource LinhaCheia}"
+        <ListView x:Name="Historico" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource PmvniVarItemHistoricoEmail}"
             AutomationProperties.Name="Histórico da conversa" AutomationProperties.AutomationId="EmailHistorico" Padding="{StaticResource PmvniRecuoFimLista}">
           <ListView.ItemsPanel>
             <ItemsPanelTemplate>
@@ -518,6 +521,12 @@
           <ListView.Header>
             <Button x:Name="Anteriores" Click="MaisHistorico" Content="Mensagens anteriores" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Anterior, Mode=OneTime}" Style="{StaticResource BotaoSimples}" Visibility="Collapsed"/>
           </ListView.Header>
+          <ListView.Footer>
+            <!-- Fora da reciclagem dos cartões, mas dentro da rolagem da conversa. -->
+            <Grid SizeChanged="DimensionarResposta">
+              <Grid x:Name="RodapeResposta" HorizontalAlignment="Right" MaxWidth="1040"/>
+            </Grid>
+          </ListView.Footer>
           <ListView.ItemTemplate>
             <DataTemplate>
               <StackPanel Loaded="MontarCartao" DataContextChanged="ReusarCartao" Unloaded="DesmontarCartao"
@@ -560,7 +569,7 @@
           </StackPanel>
         </ScrollViewer>
         <Button Grid.Row="2" x:Name="Novas" Style="{StaticResource NovasEmail}" Visibility="Collapsed" Content="Novas mensagens" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="NovasMensagens" HorizontalAlignment="Center"/>
-        <Grid Grid.Row="3" x:Name="RodapeResposta" MaxHeight="300" CornerRadius="{StaticResource PmvniRaioCartao}"/>
+        <Grid Grid.Row="3" x:Name="AtalhoResposta"/>
       </Grid>
     </Grid>
     <Grid Grid.Row="2" x:Name="Auxiliar" Visibility="Collapsed"/>

@@ -19,7 +19,8 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     readonly List<Espaco> abertos = [];
     readonly SemaphoreSlim navegacao = new(1, 1);
     Espaco? linha;
-    double alturaResposta = 184;
+    internal const double AlturaMinima = 450, AlturaInicial = 520;
+    double alturaResposta = AlturaInicial;
     internal Func<string, CancellationToken, Task<bool>>? AbrirProcesso { get; init; }
 
     internal void RetomarJanela(SessaoDeEscrita sessao)
@@ -270,7 +271,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         var painel = new PainelDeEscrita(this, espaco.Sessao, emLinha, preferencias);
         try
         {
-            await painel.PreencherAsync(ct, (principal.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default);
+            await painel.PreencherAsync(ct);
             return painel;
         }
         catch { painel.Desconectar(); throw; }

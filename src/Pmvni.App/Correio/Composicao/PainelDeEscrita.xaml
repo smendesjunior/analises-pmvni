@@ -39,11 +39,16 @@
     <Grid x:Name="Raiz" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto"
           AllowDrop="True" AutomationProperties.AutomationId="Correio.Composicao">
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
-        <Grid x:Name="Cabecalho" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock x:Name="TituloEscrita" Style="{StaticResource PmvniTextoCorpo}" Margin="12,0,0,0"
+        <Border x:Name="Balao" Grid.RowSpan="6" IsHitTestVisible="False" Visibility="Collapsed"
+                Background="{ThemeResource FundoEnviada}" BorderBrush="{ThemeResource BordaEnviada}"
+                BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioMensagemEnviada}"/>
+        <Grid x:Name="Cabecalho" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <FontIcon x:Name="SetaResposta" Glyph="{x:Bind app:Glifos.Responder, Mode=OneTime}"
+                      Style="{StaticResource PmvniIconeAcao}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed"/>
+            <TextBlock x:Name="TituloEscrita" Grid.Column="1" Style="{StaticResource PmvniTextoCorpo}" Margin="12,0,0,0"
                        FontWeight="{StaticResource PmvniPesoForte}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        TextWrapping="NoWrap" MaxLines="1" IsHitTestVisible="False"/>
-            <StackPanel x:Name="AcoesRascunho" Grid.Column="1" Orientation="Horizontal" Spacing="4"
+            <StackPanel x:Name="AcoesRascunho" Grid.Column="2" Orientation="Horizontal" Spacing="4"
                         VerticalAlignment="Center">
                 <Button x:Name="SalvarEdicao" Style="{StaticResource AcaoDiscreta}" ToolTipService.ToolTip="Salvar rascunho (Ctrl+S)"
                         AutomationProperties.Name="Salvar rascunho" IsEnabled="{x:Bind Comandos.IsEnabled, Mode=OneWay}">
@@ -58,21 +63,21 @@
                     <FontIcon Glyph="{x:Bind app:Glifos.Excluir, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
                 </Button>
             </StackPanel>
+            <Button x:Name="Expandir" Grid.Column="2" Style="{StaticResource AcaoDiscreta}"
+                    AutomationProperties.Name="Abrir em janela" AutomationProperties.AutomationId="Correio.ExpandirComposicao"
+                    ToolTipService.ToolTip="Abrir em janela" Visibility="Collapsed">
+                <FontIcon x:Name="IconeExpandir" FontSize="{StaticResource PmvniGlifo16}"/>
+            </Button>
+            <Button x:Name="Fechar" Grid.Column="3" Style="{StaticResource AcaoDiscreta}"
+                    AutomationProperties.Name="Fechar resposta" ToolTipService.ToolTip="Fechar resposta" Visibility="Collapsed">
+                <FontIcon x:Name="IconeFechar" FontSize="{StaticResource PmvniGlifo14}"/>
+            </Button>
         </Grid>
         <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="5" CornerRadius="{StaticResource PmvniRaioTrilho}" IsHitTestVisible="False"
                 BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"/>
-        <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0" RowDefinitions="Auto,Auto">
-            <Button x:Name="Resumo" Grid.Row="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                    Style="{StaticResource PmvniBaseDiscreto}" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoMinimo}"
-                    AutomationProperties.Name="Conferir remetente e destinatários" ToolTipService.ToolTip="Conferir remetente e destinatários">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock x:Name="RotuloResumo" Style="{StaticResource Rotulo}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
-                    <FontIcon x:Name="IconeResumo" Grid.Column="1" Margin="8,0,0,0" FontSize="{StaticResource PmvniGlifo12}"
-                              AutomationProperties.AccessibilityView="Raw"/>
-                </Grid>
-            </Button>
-            <ScrollViewer x:Name="Campos" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="224"
+        <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0">
+            <ScrollViewer x:Name="Campos" VerticalScrollBarVisibility="Auto" MaxHeight="224"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                 <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="58,*,Auto">
                     <TextBlock x:Name="RotuloDe" Style="{StaticResource Rotulo}" Text="De"/>
@@ -155,8 +160,11 @@
                 <Grid.Resources>
                     <ResourceDictionary Source="ms-appx:///Interface/MaterialFlutuante.xaml"/>
                 </Grid.Resources>
-                <RichEditBox x:Name="Corpo" AutomationProperties.Name="Corpo da mensagem"
+                <!-- Apenas o papel usa o tema claro. O RichEdit também escolhe o cursor
+                     e a cor automática do texto a partir desse tema antes da importação. -->
+                <RichEditBox x:Name="Corpo" AutomationProperties.Name="Corpo da mensagem" RequestedTheme="Light"
                              AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR"
+                             Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                              CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniBorda}"
                              BorderBrush="{ThemeResource TextControlBorderBrush}" Background="{ThemeResource PmvniPapelFlutuante}"
                              Padding="{StaticResource PmvniRecuoEdicao}" AcceptsReturn="True"
@@ -173,7 +181,7 @@
                 </Button>
             </Grid>
         </Grid>
-        <Grid x:Name="Barra" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
+        <Grid x:Name="Barra" Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="4" VerticalAlignment="Center">
             <ContentControl x:Name="Comandos" IsTabStop="False" HorizontalContentAlignment="Left"
                             VerticalContentAlignment="Center" AutomationProperties.Name="Mensagem">
                 <StackPanel x:Name="AcoesDaMensagem" Orientation="Horizontal" Spacing="6">
@@ -209,16 +217,7 @@
                     </Button>
                 </StackPanel>
             </ContentControl>
-            <Button x:Name="Expandir" Grid.Column="1" Style="{StaticResource AcaoDiscreta}"
-                    AutomationProperties.Name="Abrir em janela" AutomationProperties.AutomationId="Correio.ExpandirComposicao"
-                    ToolTipService.ToolTip="Abrir em janela" Visibility="Collapsed">
-                <FontIcon x:Name="IconeExpandir" FontSize="{StaticResource PmvniGlifo16}"/>
-            </Button>
-            <Button x:Name="Fechar" Grid.Column="2" Style="{StaticResource AcaoDiscreta}"
-                    AutomationProperties.Name="Fechar resposta" ToolTipService.ToolTip="Fechar resposta" Visibility="Collapsed">
-                <FontIcon x:Name="IconeFechar" FontSize="{StaticResource PmvniGlifo14}"/>
-            </Button>
-            <StackPanel x:Name="AcoesDeEnvio" Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <StackPanel x:Name="AcoesDeEnvio" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Button x:Name="Agendar" Style="{StaticResource AcaoDiscreta}"
                         AutomationProperties.Name="Agendar envio" ToolTipService.ToolTip="Agendar envio">
                     <FontIcon Glyph="{x:Bind app:Glifos.Relogio, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>

@@ -317,7 +317,6 @@ public sealed partial class MainWindow
         if (!Autoteste.Ativo || LaboratorioEmail.CarregarSeAutoteste() == null || original.Chave.ContaId != "ana" ||
             original.MessageId != "parecer@laboratorio.invalid") throw new InvalidOperationException("Documento fora do ensaio.");
         var pdf = original.Anexos.Single(a => a.Nome == "parecer.pdf");
-        var png = original.Anexos.Single(a => a.Nome == "croqui.png");
         var auxiliar = (Grid)pagina.FindName("Auxiliar");
         var lista = (ListView)pagina.FindName("Lista");
         void ConferirComandosDaMensagem(bool disponiveis, string etapa)
@@ -332,9 +331,11 @@ public sealed partial class MainWindow
         }
         await pagina.AbrirAlvoAsync(original.Chave);
         ConferirComandosDaMensagem(true, "antes de abrir a imagem");
-        await pagina.AbrirAnexoAsync(original, png);
+        var (_, abrirImagem) = await ConferirAcoesCartaoAsync(pagina, original.Chave, ct);
+        ((IInvokeProvider)new ButtonAutomationPeer(abrirImagem)).Invoke();
+        for (int tentativa = 0; tentativa < 100 && !NosDe(auxiliar).OfType<Image>().Any(i => i.Source != null); tentativa++)
+            await Task.Delay(80, ct);
         Raiz.UpdateLayout();
-        await Task.Delay(300, ct);
         if (!NosDe(auxiliar).OfType<Image>().Any(i => i.Source != null))
             throw new InvalidOperationException("O visor da imagem está vazio.");
         ConferirComandosDaMensagem(false, "no visor da imagem");

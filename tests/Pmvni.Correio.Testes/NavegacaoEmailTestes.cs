@@ -160,17 +160,35 @@ public sealed class NavegacaoEmailTestes
         var a = n.Abrir(Mensagem(Primeira));
         var b = n.Abrir(Mensagem(Segunda));
         a.Deslocamento = 254;
-        a.Expandidas.Add(Primeira);
+        Assert.True(a.Expandida(Primeira));
         b.Deslocamento = 96;
-        b.Recolhidas.Add(Segunda);
+        b.DefinirExpansao(Segunda, false);
         Assert.Equal(2, n.Abas.Count);
         Assert.Same(a, n.Abrir(Mensagem(Primeira)));
         Assert.Equal(254, a.Deslocamento);
         Assert.Equal(96, b.Deslocamento);
-        Assert.Empty(a.Recolhidas);
-        Assert.Empty(b.Expandidas);
+        Assert.True(a.Expandida(Primeira));
+        Assert.False(b.Expandida(Segunda));
         Assert.NotSame(a, n.Abrir(Mensagem(Primeira, individual: true)));
         Assert.Equal(3, n.Abas.Count);
+    }
+
+    [Fact]
+    public void ConversaLongaAbreInteiraEApenasRecolhimentosManuaisPersistemNaAba()
+    {
+        var n = new NavegacaoEmail();
+        var aba = n.Abrir(Mensagem(Primeira));
+        var chaves = Enumerable.Range(1, 110).Select(i => new Chave("ana", "INBOX", 3, (uint)i)).ToArray();
+        Assert.All(chaves, chave => Assert.True(aba.Expandida(chave)));
+        aba.DefinirExpansao(chaves[0], false);
+        aba.DefinirExpansao(chaves[1], false);
+        aba.DefinirExpansao(chaves[0], true);
+        var retomada = n.Abrir(Mensagem(Primeira));
+        Assert.True(retomada.Expandida(chaves[0]));
+        Assert.False(retomada.Expandida(chaves[1]));
+        Assert.True(retomada.Expandida(chaves[^1]));
+        retomada.ExpandirTodas();
+        Assert.All(chaves, chave => Assert.True(aba.Expandida(chave)));
     }
 
     [Fact]

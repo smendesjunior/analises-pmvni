@@ -161,7 +161,18 @@
     <Setter Property="Padding" Value="6,2"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
+  <!-- Nas listas sem seleção do histórico, a área clicável pertence aos comandos
+       do cartão e do anexo. O ListViewItemPresenter pode receber o clique por cima
+       deles. Mantemos o contêiner virtualizado e apresentamos só o seu conteúdo. -->
+  <ControlTemplate x:Key="PmvniConteudoInterativoEmail" TargetType="ListViewItem">
+    <ContentPresenter Content="{TemplateBinding Content}"
+                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                      ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+  </ControlTemplate>
   <Style x:Key="PmvniVarItemAnexo" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="Template" Value="{StaticResource PmvniConteudoInterativoEmail}"/>
     <Setter Property="Width" Value="180"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
@@ -247,6 +258,9 @@
     <Setter Property="Margin" Value="0"/>
     <Setter Property="MinHeight" Value="27"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarItemHistoricoEmail" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}">
+    <Setter Property="Template" Value="{StaticResource PmvniConteudoInterativoEmail}"/>
   </Style>
   <Style x:Key="PmvniVarBotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
     <Setter Property="MinHeight" Value="28"/>

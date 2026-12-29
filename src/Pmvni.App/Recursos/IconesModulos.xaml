@@ -47,6 +47,10 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0D4C30"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#FFFFFF" TintOpacity="0.034" TintLuminosityOpacity="0.136" FallbackColor="#F5F5F5"/>
+      <SolidColorBrush x:Key="FundoRecebida" Color="#E3F5EB"/>
+      <SolidColorBrush x:Key="FundoEnviada" Color="#F1F1F1"/>
+      <SolidColorBrush x:Key="BordaRecebida" Color="#B4DBC6"/>
+      <SolidColorBrush x:Key="BordaEnviada" Color="#D0D0D0"/>
       <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Light" FallbackColor="#F5F5F5"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D22"/>
@@ -289,6 +293,10 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0D4C30"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#171717" TintOpacity="0.102" TintLuminosityOpacity="0.247" FallbackColor="#252525"/>
+      <SolidColorBrush x:Key="FundoRecebida" Color="#153D2B"/>
+      <SolidColorBrush x:Key="FundoEnviada" Color="#383838"/>
+      <SolidColorBrush x:Key="BordaRecebida" Color="#366750"/>
+      <SolidColorBrush x:Key="BordaEnviada" Color="#585858"/>
       <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Dark" FallbackColor="#252525"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
@@ -530,6 +538,10 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="VidroCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="FundoRecebida" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="FundoEnviada" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="BordaRecebida" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="BordaEnviada" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="PmvniAcrilicoMenu" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="{ThemeResource SystemColorHighlightTextColor}"/>

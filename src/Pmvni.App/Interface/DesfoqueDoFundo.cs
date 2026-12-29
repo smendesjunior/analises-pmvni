@@ -22,6 +22,11 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         var rgba = Convert.ToUInt32(TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark ? MenuEscuro : MenuClaro, 16);
         return Windows.UI.Color.FromArgb((byte)rgba, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
     }
+    // No painel escuro, a média direta dos canais sRGB apaga os detalhes claros
+    // (letras, marcas e ícones). Misture a luz antes de aplicar a mesma tinta da IA.
+    static GammaTransferEffect Gama(Windows.Graphics.Effects.IGraphicsEffectSource entrada, float expoente) =>
+        new() { Source = entrada, RedExponent = expoente, GreenExponent = expoente, BlueExponent = expoente, AlphaDisable = true };
+
     CompositionEffectFactory? fabrica;
     CompositionBackdropBrush? fundo;
 
@@ -36,9 +41,12 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             if (fabrica == null || fabrica.Compositor != compositor)
             {
                 bool menu = TemaMenu != Microsoft.UI.Xaml.ElementTheme.Default;
+                bool escuro = TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark;
+                var entrada = new CompositionEffectSourceParameter("Fundo");
+                using var luz = escuro ? Gama(entrada, 2.2f) : null;
                 using var filtro = new GaussianBlurEffect
                 {
-                    Source = new CompositionEffectSourceParameter("Fundo"),
+                    Source = escuro ? luz : entrada,
                     BlurAmount = menu ? RaioMenu : 18,
                     BorderMode = EffectBorderMode.Hard,
                     Optimization = EffectOptimization.Speed
@@ -46,7 +54,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
                 if (!menu) fabrica = compositor.CreateEffectFactory(filtro);
                 else
                 {
-                    using var cores = new SaturationEffect { Source = filtro, Saturation = SaturacaoMenu / 100f };
+                    using var srgb = escuro ? Gama(filtro, 1 / 2.2f) : null;
+                    using var cores = new SaturationEffect { Source = escuro ? srgb : filtro, Saturation = SaturacaoMenu / 100f };
                     using var tinta = new ColorSourceEffect { Color = CorMenu() };
                     using var vidro = new CompositeEffect { Sources = { cores, tinta } };
                     fabrica = compositor.CreateEffectFactory(vidro);

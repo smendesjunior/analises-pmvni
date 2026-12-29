@@ -1,18 +1,13 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Escopo local do campo de edição. Evita recolorir os demais campos da janela.
-         O documento pode conservar o tema da formatação ao trocar o da janela. -->
+    <!-- Escopo local do corpo da mensagem. Somente o contorno muda com o foco. -->
     <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#88FFFFFF"/>
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#BAFFFFFF"/>
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#D4FFFFFF"/>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#9C252525"/>
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#B82A2A2A"/>
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#DB202020"/>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#FFFFFF"/>
+            <StaticResource x:Key="TextControlBackground" ResourceKey="PmvniPapelFlutuante"/>
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PmvniPapelFlutuante"/>
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PmvniPapelFlutuante"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="{ThemeResource SystemColorWindowColor}"/>

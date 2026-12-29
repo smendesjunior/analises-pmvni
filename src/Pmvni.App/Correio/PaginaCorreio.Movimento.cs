@@ -147,9 +147,8 @@ public sealed partial class PaginaCorreio
 
     void AnimarResposta(object sender, SizeChangedEventArgs args)
     {
-        // A barra passa de botão para editor. Não acompanhe cada linha digitada.
-        if (args.NewSize.Height > 0 && (args.PreviousSize.Height == 0 ||
-            (args.NewSize.Height > 64) != (args.PreviousSize.Height > 64)))
+        // Revele a resposta só na abertura, sem acompanhar cada linha digitada.
+        if (args.NewSize.Height > 0 && args.PreviousSize.Height == 0)
             Movimento.Revelar(RodapeResposta);
     }
 }

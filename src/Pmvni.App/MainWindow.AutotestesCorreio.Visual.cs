@@ -316,6 +316,9 @@ public sealed partial class MainWindow
                     var peso = naoLida ? 700 : 400;
                     var remetente = (TextBlock)dados.FindName("AutorNaLista");
                     var indicador = (Border)dados.FindName("IndicadorNaoLido");
+                    var caixaSelecao = (CheckBox)dados.FindName("SelecionarMensagem");
+                    if (naoLida && caixaSelecao.TransformToVisual(indicador).TransformPoint(default).X - indicador.ActualWidth < 10)
+                        throw new InvalidOperationException("Falta espaço entre a marca de não lida e a caixa de seleção.");
                     if (remetente.FontWeight.Weight != peso ||
                         assunto.FontWeight.Weight != peso || ((TextBlock)dados.FindName("HorarioNaLista")).FontWeight.Weight != peso ||
                         (indicador.Visibility == Visibility.Visible) != naoLida ||

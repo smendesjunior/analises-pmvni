@@ -1,5 +1,10 @@
 using System.Text.Json;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.App.Correio.Composicao;
 using Pmvni.Composicao.Web;
 using Pmvni.Correio;
 using Pmvni.Revisao;
@@ -9,6 +14,37 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     sealed record ReciboEnsaioEmail(Chave Original, Chave Resposta, string IdEnviado, string Token, int Total);
+
+    // Invocar direto o método da página não detecta um contêiner sobre os botões.
+    async Task<(Button Responder, Button Arquivo)> ConferirAcoesCartaoAsync(PaginaCorreio pagina, Chave chave, CancellationToken ct)
+    {
+        var historico = (ListView)pagina.FindName("Historico");
+        var raiz = Raiz.XamlRoot.Content;
+        string impedimento = "A faixa de anexos não apareceu no cartão.";
+        bool RecebeClique(Button botao)
+        {
+            var centro = botao.TransformToVisual(raiz).TransformPoint(new(botao.ActualWidth / 2, botao.ActualHeight / 2));
+            var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, raiz).FirstOrDefault();
+            if (botao.IsEnabled && alvo != null && DentroDe(alvo, botao)) return true;
+            impedimento = $"O clique em {AutomationProperties.GetName(botao)} foi para {alvo?.GetType().Name}.";
+            return false;
+        }
+        for (int i = 0; i < 100; i++)
+        {
+            await Task.Delay(40, ct);
+            Raiz.UpdateLayout();
+            var cartao = NosDe(historico).OfType<CartaoEmail>().FirstOrDefault(c => c.IsLoaded && c.Visual.Mensagem.Chave == chave);
+            if (cartao == null) continue;
+            var arquivo = NosDe(cartao).OfType<Button>().FirstOrDefault(b =>
+                AutomationProperties.GetName(b).StartsWith("Abrir croqui.png", StringComparison.Ordinal) && b.ActualWidth > 0);
+            if (arquivo == null) continue;
+            var responder = (Button)cartao.FindName("Responder");
+            // A realização das células e a animação de entrada podem acabar em quadros distintos.
+            if (RecebeClique(arquivo) && RecebeClique((Button)cartao.FindName("Encaminhar")) && RecebeClique(responder))
+                return (responder, arquivo);
+        }
+        throw new InvalidOperationException(impedimento);
+    }
 
     async Task ConferirFluxoCorreioAsync(bool reinicio)
     {
@@ -73,6 +109,8 @@ public sealed partial class MainWindow
             await EsperarAsync(() => Linhas().Any(l => l.Mensagem.Chave == original.Chave && l.Mensagem.Lida),
                 "A leitura não foi confirmada.");
             Conferir(pagina.TotalHistorico == 1, "A conversa uniu mensagens somente pelo assunto.");
+            await ConferirAcoesCartaoAsync(pagina, original.Chave, ct);
+            Registrar("Botões de anexo, encaminhar e responder acessíveis ao ponteiro.");
             var lida = await independente.ResumoAsync(original.Chave, ct);
             await pagina.AlterarAsync([lida], new(Adicionar: ["equipeA", "urgente"]));
             var marcada = await independente.ResumoAsync(original.Chave, ct);
@@ -82,7 +120,10 @@ public sealed partial class MainWindow
             await EsperarAsync(() => Linhas().Any(l => l.Mensagem.Chave == original.Chave && l.Mensagem.Estrela &&
                 l.Mensagem.Etiquetas.Contains("outra-marca")), "A mudança remota não chegou ao controle WinUI.");
             Registrar("Responsável, categoria e chave anterior confirmados. Alteração de estrela e marca em outra sessão reconhecida na lista.");
-            await pagina.RespostaRapidaAsync(await sessao.ResumoAsync(original.Chave, ct));
+            var (responder, _) = await ConferirAcoesCartaoAsync(pagina, original.Chave, ct);
+            ((IInvokeProvider)new ButtonAutomationPeer(responder)).Invoke();
+            await EsperarAsync(() => NosDe(pagina).OfType<PainelDeEscrita>().Any(p => p.IsLoaded),
+                "O botão Responder não abriu o editor.");
             Raiz.UpdateLayout();
             id = await ComposicaoEmail(central).EnsaiarRespostaAsync(original.Chave, "Parecer recebido. Seguiremos com a análise.", ct);
             await EsperarAsync(() => pagina.TotalHistorico == 2, "A resposta arquivada não entrou no histórico em tempo real.");

@@ -91,7 +91,7 @@
   <Thickness x:Key="PmvniRecuoHorizontal">6,0</Thickness>
   <Thickness x:Key="PmvniRecuoEdicao">8,8</Thickness>
   <Thickness x:Key="PmvniRecuoLateral">4,0</Thickness>
-  <Thickness x:Key="PmvniRecuoFimLista">0,0,0,3</Thickness>
+  <Thickness x:Key="PmvniRecuoFimLista">0,0,16,3</Thickness>
   <Thickness x:Key="PmvniRecuoRolagemLargo">0,0,16,0</Thickness>
   <Thickness x:Key="PmvniRecuoPainel">12,5,12,12</Thickness>
   <Thickness x:Key="PmvniRecuoPainelAmplo">14,10</Thickness>

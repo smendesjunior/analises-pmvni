@@ -124,6 +124,7 @@ public sealed partial class PaginaCorreio
         Nenhuma.Visibility = Visibility.Visible;
         Anteriores.Visibility = Novas.Visibility = Visibility.Collapsed;
         RodapeResposta.Children.Clear();
+        AtalhoResposta.Children.Clear();
     }
 
     void ExibirHistorico(Chave? ancora = null, double deslocamento = 0)
@@ -169,9 +170,8 @@ public sealed partial class PaginaCorreio
         if (Rolagem(Historico) is { } visor) visor.VerticalAnchorRatio = 0;
         primeiro = 0;
         ultimo = conversa.Cartoes.Count;
+        aba?.ExpandirTodas();
         InserirBloco();
-        foreach (var item in cartoes) item.Expandido = true;
-        foreach (var cartao in visiveis.ToArray()) cartao.Atualizar();
         if (cartoes.Count > 0) Historico.ScrollIntoView(cartoes[0]);
         return Task.CompletedTask;
     }
@@ -197,14 +197,12 @@ public sealed partial class PaginaCorreio
             {
                 anterior.Cartao = item;
                 anterior.Dia = rotulo;
+                anterior.Expandido = aba.Expandida(m.Chave);
                 atual.Add(anterior);
             }
             else
             {
-                var expandir = !aba.Recolhidas.Contains(m.Chave) &&
-                    (aba.Expandidas.Contains(m.Chave) || m.Chave == alvo || !m.Lida ||
-                     conversa.Cartoes.Count <= 6 || item == conversa.Ultima);
-                atual.Add(new(item, central.Sessao(m.Chave.ContaId).Conta, rotulo, expandir, enviados));
+                atual.Add(new(item, central.Sessao(m.Chave.ContaId).Conta, rotulo, aba.Expandida(m.Chave), enviados));
             }
         }
         var manter = atual.ToHashSet();
@@ -335,10 +333,8 @@ public sealed partial class PaginaCorreio
     internal void Expandir(CartaoVisual visual, bool expandida)
     {
         if (aba == null) return;
-        var chave = visual.Mensagem.Chave;
+        aba.DefinirExpansao(visual.Mensagem.Chave, expandida);
         visual.Expandido = expandida;
-        if (expandida) { aba.Recolhidas.Remove(chave); aba.Expandidas.Add(chave); }
-        else { aba.Expandidas.Remove(chave); aba.Recolhidas.Add(chave); }
     }
 
     internal async Task<CorpoMensagem> LerAsync(Resumo resumo, CancellationToken ct)
@@ -395,6 +391,7 @@ public sealed partial class PaginaCorreio
     void MostrarResposta(Resumo m)
     {
         RodapeResposta.Children.Clear();
+        AtalhoResposta.Children.Clear();
         var destinatario = string.IsNullOrWhiteSpace(m.ResponderPara) ? m.De : m.ResponderPara;
         var resposta = EdicaoDaMensagem(m) is { } edicao ?
             Botao(edicao.Rodape, Glifos.Editar, () => EditarAsync(m, edicao)) :
@@ -404,7 +401,7 @@ public sealed partial class PaginaCorreio
         resposta.Margin = new(2, 0, 2, 2);
         resposta.Padding = MotorInterface.RecuoAcaoConversa;
         AutomationProperties.SetAutomationId(resposta, "EmailRespostaRapida");
-        RodapeResposta.Children.Add(resposta);
+        AtalhoResposta.Children.Add(resposta);
     }
 
     internal Task RespostaRapidaAsync(Resumo m) => RespostaRapidaAsync(m, false);
@@ -417,11 +414,20 @@ public sealed partial class PaginaCorreio
         var painel = await compositor.RetomarEmLinhaAsync(m.Chave, todos, ct) ??
             await compositor.EmLinhaAsync(m.Chave.ContaId, m.Chave, await OriginalAsync(m, ct), todos, ct);
         if (ct.IsCancellationRequested) return;
-        RodapeResposta.Children.Clear();
-        RodapeResposta.Children.Add(painel);
-        compositor.LimitarResposta(RodapeResposta.MaxHeight);
+        AtalhoResposta.Children.Clear();
+        compositor.LimitarResposta(AlturaResposta);
+        if (!RodapeResposta.Children.Contains(painel))
+        {
+            RodapeResposta.Children.Clear();
+            RodapeResposta.Children.Add(painel);
+        }
         alvo = m.Chave;
         faixa();
+        Historico.UpdateLayout();
+        if (Rolagem(Historico) is { } visor)
+            visor.ChangeView(null, visor.ScrollableHeight, null, true);
+        if (painel is Border { Child: Correio.Composicao.PainelDeEscrita editor }) editor.Focar();
+        else if (painel is Button continuar) continuar.Focus(FocusState.Programmatic);
     }
 
     async Task<MimeKit.MimeMessage> OriginalAsync(Resumo m, CancellationToken ct)
@@ -430,8 +436,10 @@ public sealed partial class PaginaCorreio
         return await central.AbrirOriginalAsync(m.Chave, ct);
     }
 
-    Task ResponderAsync(Resumo m, bool todos = false, bool encaminhar = false) => TrabalharAsync(async ct =>
-        await compositor.ResponderAsync(m.Chave.ContaId, m.Chave, await OriginalAsync(m, ct), todos, encaminhar, ct));
+    Task ResponderAsync(Resumo m, bool todos = false, bool encaminhar = false) => encaminhar
+        ? TrabalharAsync(async ct => await compositor.ResponderAsync(m.Chave.ContaId, m.Chave,
+            await OriginalAsync(m, ct), todos, encaminhar, ct))
+        : RespostaRapidaAsync(m, todos);
 
     Task EditarAsync(Resumo m, EdicaoMensagemEmail edicao) => TrabalharAsync(async ct =>
     {

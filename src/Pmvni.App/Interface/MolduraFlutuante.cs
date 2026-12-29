@@ -17,7 +17,7 @@ internal static class MolduraFlutuante
         var sombra = new SombraDeJanela(hwnd);
         var raio = ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft;
         (int L, int A, int R, int Base, int X, int Y, int Ltotal, int Atotal, double Escala)? anterior = null;
-        bool encerrada = false, aplicando = false, medidaPendente = false;
+        bool encerrada = false, aplicando = false, medidaPendente = false, arrastando = false;
         XamlRoot? raizObservada = null;
         double escalaObservada = 1;
 
@@ -90,7 +90,7 @@ internal static class MolduraFlutuante
                 int r = Math.Min(limite, (int)Math.Round(raio * escala));
                 int inferior = Math.Min(limite, (int)Math.Round(raioDaBase() * escala));
                 if (r < 2 || inferior < 2 || x < 0 || y < 0 || x + w > largura || y + h > altura ||
-                    !sombra.Posicionar(origem.X, origem.Y + topo, w, h - topo, r, inferior, escala, painel.ActualTheme == ElementTheme.Dark))
+                    (!arrastando && !sombra.Posicionar(origem.X, origem.Y + topo, w, h - topo, r, inferior, escala, painel.ActualTheme == ElementTheme.Dark)))
                 {
                     Original();
                     return;
@@ -128,9 +128,24 @@ internal static class MolduraFlutuante
             });
         }
 
+        // O acrílico acompanha o HWND principal pelo DWM. Durante o arraste nativo,
+        // poupe o segundo HWND e sua DIB. O recorte continua seguindo tamanho e DPI.
+        void AoIniciarArraste(InputNonClientPointerSource _, EnteredMoveSizeEventArgs e)
+        {
+            if (encerrada || e.MoveSizeOperation != MoveSizeOperation.Move) return;
+            arrastando = true;
+            sombra.Ocultar();
+        }
+        void AoTerminarArraste(InputNonClientPointerSource _, ExitedMoveSizeEventArgs e)
+        {
+            if (!arrastando) return;
+            arrastando = false;
+            AgendarMedida();
+        }
         void Mover(AppWindow _, AppWindowChangedEventArgs e)
         {
             if (encerrada || aplicando) return;
+            if (arrastando && !e.DidSizeChange && !e.DidVisibilityChange && !e.DidPresenterChange) return;
             if (e.DidVisibilityChange || e.DidPresenterChange || ((e.DidSizeChange || e.DidPositionChange) && IsIconic(hwnd)))
             {
                 Atualizar();
@@ -139,7 +154,7 @@ internal static class MolduraFlutuante
             if (e.DidSizeChange) AgendarMedida();
             else if (e.DidPositionChange)
             {
-                // O arraste simples acompanha o ponteiro mesmo antes da próxima passada do XAML.
+                // Fora do arraste (encaixe, atalho, reposicionamento), reuse a sombra já desenhada.
                 Ponto origem = default;
                 if (anterior is not { } forma || !ClientToScreen(hwnd, ref origem) ||
                     !sombra.Mover(origem.X, origem.Y + (janela.ExtendsContentIntoTitleBar && forma.Y == 0 ? 1 : 0)))
@@ -168,15 +183,22 @@ internal static class MolduraFlutuante
         }
         void AoDescarregar(object _, RoutedEventArgs e)
         {
+            arrastando = false;
             Observar(null);
             sombra.Ocultar();
         }
-        void AoAtivar(object _, WindowActivatedEventArgs e) => Atualizar();
+        void AoAtivar(object _, WindowActivatedEventArgs e)
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) arrastando = false;
+            Atualizar();
+        }
         void AoMedir(object _, SizeChangedEventArgs e) => AgendarMedida();
         painel.SizeChanged += AoMedir;
         painel.Loaded += AoCarregar;
         painel.Unloaded += AoDescarregar;
         Observar(painel.XamlRoot);
+        entrada.EnteredMoveSize += AoIniciarArraste;
+        entrada.ExitedMoveSize += AoTerminarArraste;
         app.Changed += Mover;
         janela.Activated += AoAtivar;
         janela.Closed += (_, _) =>
@@ -186,6 +208,8 @@ internal static class MolduraFlutuante
             painel.SizeChanged -= AoMedir;
             painel.Loaded -= AoCarregar;
             painel.Unloaded -= AoDescarregar;
+            entrada.EnteredMoveSize -= AoIniciarArraste;
+            entrada.ExitedMoveSize -= AoTerminarArraste;
             app.Changed -= Mover;
             janela.Activated -= AoAtivar;
             sombra.Dispose();

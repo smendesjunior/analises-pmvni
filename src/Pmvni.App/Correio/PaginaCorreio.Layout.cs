@@ -70,9 +70,17 @@ public sealed partial class PaginaCorreio
         DisporPesquisa(paineis);
         CabConversa.Visibility = Ver(leitura);
         Nenhuma.Visibility = Ver(!leitura);
-        RodapeResposta.MaxHeight = Math.Max(125, Math.Min(308, Paineis.ActualHeight * .48));
-        compositor.LimitarResposta(RodapeResposta.MaxHeight);
+        compositor.LimitarResposta(AlturaResposta);
         MenuConta.Visibility = Ver(paginaAuxiliar != 5);
+    }
+
+    double AlturaResposta => Math.Clamp(Paineis.ActualHeight * .74, Correio.Composicao.Compositor.AlturaMinima, 640);
+
+    void DimensionarResposta(object sender, SizeChangedEventArgs e)
+    {
+        // Mesmo recuo dos cartões enviados, sem sacrificar a edição em painéis estreitos.
+        var largura = e.NewSize.Width;
+        RodapeResposta.Width = Math.Min(largura, Math.Max(380, largura * 6 / 7));
     }
 
     static void RotularAcao(Button botao, string nome, string descricao)
