@@ -365,15 +365,15 @@ internal static class CoresEmail
         var estilos = Application.Current.Resources;
         var texto = new TextBlock { Style = (Style)estilos["PmvniNumeroProcesso"], TextWrapping = TextWrapping.NoWrap };
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = numero.ToString(CultureInfo.InvariantCulture),
-            FontSize = compacto ? Tipografia.Detalhe : Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito });
-        texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? Tipografia.Indicador : Tipografia.Corpo });
-        var selo = new Border { Style = (Style)estilos["PmvniSeloProcesso"], Child = texto };
-        if (compacto)
+            FontSize = compacto ? Tipografia.Detalhe : Tipografia.Corpo, FontWeight = Tipografia.PesoNegrito });
+        texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? Tipografia.Indicador : Tipografia.Legenda });
+        // No Correio o protocolo é uma informação secundária, abaixo do remetente.
+        var selo = new Border
         {
-            selo.MinHeight = 20;
-            selo.MinWidth = 0;
-            selo.Padding = new(6, 0, 6, 0);
-        }
+            Style = (Style)estilos["PmvniSeloProcesso"], Child = texto,
+            MinWidth = 0, MinHeight = compacto ? 20 : 22,
+            Padding = compacto ? new Thickness(6, 0, 6, 0) : new Thickness(7, 1, 7, 1)
+        };
         AutomationProperties.SetName(selo, $"Processo {numero}/{ano}");
         return selo;
     }

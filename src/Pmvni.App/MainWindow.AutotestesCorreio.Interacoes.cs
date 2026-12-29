@@ -659,7 +659,8 @@ public sealed partial class MainWindow
             raizLinha.FindName("ProtocoloNaLista") is not Grid { Children.Count: 1 } selo ||
             selo.Children[0] is not Button abrirPasta || AutomationProperties.GetName(abrirPasta) != "Abrir processo 3210/2026" ||
             abrirPasta.Content is not Border { Child: TextBlock numero } ||
-            numero.Inlines.First().FontSize != Tipografia.Bloco ||
+            numero.Inlines.First().FontSize != Tipografia.Corpo || numero.Inlines.Last().FontSize != Tipografia.Legenda ||
+            numero.Inlines.First().FontSize >= autor.FontSize ||
             abrirPasta.ActualHeight <= 0 || abrirPasta.TransformToVisual(autor).TransformPoint(default).Y < autor.ActualHeight - 1)
             throw new InvalidOperationException("Confira o peso do contato conforme a leitura e o selo do processo abaixo dele na Entrada.");
         pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
