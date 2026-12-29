@@ -71,7 +71,7 @@ public sealed partial class MainWindow
                     horario.TransformToVisual(cabecalho).TransformPoint(new()).X < -1 ||
                     menu.TransformToVisual(cabecalho).TransformPoint(new()).X + menu.ActualWidth > cabecalho.ActualWidth + 1)
                     throw new InvalidOperationException($"Data, hora, direção ou menu incompleto em {nome}.");
-                if (balao.Shadow is not ThemeShadow || balao.Translation.Z <= 0)
+                if (balao.Shadow is not ThemeShadow || balao.Translation.Z < (double)Application.Current.Resources["PmvniElevacaoFlutuante"])
                     throw new InvalidOperationException($"Balão {cartao.Visual.Direcao} sem sombra em {nome}.");
                 var etiquetas = (Panel)cartao.FindName("Etiquetas");
                 foreach (var selo in etiquetas.Children.OfType<FrameworkElement>().Where(s => s.Visibility == Visibility.Visible))

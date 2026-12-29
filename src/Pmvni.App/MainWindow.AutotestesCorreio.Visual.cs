@@ -161,11 +161,20 @@ public sealed partial class MainWindow
             }
             if (nome.StartsWith("pesquisa-", StringComparison.Ordinal) || nome.StartsWith("conversa-", StringComparison.Ordinal))
             {
-                var pessoas = NosDe(pagina).OfType<Border>().Where(b =>
+                // A lista continua realizada atrás da conversa. Seus selos compactos
+                // mantêm o raio de uma linha mesmo quando o nome quebra em duas.
+                bool conversa = nome.StartsWith("conversa-", StringComparison.Ordinal);
+                var origem = conversa ? (ListView)pagina.FindName("Historico") : lista;
+                var pessoas = NosDe(origem).OfType<Border>().Where(b =>
                     b.Tag is Marca { Etiqueta.Tipo: TipoEtiqueta.Responsavel } && b.ActualHeight > 0 && b.ActualWidth > 0).ToArray();
-                if (pessoas.Length == 0 || pessoas.Any(b =>
-                    Math.Abs(b.CornerRadius.TopLeft * 2 - Math.Min(b.ActualHeight, b.ActualWidth)) > 0.1))
-                    throw new InvalidOperationException($"Etiqueta de responsável ausente ou deformada em {nome}.");
+                if (pessoas.Length == 0)
+                    throw new InvalidOperationException($"Etiqueta de responsável ausente em {nome}.");
+                foreach (var selo in pessoas)
+                {
+                    var esperado = conversa ? MedidasDaPilula.Raio(selo.ActualWidth, selo.ActualHeight) : MotorInterface.RaioBlocoCompacto.TopLeft;
+                    if (Math.Abs(selo.CornerRadius.TopLeft - esperado) > 0.05)
+                        throw new InvalidOperationException($"Etiqueta de responsável em {nome} com raio {selo.CornerRadius.TopLeft}, esperado {esperado}.");
+                }
                 if (pessoas.Any(b => !NosDe(b).OfType<TextBlock>().Any(t =>
                     t.Text == ((Marca)b.Tag).Etiqueta.Nome.ToUpperInvariant())))
                     throw new InvalidOperationException($"O nome da etiqueta deve aparecer em caixa alta em {nome}.");
