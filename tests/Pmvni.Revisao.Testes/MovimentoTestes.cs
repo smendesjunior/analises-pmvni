@@ -74,12 +74,31 @@ public class MovimentoTestes
         var motor = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
         var menu = motor[motor.IndexOf("static void AnimarMenu(", StringComparison.Ordinal)..
             motor.IndexOf("public static readonly DependencyProperty ItemMenuProperty", StringComparison.Ordinal)];
-        var reserva = menu.IndexOf("if (!PodeEntrar(alvo, Ritmo.Menu)) return;", StringComparison.Ordinal);
+        var reserva = menu.IndexOf("if (!PodeEntrar(alvo, Ritmo.Revelar)) return;", StringComparison.Ordinal);
         Assert.InRange(reserva, 0, menu.IndexOf("alvo.StartAnimation(", StringComparison.Ordinal));
         Assert.DoesNotContain("GetElementVisual", menu);
-        Assert.Contains("nameof(UIElement.Scale)", menu);
+        Assert.DoesNotContain("nameof(UIElement.Scale)", menu);
+        Assert.DoesNotContain("Deslocar(", menu);
+        Assert.Contains("nameof(UIElement.Opacity)", menu);
         Assert.Contains("Ritmo.OpacidadeMenu * (float)alvo.Opacity", menu);
         Assert.DoesNotContain("Entrar(alvo, 0,", menu);
+    }
+
+    [Fact]
+    public void apontar_preserva_texto_de_cartoes_pastas_e_comandos()
+    {
+        var cartoes = File.ReadAllText(Path.Combine(App, "Recursos", "TelasIniciais.xaml"));
+        Assert.Contains("Property=\"local:Movimento.Pressao\" Value=\"False\"", cartoes);
+        var sobre = cartoes[cartoes.IndexOf("x:Name=\"PointerOver\"", StringComparison.Ordinal)..
+            cartoes.IndexOf("x:Name=\"Disabled\"", StringComparison.Ordinal)];
+        Assert.DoesNotContain("Elevacao.Altura", sobre);
+        Assert.Contains("Raiz.Background", sobre);
+        var pastas = File.ReadAllText(Path.Combine(App, "Correio", "PaginaCorreio.MovimentoPastas.cs"));
+        Assert.DoesNotContain("SaltoLateral(", pastas);
+        var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        Assert.Contains("!IconeCompacto(elemento, tamanho)", movimento);
+        Assert.Contains("InsertExpressionKeyFrame(0, \"this.StartingValue\")", movimento);
+        Assert.DoesNotContain("Ritmo.PicoMaximo", movimento);
     }
 
     [Fact]

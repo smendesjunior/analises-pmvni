@@ -275,4 +275,58 @@
       </Grid>
     </Grid>
   </ControlTemplate>
+  <ControlTemplate x:Key="PmvniModeloMenuDestaque" TargetType="Button">
+    <Grid x:Name="RootGrid" Background="Transparent">
+      <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/>
+          <VisualState x:Name="PointerOver">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPointerOver}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPointerOver}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="PointerOver"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Pressed">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPressed}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPressed}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="Pressed"/>
+            </VisualState.Setters>
+          </VisualState>
+          <VisualState x:Name="Disabled">
+            <VisualState.Setters>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundDisabled}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushDisabled}"/>
+              <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundDisabled}"/>
+              <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource AccentButtonForegroundDisabled}"/>
+              <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="Normal"/>
+            </VisualState.Setters>
+          </VisualState>
+        </VisualStateGroup>
+      </VisualStateManager.VisualStateGroups>
+      <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                             Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+        <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+        <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+      </local:ContornoDoBotao>
+      <Grid ColumnDefinitions="*,Auto" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+        <ContentPresenter x:Name="ContentPresenter" Foreground="{TemplateBinding Foreground}"
+                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentTransitions="{TemplateBinding ContentTransitions}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                          AutomationProperties.AccessibilityView="Raw"/>
+        <AnimatedIcon x:Name="ChevronIcon" Grid.Column="1" Margin="8,0,0,0" Width="12" Height="12"
+                      Foreground="{TemplateBinding Foreground}" AutomationProperties.AccessibilityView="Raw" controls:AnimatedIcon.State="Normal">
+          <animated:AnimatedChevronDownSmallVisualSource/>
+          <AnimatedIcon.FallbackIconSource>
+            <PathIconSource Data="M0,1 L1,0 5,4 9,0 10,1 5,6 Z"/>
+          </AnimatedIcon.FallbackIconSource>
+        </AnimatedIcon>
+      </Grid>
+    </Grid>
+  </ControlTemplate>
 </ResourceDictionary>

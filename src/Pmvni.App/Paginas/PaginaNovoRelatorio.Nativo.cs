@@ -285,7 +285,7 @@ public sealed partial class PaginaNovoRelatorio
         // Preserva o foco e a rolagem do analista quando os dados mudam (a página só "entra" de novo quando muda de aba).
         var mudou = aba != paginaDesenhada;
         paginaDesenhada = aba;
-        var focado = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        var focado = mudou ? null : FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         var nomeFocado = focado is not null && Contem(ConteudoMonitor, focado) ? AutomationProperties.GetName(focado) : null;
         var rolagem = RolagemConteudo.VerticalOffset;
         var noFim = rolagem >= RolagemConteudo.ScrollableHeight - 4;
@@ -303,16 +303,19 @@ public sealed partial class PaginaNovoRelatorio
             default: PaginaResumo(); break;
         }
         AutomationProperties.SetName(ConteudoMonitor, aba);
-        ConteudoMonitor.UpdateLayout();
         if (mudou)
         {
+            // O topo existe com a medida anterior e com a nova. Deixe o WinUI
+            // medir todos os cartões uma única vez no próximo quadro.
             RolagemConteudo.ChangeView(null, 0, null, true);
             // Uma entrada por aba, independentemente da quantidade de cartões ou linhas de log.
             Movimento.Painel(ConteudoMonitor);
+            return;
         }
-        else if (aba == "Log" && noFim) RolagemConteudo.ChangeView(null, RolagemConteudo.ScrollableHeight, null, true);
+        ConteudoMonitor.UpdateLayout();
+        if (aba == "Log" && noFim) RolagemConteudo.ChangeView(null, RolagemConteudo.ScrollableHeight, null, true);
         else RolagemConteudo.ChangeView(null, rolagem, null, true);
-        if (!mudou && nomeFocado is { Length: > 0 } nome && Procurar(ConteudoMonitor, nome) is Control alvo)
+        if (nomeFocado is { Length: > 0 } nome && Procurar(ConteudoMonitor, nome) is Control alvo)
             alvo.Focus(FocusState.Programmatic);
     }
 
@@ -341,7 +344,7 @@ public sealed partial class PaginaNovoRelatorio
         var incompleta = etapasMostradas.Any(e => FaltaConferirEtapa(e.Nome, e.Estado));
         var cartao = Cartao();
         cartao.Padding = new Thickness(0);
-        Elevar(cartao, levantar: false);
+        Elevar(cartao);
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
         var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = MotorInterface.TopoCartao };
@@ -717,7 +720,7 @@ public sealed partial class PaginaNovoRelatorio
         Adicionar(CabecalhoDeSecao("Evidências identificadas", $"{linhas.Count} registros", filtro, idLegenda: "count"), 22);
 
         var lista = Cartao();
-        Elevar(lista, levantar: false);
+        Elevar(lista);
         var pilhaLista = new StackPanel();
         foreach (var a in linhas.Take(todasEvidencias ? int.MaxValue : 4))
             pilhaLista.Children.Add(LinhaDeEvidencia(a, pilhaLista.Children.Count > 0));
@@ -796,7 +799,7 @@ public sealed partial class PaginaNovoRelatorio
             emCurso ? TagAoVivo("Em andamento") : Selo(TituloStatus.Text, "MnTag", "MnTagTexto")), 0);
         var atual = IndiceEtapaAberta;
         var lista = Cartao();
-        Elevar(lista, levantar: false);
+        Elevar(lista);
         var pilha = new StackPanel();
         for (var i = 0; i < etapasMostradas.Length; i++)
         {
@@ -1137,7 +1140,7 @@ public sealed partial class PaginaNovoRelatorio
         if (MonitorChatGpt is { Rodadas.Count: > 0, Reauditoria: false } monitor)
             Adicionar(CartoesDosGrupos(monitor.Rodadas, false, default), 12);
         var lista = Cartao();
-        Elevar(lista, levantar: false);
+        Elevar(lista);
         var pilha = new StackPanel();
         for (var i = 0; i < etapasMostradas.Length; i++)
         {
@@ -1738,18 +1741,12 @@ public sealed partial class PaginaNovoRelatorio
         return onda;
     }
 
-    /// <summary>A sombra muda de profundidade sem tirar a borda do cartão debaixo do ponteiro.</summary>
-    void Elevar(FrameworkElement elemento, bool levantar = true)
+    /// <summary>A sombra do cartão é fixa. Os controles internos têm realce próprio.</summary>
+    void Elevar(FrameworkElement elemento)
     {
         var repouso = (double)Application.Current.Resources["PmvniElevacaoMonitor"];
         elemento.Shadow = sombraCartoes;
         Elevacao.SetAltura(elemento, repouso);
-        if (!levantar) return;
-        var sobre = (double)Application.Current.Resources["PmvniElevacaoPainel"];
-        elemento.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
-        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) Elevacao.SetAltura(elemento, sobre); };
-        elemento.PointerExited += (_, _) => Elevacao.SetAltura(elemento, repouso);
-        elemento.PointerCanceled += (_, _) => Elevacao.SetAltura(elemento, repouso);
     }
 
     Grid TituloDePagina(string glifo, string titulo, string subtitulo, FrameworkElement? direita = null)

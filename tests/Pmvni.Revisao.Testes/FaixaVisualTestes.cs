@@ -15,11 +15,12 @@ public class FaixaVisualTestes
     [InlineData("PmvniBaseButton", "Button")]
     [InlineData("PmvniBaseDiscreto", "SubtleButton")]
     [InlineData("PmvniBaseDropDownButton", "Button")]
+    [InlineData("PmvniFaixaMenuPrimarioStyle", "AccentButton")]
     [InlineData("PmvniBaseDestaque", "AccentButton")]
     [InlineData("PmvniBaseToggleButton", "ToggleButton")]
     public void motor_compartilha_contorno_e_preserva_as_cores_dos_estados(string nome, string tema)
     {
-        var estilo = Recurso(Ler("Interface/Motor.xaml"), nome);
+        var estilo = Recurso(Ler(nome == "PmvniFaixaMenuPrimarioStyle" ? "Estilos.xaml" : "Interface/Motor.xaml"), nome);
         var modelo = estilo.Elements().Single(e => (string?)e.Attribute("Property") == "Template");
         var chave = modelo.Attribute("Value")!.Value.Split(' ')[1].TrimEnd('}');
         var xaml = Recurso(Ler("Interface/BotoesDoMotor.xaml"), chave);

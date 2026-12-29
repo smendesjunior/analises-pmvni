@@ -149,10 +149,10 @@ internal static class MotorInterface
                 break;
             case "visor.html":
                 css.Append("#listaLugares button,#sugestoes button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
-                css.Append("#ferramentas button{--pmvni-forma:var(--pmvni-raio-reto);scale:none}");
+                css.Append("#ferramentas button{--pmvni-forma:var(--pmvni-raio-reto)}");
                 break;
             case "cena3d.html":
-                css.Append(".zoom button{--pmvni-forma:var(--pmvni-raio-reto);scale:none}");
+                css.Append(".zoom button{--pmvni-forma:var(--pmvni-raio-reto)}");
                 break;
         }
         var forma = FormasDoMotor.RaioUnico is null ? "var(--pmvni-forma,var(--pmvni-raio-botao))" : "var(--pmvni-raio-botao)";
@@ -184,15 +184,29 @@ internal static class MotorInterface
         if (Movimento.Permitido)
             css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+                  /* O alvo do ponteiro e o contorno ficam parados. O retorno elástico
+                     atua só no glifo, sem deslocar listas, miniaturas ou a folha. */
                   :where(button:enabled:not(#mesa *)) {
-                    transition-property:scale,background-color,border-color,color;
-                    transition-duration:var(--pmvni-soltar);
+                    --tempo-acao:var(--pmvni-soltar);
+                    transition-property:background-color,border-color,color;
+                    transition-duration:var(--tempo-acao);
                     transition-timing-function:var(--pmvni-curva)
                   }
-                  @media (hover:hover) {
-                    :where(button:enabled:hover:not(#mesa *)) { scale:var(--pmvni-escala-sobre,1.012); transition-duration:var(--pmvni-sobre) }
+                  :where(button:enabled:not(#mesa *, .popup *, #revisarComIa)) > :is(svg,.glifo),
+                  :where(#openAside,#openEmpty,#run,#closeAside):enabled::before {
+                    pointer-events:none;
+                    transform-origin:center;
+                    scale:var(--escala-glifo,1);
+                    transition:scale var(--tempo-acao) var(--curva-glifo,cubic-bezier(.2,.85,.3,1.22))
                   }
-                  :where(button:enabled:active:not(#mesa *)) { scale:.975; transition-duration:var(--pmvni-pressionar) }
+                  @media (hover:hover) {
+                    :where(button:enabled:hover:not(#mesa *)) {
+                      --tempo-acao:var(--pmvni-sobre); --escala-glifo:1.04
+                    }
+                  }
+                  :where(button:enabled:active:not(#mesa *)) {
+                    --tempo-acao:var(--pmvni-pressionar); --escala-glifo:.94; --curva-glifo:var(--pmvni-curva)
+                  }
                 }
                 """;
         else if (arquivo == "despacho.html")
@@ -217,14 +231,12 @@ internal static class Ritmo
     internal const int Menu = 210, Revelar = 155, Glifo = 135, Dica = 140;
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
-    internal const int Expandir = 260, Colecao = 285;
     internal const int Fundo = 83, AcenderBrilho = 160, ApagarBrilho = 220;
-    internal const float OpacidadeConteudo = .5f, DuracaoRelativaOpacidade = .85f;
+    internal const float OpacidadeConteudo = .72f, DuracaoRelativaOpacidade = .85f;
     internal const float RecuoMaximo = .025f, RecuoBordas = 1.5f;
     internal const float AmpliacaoMaxima = .0125f, AmpliacaoBordas = 1f;
     // Reserva de espaço do modelo da faixa, independente da escala animada.
     internal const float PicoMaximo = .045f, PicoBordas = 4f;
-    internal const float EscalaMenuX = .978f, EscalaMenuY = .965f, OpacidadeMenu = .42f;
-    internal const float AlturaMenu = -6, OpacidadeDestino = .40f;
+    internal const float OpacidadeMenu = .72f, OpacidadeDestino = .40f;
     internal const float CurvaX1 = .22f, CurvaY1 = .08f, CurvaX2 = .24f, CurvaY2 = 1;
 }

@@ -40,7 +40,8 @@ public sealed partial class MainWindow
                 p95 = intervalos[(int)((intervalos.Length-1)*.95)], maior = intervalos[^1],
                 acima33 = intervalos.Count(t => t > 33.4) });
         }
-        var menu = new MenuFlyout();
+        // Uma janela de ensaio fora da tela não deve abrir o menu no monitor do usuário.
+        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true };
         foreach (var nome in new[] { "Abrir", "Duplicar", "Renomear", "Copiar caminho", "Excluir", "Propriedades" })
             menu.Items.Add(new MenuFlyoutItem { Text = nome });
         var botao = TrilhoModulos.Botao(Modulo.Relatorios)!;

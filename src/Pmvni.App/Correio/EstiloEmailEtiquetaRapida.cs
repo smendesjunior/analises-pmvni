@@ -77,7 +77,7 @@ public sealed partial class EstiloEmailEtiquetaRapida : Button
     {
         var visivel = apontada || FocusState != FocusState.Unfocused || linha?.FocusState == FocusState.Keyboard;
         if (visivel && Opacity == 0 && Content is FrameworkElement glifo)
-            Movimento.Revelar(glifo, 6, 0, Ritmo.Faixa, .4f);
+            Movimento.Revelar(glifo, ms: Ritmo.Fundo);
         IsHitTestVisible = visivel;
         Opacity = visivel ? 1 : 0;
     }

@@ -47,8 +47,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 #mapa #cartaoLugares .fecharLugar{font-size:21px;line-height:26px;width:28px;min-height:28px;text-align:center;padding:0}
 #mapa #lugarAtual .acaoLugar{font-weight:600;padding:5px 10px;border:1px solid var(--borda2);min-height:var(--pmvni-altura,32px);max-width:100%;text-align:center}
 #lugarAtual>.acaoLugar{margin-top:12px}
-#mapa #lugarAtual>.acaoLugar:first-of-type{color:light-dark(white,#102818);background:var(--acento);border-color:transparent;margin-right:8px}
-#mapa #lugarAtual>.acaoLugar:first-of-type:hover{background:light-dark(#166539,#ace6c4)}
+#mapa #lugarAtual>.acaoLugar:first-of-type{color:white;background:var(--pmvni-acao,#187246);border-color:var(--pmvni-acao-borda,#14653d);margin-right:8px}
+#mapa #lugarAtual>.acaoLugar:first-of-type:enabled:hover{background:var(--pmvni-acao-sobre,#105e39);border-color:transparent}
+#mapa #lugarAtual>.acaoLugar:first-of-type:enabled:active{background:var(--pmvni-acao-pressionada,#0d4c30)}
 #lugarAtual details{border-top:1px solid var(--borda);margin-top:12px;padding-top:8px}
 #lugarAtual summary{cursor:pointer;color:var(--acento);font-weight:600;padding:4px 0}
 #lugarAtual p{margin:5px 0 0;color:var(--texto2)}
@@ -57,7 +58,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 #painelLugares label{display:flex;align-items:center;gap:8px;margin:10px 0 12px;cursor:pointer}
 #mostrarLugares{margin:0;width:16px;height:16px;flex:none}
 #listaLugares{margin-top:7px;border-top:1px solid var(--borda)}
-#listaLugares button{width:100%;display:flex;align-items:center;gap:10px;padding:8px 4px;--pmvni-escala-sobre:1}
+#listaLugares button{width:100%;display:flex;align-items:center;gap:10px;padding:8px 4px}
 #listaLugares button div{font-weight:600;min-width:0}
 #listaLugares button span{min-width:26px;text-align:center;color:white;line-height:26px;border-radius:50%;font-family:"Segoe UI Symbol"}
 #listaLugares small,.subLugar,#totalLugares{display:block;color:var(--texto2);margin-top:2px;font-size:12px;font-weight:400}

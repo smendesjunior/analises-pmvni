@@ -39,7 +39,7 @@ public sealed partial class PaginaCorreio
             // houver um cartão para mostrar, uma única vez por conversa.
             Historico.ContainerContentChanging += AoMostrarHistorico;
         });
-        AoMostrar(Nenhuma, () => { AtualizarInicioEmail(); Movimento.Revelar(Nenhuma, 0, 11, Ritmo.Expandir, .52f); });
+        AoMostrar(Nenhuma, () => { AtualizarInicioEmail(); Movimento.Revelar(Nenhuma); });
         AoMostrar(Paineis, AtualizarInicioEmail);
         Observar(Progresso, VisibilityProperty, AtualizarInicioEmail);
         Observar(ListaVazia, TextBlock.TextProperty, AtualizarInicioEmail);
@@ -72,7 +72,7 @@ public sealed partial class PaginaCorreio
         efeitos.Clear();
     }
 
-    void ApresentarCabecalho() => Movimento.Revelar(CabConversa, 8, 0, inicial: .66f);
+    void ApresentarCabecalho() => Movimento.Revelar(CabConversa);
 
     void AoEscolherPasta(object sender, ItemClickEventArgs args)
     {
@@ -85,7 +85,7 @@ public sealed partial class PaginaCorreio
     {
         Lista.ContainerContentChanging -= AoMostrarLista;
         if (!Movimento.Permitido) return;
-        Movimento.Revelar(PastaAtual, -7, 0, inicial: .58f);
+        Movimento.Revelar(PastaAtual);
         if (Lista.Items.Count == 0) Lista.ContainerContentChanging += AoMostrarLista;
     }
 
@@ -93,14 +93,14 @@ public sealed partial class PaginaCorreio
     {
         if (args.InRecycleQueue || args.Item is not LinhaMensagemEmail) return;
         Lista.ContainerContentChanging -= AoMostrarLista;
-        Movimento.Revelar(Lista, 0, 13, Ritmo.Expandir, .45f);
+        Movimento.Revelar(Lista);
     }
 
     void AoMostrarHistorico(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue || args.Item is not CartaoVisual) return;
         Historico.ContainerContentChanging -= AoMostrarHistorico;
-        Movimento.Revelar(Historico, 16, 0, Ritmo.Colecao, .38f);
+        Movimento.Revelar(Historico);
     }
 
     void AoSelecionarNoInicio(object sender, SelectionChangedEventArgs args)
@@ -150,6 +150,6 @@ public sealed partial class PaginaCorreio
         // A barra passa de botão para editor. Não acompanhe cada linha digitada.
         if (args.NewSize.Height > 0 && (args.PreviousSize.Height == 0 ||
             (args.NewSize.Height > 64) != (args.PreviousSize.Height > 64)))
-            Movimento.Revelar(RodapeResposta, 0, args.NewSize.Height > 64 ? 18 : 8, Ritmo.Expandir, .52f);
+            Movimento.Revelar(RodapeResposta);
     }
 }

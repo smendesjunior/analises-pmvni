@@ -57,7 +57,7 @@ aside:has(#thumbs[hidden]){display:none}
 /* O último botão acompanha os cantos inferiores. Reserve também os 10 px da alça. */
 aside{--recuo-miniaturas:max(10px,calc(var(--pmvni-raio-painel,26px) - var(--pmvni-raio-item-menu,14px) - 1px));position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px var(--recuo-miniaturas) var(--recuo-miniaturas)}
 #thumbTitle{margin:0 max(0px,calc(16px - var(--recuo-miniaturas)));font-size:clamp(13px,3.5vw,16px);font-weight:600;line-height:1.25;overflow-wrap:anywhere}
-#thumbs{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;--pmvni-escala-sobre:1}
+#thumbs{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
 #thumbs button:focus-visible,#scroll:focus-visible,#stage:focus-visible{outline-offset:-3px}
 #thumbGrip{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
 #thumbGrip::after{content:"";justify-self:end;margin-right:2px;width:3px;height:46px;max-height:70%;border-radius:3px;background:color-mix(in srgb,CanvasText 50%,transparent)}

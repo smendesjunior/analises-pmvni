@@ -776,8 +776,6 @@
       color: var(--suave);
     }
     .popup button {
-      /* A escala global dos botões invade o item vizinho nas listas. */
-      scale: none;
       transition-property: background-color;
       font: inherit;
       color: inherit;
@@ -836,11 +834,10 @@
       }
     }
     @media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-      /* O motor já anima os botões. Uma segunda escala deslocaria o contorno e a âncora do menu. */
       header select,
       header input,
       header label {
-        transition-property: background-color, border-color, color, box-shadow;
+        transition-property: background-color, border-color, color;
         transition-duration: var(--pmvni-sobre, 140ms);
         transition-timing-function: var(--pmvni-curva, ease);
       }
@@ -853,9 +850,6 @@
       #busca:not([hidden]),
       dialog[open] {
         animation: entraMenu var(--pmvni-revelar, 155ms) var(--pmvni-curva, cubic-bezier(0.22, 0.08, 0.24, 1));
-      }
-      header {
-        transition: box-shadow var(--pmvni-soltar, 0.2s) var(--pmvni-curva, ease);
       }
     }
     .cores {
@@ -1229,7 +1223,6 @@
       font-weight: 600;
     }
     #navegacao button {
-      --pmvni-escala-sobre: 1;
       min-height: 28px;
       display: block;
       width: 100%;

@@ -53,8 +53,8 @@ public sealed partial class CartaoEmail : UserControl
         PrepararRodape();
         pagina.Expandir(Visual, !Visual.Expandido);
         Atualizar();
-        Movimento.Revelar(Texto, 0, Visual.Expandido ? -8 : 6, inicial: .45f);
-        if (Visual.Expandido) Movimento.Revelar(Anexos, 12, 0, Ritmo.Expandir, .4f);
+        Movimento.Revelar(Texto);
+        if (Visual.Expandido) Movimento.Revelar(Anexos);
     }
 
     void AbrirOpcoes(object sender, RoutedEventArgs e) => pagina?.MenuMensagem(Opcoes, Visual.Cartao);
@@ -168,7 +168,7 @@ public sealed partial class CartaoEmail : UserControl
                 Etiquetas.Children.Add(PaginaCorreio.Legenda(edicao.Rotulo, true));
             if (m.Assunto.Length > 0 && !MesmoAssunto(m.Assunto, pagina.AssuntoAtual))
                 Etiquetas.Children.Add(PaginaCorreio.Legenda(m.Assunto, true));
-            if (alterouMarcas) Movimento.Revelar(Etiquetas, 0, -6);
+            if (alterouMarcas) Movimento.Revelar(Etiquetas);
         }
         Etiquetas.Visibility = Etiquetas.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         string acao = Visual.Expandido ? "Recolher" : "Expandir";
@@ -293,9 +293,9 @@ public sealed partial class CartaoEmail : UserControl
                 ExibirTexto("Mensagem sem texto. Consulte o original ou a assinatura digital no menu.", aviso: true);
             else ExibirTexto(principal);
             if (previa != Texto.Text)
-                Movimento.Revelar(Texto, 0, 6, inicial: .55f);
+                Movimento.Revelar(Texto);
             if (Complementos.Children.Count != 0)
-                Movimento.Revelar(Complementos, 0, 8, inicial: .45f);
+                Movimento.Revelar(Complementos);
             corpoCarregado = true;
         }
         catch (Exception) when (ct.IsCancellationRequested) { }

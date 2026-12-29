@@ -23,7 +23,7 @@ public sealed partial class CartaoEmail
         RotuloResponder.Visibility = args.NewSize.Width < 420 ? Visibility.Collapsed : Visibility.Visible;
         if (Stopwatch.GetTimestamp() >= reposicionarAte) return;
         reposicionarAte = 0;
-        float y = (float)Math.Clamp(args.PreviousSize.Height - args.NewSize.Height, -18, 18);
-        if (Math.Abs(y) > 1) Movimento.Revelar(RodapeCartao, 0, y, Ritmo.Expandir, .44f);
+        if (Math.Abs(args.PreviousSize.Height - args.NewSize.Height) > 1)
+            Movimento.Revelar(RodapeCartao);
     }
 }

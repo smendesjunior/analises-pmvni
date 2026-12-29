@@ -150,11 +150,12 @@
     exigencia: "Nova exigência", selTudo: "Selecionar tudo", zoom100: "Tamanho real"
   };
 
-  function dica(b) {
+  function dica(b, tituloSalvo) {
     const d = b.dataset;
-    const texto = (b.querySelector("span + kbd") ? b.firstElementChild : b).innerText.trim().replace(/\s+/g, " ").replace(/ ▾$/, "");
+    const conteudo = b.querySelector("span + kbd") ? b.firstElementChild : b;
+    const texto = (conteudo.innerText ?? conteudo.textContent).trim().replace(/\s+/g, " ").replace(/ ▾$/, "");
     const rotulo = b.getAttribute("aria-label");
-    const titulo = b.title.trim();
+    const titulo = (b.getAttribute("title") || tituloSalvo || "").trim();
     const nome = rotulo || texto || titulo;
     const obter = chave => Object.hasOwn(descricoes, chave) ? descricoes[chave] : null;
     if (b.matches(".pmvni-marca-excl")) return [texto, "Mostra o item retirado do relatório para que você possa revisá-lo."];
@@ -238,12 +239,9 @@
     if (!alvo) return;
     clearTimeout(espera);
     espera = null;
-    if (!alvo.title) {
-      if (tituloAnterior === null) alvo.removeAttribute("title");
-      else alvo.title = tituloAnterior;
-    }
+    if (tituloAnterior && !alvo.getAttribute("title")) alvo.setAttribute("title", tituloAnterior);
     tamanho.disconnect();
-    balao.remove();
+    balao?.remove();
     alvo = null;
   }
 
@@ -253,18 +251,14 @@
     // A folha já exibe explicações e atalhos. Um balão no item em foco cobre
     // o próximo comando e pode repetir a descrição inteira como título.
     if (b.matches('.popup [role="menuitem"], [data-pop][aria-expanded="true"]')) return;
-    const [nome, descricao] = dica(b);
-    if (!nome) return;
-    if (!balao) criar();
     alvo = b;
     tituloAnterior = b.getAttribute("title");
-    // Evita a segunda dica nativa, mantendo o nome acessível dos botões sem texto.
-    if (!b.hasAttribute("aria-label") && !b.textContent.trim()) b.setAttribute("aria-label", nome);
-    b.setAttribute("aria-description", descricao);
-    b.title = "";
-    balao.firstChild.textContent = nome;
-    balao.lastChild.textContent = descricao;
-    tamanho.observe(b);
+    // Impeça a dica nativa imediatamente, preservando o nome dos botões sem texto.
+    // Ao cruzar uma faixa não leia innerText nem observe o layout de cada comando.
+    if (tituloAnterior) {
+      if (!b.hasAttribute("aria-label") && !b.textContent.trim()) b.setAttribute("aria-label", tituloAnterior);
+      b.setAttribute("title", "");
+    }
     if (aguardar) espera = setTimeout(() => abrir(b), 450);
     else abrir(b);
   }
@@ -273,6 +267,13 @@
     if (b !== alvo) return;
     espera = null;
     if (!visivel(b)) return fechar();
+    const [nome, descricao] = dica(b, tituloAnterior);
+    if (!nome) return fechar();
+    if (!balao) criar();
+    b.setAttribute("aria-description", descricao);
+    balao.firstChild.textContent = nome;
+    balao.lastChild.textContent = descricao;
+    tamanho.observe(b);
     balao.style.maxWidth = "";
     (b.closest("dialog[open]") || document.body).append(balao);
     balao.showPopover?.();

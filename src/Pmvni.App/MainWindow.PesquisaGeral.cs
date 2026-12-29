@@ -177,8 +177,17 @@ public sealed partial class MainWindow
 
     static void Realcar(Grid linha, bool sim)
     {
-        if (linha.FindName("Realce") is UIElement r) r.Opacity = sim ? 1 : 0;
+        if (linha.FindName("Realce") is UIElement r) AplicarRealceGeral(r, sim ? 1 : 0);
         if (linha.FindName("Marca") is UIElement m) m.Opacity = sim ? 1 : 0;
+    }
+
+    static void AplicarRealceGeral(UIElement realce, double opacidade)
+    {
+        if (realce.Opacity == opacidade) return;
+        realce.OpacityTransition = Movimento.Permitido
+            ? realce.OpacityTransition ?? new ScalarTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) }
+            : null;
+        realce.Opacity = opacidade;
     }
 
     /// <summary>O Narrador lê o resultado escolhido com as setas e a contagem quando a lista muda (o foco fica na caixa).</summary>
@@ -460,14 +469,15 @@ public sealed partial class MainWindow
         linha.PointerPressed += (_, e) => { SelecionarGeral(indice, anunciar: false); pressionandoLinhaGeral = true; e.Handled = true; };
         // O teclado também recebe um contorno completo para distinguir a seleção do ponteiro.
         var realce = (Border)linha.FindName("Realce");
-        if (Movimento.Permitido) realce.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) };
         const double RealceDoMouse = .6;
-        linha.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) realce.Opacity = RealceDoMouse; };
-        linha.PointerExited += (_, _) =>
+        linha.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) AplicarRealceGeral(realce, RealceDoMouse); };
+        void LimparRealceDoMouse(object sender, PointerRoutedEventArgs e)
         {
             pressionandoLinhaGeral = false;
-            if (realce.Opacity == RealceDoMouse) realce.Opacity = 0;
-        };
+            if (realce.Opacity == RealceDoMouse) AplicarRealceGeral(realce, 0);
+        }
+        linha.PointerExited += LimparRealceDoMouse;
+        linha.PointerCanceled += LimparRealceDoMouse;
         linha.PointerCaptureLost += (_, _) => pressionandoLinhaGeral = false;
         linha.PointerReleased += (_, e) =>
         {

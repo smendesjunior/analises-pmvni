@@ -675,7 +675,7 @@ public sealed partial class MainWindow
                 if (!Movimento.AplicarEscalaBotao(comando, pressionado, sobre))
                     throw new InvalidOperationException($"Não animou {id} em {nome} ({largura} x {altura}).");
                 var escala = Movimento.EscalaDestino(comando);
-                if ((pressionado ? escala >= 1 : sobre && compacto
+                if ((pressionado && compacto ? escala >= 1 : sobre && compacto
                         ? escala <= 1 || escala > 1 + Ritmo.AmpliacaoMaxima || (escala - 1) * largura > Ritmo.AmpliacaoBordas + .01
                         : escala != 1)
                     || largura != comando.ActualWidth || altura != comando.ActualHeight)

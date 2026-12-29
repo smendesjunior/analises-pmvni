@@ -823,6 +823,7 @@
     </Setter>
   </Style>
   <Style x:Key="PmvniFaixaMenuPrimarioStyle" TargetType="DropDownButton" BasedOn="{StaticResource PmvniBaseDropDownButton}">
+    <Setter Property="Template" Value="{StaticResource PmvniModeloMenuDestaque}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource AccentButtonBackground}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentButtonForeground}"/>

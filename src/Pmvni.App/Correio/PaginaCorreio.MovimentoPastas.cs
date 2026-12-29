@@ -38,7 +38,8 @@ public sealed partial class PaginaCorreio
             : fundo != pastaSobPonteiro ? "PmvniTrilhoFundoInativoStyle"
             : fundo.DataContext == Pastas.SelectedItem ? "PmvniTrilhoFundoSelecionadoSobreStyle"
             : "PmvniTrilhoFundoSobreStyle";
-        fundo.Style = (Style)Application.Current.Resources[estilo];
+        var proximo = (Style)Application.Current.Resources[estilo];
+        if (fundo.Style != proximo) fundo.Style = proximo;
     }
 
     void PressionarPasta(object sender, PointerRoutedEventArgs e)
@@ -72,9 +73,11 @@ public sealed partial class PaginaCorreio
     {
         if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
             sender is not Grid { Children: [Border fundo] }) return;
+        if (pastaSobPonteiro == fundo) return;
+        var anterior = pastaSobPonteiro;
         pastaSobPonteiro = fundo;
+        if (anterior != null) AtualizarFundoDaPasta(anterior);
         AtualizarFundoDaPasta(fundo);
-        Movimento.SaltoLateral(fundo, true);
     }
 
     void DeixarPasta(object sender, PointerRoutedEventArgs e)
@@ -82,9 +85,9 @@ public sealed partial class PaginaCorreio
         AoSoltarPasta(sender, e);
         if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
             sender is not Grid { Children: [Border fundo] }) return;
-        if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
+        if (pastaSobPonteiro != fundo) return;
+        pastaSobPonteiro = null;
         AtualizarFundoDaPasta(fundo);
-        Movimento.SaltoLateral(fundo, false);
     }
 
     void DescarregarPasta(object sender, RoutedEventArgs e)
@@ -98,7 +101,6 @@ public sealed partial class PaginaCorreio
         if (pastaPressionada == fundo) pastaPressionada = null;
         if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
         AtualizarFundoDaPasta(fundo);
-        Movimento.RestaurarSalto(fundo);
     }
 
     void ObservarSelecaoDasPastas()
@@ -180,14 +182,13 @@ public sealed partial class PaginaCorreio
         var grupo = grupoEmAbertura;
         grupoEmAbertura = null;
         if (grupo == null || !Movimento.Permitido || Pastas.ContainerFromItem(grupo) is not ListViewItem linha) return;
-        Movimento.Aba(linha, grupo.Recolhida ? -1 : 1);
         if (grupo.Recolhida) return;
         // Anime somente os filhos já visíveis, mesmo em contas com milhares de etiquetas.
         for (int i = Pastas.IndexFromContainer(linha) + 1; i > 0 && i < Pastas.Items.Count; i++)
         {
             if (Pastas.ContainerFromIndex(i) is not ListViewItem { Content: LinhaPastaEmail { Cabecalho: false } } filho ||
                 filho.TransformToVisual(Pastas).TransformPoint(default).Y >= Pastas.ActualHeight) break;
-            Movimento.Revelar(filho, -6, 0, Ritmo.Lateral, .5f);
+            Movimento.Revelar(filho);
         }
     }
 
@@ -202,7 +203,7 @@ public sealed partial class PaginaCorreio
             DestaqueDaPasta.Visibility = Visibility.Collapsed;
             return;
         }
-        // Use o alvo fixo como origem. O salto da pílula não desloca a seleção.
+        // A seleção desliza atrás do texto fixo. A pílula só muda de cor.
         var posicao = grade.TransformToVisual(CamadaDasPastas).TransformPoint(default);
         var destino = new Vector3((float)(posicao.X + fundo.Margin.Left), (float)(posicao.Y + grade.BorderThickness.Top + fundo.Margin.Top), 0);
         if (destino.Y >= altura || destino.Y + fundo.ActualHeight <= 0)

@@ -71,20 +71,43 @@ public sealed class BarraDePastasTestes
         var pagina = Pagina();
         XElement Recurso(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(X + "Key") == nome);
         var pastas = pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Pastas");
+        var recursosPastas = pastas.Elements().Single(e => e.Name.LocalName == "ListView.Resources");
         var fundo = pastas.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "FundoDaPasta");
         var alvo = fundo.Parent!;
         Assert.NotNull(alvo.Attribute("PointerPressed"));
         Assert.Equal("{Binding Divisoria}", (string?)alvo.Attribute("BorderThickness"));
         foreach (var estado in new[] { "Pressed", "SelectedPressed", "SelectedPointerOver", "Selected", "PointerOver" })
         {
-            var pincel = Recurso("ListViewItemBackground" + estado);
-            Assert.Contains(pastas, pincel.Ancestors());
+            var pincel = recursosPastas.Elements().Single(e => (string?)e.Attribute(X + "Key") == "ListViewItemBackground" + estado);
             Assert.Equal("Transparent", (string?)pincel.Attribute("Color"));
         }
         Assert.Equal("36", Recurso("AlturaBotaoPasta").Value);
         Assert.Equal("{StaticResource AlturaBotaoPasta}", (string?)fundo.Elements().Single().Attribute("MinHeight"));
         Assert.Equal("40", (string?)Recurso("LinhaPasta").Elements()
             .Single(e => (string?)e.Attribute("Property") == "MinHeight").Attribute("Value"));
+    }
+
+    [Fact]
+    public void RealceDaMensagemFicaRestritoAListaComCorSuaveNosDoisTemas()
+    {
+        var lista = Pagina().Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Lista");
+        var temas = lista.Elements().Single(e => e.Name.LocalName == "ListView.Resources")
+            .Descendants().Single(e => e.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
+        foreach (var tema in new[] { "Light", "Dark" })
+        {
+            var paleta = temas.Elements().Single(e => (string?)e.Attribute(X + "Key") == tema);
+            int Alfa(string estado)
+            {
+                var pincel = paleta.Elements().Single(e => (string?)e.Attribute(X + "Key") == "ListViewItemBackground" + estado);
+                var cor = pincel.Attribute("Color")!.Value;
+                Assert.Matches("^#[0-9A-F]{8}$", cor);
+                return Convert.ToInt32(cor.Substring(1, 2), 16);
+            }
+            var sobre = Alfa("PointerOver");
+            Assert.InRange(sobre, 1, 25);
+            Assert.InRange(Alfa("SelectedPointerOver"), sobre + 1, 45);
+        }
+        Assert.DoesNotContain(temas.Elements(), t => (string?)t.Attribute(X + "Key") == "HighContrast");
     }
 
     [Fact]

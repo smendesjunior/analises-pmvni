@@ -93,6 +93,9 @@ test("Balões nas interfaces internas do Editor", { skip: !chromium && "Requer P
       document.body.addEventListener("click", e => document.body.dataset.clique = e.target.textContent);
     });
     const [um, dois] = await pagina.locator("button").all();
+    await um.evaluate(b => Object.defineProperty(b, "innerText", {
+      get() { window.leituras = (window.leituras || 0) + 1; return this.textContent; }
+    }));
     const dica = pagina.getByRole("tooltip");
     await pagina.clock.install({time: new Date("2026-01-01T00:00:00Z")});
     await pagina.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
@@ -103,6 +106,8 @@ test("Balões nas interfaces internas do Editor", { skip: !chromium && "Requer P
     await um.hover();
     await avancar(449);
     await dois.hover();
+    assert.equal(await pagina.evaluate(() => window.leituras || 0), 0);
+    assert.equal(await um.getAttribute("aria-description"), null);
     await avancar(449);
     await avancar(1, 1);
     assert.equal(await dica.locator("strong").textContent(), "Segundo");
@@ -113,6 +118,7 @@ test("Balões nas interfaces internas do Editor", { skip: !chromium && "Requer P
     await avancar(500);
     await um.hover();
     await avancar(450, 1);
+    assert.equal(await pagina.evaluate(() => window.leituras), 1);
     const caixa = await dica.boundingBox();
     const x = caixa.x + caixa.width / 2, y = caixa.y + caixa.height / 2;
     await dois.evaluate((b, {x, y}) => {
@@ -159,4 +165,43 @@ test("Balões nas interfaces internas do Editor", { skip: !chromium && "Requer P
     assert.equal(await pagina.getByRole("tooltip").count(), 0);
   });
   assert.deepEqual(erros, []);
+});
+
+test("Motor Web mantém a área do botão e devolve apenas o glifo ao repouso", { skip: !chromium && "Requer Playwright e Edge" }, async t => {
+  const motor = readFileSync(path.join(pasta, "../Interface/MotorInterface.cs"), "utf8");
+  const css = motor.match(/if \(Movimento\.Permitido\)\s*css \+= """([\s\S]*?)""";/)[1];
+  const navegador = await chromium.launch({channel:"msedge", headless:true});
+  t.after(() => navegador.close());
+  const p = await navegador.newPage({reducedMotion:"no-preference", forcedColors:"none"});
+  await p.setContent(`<style>
+    :root{--pmvni-sobre:135ms;--pmvni-pressionar:90ms;--pmvni-soltar:165ms;--pmvni-curva:ease}
+    button{width:240px;height:36px;padding:0;border:0} svg{width:16px;height:16px}
+    ${css}</style>
+    <button id="b"><svg></svg>Comando</button>
+    <div id="mesa"><button id="folha"><svg></svg>Documento</button></div>`);
+  const botao = p.locator("#b");
+  const caixa = await botao.boundingBox();
+  const medir = () => botao.evaluate((b, caixa) => {
+    const icone = b.firstChild;
+    for (const a of icone.getAnimations()) a.finish();
+    const borda = document.elementFromPoint(caixa.x + 1, caixa.y + 18);
+    return [getComputedStyle(b).scale, getComputedStyle(icone).scale, b.contains(borda)];
+  }, caixa);
+  await p.mouse.move(caixa.x + 1, caixa.y + 18);
+  assert.deepEqual(await medir(), ["none", "1.04", true]);
+  await p.mouse.down();
+  assert.deepEqual(await medir(), ["none", "0.94", true]);
+  assert.deepEqual(await botao.boundingBox(), caixa);
+  await p.mouse.up();
+  assert.deepEqual(await medir(), ["none", "1.04", true]);
+  await p.mouse.move(500, 50);
+  assert.deepEqual(await medir(), ["none", "1", true]);
+  await p.locator("#folha").hover();
+  assert.equal(await p.locator("#folha svg").evaluate(el=>getComputedStyle(el).scale), "none");
+  for (const media of [{reducedMotion:"reduce"}, {reducedMotion:"no-preference",forcedColors:"active"}]) {
+    await p.emulateMedia(media);
+    await botao.hover();
+    assert.deepEqual(await medir(), ["none", "none", true]);
+    assert.equal(await botao.evaluate(b=>b.getAnimations({subtree:true}).length), 0);
+  }
 });

@@ -26,8 +26,8 @@ public static partial class Movimento
     {
         public readonly CompositionEasingFunction Curva = c.CreateCubicBezierEasingFunction(
             new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
-        public Vector3KeyFrameAnimation? ZoomMenu;
         public ScalarKeyFrameAnimation? OpacidadeMenu;
+        public ScalarKeyFrameAnimation? OpacidadeConteudo;
         public readonly Dictionary<(float Destino, int Ms), Vector3KeyFrameAnimation> Botoes = [];
         public readonly Dictionary<(float X, float Y, int Ms), Vector3KeyFrameAnimation> Entradas = [];
     }
@@ -61,21 +61,12 @@ public static partial class Movimento
     {
         var alvo = (FrameworkElement)sender;
         alvo.Loaded -= AnimarMenu;
-        // Loaded pode se repetir na mesma abertura. Reserve os três efeitos juntos.
-        if (!PodeEntrar(alvo, Ritmo.Menu)) return;
+        // O flyout já posiciona o painel. Uma única transição de opacidade
+        // mantém o texto nítido e o acrílico alinhado ao abrir um submenu.
+        if (!PodeEntrar(alvo, Ritmo.Revelar)) return;
         var c = CompositionTarget.GetCompositorForCurrentThread();
         var roteiros = RoteirosDe(c);
         var curva = roteiros.Curva;
-        alvo.CenterPoint = new Vector3(alvo.ActualSize.X / 2, 0, 0);
-        if (roteiros.ZoomMenu is not { } zoom)
-        {
-            zoom = c.CreateVector3KeyFrameAnimation();
-            zoom.Target = nameof(UIElement.Scale);
-            zoom.InsertKeyFrame(0, new Vector3(Ritmo.EscalaMenuX, Ritmo.EscalaMenuY, 1));
-            zoom.InsertKeyFrame(1, Vector3.One, curva);
-            zoom.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
-            roteiros.ZoomMenu = zoom;
-        }
         var aparecer = alvo.Opacity == 1 ? roteiros.OpacidadeMenu : null;
         if (aparecer is null)
         {
@@ -86,9 +77,7 @@ public static partial class Movimento
             aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
             if (alvo.Opacity == 1) roteiros.OpacidadeMenu = aparecer;
         }
-        alvo.StartAnimation(zoom);
         alvo.StartAnimation(aparecer);
-        Deslocar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu, c, curva);
     }
 
     // O estado nativo realça o fundo. Deslocar toda a linha a cada entrada também
@@ -120,7 +109,14 @@ public static partial class Movimento
         public bool MouseSobre;
         public float Destino = 1;
     }
-    static readonly ConditionalWeakTable<FrameworkElement, EstadoEscala> Escalas = new();
+    [ThreadStatic] static ConditionalWeakTable<FrameworkElement, EstadoEscala>? escalas;
+    static ConditionalWeakTable<FrameworkElement, EstadoEscala> Escalas => escalas ??= new();
+
+    static void InterromperEscalas()
+    {
+        if (escalas is null) return;
+        foreach (var item in escalas) RestaurarEscala(item.Key);
+    }
 
     static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
         "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
@@ -151,11 +147,13 @@ public static partial class Movimento
         {
             botao.PointerEntered += ApontarBotao;
             botao.PointerExited += SairBotao;
+            botao.PointerCanceled += SairBotao;
         }
         else
         {
             botao.PointerEntered -= ApontarBotao;
             botao.PointerExited -= SairBotao;
+            botao.PointerCanceled -= SairBotao;
             RestaurarEscala(botao);
         }
     }
@@ -210,8 +208,7 @@ public static partial class Movimento
 
     static void RedimensionarBotao(object sender, SizeChangedEventArgs e)
     {
-        if (sender is ButtonBase botao && Escalas.TryGetValue(botao, out var estado) &&
-            (estado.MouseSobre || botao.IsPressed))
+        if (sender is ButtonBase botao && Escalas.TryGetValue(botao, out var estado))
         {
             // O trilho pode expandir sob o ponteiro. Não estique a nova largura
             // com a escala que havia sido calculada para o ícone recolhido.
@@ -243,19 +240,6 @@ public static partial class Movimento
         AplicarEscalaBotao(botao, botao.IsPressed, mouse && botao.IsPointerOver);
     }
 
-    internal static bool AplicarEscalaBotao(ButtonBase botao, bool pressionado, bool sobre)
-        => AplicarEscala(botao, pressionado, sobre);
-
-    // Nas pastas do correio a linha externa permanece fixa para receber o ponteiro.
-    // A pílula interna compartilha a mesma curva e os limites dos botões.
-    internal static void SaltoLateral(FrameworkElement alvo, bool sobre)
-    {
-        if (Permitido) AplicarEscala(alvo, false, sobre);
-        else RestaurarSalto(alvo);
-    }
-
-    internal static void RestaurarSalto(FrameworkElement alvo) => RestaurarEscala(alvo);
-
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
@@ -267,19 +251,25 @@ public static partial class Movimento
         _ => tamanho.X <= tamanho.Y * 1.5f,
     };
 
-    internal static bool AplicarEscala(FrameworkElement elemento, bool pressionado, bool sobre)
+    internal static bool AplicarEscalaBotao(ButtonBase elemento, bool pressionado, bool sobre)
     {
         try
         {
-            var raiz = elemento is ButtonBase ? RaizDoModelo(elemento) : elemento;
+            var raiz = RaizDoModelo(elemento);
             if (raiz is not { IsLoaded: true, ActualSize: { X: > 0, Y: > 0 } tamanho } ||
                 raiz.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
             {
                 RestaurarEscala(elemento);
                 return false;
             }
-            var ampliar = sobre && (elemento is not ButtonBase b ||
-                (GetAmpliarAoApontar(b) && IconeCompacto(b, tamanho)));
+            // Ao expandir o trilho sob o mouse, desfaça a escala do ícone
+            // antes de desenhar o rótulo, inclusive durante a pressão.
+            if (!IconeCompacto(elemento, tamanho))
+            {
+                RestaurarEscala(elemento);
+                return true;
+            }
+            var ampliar = sobre && GetAmpliarAoApontar(elemento);
             if (!Escalas.TryGetValue(elemento, out var estado) || estado.Raiz != raiz)
             {
                 if (estado is not null) RestaurarEscala(elemento);
@@ -288,12 +278,9 @@ public static partial class Movimento
                 Escalas.Add(elemento, estado);
                 // Não tratar o layout e a desmontagem de todos os botões da página
                 // quando só o botão sob o ponteiro tem uma escala a restaurar.
-                if (elemento is ButtonBase botao)
-                {
-                    botao.SizeChanged += RedimensionarBotao;
-                    botao.IsEnabledChanged += HabilitarBotao;
-                    botao.Unloaded += DescarregarBotao;
-                }
+                elemento.SizeChanged += RedimensionarBotao;
+                elemento.IsEnabledChanged += HabilitarBotao;
+                elemento.Unloaded += DescarregarBotao;
             }
             estado.MouseSobre = sobre;
             // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
@@ -363,10 +350,10 @@ public static partial class Movimento
         visual.StartAnimation(nameof(Visual.Opacity), entrada);
     }
 
-    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, Ritmo.Faixa);
-    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 5, 0, Ritmo.Aba);
-    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -7 : 7, 0, Ritmo.Lateral);
-    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 4, Ritmo.Painel);
+    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 1, Ritmo.Faixa);
+    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 2, 0, Ritmo.Aba);
+    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -3 : 3, 0, Ritmo.Lateral);
+    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 2, Ritmo.Painel);
 
     // O centro é local à janela. Nem o arraste nem o tamanho da página mudam o ponto de expansão.
     internal static void CentralizarZoom(FrameworkElement alvo) =>
@@ -389,7 +376,7 @@ public static partial class Movimento
             var escala = c.CreateVector3KeyFrameAnimation();
             escala.Target = nameof(Visual.Scale);
             escala.Duration = duracao;
-            var menor = new Vector3(.96f, .96f, 1);
+            var menor = new Vector3(.99f, .99f, 1);
             if (mostrar) escala.InsertKeyFrame(0, menor);
             else escala.InsertExpressionKeyFrame(0, "this.StartingValue");
             escala.InsertKeyFrame(1, mostrar ? Vector3.One : menor, curva);
@@ -415,7 +402,7 @@ public static partial class Movimento
     }
 
     internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, Ritmo.Revelar);
-    internal static void Dica(FrameworkElement alvo) => Revelar(alvo, 0, 0, Ritmo.Dica);
+    internal static void Dica(FrameworkElement alvo) => Revelar(alvo, 0, 0, Ritmo.Dica, Ritmo.OpacidadeMenu);
 
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {
@@ -429,18 +416,26 @@ public static partial class Movimento
 
     // Só o conteúdo recém-apresentado ganha a transição de opacidade.
     // Painéis persistentes e suas sombras continuam apenas se deslocando.
-    internal static void Revelar(FrameworkElement alvo, float x, float y, int ms = Ritmo.Abrir,
+    internal static void Revelar(FrameworkElement alvo, float x = 0, float y = 0, int ms = Ritmo.Revelar,
         float inicial = Ritmo.OpacidadeConteudo)
     {
         if (!PodeEntrar(alvo, ms)) return;
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
-        var curva = Curva(compositor);
+        var roteiros = RoteirosDe(compositor);
+        var curva = roteiros.Curva;
         if (x != 0 || y != 0) Deslocar(alvo, x, y, ms, compositor, curva);
+        var comum = ms == Ritmo.Revelar && inicial == Ritmo.OpacidadeConteudo && alvo.Opacity == 1;
+        if (comum && roteiros.OpacidadeConteudo is { } pronta)
+        {
+            alvo.StartAnimation(pronta);
+            return;
+        }
         var mostrar = compositor.CreateScalarKeyFrameAnimation();
         mostrar.Target = nameof(UIElement.Opacity);
         mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
         mostrar.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
+        if (comum) roteiros.OpacidadeConteudo = mostrar;
         alvo.StartAnimation(mostrar);
     }
 

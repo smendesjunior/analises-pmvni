@@ -145,7 +145,7 @@ public sealed partial class PaginaCorreio
             detalhe.Text = explicacao;
             detalhe.Visibility = Ver(!manual);
             definir.Visibility = Ver(manual);
-            if (mudou) Movimento.Revelar(descricao, 0, 4, Ritmo.Faixa, .45f);
+            if (mudou) Movimento.Revelar(descricao);
             if (mudou && estado.IsLoaded && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
                 FrameworkElementAutomationPeer.CreatePeerForElement(estado)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }

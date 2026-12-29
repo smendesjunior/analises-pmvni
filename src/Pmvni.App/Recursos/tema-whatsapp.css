@@ -234,7 +234,19 @@ body #rxwa-attendant-panel::-webkit-scrollbar-thumb, body #rxwa-shortcut-panel::
 body #rxwa-toast {
   padding: 10px 14px;
   max-width: min(480px,calc(100vw - 16px));
-  transition: opacity 150ms ease-out, transform 180ms cubic-bezier(.22,.08,.24,1);
+}
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html.pmvni-rx button, body :is(#rxwa-toolbar,#rxwa-attendant-panel,#rxwa-shortcut-panel) button {
+    transition-property: background-color,border-color,color;
+    transition-duration: 135ms;
+    transition-timing-function: cubic-bezier(.22,.08,.24,1);
+  }
+  body #rxwa-toast {
+    transition: opacity 150ms ease-out, transform 180ms cubic-bezier(.22,.08,.24,1);
+  }
+  @starting-style {
+    body #rxwa-toast.show { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  }
 }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   body #rxwa-toast, html.pmvni-rx .shortcut-sortable { transition: none; }

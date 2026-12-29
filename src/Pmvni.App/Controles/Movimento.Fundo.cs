@@ -92,6 +92,7 @@ public static partial class Movimento
         {
             if (ativo == animar) return;
             ativo = animar;
+            if (!animar) InterromperEscalas();
             foreach (var alvo in montados) Configurar(alvo, animar);
         }
 

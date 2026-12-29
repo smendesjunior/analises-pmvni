@@ -15,7 +15,7 @@ namespace Pmvni.App;
 /// formato do botão (cantos arredondados) como máscara. Lá a sombra fica numa camada ATRÁS dos controles; aqui ela é o visual filho do
 /// próprio botão (que fica POR CIMA dele), então o brilho passa por uma máscara em anel que começa exatamente na borda do botão: só
 /// aparece do lado de fora e nunca tinge o fundo nem o texto.
-/// Em repouso, um halo discreto; ao passar o mouse, a intensidade do WinStatusBar (0,30 no claro, 0,42 no escuro, desfoque 12);
+/// Em repouso, um halo discreto; ao passar o mouse, a intensidade do WinStatusBar (0,30 no claro, 0,42 no escuro);
 /// pressionado, um pouco menos; desabilitado, nada. Transições só com "Efeitos de animação" do Windows ligados; no Alto Contraste não
 /// há brilho. A cor vem de <c>PmvniBrilho</c> (IconesModulos.xaml: claro, escuro e alto contraste), pelo tema do botão.
 /// Usado pelos estilos dos botões de destaque e pelos controles de seleção.
@@ -83,6 +83,9 @@ public static class Brilho
             mascaraSombra.Stretch = CompositionStretch.Fill;
 
             sombra = c.CreateDropShadow();
+            // A máscara continua fixa. Interpolar só a luz evita refazer o
+            // desfoque do anel a cada quadro durante a passagem pela faixa.
+            sombra.BlurRadius = 10f;
             sombra.Mask = mascaraSombra;
             sombra.Offset = Vector3.Zero;
             fonte = c.CreateSpriteVisual();
@@ -123,7 +126,7 @@ public static class Brilho
             botao.PointerEntered += AoEntrar;
             botao.PointerExited += AoSair;
             botao.PointerCanceled += AoSair;
-            botao.PointerCaptureLost += AoSair;
+            botao.PointerCaptureLost += AoSoltar;
             // O Button marca o PointerPressed/Released como tratados: só chegam aqui com handledEventsToo.
             aoPressionar = AoPressionar;
             aoSoltar = AoSoltar;
@@ -147,7 +150,7 @@ public static class Brilho
             botao.PointerEntered -= AoEntrar;
             botao.PointerExited -= AoSair;
             botao.PointerCanceled -= AoSair;
-            botao.PointerCaptureLost -= AoSair;
+            botao.PointerCaptureLost -= AoSoltar;
             botao.RemoveHandler(UIElement.PointerPressedEvent, aoPressionar);
             botao.RemoveHandler(UIElement.PointerReleasedEvent, aoSoltar);
             ElementCompositionPreview.SetElementChildVisual(botao, null);
@@ -158,7 +161,7 @@ public static class Brilho
         void AoMudarTema(FrameworkElement s, object e) => Aplicar(false);
         void AoMudarHabilitado(object s, DependencyPropertyChangedEventArgs e) { if (!botao.IsEnabled) sobre = pressionado = false; Aplicar(true); }
         void AoMarcar(object s, RoutedEventArgs e) => Aplicar(true);
-        void AoEntrar(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { sobre = true; Aplicar(true); }
+        void AoEntrar(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { if (sobre) return; sobre = true; Aplicar(true); }
         void AoSair(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { if (!sobre && !pressionado) return; sobre = pressionado = false; Aplicar(true); }
         void AoPressionar(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { if (pressionado) return; pressionado = true; Aplicar(true); }
         void AoSoltar(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) { if (!pressionado) return; pressionado = false; Aplicar(true); }
@@ -207,25 +210,26 @@ public static class Brilho
         {
             if (!ligado) return;
             bool escuro = botao.ActualTheme == ElementTheme.Dark;
-            float opacidade, desfoque;
-            if (Acessibilidade.HighContrast || !botao.IsEnabled || botao is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { IsChecked: not true }) { opacidade = 0f; desfoque = 8f; }
-            else if (pressionado) { opacidade = escuro ? 0.30f : 0.22f; desfoque = 9f; }
-            else if (sobre) { opacidade = escuro ? 0.42f : 0.30f; desfoque = 12f; }  // os valores do WinStatusBar
-            else if (GetSomenteAoApontar(botao)) { opacidade = 0f; desfoque = 8f; }
-            else { opacidade = escuro ? 0.22f : 0.15f; desfoque = 8f; }               // repouso: um halo discreto
-            sombra.Color = Cor();
+            float opacidade;
+            if (Acessibilidade.HighContrast || !botao.IsEnabled || botao is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { IsChecked: not true }) opacidade = 0f;
+            else if (pressionado) opacidade = escuro ? 0.30f : 0.22f;
+            else if (sobre) opacidade = escuro ? 0.42f : 0.30f;
+            else if (GetSomenteAoApontar(botao)) opacidade = 0f;
+            else opacidade = escuro ? 0.22f : 0.15f;
+            if (!animar) sombra.Color = Cor();
 
             if (!animar || !botao.IsLoaded || !Movimento.Permitido)
             {
-                sombra.StopAnimation("Opacity"); sombra.StopAnimation("BlurRadius");
-                sombra.Opacity = opacidade; sombra.BlurRadius = desfoque;
+                sombra.StopAnimation("Opacity");
+                sombra.Opacity = opacidade;
                 return;
             }
             var duracao = TimeSpan.FromMilliseconds(sobre || pressionado ? Ritmo.AcenderBrilho : Ritmo.ApagarBrilho);
-            var a = c.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(1f, opacidade); a.Duration = duracao;
-            var b = c.CreateScalarKeyFrameAnimation(); b.InsertKeyFrame(1f, desfoque); b.Duration = duracao;
+            var a = c.CreateScalarKeyFrameAnimation();
+            a.InsertExpressionKeyFrame(0, "this.StartingValue");
+            a.InsertKeyFrame(1f, opacidade);
+            a.Duration = duracao;
             sombra.StartAnimation("Opacity", a);
-            sombra.StartAnimation("BlurRadius", b);
         }
     }
 }

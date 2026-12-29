@@ -358,10 +358,8 @@ public sealed partial class MainWindow
                     var raio = Math.Min(fundoPasta.ActualWidth, fundoPasta.ActualHeight) / 2;
                     if (Math.Abs(fundoPasta.CornerRadius.TopLeft - raio) > .5 || posicaoPasta.X < 2 ||
                         pastas.ActualWidth - posicaoPasta.X - fundoPasta.ActualWidth < 14 ||
-                        !Movimento.AplicarEscala(fundoPasta, false, true) ||
-                        Movimento.EscalaDestino(fundoPasta) <= 1)
+                        !Movimento.GetTransicaoFundo(fundoPasta) || fundoPasta.Scale != System.Numerics.Vector3.One)
                         throw new InvalidOperationException($"Realce da pasta sem espaço ou com cantos deformados ({posicaoPasta.X}, {fundoPasta.ActualWidth} de {pastas.ActualWidth}, raio {fundoPasta.CornerRadius.TopLeft} de {raio}).");
-                    Movimento.RestaurarSalto(fundoPasta);
                     lista.SelectedItem = null;
                     foreach (var indice in new[] { 1, 2, 0 })
                     {
