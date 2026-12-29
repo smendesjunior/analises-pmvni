@@ -25,6 +25,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
     ScrollViewer? rolagem;
     ITextRange? objeto;
     bool agendada;
+    const char ObjetoIncorporado = '\uFFFC';
     // O RichEdit pode restaurar outro cartão ao desfazer a troca de remetente.
     readonly Dictionary<string, Image> cartoes = [];
 
@@ -98,7 +99,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         if (Cartao(objeto) is { } atual) return atual;
         // Após desfazer/refazer, o intervalo TOM pode ter sido recolhido.
         var busca = Documento.GetRange(0, 0);
-        while (busca.FindText("\uFFFC", TextConstants.MaxUnitCount, FindOptions.None) > 0)
+        while (busca.FindText(ObjetoIncorporado.ToString(), TextConstants.MaxUnitCount, FindOptions.None) > 0)
         {
             if (Cartao(busca) is { } encontrado)
             {
@@ -513,14 +514,14 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
                 Realce: realce == padrao.BackgroundColor || realce.A == 0 || !string.IsNullOrEmpty(link)
                     ? null : $"#{realce.R:X2}{realce.G:X2}{realce.B:X2}",
                 Recuo: recuo, Sobrescrito: caractere.Superscript == FormatEffect.On, Subscrito: caractere.Subscript == FormatEffect.On);
-            if (!texto.Contains('\uFFFC'))
+            if (!texto.Contains(ObjetoIncorporado))
                 resultado.Adicionar(formato);
             else
             {
                 int a = 0;
                 for (int i = 0; i < texto.Length; i++)
                 {
-                    if (texto[i] != '\uFFFC') continue;
+                    if (texto[i] != ObjetoIncorporado) continue;
                     if (i != a) resultado.Adicionar(formato with { Texto = texto[a..i] });
                     Documento.GetRange(pos + i, pos + i + 1).GetText(TextGetOptions.UseObjectText, out string alt);
                     if (!alt.StartsWith("cid:", StringComparison.Ordinal) ||
