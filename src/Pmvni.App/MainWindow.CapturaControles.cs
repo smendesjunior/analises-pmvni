@@ -14,6 +14,8 @@ public sealed partial class MainWindow
         var s = sessao!;
         var projeto = s.Revisao.Projeto;
         var log = Path.Combine(pasta, "controles.txt");
+        Task CapturarGrupo(string nome) =>
+            CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, nome + ".png"), R.FundoDaJanelaGrupo);
         void Conferir(bool passou, string acao)
         {
             if (!passou) throw new InvalidOperationException(acao + " — " + InfoMensagemAtual.Message);
@@ -120,7 +122,7 @@ public sealed partial class MainWindow
             ConferirCanto(R.JanelaGrupo, moldura.CornerRadius.BottomRight, R.JanelaGrupoConcluir, inferior: true);
             var cartao = (Border)Linha().Content;
             ConferirCanto(cartao, cartao.CornerRadius.TopRight, Linha().Ia, inferior: false);
-            await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, $"item-{largura}.png"));
+            await CapturarGrupo($"item-{largura}");
             Conferir(R.PropRolagem.ViewportHeight >= 90 && R.PropRolagem.ScrollableWidth < 1 &&
                 Canvas.GetLeft(R.JanelaGrupo) >= 0 && Canvas.GetTop(R.JanelaGrupo) >= 0 &&
                 Canvas.GetTop(R.JanelaGrupo) + R.JanelaGrupo.ActualHeight <= R.AreaCentral.ActualHeight + 1 &&
@@ -286,7 +288,24 @@ public sealed partial class MainWindow
                 ConferirAlvo(caixaLocal, "campo da localização");
                 Conferir(caixaLocal.Focus(FocusState.Pointer), "Foco no campo da localização");
             }
-            await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, id.Replace('/', '-') + ".png"));
+            var nomeGrupo = id.Replace('/', '-');
+            await CapturarGrupo(nomeGrupo);
+            if (id == MapaDoRelatorio.Linha)
+            {
+                // Compare os temas sobre a mesma folha, com a mesma rolagem e sem mudar o Windows.
+                var tema = R.JanelaGrupo.RequestedTheme;
+                try
+                {
+                    foreach (var modo in new[] { ElementTheme.Light, ElementTheme.Dark })
+                    {
+                        R.JanelaGrupo.RequestedTheme = modo;
+                        Raiz.UpdateLayout();
+                        await Task.Delay(240);
+                        await CapturarGrupo(nomeGrupo + (modo == ElementTheme.Light ? "-claro" : "-escuro"));
+                    }
+                }
+                finally { R.JanelaGrupo.RequestedTheme = tema; }
+            }
             if (id == Capa)
             {
                 const string cor = "quadros/0/cor", titulo = "quadros/0/titulo";
@@ -323,14 +342,14 @@ public sealed partial class MainWindow
                 caixa.Text = antes;
                 quadro.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
                 await Task.Delay(200);
-                await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, "quadro-amarelo.png"));
+                await CapturarGrupo("quadro-amarelo");
                 Clicar(verde);
                 await Esperar(() => Valor(cor) == "g" && !pendentes.Pendente(cor), "Um clique aplica a situação Confere");
                 Conferir(Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(verde) == "Selecionado" &&
                     Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(amarelo) != "Selecionado",
                     "Apenas uma situação fica selecionada");
                 await Task.Delay(150);
-                await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, "quadro-verde.png"));
+                await CapturarGrupo("quadro-verde");
 
                 const string apoio = "quadros/1/apoio", titulo2 = "quadros/1/titulo";
                 var segundo = R.PropCapa.Children.OfType<Expander>().ElementAt(1);

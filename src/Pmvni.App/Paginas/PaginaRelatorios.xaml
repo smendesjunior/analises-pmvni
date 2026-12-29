@@ -224,11 +224,12 @@
             <!-- A amostra não projeta sombra. Só o contorno da janela recebe elevação. -->
             <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
-              <Grid>
+              <Grid x:Name="FundoDaJanelaGrupo" x:FieldModifier="internal">
                 <Canvas>
                   <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
                 </Canvas>
                 <Border Background="{StaticResource PmvniDesfoqueDoFundo}"/>
+                <Border Background="{ThemeResource PmvniContrasteSobrePapel}"/>
               </Grid>
             </Border>
             <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"

@@ -98,6 +98,7 @@
       </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
       <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.04" TintLuminosityOpacity="0.16" FallbackColor="#F5F5F5"/>
+      <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#4BFFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
@@ -338,6 +339,9 @@
         <GradientStop Offset="1" Color="#40000000"/>
       </LinearGradientBrush>
       <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#171717" TintOpacity="0.12" TintLuminosityOpacity="0.29" FallbackColor="#252525"/>
+      <!-- A folha impressa continua branca no tema escuro. Atenuar só a amostra do papel
+           antes do acrílico mantém o texto legível e conserva a luminosidade das margens. -->
+      <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="#991D1D1D"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#61242424"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
@@ -578,6 +582,7 @@
         <GradientStop Offset="0.75" Color="{ThemeResource SystemColorWindowTextColor}"/>
       </LinearGradientBrush>
       <SolidColorBrush x:Key="PmvniAcrilicoFlutuante" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>

@@ -96,6 +96,27 @@ public class MenusDoMotorTestes
     }
 
     [Fact]
+    public void papel_branco_tem_correcao_neutra_so_sob_o_acrilico_escuro()
+    {
+        var amostra = Ler("Paginas/PaginaRelatorios.xaml").Descendants()
+            .Single(e => (string?)e.Attribute(Chave.Namespace + "Name") == "FundoDaJanelaGrupo");
+        Assert.Equal("{StaticResource PmvniRaioJanelaGrupo}", (string?)amostra.Parent!.Attribute("CornerRadius"));
+        Assert.Equal(new[] { "{StaticResource PmvniDesfoqueDoFundo}", "{ThemeResource PmvniContrasteSobrePapel}" },
+            amostra.Elements().Attributes("Background").Select(a => a.Value).ToArray());
+        var cores = Ler("Recursos/IconesModulos.xaml");
+        string Contraste(string tema) => Recurso(cores.Descendants().Single(e => (string?)e.Attribute(Chave) == tema),
+            "PmvniContrasteSobrePapel").Attribute("Color")!.Value;
+        Assert.Equal("Transparent", Contraste("Light"));
+        Assert.Equal("Transparent", Contraste("HighContrast"));
+        var escuro = Contraste("Dark");
+        Assert.Matches("^#[0-9A-F]{8}$", escuro);
+        Assert.InRange(Convert.ToInt32(escuro[1..3], 16), 144, 170);
+        Assert.InRange(Convert.ToInt32(escuro[3..5], 16), 20, 36);
+        Assert.Equal(escuro[3..5], escuro[5..7]);
+        Assert.Equal(escuro[3..5], escuro[7..9]);
+    }
+
+    [Fact]
     public void moldura_e_recorte_do_relatorio_tem_o_mesmo_raio_e_folga_para_acoes()
     {
         var janela = Ler("Paginas/PaginaRelatorios.xaml").Descendants()

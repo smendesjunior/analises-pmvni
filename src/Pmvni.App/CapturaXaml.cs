@@ -25,11 +25,12 @@ internal static class CapturaXaml
         return (pixels[(linha + 1) * 4 + 3], pixels[(linha + decoder.PixelWidth / 2) * 4 + 3]);
     }
 
-    internal static async Task CapturarXamlAsync(FrameworkElement elemento, string arquivo)
+    internal static async Task CapturarXamlAsync(FrameworkElement elemento, string arquivo, Grid? fundoRecortado = null)
     {
-        // O Mica não entra na captura. Simule-o somente em grades sem fundo.
+        // O Mica não entra na captura. Simule-o dentro do recorte da superfície,
+        // sem preencher de cinza os cantos transparentes de uma janela.
         // Reatribuir o pincel anterior congela o ThemeResource no primeiro tema.
-        var grade = elemento is Grid { Background: null } g &&
+        var grade = (fundoRecortado ?? elemento) is Grid { Background: null } g &&
             g.ReadLocalValue(Panel.BackgroundProperty) == DependencyProperty.UnsetValue ? g : null;
         var rtb = new RenderTargetBitmap();
         try
