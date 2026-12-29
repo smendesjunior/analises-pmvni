@@ -897,11 +897,11 @@
     <FlyoutPresenter Style="{StaticResource PmvniBaseFlyoutPresenter}"
             ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-            MinWidth="0" MaxWidth="300" Padding="13,9,13,10" CornerRadius="{StaticResource PmvniRaioItemMenu}"
+            MinWidth="0" MaxWidth="300" Padding="{StaticResource PmvniPaddingMenu}" CornerRadius="{StaticResource PmvniRaioItemMenu}"
             BorderThickness="{StaticResource PmvniBorda}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
             IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
       <FlyoutPresenter.Shadow><ThemeShadow/></FlyoutPresenter.Shadow>
-      <StackPanel Spacing="3" MaxWidth="272">
+      <StackPanel Spacing="3" MaxWidth="274">
         <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
         <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
         <TextBlock x:Name="Motivo" Style="{StaticResource PmvniSecondaryTextStyle}" FontStyle="Italic" TextWrapping="Wrap"/>
