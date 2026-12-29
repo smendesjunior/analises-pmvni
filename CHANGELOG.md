@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.0
+
+- O Editor volta à interface e ao funcionamento da versão **9.1.0**. A nova numeração permite distribuir a restauração pelo atualizador automático, inclusive para quem já instalou a versão 9.2.
+
 ## 9.1.0
 
 - **Acompanhar** e **Aguardando resposta** mostram os envios de **Meus processos** do mais antigo para o mais recente. A coluna **Sem resposta** conta os dias corridos e úteis. Clique no título para inverter a ordem. Em janelas estreitas, o contador aparece junto à mensagem.
