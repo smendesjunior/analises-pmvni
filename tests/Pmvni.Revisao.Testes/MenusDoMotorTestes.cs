@@ -96,6 +96,20 @@ public class MenusDoMotorTestes
     }
 
     [Fact]
+    public void amostra_do_acrilico_iguala_papel_e_margem_sem_perder_a_tinta()
+    {
+        // Margem, borda semitransparente, papel, fotografia, cor translúcida e texto preto.
+        byte[] origem = [0,0,0,0, 126,126,126,126, 255,255,255,255, 216,54,89,255, 92,42,80,112, 0,0,0,255];
+        var amostra = origem.ToArray();
+        Pmvni.App.AmostraDoPapel.RetirarBranco(amostra);
+        Assert.All(amostra[..12], canal => Assert.Equal(0, canal));
+        Assert.Equal(new byte[] { 162,0,35,201, 50,0,38,70, 0,0,0,255 }, amostra[12..]);
+        for (var i = 0; i < origem.Length; i += 4)
+            for (var canal = i; canal < i + 3; canal++)
+                Assert.Equal(origem[canal] + 255 - origem[i + 3], amostra[canal] + 255 - amostra[i + 3]);
+    }
+
+    [Fact]
     public void papel_branco_tem_correcao_neutra_so_sob_o_acrilico_escuro()
     {
         var amostra = Ler("Paginas/PaginaRelatorios.xaml").Descendants()

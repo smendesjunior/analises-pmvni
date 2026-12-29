@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,6 +8,7 @@ using Pmvni.Composicao.Kit;
 using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
 
 namespace Pmvni.App;
 
@@ -543,12 +545,24 @@ public sealed partial class MainWindow
             await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, fluxo);
             if (fechada || origem != sessao || versao != versaoJanelaGrupo || !JanelaGrupoAberta || esperaCores.IsEnabled) return;
             fluxo.Seek(0);
-            var cores = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+            var larguraAlvo = navegador.ActualWidth / 8;
+            var decodificador = await BitmapDecoder.CreateAsync(fluxo);
+            var escala = Math.Min(larguraAlvo / decodificador.PixelWidth,
+                256d / Math.Max(decodificador.PixelWidth, decodificador.PixelHeight));
+            var largura = Math.Max(1, (int)Math.Round(decodificador.PixelWidth * escala));
+            var altura = Math.Max(1, (int)Math.Round(decodificador.PixelHeight * escala));
+            var reduzir = new BitmapTransform
             {
-                DecodePixelWidth = Math.Clamp((int)(navegador.ActualWidth / 8), 1, 256)
+                ScaledWidth = (uint)largura, ScaledHeight = (uint)altura, InterpolationMode = BitmapInterpolationMode.Fant
             };
-            await cores.SetSourceAsync(fluxo);
+            var dados = await decodificador.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, reduzir,
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
             if (fechada || origem != sessao || versao != versaoJanelaGrupo || !JanelaGrupoAberta || esperaCores.IsEnabled) return;
+            var pixels = dados.DetachPixelData();
+            AmostraDoPapel.RetirarBranco(pixels);
+            var cores = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(largura, altura);
+            using (var destino = cores.PixelBuffer.AsStream()) destino.Write(pixels);
+            cores.Invalidate();
             R.CoresDaFolha.Width = navegador.ActualWidth;
             R.CoresDaFolha.Height = navegador.ActualHeight;
             R.CoresDaFolha.Source = cores;
