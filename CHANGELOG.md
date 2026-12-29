@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.3.6
 
+- Com o atendimento do WhatsApp ativo, cada mensagem de texto leva a assinatura do atendente, inclusive mensagens consecutivas e atalhos. Uma linha em branco separa o texto da assinatura.
 - O Correio abre a mensagem e libera a leitura, os anexos e a resposta enquanto confere o histórico. Buscas e conferências em segundo plano usam uma conexão separada por conta.
 - A pesquisa mostra primeiro as correspondências no assunto e nos endereços, inclui variações de acentuação em nomes e continua a busca no conteúdo por etapas. O estado técnico de encaminhamento deixa de aparecer como etiqueta.
 - Os balões recebidos, enviados e de resposta ganham sombra suave. O cabeçalho de cada mensagem exibe a data completa e a hora.

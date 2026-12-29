@@ -20,7 +20,8 @@ public sealed partial class MainWindow
 
     static void GravarBackupAtendimento(string destino, ConfiguracaoAtendimento dados)
     {
-        var copia = new BackupAtendimento(FormatoBackupAtendimento, 1, dados);
+        if (!AtendimentoValido(dados)) throw new InvalidDataException("Confira o atendente e o modelo de assinatura.");
+        var copia = new BackupAtendimento(FormatoBackupAtendimento, 2, dados);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(copia, JsonBackupAtendimento);
         if (bytes.Length > LimiteBackupAtendimento) throw new InvalidDataException("O backup excede 4 MB.");
         Ajustes.GravarPreferencias(destino, JsonNode.Parse(bytes)!.AsObject());
@@ -34,9 +35,22 @@ public sealed partial class MainWindow
         arquivo.ReadExactly(bytes);
         ReadOnlySpan<byte> json = bytes;
         if (json.StartsWith(Encoding.UTF8.Preamble)) json = json[Encoding.UTF8.Preamble.Length..];
-        var copia = JsonSerializer.Deserialize<BackupAtendimento>(json, JsonBackupAtendimento);
-        if (copia is not { Formato: FormatoBackupAtendimento, Versao: 1 } || !AtendimentoValido(copia.Configuracao))
+        var documento = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+        if (documento is not JsonObject raiz || raiz["Versao"] is not JsonValue numero ||
+            !numero.TryGetValue<int>(out var versao) || versao is not (1 or 2) || raiz["Configuracao"] is not JsonObject opcoes)
             throw new InvalidDataException("Escolha um backup de atendimento do Editor.");
-        return copia.Configuracao;
+        if (versao == 1)
+        {
+            // Na primeira versão era possível deixar a assinatura desativada ou espaçar os envios.
+            foreach (var campo in new[] { "Assinar", "IntervaloMinutos", "Frequencia", "ReinicioMinutos" })
+                opcoes.Remove(campo);
+        }
+        var copia = raiz.Deserialize<BackupAtendimento>(JsonBackupAtendimento);
+        if (copia is not { Formato: FormatoBackupAtendimento, Configuracao: { } dados })
+            throw new InvalidDataException("Escolha um backup de atendimento do Editor.");
+        dados = dados with { Modelo = ModeloAtendimento(dados.Modelo) };
+        if (!AtendimentoValido(dados, permitirPendente: versao == 1))
+            throw new InvalidDataException("Confira a equipe e a assinatura do backup de atendimento.");
+        return dados;
     }
 }

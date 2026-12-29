@@ -7,11 +7,11 @@ namespace Pmvni.App;
 
 internal sealed record AtalhoWhatsApp(string Nome, string Texto);
 internal sealed record ConfiguracaoAtendimento(bool Ativo, string IdAtivo, IReadOnlyList<AtendenteWhatsApp> Atendentes,
-    string Setor, bool Assinar, string Modelo, int IntervaloMinutos, int Frequencia, int ReinicioMinutos,
-    IReadOnlyList<AtalhoWhatsApp> Atalhos);
+    string Setor, string Modelo, IReadOnlyList<AtalhoWhatsApp> Atalhos);
 
 public sealed partial class MainWindow
 {
+    const string ModeloPadraoAtendimento = "*Atendimento: {atendente} | {empresa}*";
     static readonly Lazy<string> MotorAtendimento = new(() =>
     {
         using var recurso = typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App.atendimento-whatsapp.js")!;
@@ -23,28 +23,36 @@ public sealed partial class MainWindow
     MenuFlyout? menuAtendimento;
     bool atendimentoPronto, editandoAtendimento;
 
-    static bool AtendimentoValido(ConfiguracaoAtendimento? c) =>
-        c is { Atendentes: not null, Atalhos: not null, IdAtivo: not null, Setor: not null, Modelo: not null,
-               IntervaloMinutos: >= 0, Frequencia: >= 0, ReinicioMinutos: >= 0 }
-        && (!c.Assinar || !string.IsNullOrWhiteSpace(c.Modelo))
+    // Uma migração pode aguardar a escolha de quem atende. O compositor bloqueia
+    // o envio nessa situação e o formulário exige a seleção para salvar.
+    static bool AtendimentoValido(ConfiguracaoAtendimento? c, bool permitirPendente = false) =>
+        c is { Atendentes: not null, Atalhos: not null, IdAtivo: not null, Setor: not null }
+        && !string.IsNullOrWhiteSpace(c.Modelo)
         && c.Atendentes.All(a => a != null && !string.IsNullOrWhiteSpace(a.Id) && !string.IsNullOrWhiteSpace(a.Nome))
         && c.Atendentes.DistinctBy(a => a.Id).Count() == c.Atendentes.Count
-        && (c.IdAtivo.Length == 0 || c.Atendentes.Any(a => a.Id == c.IdAtivo))
+        && (c.IdAtivo.Length == 0 ? !c.Ativo || permitirPendente : c.Atendentes.Any(a => a.Id == c.IdAtivo))
+        && (!string.IsNullOrWhiteSpace(c.Setor) || !string.IsNullOrWhiteSpace(c.Modelo.Replace("{empresa}", "")))
         && c.Atalhos.All(a => a?.Texto != null && !string.IsNullOrWhiteSpace(a.Nome))
         && JsonSerializer.SerializeToUtf8Bytes(c, JsonBackupAtendimento).Length <= LimiteBackupAtendimento;
+
+    // As versões anteriores usavam quebras no início do modelo como separador.
+    // A linha em branco agora é responsabilidade exclusiva do compositor.
+    static string ModeloAtendimento(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? ModeloPadraoAtendimento : texto.Trim().ReplaceLineEndings("\n");
 
     static ConfiguracaoAtendimento? LerAtendimento()
     {
         if (!File.Exists(ArquivoAtendimento)) return null;
         using var arquivo = File.OpenRead(ArquivoAtendimento);
         if (arquivo.Length > LimiteBackupAtendimento) throw new InvalidDataException();
-        var c = JsonSerializer.Deserialize<ConfiguracaoAtendimento>(arquivo);
-        return AtendimentoValido(c) ? c : throw new InvalidDataException();
+        var c = JsonSerializer.Deserialize<ConfiguracaoAtendimento>(arquivo) ?? throw new InvalidDataException();
+        c = c with { Modelo = ModeloAtendimento(c.Modelo) };
+        return AtendimentoValido(c, permitirPendente: true) ? c : throw new InvalidDataException();
     }
 
-    static void GravarAtendimento(ConfiguracaoAtendimento c)
+    static void GravarAtendimento(ConfiguracaoAtendimento c, bool permitirPendente = false)
     {
-        if (!AtendimentoValido(c)) throw new InvalidDataException();
+        if (!AtendimentoValido(c, permitirPendente)) throw new InvalidDataException();
         Directory.CreateDirectory(PastaWhatsApp);
         Ajustes.GravarPreferencias(ArquivoAtendimento, JsonSerializer.SerializeToNode(c)!.AsObject());
     }
@@ -64,11 +72,11 @@ public sealed partial class MainWindow
         {
             var equipe = await AtendentesWhatsAppAsync();
             var padrao = new ConfiguracaoAtendimento(true, danificada ? "" : equipe.IdAtivo, equipe.Atendentes,
-                "Setor de Análise e Aprovação de Projetos", true, "*Atendimento: {atendente} | {empresa}*", 0, 1, 30,
+                "Setor de Análise e Aprovação de Projetos", ModeloPadraoAtendimento,
                 [new("📍 Endereço", ""), new("📞 Telefone", ""), new("🌐 Site", ""), new("📄 Catálogo", "")]);
             atendimento = await ImportarAtendimentoAsync(perfil, padrao, !danificada);
             // Sem preferências anteriores, releia a equipe do kit até a primeira personalização.
-            if (!danificada && atendimento != padrao) await Task.Run(() => GravarAtendimento(atendimento));
+            if (!danificada && atendimento != padrao) await Task.Run(() => GravarAtendimento(atendimento, permitirPendente: true));
         }
         else atendimento = await ImportarAtendimentoAsync(perfil, salva, false);
     }
@@ -97,9 +105,7 @@ public sealed partial class MainWindow
         {
             enabled = c.Ativo, activeAttendantId = c.IdAtivo,
             attendants = c.Atendentes.Select(a => new { id = a.Id, name = a.Nome }),
-            companyName = c.Setor, signatureEnabled = c.Assinar, signatureTemplate = c.Modelo,
-            signatureCooldownMinutes = c.IntervaloMinutos, signatureEveryMessages = c.Frequencia,
-            conversationResetMinutes = c.ReinicioMinutos, shortcuts = c.Atalhos.Select(a => new { label = a.Nome, text = a.Texto })
+            companyName = c.Setor, signatureTemplate = c.Modelo
         });
         if (pagina != navegacaoWhatsApp || atendimento != c || !PaginaAtendimento(core)) return;
         atendimentoPronto = ok;

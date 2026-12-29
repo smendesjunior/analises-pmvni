@@ -17,6 +17,8 @@ function navegador() {
 }
 const ler = nome => readFileSync(join(__dirname, "../../src/Pmvni.App/Recursos", nome), "utf8");
 const atendimento = ler("atendimento-whatsapp.js");
+const assinatura = "Atendimento: Teste A | Prefeitura de teste";
+const assinar = (texto, nome = "Teste A") => texto + "\n\nAtendimento: " + nome + " | Prefeitura de teste";
 const executar = (alvo, acao, dados = null) => alvo.evaluate("(" + atendimento + ")(" +
     JSON.stringify(acao) + "," + JSON.stringify(dados) + ")");
 const quadro = p => p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true)))));
@@ -188,7 +190,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         assert.deepEqual(await p.evaluate(() => [document.activeElement.innerText, getSelection().toString()]), ["Rascunho", "ascu"]);
         await p.locator("footer button").click();
         await p.waitForFunction(() => cliques.length > 0);
-        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa","Rascunho\nAtendimento: Teste B | Prefeitura de teste"]]);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa",assinar("Rascunho", "Teste B")]]);
         await p.close();
     });
     await t.test("não escolhe o primeiro atendente sem um perfil ativo", async () => {
@@ -227,8 +229,16 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
             rodape.insertAdjacentHTML("beforeend",'<button aria-label="Enviar">Alfa</button>');
             window.cliques=[];
             document.addEventListener("click",e=>{
-                if(e.target.matches('[aria-label="Enviar"]'))
-                    cliques.push([e.target.textContent,document.querySelector("[contenteditable]").innerText]);
+                if(!e.target.matches('[aria-label="Enviar"],[aria-label="Send"]')) return;
+                const contexto=e.target.closest('footer,[role=dialog]') || document;
+                const campo=contexto.querySelector("[contenteditable]");
+                // O innerText do Edge coloca duas quebras entre parágrafos adjacentes.
+                // No modelo enviado, cada parágrafo corresponde a uma linha, inclusive <p><br></p>.
+                const blocos=[...campo.childNodes];
+                const corpo=blocos.length && blocos.every(el=>el.nodeName==="P")
+                    ? blocos.map(el=>el.innerText==="\n" ? "" : el.innerText).join("\n")
+                    : campo.innerText;
+                cliques.push([e.target.textContent,corpo]);
             });
         },texto);
         return p;
@@ -277,7 +287,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         });
         await p.locator("footer button").click();
         await p.waitForFunction(() => cliques.length > 0);
-        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Novo texto\nAtendimento: Teste A | Prefeitura de teste"]]);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", assinar("Novo texto")]]);
         assert.equal(await p.evaluate(() => consultasAntigas), 0);
         await p.close();
     });
@@ -309,6 +319,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
                     if(i && modo==="paragrafos"){
                         paragrafo=document.createElement("p");
                         campo.append(paragrafo);
+                        if(!linha) paragrafo.append(document.createElement("br"));
                     } else if(i) paragrafo.append(document.createElement("br"));
                     if(linha) paragrafo.append(linha);
                 });
@@ -327,8 +338,8 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
             if(usarBotao) await p.locator("footer button").click();
             else await p.locator("[contenteditable]").press("Enter");
             await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
-            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\nAtendimento: Teste A | Prefeitura de teste"]]);
-            assert.deepEqual(await p.evaluate(()=>colagens),["\nAtendimento: Teste A | Prefeitura de teste"]);
+            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",assinar("boa tarde")]]);
+            assert.deepEqual(await p.evaluate(()=>colagens),["\n\n"+assinatura]);
             assert.equal(await p.locator("#pmvni-atendimento-aviso").count(),0);
             await p.close();
         }
@@ -337,8 +348,44 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         const p=await conversaControlada("paragrafos");
         await p.locator("[contenteditable]").press("Enter");
         await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
-        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\n\nTeste A\n\nSetor de teste"]]);
-        assert.deepEqual(await p.evaluate(()=>colagens),["\nTeste A\nSetor de teste"]);
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\n\nTeste A\nSetor de teste"]]);
+        assert.deepEqual(await p.evaluate(()=>colagens),["\n\nTeste A\nSetor de teste"]);
+        assert.equal(await p.locator("[contenteditable] > p:nth-child(2) > br:only-child").count(), 1);
+        assert.deepEqual(await p.locator("[contenteditable] > p").allTextContents(), ["boa tarde","","Teste A","Setor de teste"]);
+        await p.close();
+    });
+    await t.test("uma tentativa já assinada no Lexical mantém o parágrafo vazio sem colar outra assinatura",async()=>{
+        const p=await conversaControlada("paragrafos");
+        await p.locator("[contenteditable]").evaluate(el => {
+            el.insertAdjacentHTML("beforeend",'<p><br></p><p>Teste A</p><p>Setor de teste</p>');
+        });
+        await p.locator("footer button").click();
+        await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\n\nTeste A\nSetor de teste"]]);
+        assert.deepEqual(await p.evaluate(()=>colagens),[]);
+        await p.close();
+    });
+    await t.test("o Lexical recupera a separação antiga sem reescrever os trechos em negrito", async () => {
+        const p = await prepararConversa("");
+        await p.locator("[contenteditable]").evaluate((campo, assinatura) => {
+            campo.dataset.lexicalEditor = "true";
+            campo.innerHTML = '<p><strong>Texto</strong></p><p><strong>' + assinatura + '</strong></p>';
+            const ultimo = campo.lastElementChild;
+            window.colagens = [];
+            campo.addEventListener("paste", e => {
+                e.preventDefault();
+                const s = getSelection();
+                const texto = e.clipboardData.getData("text/plain");
+                colagens.push(texto);
+                if (texto === "\n" && s.isCollapsed && s.anchorOffset === 0 && ultimo.contains(s.anchorNode))
+                    ultimo.insertAdjacentHTML("beforebegin", "<p><br></p>");
+            });
+        }, assinatura);
+        await p.locator("[contenteditable]").press("Enter");
+        await p.waitForFunction(() => cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+        assert.deepEqual(await p.evaluate(() => colagens), ["\n"]);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", assinar("Texto")]]);
+        assert.deepEqual(await p.locator("[contenteditable] strong").allTextContents(), ["Texto", assinatura]);
         await p.close();
     });
     await t.test("distingue a recusa da assinatura de alteração real no rascunho ou no destinatário",async()=>{
@@ -359,7 +406,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         const p=await prepararConversa(texto);
         await p.locator("[contenteditable]").press("Enter");
         await p.waitForFunction(()=>cliques.length>0);
-        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto+"\nAtendimento: Teste A | Prefeitura de teste"]]);
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",assinar(texto)]]);
         await p.close();
     });
     await t.test("preserva parágrafos e evita o envio duplicado enquanto prepara a assinatura",async()=>{
@@ -373,16 +420,16 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         await p.waitForFunction(()=>cliques.length>0);
         const cliques=await p.evaluate(()=>window.cliques);
         assert.equal(cliques.length,1);
-        assert.match(cliques[0][1],/^Proposta\n{1,2}Atendimento: Teste A \| Prefeitura de teste$/);
+        assert.equal(cliques[0][1],assinar("Proposta"));
         assert.equal(await p.locator("[contenteditable] strong").first().innerText(),"Proposta");
         await p.close();
     });
-    await t.test("mantém um atalho exato e não duplica o sufixo em uma nova tentativa",async()=>{
-        for(const texto of ["Não inserir","Resposta\nAtendimento: Teste A | Prefeitura de teste"]){
+    await t.test("uma nova tentativa mantém só uma assinatura e uma linha em branco",async()=>{
+        for(const texto of ["Resposta\n"+assinatura,assinar("Resposta")]){
             const p=await prepararConversa(texto);
             await p.locator("[contenteditable]").press("Enter");
             await p.waitForFunction(()=>cliques.length>0);
-            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto]]);
+            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",assinar("Resposta")]]);
             await p.close();
         }
     });
@@ -436,7 +483,7 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         assert.deepEqual(await p.evaluate(() => cliques), []);
         await p.close();
     });
-    await t.test("o atalho preserva as linhas e só envia após confirmação manual", async () => {
+    await t.test("o atalho preserva as linhas e só recebe a assinatura ao confirmar o envio", async () => {
         const texto = "Bom dia\n\nDocumentos do processo\n• Projeto\n• Memorial";
         const p = await prepararConversa("", {shortcuts:[{label:"Documentos",text:texto}]});
         assert.equal(await executar(p, "atalho", texto), true);
@@ -446,37 +493,62 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
         assert.deepEqual(await p.evaluate(() => cliques), []);
         await p.locator("[contenteditable]").press("Enter");
         await p.waitForFunction(() => cliques.length > 0);
-        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa",texto]]);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa",assinar(texto)]]);
         await p.close();
     });
-    await t.test("guarda apenas os contadores por conversa, respeita a frequência e reinicia ao trocar de atendente", async () => {
-        const p = await prepararConversa("");
-        const clicar = async (pessoa, texto, assinatura) => {
-            const anterior = await p.evaluate(({pessoa,texto}) => {
-                const titulo = document.querySelector("header span");
-                titulo.textContent = titulo.title = pessoa;
-                document.querySelector("[contenteditable]").innerText = texto;
-                const btn = document.querySelector("footer button");
-                btn.textContent = pessoa;
-                const anterior = localStorage.getItem("pmvni.atendimento.estado");
-                btn.click();
-                return anterior;
-            }, {pessoa, texto});
-            await p.waitForFunction(antes => localStorage.getItem("pmvni.atendimento.estado") !== antes, anterior);
-            const estado = await p.evaluate(() => localStorage.getItem("pmvni.atendimento.estado"));
-            assert.ok(!estado.includes(texto), "O histórico não deve guardar o corpo da mensagem");
-            assert.ok(!estado.toLowerCase().includes(pessoa.toLowerCase()), "O histórico não deve guardar o nome do contato");
-            const esperado = assinatura ? texto + "\nAtendimento: " + assinatura + " | Prefeitura de teste" : texto;
-            assert.deepEqual(await p.evaluate(() => cliques.at(-1)), [pessoa, esperado]);
-        };
-        await clicar("Alfa", "Mensagem simulada 1", "Teste A");
-        await clicar("Beta", "Mensagem simulada 2", "Teste A");
-        await montar(p);
-        await clicar("Alfa", "Mensagem simulada 3", "");
-        await clicar("Alfa", "Mensagem simulada 4", "Teste A");
-        await montar(p, {activeAttendantId:"b"});
-        await clicar("Alfa", "Mensagem simulada 5", "Teste B");
-        assert.equal(await p.evaluate(() => cliques.length), 5);
+    await t.test("assina todos os envios seguidos mesmo com frequência ou desativação antigas e ao trocar de atendente", async () => {
+        const antigas = {signatureEveryMessages: 100, signatureCooldownMinutes: 120, conversationResetMinutes: 60};
+        const p = await prepararConversa("", antigas);
+        const esperados = [];
+        for (const [indice, texto] of ["Um", "Dois", "Três", "Quatro", "Cinco"].entries()) {
+            if (indice === 2) await montar(p, {...antigas, signatureEnabled:false});
+            if (indice === 4) await montar(p, {activeAttendantId:"b"});
+            const campo = p.locator("[contenteditable]");
+            await campo.fill(texto);
+            if (indice % 2) await p.locator("footer button").click();
+            else await campo.press("Enter");
+            await p.waitForFunction(n => cliques.length > n, indice);
+            esperados.push(["Alfa", assinar(texto, indice === 4 ? "Teste B" : "Teste A")]);
+            assert.deepEqual(await p.evaluate(() => cliques), esperados);
+        }
+        assert.equal(await p.evaluate(() => localStorage.getItem("pmvni.atendimento.estado")), null);
+        await p.close();
+    });
+    await t.test("assina mesmo sem nome ou telefone do contato e preserva os parágrafos digitados", async () => {
+        const texto = "Bom dia!\n\nA análise está em andamento.\nRetornaremos em breve.";
+        const p = await prepararConversa(texto);
+        await p.locator("#main header").evaluate(el => el.remove());
+        await p.locator("footer button").click();
+        await p.waitForFunction(() => cliques.length > 0);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", assinar(texto)]]);
+        await p.close();
+    });
+    await t.test("assina a legenda no diálogo de mídia sem enviar o rascunho da conversa", async () => {
+        for (const [placeholder, acao] of [["Adicione uma legenda","Enviar"], ["Add a caption","Send"]]) {
+            const p = await prepararConversa("Rascunho principal");
+            await p.locator("footer [contenteditable]").focus();
+            await p.evaluate(({placeholder, acao}) => {
+                document.body.insertAdjacentHTML("beforeend", '<div role="dialog"><div role="textbox" ' +
+                    'contenteditable="true" aria-placeholder="' + placeholder + '">Planta revisada</div>' +
+                    '<button aria-label="' + acao + '">Mídia</button></div>');
+            }, {placeholder, acao});
+            if (acao === "Enviar") await p.locator("[role=dialog] button").click();
+            else await p.locator("[role=dialog] [contenteditable]").press("Enter");
+            await p.waitForFunction(() => cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+            assert.deepEqual(await p.evaluate(() => cliques), [["Mídia", assinar("Planta revisada")]]);
+            assert.equal(await p.locator("footer [contenteditable]").innerText(), "Rascunho principal");
+            await p.close();
+        }
+    });
+    await t.test("uma prévia de mídia com duas ações Enviar não dispara o envio em outro painel", async () => {
+        const p = await prepararConversa("Rascunho principal");
+        await p.evaluate(() => document.body.insertAdjacentHTML("beforeend",
+            '<div role="dialog"><div contenteditable="true" aria-placeholder="Adicione uma legenda">Legenda</div>' +
+            '<button aria-label="Enviar">Mídia 1</button><button aria-label="Enviar">Mídia 2</button></div>'));
+        await p.locator("[role=dialog] [contenteditable]").press("Enter");
+        await p.waitForFunction(() => cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+        assert.deepEqual(await p.evaluate(() => cliques), []);
+        assert.equal(await p.locator("footer [contenteditable]").innerText(), "Rascunho principal");
         await p.close();
     });
     await t.test("interrompe o envio se a conversa mudar durante o preparo da assinatura",async()=>{

@@ -86,8 +86,7 @@ public sealed partial class MainWindow
             var leitura = $$"""
                 (() => {
                   if (location.href !== {{JsonSerializer.Serialize(pagina)}} || chrome.runtime?.id !== location.hostname) return false;
-                  const campos = ["attendants", "companyName", "signatureEnabled", "signatureTemplate",
-                    "signatureCooldownMinutes", "signatureEveryMessages", "conversationResetMinutes", "shortcuts"];
+                  const campos = ["attendants", "companyName", "signatureTemplate", "shortcuts"];
                   Promise.all([
                     chrome.storage.local.get([...campos, "enabled", "activeAttendantId", "attendantName"]),
                     chrome.storage.sync.get(campos)
@@ -112,8 +111,7 @@ public sealed partial class MainWindow
     sealed record PessoaAnterior(string? Id, string? Name);
     sealed record AtalhoAnterior(string? Label, string? Text);
     sealed record AtendimentoAnterior(bool? Enabled, string? ActiveAttendantId, string? AttendantName,
-        PessoaAnterior?[]? Attendants, string? CompanyName, bool? SignatureEnabled, string? SignatureTemplate,
-        int? SignatureCooldownMinutes, int? SignatureEveryMessages, int? ConversationResetMinutes, AtalhoAnterior?[]? Shortcuts);
+        PessoaAnterior?[]? Attendants, string? CompanyName, string? SignatureTemplate, AtalhoAnterior?[]? Shortcuts);
 
     static ConfiguracaoAtendimento MesclarAtendimento(ConfiguracaoAtendimento padrao, AtendimentoAnterior dados)
     {
@@ -144,7 +142,15 @@ public sealed partial class MainWindow
             }
             var chave = Chave(nome);
             if (chave.Length == 0) return null;
-            if (equipe.FirstOrDefault(p => Chave(p.Nome) == chave) is { } cadastrado) return cadastrado.Id;
+            var indice = equipe.FindIndex(p => Chave(p.Nome) == chave);
+            if (indice >= 0)
+            {
+                // Se o cadastro da estação só tinha o nome, mantenha o título profissional importado.
+                var cadastrado = equipe[indice];
+                if (chave == FiltroNavegacao.Normalizar(cadastrado.Nome) && chave != FiltroNavegacao.Normalizar(nome))
+                    equipe[indice] = cadastrado with { Nome = nome };
+                return cadastrado.Id;
+            }
             var novo = new AtendenteWhatsApp(Guid.NewGuid().ToString("N"), nome);
             equipe.Add(novo);
             return novo.Id;
@@ -168,8 +174,8 @@ public sealed partial class MainWindow
             for (var i = 2; !nomes.Add(nome); i++) nome = $"{rotulo} ({i})";
             atalhos.Add(new AtalhoWhatsApp(nome, atalho.Text ?? ""));
         }
-        var modelo = dados.SignatureTemplate;
-        if (string.IsNullOrWhiteSpace(modelo) || (nomeFormatado && modelo.Trim().Trim('*') == "{atendente}"))
+        var modelo = ModeloAtendimento(dados.SignatureTemplate);
+        if (nomeFormatado && modelo.Trim('*') == "{atendente}")
             modelo = padrao.Modelo;
         // Reutilize as coleções oficiais quando não houve personalização. O chamador só
         // grava uma configuração própria da estação se ela for diferente da original.
@@ -177,13 +183,9 @@ public sealed partial class MainWindow
         {
             Ativo = dados.Enabled ?? padrao.Ativo,
             IdAtivo = padrao.IdAtivo.Length > 0 ? padrao.IdAtivo : anterior ?? "",
-            Atendentes = equipe.Count == padrao.Atendentes.Count ? padrao.Atendentes : equipe,
+            Atendentes = equipe.SequenceEqual(padrao.Atendentes) ? padrao.Atendentes : equipe,
             Setor = string.IsNullOrEmpty(setor) ? padrao.Setor : setor,
-            Assinar = dados.SignatureEnabled ?? padrao.Assinar,
             Modelo = modelo,
-            IntervaloMinutos = dados.SignatureCooldownMinutes is int intervalo && intervalo >= 0 ? intervalo : padrao.IntervaloMinutos,
-            Frequencia = dados.SignatureEveryMessages is int frequencia && frequencia >= 0 ? frequencia : padrao.Frequencia,
-            ReinicioMinutos = dados.ConversationResetMinutes is int reinicio && reinicio >= 0 ? reinicio : padrao.ReinicioMinutos,
             Atalhos = dados.Shortcuts is null || padrao.Atalhos.SequenceEqual(atalhos) ? padrao.Atalhos : atalhos
         };
     }

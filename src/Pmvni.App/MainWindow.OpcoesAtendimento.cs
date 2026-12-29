@@ -24,11 +24,6 @@ public sealed partial class MainWindow
             Dicas.Aplicar(botao, nome, descricao);
             return botao;
         }
-        static NumberBox Numero(string rotulo) => new()
-        {
-            Header = rotulo, Minimum = 0, Maximum = int.MaxValue,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
-        };
         static void Focar(Control controle) => controle.DispatcherQueue.TryEnqueue(() =>
         {
             if (!controle.IsLoaded) return;
@@ -73,7 +68,7 @@ public sealed partial class MainWindow
             Spacing = 10, Children =
             {
                 ativo, setor,
-                Ajuda("Marque quem atende neste computador. Trocar de atendente reinicia a contagem de assinaturas de cada conversa."),
+                Ajuda("Escolha quem atende neste computador. Com o atendimento ativo, cada mensagem de texto recebe a assinatura dessa pessoa."),
                 pessoas, adicionar, restaurar
             }
         };
@@ -104,23 +99,18 @@ public sealed partial class MainWindow
         }
         adicionar.Click += (_, _) => IncluirPessoa(new AtendenteWhatsApp(Guid.NewGuid().ToString("N"), ""), false, true);
 
-        var assinar = new ToggleSwitch { Header = "Assinatura automática" };
         var modelo = new TextBox
         {
             Header = "Modelo de assinatura", AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MinHeight = 76, MaxHeight = 160
         };
-        var frequencia = Numero("Mensagens sem assinatura antes de repetir");
-        var intervalo = Numero("Intervalo entre assinaturas (minutos)");
-        var reinicio = Numero("Reiniciar após quantos minutos sem enviar");
         var painelAssinatura = new StackPanel
         {
             Spacing = 10, Children =
             {
-                assinar, modelo,
-                Ajuda("Use {atendente} para o nome e {empresa} para o setor. Um atalho enviado sem alterações mantém o texto original."),
-                frequencia, intervalo, reinicio,
-                Ajuda("A primeira mensagem de cada conversa leva assinatura. Depois, vale o primeiro limite atingido. Use zero para desativar uma regra.")
+                modelo,
+                Ajuda("Use {atendente} para o nome e {empresa} para o setor. Para escrever em negrito, coloque o texto entre asteriscos."),
+                Ajuda("O Editor deixa uma linha em branco entre o texto e a assinatura em todas as mensagens, inclusive nas respostas por atalho.")
             }
         };
 
@@ -167,11 +157,7 @@ public sealed partial class MainWindow
             ativo.IsOn = dados.Ativo;
             setor.Text = dados.Setor;
             PreencherEquipe(dados.Atendentes, dados.IdAtivo);
-            assinar.IsOn = dados.Assinar;
             modelo.Text = dados.Modelo;
-            frequencia.Value = dados.Frequencia;
-            intervalo.Value = dados.IntervaloMinutos;
-            reinicio.Value = dados.ReinicioMinutos;
             respostas.Children.Clear();
             foreach (var atalho in dados.Atalhos) IncluirAtalho(atalho);
         }
@@ -273,15 +259,12 @@ public sealed partial class MainWindow
                 return Corrigir(equipe, pessoas.Children.Count == 0 ? adicionar : (RadioButton)((Grid)pessoas.Children[0]).Children[0],
                     "Selecione quem atende neste computador.");
             }
-            if (assinar.IsOn && string.IsNullOrWhiteSpace(modelo.Text))
+            if (string.IsNullOrWhiteSpace(modelo.Text))
             {
                 return Corrigir(assinatura, modelo, "Informe o modelo da assinatura.");
             }
-            foreach (var caixa in new[] { frequencia, intervalo, reinicio })
-                if (!double.IsInteger(caixa.Value) || caixa.Value < 0 || caixa.Value > int.MaxValue)
-                {
-                    return Corrigir(assinatura, caixa, "Use um número inteiro igual ou maior que zero.");
-                }
+            if (string.IsNullOrWhiteSpace(setor.Text) && string.IsNullOrWhiteSpace(modelo.Text.Replace("{empresa}", "")))
+                return Corrigir(equipe, setor, "Preencha o setor para que a assinatura tenha conteúdo.");
             var lista = new List<AtalhoWhatsApp>();
             foreach (StackPanel bloco in respostas.Children)
             {
@@ -294,8 +277,7 @@ public sealed partial class MainWindow
                 var texto = (TextBox)bloco.Children[1];
                 lista.Add(new AtalhoWhatsApp(valor, texto.Text));
             }
-            var dados = new ConfiguracaoAtendimento(ativo.IsOn, idAtivo, atendentes, setor.Text.Trim(), assinar.IsOn, modelo.Text,
-                (int)intervalo.Value, (int)frequencia.Value, (int)reinicio.Value, lista);
+            var dados = new ConfiguracaoAtendimento(ativo.IsOn, idAtivo, atendentes, setor.Text.Trim(), ModeloAtendimento(modelo.Text), lista);
             if (AtendimentoValido(dados)) return dados;
             Avisar("Confira o tamanho dos textos e a quantidade de atendentes e atalhos.");
             return null;

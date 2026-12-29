@@ -11,9 +11,7 @@
   if (acao !== "configurar" || !dados || typeof dados !== "object" || Array.isArray(dados)) return false;
   if (motor) return motor.configurar(dados);
 
-  const chaveLocal = "pmvni.atendimento.estado";
   let settings = {};
-  let estados = {};
   let avisoTimer;
   let sendingNow = false;
   let clickingSend = null;
@@ -21,57 +19,23 @@
   let shortcutSending = false;
   let lastShortcutAction = { key: "", at: 0 };
   let activeComposer = null;
-  let lastSidebarConversationLabel = "";
-  let lastSidebarConversationAt = 0;
-  let lastStableConversationIdentity = null;
+  let selectionVersion = 0;
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-  function salvarEstado() {
-    try {
-      const activeAttendantId = settings.activeAttendantId;
-      localStorage.setItem(chaveLocal, JSON.stringify({activeAttendantId, signatureConversationStates: estados}));
-    } catch {
-      // Sem armazenamento persistente, os contadores seguem válidos nesta sessão.
-    }
-  }
 
   function configurar(opcoes) {
     const id = String(opcoes.activeAttendantId || "").trim();
     const pessoa = id && Array.isArray(opcoes.attendants)
       ? opcoes.attendants.find(x => String(x?.id || "") === id && String(x?.name || "").trim())
       : null;
-    const anterior = settings.activeAttendantId;
     settings = {
       enabled: opcoes.enabled !== false,
       activeAttendantId: pessoa ? id : "",
       attendantName: String(pessoa?.name || "").trim(),
       companyName: String(opcoes.companyName || ""),
-      signatureEnabled: opcoes.signatureEnabled !== false,
-      signatureTemplate: opcoes.signatureTemplate ?? "Atendimento: {atendente} | {empresa}",
-      signatureCooldownMinutes: opcoes.signatureCooldownMinutes ?? 0,
-      signatureEveryMessages: opcoes.signatureEveryMessages ?? 1,
-      conversationResetMinutes: opcoes.conversationResetMinutes ?? 30,
-      shortcuts: Array.isArray(opcoes.shortcuts) ? opcoes.shortcuts : []
+      signatureTemplate: String(opcoes.signatureTemplate || "").trim() || "Atendimento: {atendente} | {empresa}"
     };
     if (!settings.enabled) activeComposer = null;
-    if (anterior === undefined) {
-      try {
-        const salvo = JSON.parse(localStorage.getItem(chaveLocal));
-        const conversa = salvo?.signatureConversationStates;
-        if (settings.activeAttendantId && salvo?.activeAttendantId === settings.activeAttendantId &&
-            conversa && typeof conversa === "object" && !Array.isArray(conversa)) {
-          estados = conversa;
-          return true;
-        }
-      } catch {
-        // Ignore dados inválidos ou indisponíveis no perfil do WebView.
-      }
-    }
-    if (anterior !== settings.activeAttendantId) {
-      estados = {};
-      salvarEstado();
-    }
     return true;
   }
 
@@ -80,6 +44,12 @@
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+  }
+
+  function isCaption(el) {
+    const hint = ["aria-label", "aria-placeholder", "data-placeholder"]
+      .map(attr => el.getAttribute(attr) || "").join(" ");
+    return /\b(legenda|caption)\b/i.test(hint);
   }
 
   function looksLikeComposer(el) {
@@ -92,7 +62,8 @@
     const roleTextbox = el.getAttribute("role") === "textbox";
     const msgHint = /mensagem|message|digite|type a message/.test(aria);
     const nearBottom = r.top > window.innerHeight * 0.45;
-    return (inFooter || msgHint || (inMain && roleTextbox && nearBottom));
+    return inFooter || msgHint || (inMain && roleTextbox && nearBottom) ||
+      (isCaption(el) && !!el.closest('[role="dialog"]'));
   }
 
   function composerFromTarget(target) {
@@ -165,11 +136,39 @@
     }
   }
 
-  // Acrescente somente o sufixo. Reescrever todo o compositor perde menções,
-  // formatação e trechos legítimos que coincidam com o modelo da assinatura.
-  async function appendSignature(composer, suffix, current, lexical) {
+  // Numa nova tentativa o rascunho pode trazer a assinatura antiga logo
+  // abaixo do texto. Posicione o cursor antes dela, mesmo com spans de negrito.
+  function beforeSignature(composer, sig) {
+    let remaining = sig.replace(/\s/g, "").length;
+    const walker = document.createTreeWalker(composer, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (let i = nodes.length - 1; i >= 0; --i) {
+      const node = nodes[i];
+      for (let j = node.length - 1; j >= 0; --j) {
+        if (!/\s/.test(node.data[j]) && --remaining === 0) {
+          window.getSelection().collapse(node, j);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Acrescente somente o trecho necessário. Reescrever todo o compositor
+  // perde menções, formatação e trechos legítimos parecidos com a assinatura.
+  async function insertSignatureText(composer, suffix, current, lexical, existing) {
     composer.focus();
-    placeCaretAtEnd(composer);
+    if (existing) {
+      if (!beforeSignature(composer, existing)) return false;
+    } else {
+      // Fora do Lexical, inserir depois do parágrafo adiciona a margem
+      // do bloco às duas quebras. Fique no fim do último bloco editável.
+      let end = composer;
+      while (!lexical && end.lastChild?.matches?.('p, div, li') && end.lastChild.isContentEditable)
+        end = end.lastChild;
+      placeCaretAtEnd(end);
+    }
     // O Lexical desfaz a inserção de parágrafos feita por execCommand. Atualize
     // a seleção do modelo antes da colagem local, sem tocar na área de transferência.
     if (lexical) document.dispatchEvent(new Event("selectionchange"));
@@ -179,7 +178,12 @@
       data.setData("text/plain", suffix);
       composer.dispatchEvent(new ClipboardEvent("paste", {bubbles:true, cancelable:true, clipboardData:data}));
     } else {
-      if (!document.execCommand("insertText", false, suffix)) return false;
+      // insertText cria parágrafos extras no Chromium. Insira as quebras
+      // como BR e a assinatura como texto puro no cursor já validado.
+      const range = window.getSelection()?.rangeCount && window.getSelection().getRangeAt(0);
+      if (!range?.collapsed || !composer.contains(range.startContainer)) return false;
+      range.insertNode(buildShortcutFragment(suffix));
+      placeCaretAtEnd(composer);
       dispatchComposerInput(composer, suffix);
     }
     await sleep(140);
@@ -196,15 +200,18 @@
 
   function sendTarget(composer) {
     const main = composer.closest("#main") || composer.closest('[role="main"]');
-    const root = composer.closest("footer") || main;
+    const dialog = isCaption(composer) && composer.closest('[role="dialog"]');
+    const root = dialog || composer.closest("footer") || main;
     const header = headerConversationLabel(main);
-    const selection = lastSidebarConversationAt;
+    const selection = selectionVersion;
     const attendantId = settings.activeAttendantId;
+    const signature = formatSignature();
     // O WhatsApp pode trocar a conversa reutilizando o mesmo editor.
     const current = () => settings.enabled && settings.activeAttendantId === attendantId &&
       composer.isConnected && root?.contains(composer) &&
       looksLikeComposer(composer) && (!main || main.contains(composer)) &&
-      lastSidebarConversationAt === selection && headerConversationLabel(main) === header;
+      selectionVersion === selection && headerConversationLabel(main) === header &&
+      formatSignature() === signature;
     return {root, current};
   }
 
@@ -213,6 +220,7 @@
     while (Date.now() - started < timeout && current()) {
       const buttons = [...root.querySelectorAll('button,[role="button"]')].filter(btn =>
         !btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isSendButton(btn));
+      if (root.matches('[role="dialog"]') && buttons.length > 1) return null;
       const button = buttons.find(btn => btn.querySelector('[data-icon="send"]')) ||
         (buttons.length === 1 ? buttons[0] : null);
       if (button) return button;
@@ -230,13 +238,6 @@
 
   function formatSignature() {
     return normalizeText(renderSignatureTemplate());
-  }
-
-  function signatureSeparator() {
-    const raw = renderSignatureTemplate();
-    const leading = raw.match(/^[ \t\n]*/)?.[0] || "";
-    const leadingBreaks = (leading.match(/\n/g) || []).length;
-    return leadingBreaks > 0 ? "\n\n" : "\n";
   }
 
   // Inserção dedicada aos atalhos.
@@ -383,20 +384,6 @@
     avisoTimer = setTimeout(() => aviso.remove(), kind === "error" ? 5000 : 3000);
   }
 
-  function isExactShortcutMessage(text) {
-    const current = canonicalShortcutLayout(text);
-    if (!current) return false;
-    return (settings.shortcuts || []).some(item => {
-      const shortcutText = canonicalShortcutLayout(item?.text || "");
-      return shortcutText && shortcutText === current;
-    });
-  }
-
-  function safeInt(value, fallback = 0) {
-    const n = Number.parseInt(value, 10);
-    return Number.isFinite(n) ? Math.max(0, n) : fallback;
-  }
-
   const UI_TITLES = new Set([
     "pesquisar", "search", "menu", "mais opções", "more options", "dados do contato",
     "contact info", "informações do contato", "videochamada", "video call", "ligação",
@@ -416,57 +403,6 @@
     if (/^(pesquisar|search|menu|mais opções|more options|chamada|ligação|videochamada|dados do contato|contact info)$/i.test(text)) return false;
     if (/^(online|digitando\.\.\.|typing\.\.\.|visto por último|last seen|clique aqui para dados do contato)$/i.test(text)) return false;
     return true;
-  }
-
-  function getChatMain() {
-    // Prefere explicitamente o painel da conversa. Usar querySelector("#main, [role=main]")
-    // podia capturar outro role=main da interface e fazer várias conversas compartilharem a mesma chave.
-    const byId = document.getElementById("main");
-    if (byId && visible(byId)) return byId;
-
-    const composer = findComposer();
-    const composerMain = composer?.closest?.('[role="main"]');
-    if (composerMain && visible(composerMain)) return composerMain;
-
-    const candidates = [...document.querySelectorAll('[role="main"]')].filter(visible);
-    return candidates.find(el => el.querySelector('footer [contenteditable="true"], footer')) || candidates[0] || null;
-  }
-
-  function labelFromConversationRow(row) {
-    if (!row) return "";
-
-    const preferred = [...row.querySelectorAll('span[dir="auto"][title], [dir="auto"][title]')]
-      .filter(visible)
-      .map(el => normalizeConversationLabel(el.getAttribute("title")))
-      .filter(isLikelyConversationLabel);
-    if (preferred.length) return preferred[0];
-
-    const titles = [...row.querySelectorAll("[title]")]
-      .filter(visible)
-      .map(el => normalizeConversationLabel(el.getAttribute("title")))
-      .filter(isLikelyConversationLabel);
-    if (titles.length) return titles[0];
-
-    const ariaValues = [
-      row.getAttribute?.("aria-label"),
-      ...[...row.querySelectorAll("[aria-label]")].map(el => el.getAttribute("aria-label"))
-    ].map(normalizeConversationLabel).filter(isLikelyConversationLabel);
-    if (ariaValues.length) return ariaValues[0];
-
-    const lines = String(row.innerText || row.textContent || "")
-      .split(/\n+/).map(normalizeConversationLabel).filter(isLikelyConversationLabel);
-    return lines[0] || "";
-  }
-
-  function activeSidebarConversationLabel() {
-    const pane = document.querySelector("#pane-side");
-    if (!pane) return lastSidebarConversationLabel || "";
-
-    const active = pane.querySelector(
-      '[aria-selected="true"], [data-selected="true"], [aria-current="true"], [data-active="true"]'
-    );
-    const label = labelFromConversationRow(active);
-    return label || lastSidebarConversationLabel || "";
   }
 
   function headerConversationLabel(main) {
@@ -493,99 +429,12 @@
     return lines[0] || "";
   }
 
-  function getConversationIdentity() {
-    // Enquanto o cabeçalho ainda exibe a conversa anterior, vale a seleção da lista.
-    const recent = lastSidebarConversationLabel && Date.now() - lastSidebarConversationAt < 8000;
-    const label = recent ? lastSidebarConversationLabel :
-      headerConversationLabel(getChatMain()) || activeSidebarConversationLabel();
-    if (label) lastStableConversationIdentity = normalizeConversationLabel(label).toLowerCase();
-    return lastStableConversationIdentity;
-  }
-
-  async function resolveConversationIdentity() {
-    // O cabeçalho pode demorar a aparecer. A chave local dispensa salvar o nome
-    // ou telefone do contato junto dos contadores de frequência.
-    for (let i = 0; i < 20; i++) {
-      const identity = getConversationIdentity();
-      if (identity) {
-        const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
-        return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
-      }
-      await sleep(50);
-    }
-    return null;
-  }
-
-  function getConversationState(identity, now = Date.now()) {
-    const state = estados[identity];
-    if (!state) return null;
-
-    const resetMinutes = safeInt(settings.conversationResetMinutes, 30);
-    const lastMessageAt = Number(state.lastMessageAt || 0);
-    if (resetMinutes > 0 && lastMessageAt > 0 && now - lastMessageAt >= resetMinutes * 60000) {
-      return null;
-    }
-    return {
-      lastMessageAt,
-      lastSignatureAt: Number(state.lastSignatureAt || 0),
-      messagesSinceSignature: safeInt(state.messagesSinceSignature, 0)
-    };
-  }
-
-  function shouldUseSignatureForConversation(identity, now = Date.now()) {
-    if (!settings.signatureEnabled) return false;
-    const sig = formatSignature();
-    if (!sig) return false;
-
-    // Segurança: se o WhatsApp estiver sem nome/telefone da conversa, NÃO tratamos cada envio
-    // como "novo contato". Isso era a causa das assinaturas repetidas. Sem identidade segura,
-    // a mensagem segue sem uma nova assinatura em vez de corromper/resetar os contadores.
-    if (!identity) return false;
-
-    const state = getConversationState(identity, now);
-    // Primeira mensagem REAL desse contato (ou após inatividade configurada) recebe assinatura.
-    if (!state) return true;
-
-    const everyMessages = safeInt(settings.signatureEveryMessages, 0);
-    const cooldownMinutes = safeInt(settings.signatureCooldownMinutes, 0);
-    const countEnabled = everyMessages > 0;
-    const cooldownEnabled = cooldownMinutes > 0;
-    if (!countEnabled && !cooldownEnabled) return false;
-
-    // "A cada X mensagens" significa: depois de uma assinatura, aguarde X mensagens SEM
-    // assinatura; somente a mensagem seguinte pode receber assinatura novamente.
-    const countReady = countEnabled && state.messagesSinceSignature >= everyMessages;
-    const cooldownReady = cooldownEnabled && state.lastSignatureAt > 0 &&
-      (now - state.lastSignatureAt >= cooldownMinutes * 60000);
-
-    // Regras independentes: se ambas estiverem ativas, a primeira que atingir o limite dispara.
-    return countReady || cooldownReady;
-  }
-
-  function recordConversationSend(key, usedSignature, now = Date.now()) {
-    if (!key) return;
-    const previous = getConversationState(key, now);
-    estados[key] = {
-      lastMessageAt: now,
-      lastSignatureAt: usedSignature ? now : Number(previous?.lastSignatureAt || 0),
-      messagesSinceSignature: usedSignature ? 0 : safeInt(previous?.messagesSinceSignature, 0) + 1
-    };
-
-    const entries = Object.entries(estados);
-    if (entries.length > 250) {
-      entries.sort((a,b) => Number(b[1]?.lastMessageAt || 0) - Number(a[1]?.lastMessageAt || 0));
-      for (const [oldKey] of entries.slice(250)) delete estados[oldKey];
-    }
-    salvarEstado();
-  }
-
   async function handleSendAttempt(composer) {
     if (sendingNow || editingNow || !settings.enabled) return;
     if (!settings.attendantName?.trim()) {
       toast("Escolha um atendente na barra do Editor antes de enviar.", "error");
       return;
     }
-    const attendantId = settings.activeAttendantId;
     const target = sendTarget(composer);
     const before = getTextPreserveBreaks(composer);
     const rawOriginal = composerDomLayoutText(composer) || before;
@@ -594,36 +443,35 @@
     const changed = () => toast("A conversa ou a mensagem mudou. Confira o rascunho antes de enviar.", "error");
     sendingNow = true;
     try {
-      const conversation = await resolveConversationIdentity();
       const originalCurrent = () => target.current() && getTextPreserveBreaks(composer) === before;
       if (!originalCurrent()) return changed();
 
-      // Um atalho exato é enviado como está. Em uma nova tentativa após falha,
-      // reconheça apenas a assinatura completa em linha própria no fim.
-      const useSignature = !isExactShortcutMessage(rawOriginal) && shouldUseSignatureForConversation(conversation);
       const sig = formatSignature();
+      if (!sig) return toast("Confira o modelo de assinatura em Atendimento antes de enviar.", "error");
       const lexical = composer.matches('[data-lexical-editor="true"]') ||
         !!composer.querySelector('[data-lexical-text="true"]');
-      // No Lexical, innerText duplica as quebras entre parágrafos. Para
-      // reconhecer o sufixo, compare as linhas do editor antes e depois.
+      // O Lexical duplica no innerText a quebra entre parágrafos. A validação
+      // deve contar as linhas do editor, inclusive o parágrafo vazio.
       const original = normalizeText(lexical ? rawOriginal : before);
-      if (useSignature && original !== sig && !original.endsWith("\n" + sig)) {
-        const suffix = signatureSeparator() + sig;
-        const inserted = await appendSignature(composer, suffix, originalCurrent, lexical);
+      const signed = original.endsWith("\n" + sig);
+      const body = signed ? original.slice(0, -sig.length).trimEnd() : original;
+      const expected = original === sig ? sig : body + "\n\n" + sig;
+      if (original !== expected) {
+        const suffix = signed ? "\n" : "\n\n" + sig;
+        const inserted = await insertSignatureText(composer, suffix, originalCurrent, lexical, signed ? sig : null);
         if (!target.current()) return changed();
-        if (getTextPreserveBreaks(composer) === before) {
+        if (!inserted || getTextPreserveBreaks(composer) === before) {
           toast("Não consegui inserir a assinatura. Confira a mensagem antes de enviar.", "error");
           return;
         }
-        // Confira também o texto visível original, independentemente do DOM.
-        const visibleText = getText(composer);
-        const after = lexical ? normalizeText(composerDomLayoutText(composer)) : visibleText;
-        if (!inserted || !visibleText.startsWith(normalizeText(before) + "\n") || !after.endsWith("\n" + sig) ||
-            normalizeText(after.slice(0, -sig.length)) !== original) return changed();
       }
       const prepared = getTextPreserveBreaks(composer);
-      const current = () => target.current() && getTextPreserveBreaks(composer) === prepared;
-      if (useSignature) await sleep(120);
+      const current = () => target.current() && getTextPreserveBreaks(composer) === prepared &&
+        normalizeText(lexical ? composerDomLayoutText(composer) : prepared) === expected;
+      if (!current()) return changed();
+      // O site pode substituir ou reaproveitar o campo na troca de conversa.
+      // Revalide o alvo depois que o editor controlado aplicar a alteração.
+      await sleep(120);
       const btn = await waitForSendButton(target.root, current);
       if (!current()) return changed();
       if (!btn || !target.root.contains(btn)) {
@@ -634,8 +482,6 @@
       clickingSend = btn;
       try { btn.click(); }
       finally { clickingSend = null; }
-      await sleep(220);
-      if (attendantId === settings.activeAttendantId) recordConversationSend(conversation, useSignature);
     } finally {
       sendingNow = false;
     }
@@ -674,14 +520,9 @@
     if (!pane) return;
     const row = e.target?.closest?.('[role="row"], [role="listitem"], [tabindex="-1"], [tabindex="0"]');
     if (!row || !pane.contains(row)) return;
-    const label = labelFromConversationRow(row);
-    if (label) {
-      // O clique identifica qual contato o usuário escolheu. Apenas atualiza a conversa
-      // corrente; NÃO apaga, NÃO reinicia e NÃO altera o estado salvo de nenhum contato.
-      lastSidebarConversationLabel = label;
-      lastSidebarConversationAt = Date.now();
-      lastStableConversationIdentity = normalizeConversationLabel(label).toLowerCase();
-    }
+    // Invalide um envio em preparo antes da troca de contato, mesmo se
+    // o cabeçalho ainda não tiver sido atualizado pelo WhatsApp.
+    ++selectionVersion;
   }, true);
 
   // Não prenda o histórico da conversa ao trocar de editor. Durante a digitação,
@@ -699,7 +540,7 @@
     if (!settings.enabled || e.defaultPrevented) return;
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const composer = composerFromTarget(e.target);
-    if (!composer) return;
+    if (!composer || (isCaption(composer) && !getText(composer))) return;
     activeComposer = new WeakRef(composer);
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -710,8 +551,12 @@
     if (!settings.enabled) return;
     const btn = e.target.closest?.('button,[role="button"]');
     if (!btn || btn === clickingSend || !isSendButton(btn)) return;
-    if (!btn.closest?.('#main, [role="main"], footer')) return;
-    const composer = findComposer();
+    const dialog = btn.closest('[role="dialog"]');
+    if (!dialog && !btn.closest('#main, [role="main"], footer')) return;
+    // Na prévia de mídia não use o editor de texto da conversa por trás.
+    const composer = dialog
+      ? [...dialog.querySelectorAll('[contenteditable="true"]')].find(el => isCaption(el) && looksLikeComposer(el))
+      : findComposer();
     if (!composer || !getText(composer) || !sendTarget(composer).root?.contains(btn)) return;
     e.preventDefault();
     e.stopImmediatePropagation();

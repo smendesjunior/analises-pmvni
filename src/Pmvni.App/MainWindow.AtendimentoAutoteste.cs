@@ -117,15 +117,30 @@ public sealed partial class MainWindow
             Atalhos = [new("Local", "Exemplo de atalho")]
         };
         var migrado = MesclarAtendimento(simulado, new AtendimentoAnterior(true, "antigo", "",
-            [new("antigo", "*Atendimento: Arq. Analista A | Equipe*")], "", true, "{atendente}",
-            1, 2, 15, [new("Endereço", "Exemplo")]));
-        if (migrado is not { IdAtivo: "dois", Atendentes.Count: 2, Setor: "Equipe", Frequencia: 2 } ||
-            migrado.Modelo != simulado.Modelo || migrado.Atalhos.Single().Texto != "Exemplo")
+            [new("antigo", "*Atendimento: Arq. Analista A | Equipe*")], "", "{atendente}", [new("Endereço", "Exemplo")]));
+        if (migrado is not { IdAtivo: "dois", Atendentes.Count: 2, Setor: "Equipe" } ||
+            migrado.Atendentes[0].Nome != "Arq. Analista A" || migrado.Modelo != ModeloPadraoAtendimento ||
+            migrado.Atalhos.Single().Texto != "Exemplo")
             throw new InvalidOperationException("A migração alterou o perfil ou duplicou a equipe.");
+        if (AtendimentoValido(simulado with { IdAtivo = "" }) || AtendimentoValido(simulado with { IdAtivo = "ausente" }) ||
+            !AtendimentoValido(simulado with { Ativo = false, IdAtivo = "" }))
+            throw new InvalidOperationException("O atendimento ativo deve exigir um atendente cadastrado.");
         var arquivo = Path.Combine(raiz, "backup-atendimento.json");
-        GravarBackupAtendimento(arquivo, migrado);
-        if (LerBackupAtendimento(arquivo).Atalhos.Single() != migrado.Atalhos.Single())
-            throw new InvalidOperationException("O backup perdeu um atalho.");
+        File.WriteAllText(arquivo, """
+            {"Formato":"pmvni.editor.atendimento","Versao":1,"Configuracao":{
+              "Ativo":true,"IdAtivo":"a","Atendentes":[{"Id":"a","Nome":"Eng. Analista"}],"Setor":"Equipe",
+              "Assinar":false,"Modelo":"\n*{atendente}*\r\n{empresa}","IntervaloMinutos":5,"Frequencia":2,
+              "ReinicioMinutos":15,"Atalhos":[{"Nome":"Local","Texto":"Exemplo de atalho"}]}}
+            """);
+        var antigo = LerBackupAtendimento(arquivo);
+        if (antigo.Modelo != "*{atendente}*\n{empresa}" || antigo.Atendentes.Single().Nome != "Eng. Analista" ||
+            antigo.IdAtivo != "a" || antigo.Setor != "Equipe" || antigo.Atalhos.Single() != simulado.Atalhos.Single())
+            throw new InvalidOperationException("A restauração perdeu a assinatura ou os atalhos anteriores.");
+        GravarBackupAtendimento(arquivo, antigo);
+        var restaurado = LerBackupAtendimento(arquivo);
+        if (restaurado.Modelo != antigo.Modelo || restaurado.Atalhos.Single() != antigo.Atalhos.Single() ||
+            File.ReadAllText(arquivo).Contains("\"Frequencia\""))
+            throw new InvalidOperationException("O backup não preservou as opções atuais de atendimento.");
         await SalvarAtendimentoAsync(core, simulado);
         if (LerAtendimento() is not { IdAtivo: "dois", Atendentes.Count: 2, Atalhos.Count: 1 })
             throw new InvalidOperationException("As opções não persistiram.");
@@ -148,7 +163,15 @@ public sealed partial class MainWindow
                 await Task.Delay(100);
                 janela ??= VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(p => p.Child)
                     .OfType<ContentDialog>().FirstOrDefault(d => d.Title?.ToString() == "Atendimento do WhatsApp");
-                if (janela?.Content is StackPanel painel && painel.Children.OfType<SelectorBar>().Single().Items.Count == 4) return;
+                if (janela?.Content is StackPanel painel && painel.Children.OfType<SelectorBar>().Single() is { Items.Count: 4 } abas)
+                {
+                    abas.SelectedItem = abas.Items[1];
+                    if (painel.Children.OfType<ScrollViewer>().Single().Content is not StackPanel assinatura ||
+                        assinatura.Children.OfType<TextBox>().Single().Text != simulado.Modelo ||
+                        assinatura.Children.Any(c => c is NumberBox or ToggleSwitch))
+                        throw new InvalidOperationException("A aba Assinatura ainda permite deixar mensagens sem assinatura.");
+                    return;
+                }
             }
             throw new InvalidOperationException("O diálogo nativo de atendimento não abriu.");
         }
