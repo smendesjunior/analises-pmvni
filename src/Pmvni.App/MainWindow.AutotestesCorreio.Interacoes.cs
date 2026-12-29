@@ -591,6 +591,7 @@ public sealed partial class MainWindow
                 await Aguardar(() => Popups().OfType<MenuFlyoutSubItem>().Any(m => m.Text == "Mover ou copiar"),
                     "Falta o submenu de movimentação.");
                 var submenu = Popups().OfType<MenuFlyoutSubItem>().First(m => m.Text == "Mover ou copiar");
+                Baloes.ConferirSubmenu(submenu);
                 if (FrameworkElementAutomationPeer.CreatePeerForElement(submenu)?.GetPattern(PatternInterface.ExpandCollapse)
                     is not IExpandCollapseProvider expandir)
                     throw new InvalidOperationException("O submenu de movimentação não permite expansão por acessibilidade.");

@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.3.8
 
+- Ao abrir um submenu com o mouse ou o teclado, a dica do comando deixa de aparecer atrás das opções.
 - O cartão da assinatura do e-mail passa a ter 5 cm de altura e largura proporcional na conversa, na mensagem formatada e na composição. O Editor suaviza a imagem conforme a escala do monitor e preserva o PNG original.
 - A barra flutuante dos sites acompanha o fundo do cabeçalho sem prolongar a cor de botões, avatares e ícones. Isso elimina a faixa preta acima do botão de nova conversa do WhatsApp.
 

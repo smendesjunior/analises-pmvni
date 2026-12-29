@@ -150,6 +150,13 @@ internal sealed class Baloes
     {
         if (!botao.IsLoaded || botao.XamlRoot?.Content is not { } raiz) return;
         var baloes = janelas.GetValue(raiz, _ => new Baloes());
+        // O WinUI abre a próxima coluna do menu no mesmo espaço da dica lateral.
+        // Cancele também a dica pendente do item anterior, inclusive ao navegar por teclado.
+        if (botao is MenuFlyoutSubItem)
+        {
+            baloes.Ocultar();
+            return;
+        }
         if (baloes.alvo == botao)
         {
             if (teclado && !baloes.porTeclado)
@@ -422,6 +429,18 @@ internal sealed class Baloes
             if (!b.popup.IsOpen || b.espera.IsEnabled) throw new InvalidOperationException("A ajuda por teclado não foi imediata.");
         }
         finally { b.Ocultar(); }
+    }
+
+    internal static void ConferirSubmenu(MenuFlyoutSubItem item)
+    {
+        if (!item.IsLoaded) throw new InvalidOperationException("O submenu não está visível.");
+        var b = janelas.GetValue(item.XamlRoot.Content, _ => new Baloes());
+        foreach (bool teclado in new[] { false, true })
+        {
+            Abrir(item, teclado);
+            if (b.espera.IsEnabled || b.PopupAtivo.IsOpen || b.alvo != null)
+                throw new InvalidOperationException("Balão sobreposto ao submenu " + item.Text);
+        }
     }
 
     internal static async Task ConferirTrocaDeAbaAsync(FaixaDeOpcoes faixa)
