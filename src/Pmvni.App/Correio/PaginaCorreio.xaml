@@ -51,12 +51,12 @@
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Style>
     <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}"/>
-    <Style x:Key="ComandoListaEmail" TargetType="Button" BasedOn="{StaticResource BotaoSimples}">
+    <Style x:Key="ComandoListaEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}">
       <Setter Property="Height" Value="32"/>
       <Setter Property="MinWidth" Value="32"/>
       <Setter Property="Padding" Value="8,2"/>
     </Style>
-    <Style x:Key="OrdenarColunaEmail" TargetType="Button" BasedOn="{StaticResource BotaoSimples}">
+    <Style x:Key="OrdenarColunaEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}">
       <Setter Property="Padding" Value="{StaticResource PmvniRecuoLink}"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
@@ -408,7 +408,7 @@
                     <Grid Grid.Row="2" Grid.ColumnSpan="2" x:Name="TituloDaLinha" ColumnDefinitions="Auto,*,Auto">
                       <StackPanel Orientation="Horizontal">
                         <Border x:Name="IndicadorNaoLido" Width="4" Height="17" Margin="0,0,7,0" VerticalAlignment="Center"
-                                CornerRadius="2" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
+                                CornerRadius="{StaticResource PmvniRaioIndicador}" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
                                 ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
                         <FontIcon Glyph="{Binding IconeFixado}" FontSize="{StaticResource PmvniGlifo12}" Visibility="{Binding Fixada}" Margin="0,0,5,0"
                                 Foreground="{ThemeResource PmvniTonalTexto}" ToolTipService.ToolTip="Conversa fixada"/>
