@@ -397,7 +397,7 @@
           </StackPanel>
 
           <!-- ===== 4. Relatórios e revisão ===== -->
-          <StackPanel x:Name="CategoriaRelatorios" Tag="relatorios" Spacing="12" Visibility="Collapsed">
+          <StackPanel x:Name="CategoriaRelatorios" x:Load="False" Tag="relatorios" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Tela" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
 <Border Style="{StaticResource PmvniAjusteGrupo}">
@@ -466,7 +466,7 @@
           </StackPanel>
 
           <!-- ===== 5. Módulos: como cada tela trabalha ===== -->
-          <StackPanel x:Name="CategoriaModulos" Tag="modulos" Spacing="12" Visibility="Collapsed">
+          <StackPanel x:Name="CategoriaModulos" x:Load="False" Tag="modulos" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Processos" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">
@@ -650,7 +650,7 @@
           </StackPanel>
 
           <!-- ===== 7. Inteligência artificial ===== -->
-          <StackPanel x:Name="CategoriaIa" Tag="ia" Spacing="12" Visibility="Collapsed">
+          <StackPanel x:Name="CategoriaIa" x:Load="False" Tag="ia" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" x:Name="TituloAgentes" x:FieldModifier="internal" Text="Inteligência artificial" Visibility="Collapsed"/>
             <!-- Suas IAs (correções 2026-11-15, no padrão da página "IAs e contas" do WinStatusBar): um cartão por agente, com a conta, a assinatura, o
                  programa, a situação, os plugins do kit, a chave de API e o aviso. Tudo é consultado neste computador ao abrir a página, sem clicar em nada. -->
@@ -987,7 +987,7 @@
           </StackPanel>
 
           <!-- ===== 8. Sistema (rodapé) ===== -->
-          <StackPanel x:Name="CategoriaSobre" Tag="sobre" Spacing="12" Visibility="Collapsed">
+          <StackPanel x:Name="CategoriaSobre" x:Load="False" Tag="sobre" Spacing="12" Visibility="Collapsed">
             <!-- Atualizações (no padrão de Configurações › Sobre e suporte do WinStatusBar): versão instalada, "Verificar atualizações" com o
                  estado embaixo, a chave da consulta automática e "O que mudou" (as notas da versão publicada). Quem preenche é
                  MainWindow.Ajustes.cs (Atualizador). -->

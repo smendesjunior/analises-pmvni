@@ -73,6 +73,7 @@ canvas.medindo{cursor:crosshair}
 #busca,#cartaoLugares{font:var(--pmvni-detalhe,13px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
 #busca{z-index:4;top:var(--margem);padding:0;height:var(--altura-controle);border-radius:var(--pmvni-raio-busca,var(--pmvni-raio,6px))}
 #busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:inherit}
+#busca input::placeholder,#buscarLugar::placeholder{color:var(--texto2)}
 #busca:has(input:enabled:hover),#buscarLugar:enabled:hover,#categoriaLugar:enabled:hover{border-color:var(--acento)}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
 #busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2;pointer-events:none}
@@ -82,14 +83,31 @@ canvas.medindo{cursor:crosshair}
 #ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
 /* A faixa de ferramentas fica dentro do mapa, ao lado da ficha nativa do lote. */
 #ferramentas.flutua{border-radius:var(--pmvni-raio-cartao,16px);box-shadow:var(--pmvni-sombra,0 2px 5px #0001,0 8px 22px -4px #0002)}
+/* Só o material dos controles nativos fica no mapa. O texto, as sombras, as
+   bordas, o foco e os eventos continuam no WinUI. Não há cópia do canvas. */
+#vidroNativo{position:absolute;inset:var(--margem);z-index:5;pointer-events:none}
+#vidroFicha,#vidroCamadas,#vidroBotoes span{position:absolute;background:var(--cartao);border-radius:var(--pmvni-raio-painel,26px)}
+#vidroFicha{right:0;top:0;bottom:0}
+#vidroCamadas{left:0}
+#vidroBotoes{position:absolute;display:flex;gap:8px;left:0;top:0}
+#mapa.visor-estreito #vidroBotoes{top:var(--linha)}
+#vidroBotoes span{position:static;height:var(--altura-controle);border-radius:var(--pmvni-raio-botao,16px)}
 @supports (backdrop-filter:blur(18px)){
-  @media (forced-colors:none) and (prefers-reduced-transparency:no-preference){
-    #ferramentas.flutua{background:color-mix(in srgb,var(--cartao) 80%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
-    #cartaoLugares{background:color-mix(in srgb,var(--cartao) 95%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
+  @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){
+    /* O fundo da busca fica separado para a lista de sugestões também enxergar o mapa. */
+    #busca{background:transparent}
+    #busca::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:calc(var(--pmvni-raio-busca,var(--pmvni-raio,6px)) - 1px);pointer-events:none}
+    #busca::before,#sugestoes,#ferramentas,#cartaoLugares,#rodape,#creditoLugares,#atribuicao,
+    #vidroFicha,#vidroCamadas,#vidroBotoes span{
+      background:var(--pmvni-vidro,light-dark(#ffffff78,#101010ab));
+      backdrop-filter:var(--pmvni-desfoque,blur(12px) saturate(120%))
+    }
   }
 }
 @media (forced-colors:active){#ferramentas.flutua,#cartaoLugares{border-color:ButtonText;box-shadow:none}#cartaoLugares{--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
 @media (forced-colors:active){
+  #vidroFicha,#vidroCamadas{background:Canvas}
+  #vidroBotoes span{background:ButtonFace}
   #busca input:focus{outline:2px solid Highlight;outline-offset:-2px}
   #sugestoes button.ativa,#ferramentas button:is(.ligado,[aria-pressed=true]){outline:2px solid Highlight;outline-offset:-3px}
   #ferramentas button:is(.ligado,[aria-pressed=true]):focus-visible{outline:3px double Highlight}
@@ -99,7 +117,7 @@ canvas.medindo{cursor:crosshair}
 #ferramentas button[hidden]{display:none}
 #ferramentas button:disabled{opacity:.5;cursor:default}
 #ferramentas button:last-child{border-bottom:0}
-#ferramentas button:enabled:hover{background:color-mix(in srgb,var(--acento) 13%,var(--cartao))}
+#ferramentas button:enabled:hover{background:color-mix(in srgb,var(--acento) 16%,transparent)}
 #ferramentas button:is(.ligado,[aria-pressed=true]){background:var(--acento-fundo);color:var(--acento)}
 #ferramentas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rodape{left:var(--margem);bottom:var(--margem);padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);white-space:nowrap;overflow:hidden}
@@ -186,6 +204,10 @@ canvas.medindo{cursor:crosshair}
     <div class="flutua" id="creditoLugares" hidden title="openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</div>
     <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span class="sistema">SIRGAS 2000 / UTM 24S</span><span id="cursor" title="SIRGAS 2000 / UTM 24S"></span></div>
     <div id="atribuicao" class="flutua">Imagem: Google</div>
+    <div id="vidroNativo" aria-hidden="true">
+      <div id="vidroFicha" hidden></div><div id="vidroCamadas" hidden></div>
+      <div id="vidroBotoes"><span hidden></span><span hidden></span><span hidden></span></div>
+    </div>
     <div id="aviso">Carregando as camadas da base QGIS…</div>
   </main>
 </div>
@@ -1434,21 +1456,31 @@ tela.addEventListener("pointerdown", e => {
   }
   arrasto = { x:e.offsetX, y:e.offsetY, cx:vis.cx, cy:vis.cy }; moveu = false;
 });
+// Os cliques e as medições leem cursorMundo imediatamente. Para exibir as
+// coordenadas e procurar a etiqueta sob o ponteiro basta o último evento do quadro.
+let quadroCursor=0, cursorX=0, cursorY=0;
+function atualizarCursor(){
+  quadroCursor=0;
+  const [u,n]=mundoParaUtm(...cursorMundo), campo=$("cursor");
+  const texto=`E ${br.format(u)}  N ${br.format(n)}`;
+  if(campo.textContent!==texto)campo.textContent=texto;
+  const forma=!arrasto && !medindo && !modoSel && alvoEm(cursorX,cursorY) ? "pointer" : "";
+  if(tela.style.cursor!==forma)tela.style.cursor=forma;
+}
 tela.addEventListener("pointermove", e => {
   if (!e.isPrimary) return;
   if (arrasto){
     const dx = e.offsetX - arrasto.x, dy = e.offsetY - arrasto.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) moveu = true;
-    if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenharMovendo(); }
+    if (!moveu && Math.abs(dx) + Math.abs(dy) > 3){ moveu = true; tela.classList.add("arrastando"); }
+    if (moveu){ vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenharMovendo(); }
   }
-  const [wx, wy] = mundo(e.offsetX, e.offsetY);
+  cursorX=e.offsetX; cursorY=e.offsetY;
+  const [wx, wy] = mundo(cursorX,cursorY);
   cursorMundo = [wx, wy];
-  const [u, n] = mundoParaUtm(wx, wy);
-  $("cursor").textContent = `E ${br.format(u)}  N ${br.format(n)}`;
+  if(!quadroCursor)quadroCursor=requestAnimationFrame(atualizarCursor);
   if (retangulo){ retangulo.fim = [wx, wy]; mostrarArea(cantosDoRetangulo(), e.offsetX, e.offsetY); desenharMovendo(true); return; }
   if (modoSel === "poligono" && regiao.length && !regiaoFechada && !arrasto){ mostrarArea([...regiao, cursorMundo], e.offsetX, e.offsetY); desenharMovendo(true); }
   if (medindo && pontosMedida.length && !arrasto){ mostrarMedida(e.offsetX, e.offsetY); desenharMovendo(true); }
-  if (!arrasto) tela.style.cursor = !medindo && !modoSel && alvoEm(e.offsetX, e.offsetY) ? "pointer" : "";
 });
 function alvoEm(px, py){
   for (let i = alvosNaTela.length - 1; i >= 0; i--){
@@ -1924,6 +1956,24 @@ function garantirEspacoLugares(){
 }
 $("buscarLugar").addEventListener("focus",garantirEspacoLugares);
 
+// As reservas laterais incluem a margem externa. As distâncias verticais
+// chegam relativas ao WebView e o contêiner já tem o recuo da moldura.
+function disporVidroNativo(m,margem,recuo){
+  function largura(painel,valor){
+    painel.hidden=!(valor>0);
+    if(!painel.hidden)painel.style.width=valor+"px";
+  }
+  largura($("vidroFicha"),m.direita-margem);
+  const camadas=$("vidroCamadas");
+  largura(camadas,Number.isFinite(m.topoCamadas) && Number.isFinite(m.baseCamadas) ? m.esquerda-margem : 0);
+  if(!camadas.hidden){
+    camadas.style.top=(m.topoCamadas-recuo)+"px";
+    camadas.style.bottom=(m.baseCamadas-recuo)+"px";
+  }
+  const botoes=$("vidroBotoes").children;
+  for(let i=0;i<botoes.length;i++)largura(botoes[i],m.botoes?.[i]);
+}
+
 // ---------- mensagens do app ----------
 if (web) web.addEventListener("message", e => {
   const m = e.data;
@@ -1961,7 +2011,9 @@ if (web) web.addEventListener("message", e => {
     enquadrarComFicha = false;
     recuoNativo = Number.isFinite(m.recuo) ? Math.max(10,m.recuo) : 222;
     const margem=Number.isFinite(m.margem) ? m.margem : 10; // Compatibilidade com o host anterior.
-    $("mapa").style.setProperty("--margem",Math.max(0,margem-(m.borda === 1 ? 1 : 0))+"px");
+    const recuo=Math.max(0,margem-(m.borda === 1 ? 1 : 0));
+    $("mapa").style.setProperty("--margem",recuo+"px");
+    disporVidroNativo(m,margem,recuo);
     $("mapa").style.setProperty("--barra-nativa",recuoNativo+"px");
     posicionarFerramentas();
     $("mapa").style.setProperty("--ficha-direita",larguraFicha+"px");

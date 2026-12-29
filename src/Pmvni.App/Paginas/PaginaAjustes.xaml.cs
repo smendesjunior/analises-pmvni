@@ -57,8 +57,44 @@ public sealed partial class PaginaAjustes : UserControl
         if (args.SelectedItem is NavigationViewItem { Tag: string tag }) Trocar(tag);
     }
 
+    // O XAML adia os formulários mais caros. A busca pode ler os rótulos sem
+    // iniciar serviços, registrar eventos de edição ou mudar a página exibida.
+    internal event Action<string>? CategoriaCriada;
+    internal bool CategoriaPronta(string tag) => categorias.ContainsKey(tag);
+    internal Action? MontarSites { private get; set; }
+
+    // Os campos de cada site também entram no índice de pesquisa.
+    void PrepararSites()
+    {
+        MontarSites?.Invoke();
+        MontarSites = null;
+    }
+
+    StackPanel? ObterCategoria(string tag)
+    {
+        if (categorias.TryGetValue(tag, out var pagina)) return pagina;
+        var nome = tag switch
+        {
+            CategoriasAjustes.Relatorios => nameof(CategoriaRelatorios),
+            CategoriasAjustes.Modulos => nameof(CategoriaModulos),
+            CategoriasAjustes.Ia => nameof(CategoriaIa),
+            CategoriasAjustes.Sobre => nameof(CategoriaSobre),
+            _ => null
+        };
+        return nome is null ? null : (StackPanel)FindName(nome);
+    }
+
+    internal void PrepararCategoria(string tag)
+    {
+        if (tag == CategoriasAjustes.Pastas) PrepararSites();
+        if (CategoriaPronta(tag) || ObterCategoria(tag) is not { } pagina) return;
+        categorias.Add(tag, pagina);
+        CategoriaCriada?.Invoke(tag);
+    }
+
     void Trocar(string tag)
     {
+        PrepararCategoria(tag);
         var categoria = CategoriasAjustes.De(tag);
         TituloCategoria.Text = categoria.Titulo;
         DescricaoCategoria.Text = categoria.Ajuda;

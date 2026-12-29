@@ -10,6 +10,8 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 - consulta a legislação e os imóveis da base QGIS;
 - acompanha a tramitação dos processos na planilha padrão.
 
+Para ajustar o **mapa do relatório**, abra a seção de localização. Em **Mostrar no quadro do terreno**, marque os dados que devem aparecer no mapa. Desmarque todos para remover o quadro. As opções da tabela do imóvel são independentes. Confira a prévia, escolha **Aplicar mapa ao relatório** e salve. Se a base QGIS estiver indisponível, o relatório mantém o último mapa aplicado.
+
 O Editor é distribuído em um único executável. A cópia instalada por `tools\instalar.cmd` recebe as atualizações pelas Releases do GitHub. A rotina de build atualiza a cópia de desenvolvimento em `Aplicativo\Editor de Relatorios PMVNI.exe`. As novidades de cada versão estão no [CHANGELOG.md](CHANGELOG.md).
 
 Para instalar sem abrir o Editor nem alterar o acervo, use `tools\instalar.cmd -SemAbrir`. Se o Editor estiver aberto, o instalador interrompe a operação e preserva a sessão.

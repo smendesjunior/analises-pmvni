@@ -21,73 +21,90 @@ public static partial class Movimento
         alvo.Unloaded -= DesativarFundo;
         if (e.NewValue is true)
         {
+            // Registrar Loaded em um modelo já montado pode fazer IsLoaded voltar
+            // a false até o próximo ciclo. A segunda ativação é idempotente.
+            bool carregado = alvo.IsLoaded;
             alvo.Loaded += AtivarFundo;
             alvo.Unloaded += DesativarFundo;
-            if (alvo.IsLoaded) AtivarFundo(alvo, null);
+            if (carregado) AtivarFundo(alvo, null);
         }
         else DesativarFundo(alvo, null);
     }
 
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Fundo> Fundos = new();
+    // Um par de assinaturas do Windows por thread de interface. Na lista de pastas
+    // virtualizada cada linha entrava e saía das duas notificações a cada rolagem.
+    [ThreadStatic] static FundosAtivos? fundos;
 
     static void AtivarFundo(object sender, RoutedEventArgs? args)
     {
         var alvo = (FrameworkElement)sender;
-        if (Fundos.TryGetValue(alvo, out var ativo)) { ativo.Atualizar(); return; }
-        Fundos.Add(alvo, new Fundo(alvo));
+        (fundos ??= new FundosAtivos(alvo.DispatcherQueue)).Incluir(alvo);
     }
 
     static void DesativarFundo(object sender, RoutedEventArgs? args)
     {
-        if (Fundos.Remove((FrameworkElement)sender, out var fundo)) fundo.Desligar();
+        if (fundos?.Retirar((FrameworkElement)sender) == true) fundos = null;
     }
 
-    sealed class Fundo
+    sealed class FundosAtivos
     {
-        readonly FrameworkElement alvo;
+        readonly HashSet<FrameworkElement> montados = [];
         readonly Microsoft.UI.Dispatching.DispatcherQueue fila;
-        bool? ativo;
+        readonly BrushTransition cor = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) };
+        readonly Vector3Transition elevacao = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Elevacao) };
+        bool ativo = Permitido;
 
-        public Fundo(FrameworkElement alvo)
+        public FundosAtivos(Microsoft.UI.Dispatching.DispatcherQueue fila)
         {
-            this.alvo = alvo;
-            fila = alvo.DispatcherQueue;
-            alvo.ActualThemeChanged += AoTrocarTema;
+            this.fila = fila;
             // O alto contraste pode mudar sem alternar entre Light e Dark.
             try { Preferencias.ColorValuesChanged += AoMudarPreferencia; }
             catch (System.Runtime.InteropServices.COMException) { }
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 Preferencias.AnimationsEnabledChanged += AoMudarPreferencia;
-            Atualizar();
+        }
+
+        public void Incluir(FrameworkElement alvo)
+        {
+            if (!montados.Add(alvo)) return;
+            alvo.ActualThemeChanged += AoTrocarTema;
+            Configurar(alvo, ativo);
         }
 
         void AoTrocarTema(FrameworkElement sender, object args) => Atualizar();
-        void AoMudarPreferencia(UISettings sender, object args) =>
-            fila.TryEnqueue(() => { if (Fundos.TryGetValue(alvo, out var atual) && atual == this) Atualizar(); });
+        void AoMudarPreferencia(UISettings sender, object args) => fila.TryEnqueue(Atualizar);
 
-        public void Desligar()
+        public bool Retirar(FrameworkElement alvo)
         {
+            if (!montados.Remove(alvo)) return false;
             alvo.ActualThemeChanged -= AoTrocarTema;
+            Configurar(alvo, false);
+            if (montados.Count != 0) return false;
             try { Preferencias.ColorValuesChanged -= AoMudarPreferencia; }
             catch (System.Runtime.InteropServices.COMException) { }
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 Preferencias.AnimationsEnabledChanged -= AoMudarPreferencia;
-            Aplicar(false);
+            return true;
         }
 
-        public void Atualizar() => Aplicar(Permitido);
+        void Atualizar() => Aplicar(Permitido);
 
         void Aplicar(bool animar)
         {
             if (ativo == animar) return;
             ativo = animar;
-            var fundo = animar ? new BrushTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) } : null;
+            foreach (var alvo in montados) Configurar(alvo, animar);
+        }
+
+        void Configurar(FrameworkElement alvo, bool animar)
+        {
+            var fundo = animar ? cor : null;
             if (alvo is Border borda) borda.BackgroundTransition = fundo;
             else if (alvo is Grid grade)
             {
                 grade.BackgroundTransition = fundo;
                 if (grade.Shadow is ThemeShadow)
-                    grade.TranslationTransition = animar ? new Vector3Transition { Duration = TimeSpan.FromMilliseconds(Ritmo.Elevacao) } : null;
+                    grade.TranslationTransition = animar ? elevacao : null;
             }
         }
     }

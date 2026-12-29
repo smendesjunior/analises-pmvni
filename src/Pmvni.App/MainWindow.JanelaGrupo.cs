@@ -221,6 +221,21 @@ public sealed partial class MainWindow
         if (perguntandoPendencias) return RespostaFechamento.Voltar;
         var versao = versaoJanelaGrupo;
         var origem = sessao;
+        if (PreparandoPreviaDoMapa)
+        {
+            // A geração troca a pendência das marcas pela versão que o usuário poderá validar.
+            perguntandoPendencias = true;
+            try
+            {
+                while (PreparandoPreviaDoMapa)
+                {
+                    await Task.WhenAll(previaDoQuadro, gerandoPrevia);
+                    if (versao != versaoJanelaGrupo || !ReferenceEquals(sessao, origem)) return RespostaFechamento.Voltar;
+                }
+            }
+            finally { perguntandoPendencias = false; }
+            if (pendentes.Quantidade == 0) return RespostaFechamento.Validar;
+        }
         var textos = pendentes.Todas();
         var ilegiveis = pendentes.Ilegiveis();
         RespostaFechamento resposta;
@@ -232,6 +247,12 @@ public sealed partial class MainWindow
         if (!textos.SequenceEqual(pendentes.Todas()) || !ilegiveis.SequenceEqual(pendentes.Ilegiveis()))
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Edições alteradas", "As edições mudaram enquanto a pergunta estava aberta. Confira o grupo e tente de novo.");
+            return RespostaFechamento.Voltar;
+        }
+        if (resposta == RespostaFechamento.Validar && versoesDoMapa?.QuadroPendente is not null)
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Quadro do terreno pendente",
+                MotivoSemBaseDaPrevia ?? "Atualize o mapa do QGIS antes de validar. As escolhas foram mantidas.");
             return RespostaFechamento.Voltar;
         }
         return resposta == RespostaFechamento.Validar && !PendenciasLegiveis() ? RespostaFechamento.Voltar : resposta;
@@ -249,7 +270,7 @@ public sealed partial class MainWindow
     /// <summary>Antes de fechar ou trocar de grupo: sem pendências, segue; com elas, pergunta. Validar aplica cada uma pela rota de sempre.</summary>
     internal async Task<bool> ResolverPendenciasAsync()
     {
-        if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return true;
+        if (grupoNaJanela is not { } grupo || pendentes.Quantidade == 0 && !PreparandoPreviaDoMapa) return true;
         var versao = versaoJanelaGrupo;
         var resposta = await PerguntarPendenciasDoGrupoAsync();
         if (resposta == RespostaFechamento.Voltar) return false;
@@ -381,7 +402,7 @@ public sealed partial class MainWindow
     async Task<(bool Mudou, RecusaDeEdicao? Recusa)> AplicarPendenciasNaVezAsync(SessaoEdicao s)
     {
         VoltouNasPendencias = false;
-        if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
+        if (grupoNaJanela is not { } grupo || pendentes.Quantidade == 0 && !PreparandoPreviaDoMapa) return (false, null);
         var versao = versaoJanelaGrupo;
         var resposta = await PerguntarPendenciasDoGrupoAsync();
         if (resposta == RespostaFechamento.Voltar || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; return (false, null); }
@@ -436,18 +457,22 @@ public sealed partial class MainWindow
     /// <summary>A largura mínima da janela do grupo (área das folhas estreita); abaixo de <see cref="LarguraEstreitaJanelaGrupo"/> a faixa e
     /// o rodapé empilham.</summary>
     internal const double LarguraMinimaJanelaGrupo = 320;
-    const double LarguraEstreitaJanelaGrupo = 460;
+    const double LarguraEstreitaJanelaGrupo = 472;
+    bool? janelaGrupoEstreita;
 
     /// <summary>5.2.1: estreita, a chave "No relatório" desce para baixo da situação e os botões do rodapé, para baixo do estado.</summary>
     void EstreitarJanelaGrupo(double largura)
     {
         var estreita = largura < LarguraEstreitaJanelaGrupo;
-        // Cabeçalho e rodapé ficam sobre a moldura. O traço já está incluído
-        // nos 12 DIP entre o raio externo de 28 e os botões de raio 16.
-        const int margem = 12;
+        // O arraste só altera as coordenadas. Reaplicar padding e grade a cada
+        // evento do ponteiro invalidava a disposição do conteúdo longo.
+        if (janelaGrupoEstreita == estreita) return;
+        janelaGrupoEstreita = estreita;
+        // A moldura está atrás dos comandos e não desconta sua borda no layout.
+        var margem = GeometriaDoMotor.Recuo(MotorInterface.RaioJanelaGrupo.TopLeft, MotorInterface.Raio.TopLeft, 0);
         R.JanelaGrupoCabecalho.Padding = new Thickness(margem, margem, margem, 4);
         R.PropConteudo.Padding = new Thickness(margem, 4, margem, margem);
-        R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, margem);
+        R.JanelaGrupoRodape.Padding = new Thickness(margem, 12, margem, margem);
         R.PropTitulo.FontSize = estreita ? Tipografia.Bloco : Tipografia.Resumo;
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
         Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);
@@ -469,7 +494,8 @@ public sealed partial class MainWindow
         var area = R.AreaCentral;
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = DisposicaoVisor.Margem;
-        R.JanelaGrupo.MaxHeight = Math.Min(area.ActualHeight, Math.Max(240, area.ActualHeight - 2 * margem));
+        var alturaMaxima = Math.Min(area.ActualHeight, Math.Max(240, area.ActualHeight - 2 * margem));
+        if (R.JanelaGrupo.MaxHeight != alturaMaxima) R.JanelaGrupo.MaxHeight = alturaMaxima;
         var largura = Math.Max(Math.Min(LarguraMinimaJanelaGrupo, area.ActualWidth), Math.Min(R.AlcaGrupo.Preferida, area.ActualWidth - 2 * margem));
         // Ao cancelar, a largura preferida pode exceder a área disponível. Volte pelo tamanho visível.
         if (direitaFixa is { } direita && posicaoJanelaGrupo is { } pos)
@@ -489,7 +515,7 @@ public sealed partial class MainWindow
 
     // A camada do WebView2 não aparece no fundo que o pincel XAML desfoca.
     // Amostrar só após o movimento da folha assentar e descartar o resultado ao mudar de sessão.
-    readonly DispatcherTimer esperaCores = new() { Interval = TimeSpan.FromMilliseconds(110) };
+    readonly DispatcherTimer esperaCores = new() { Interval = TimeSpan.FromMilliseconds(Ritmo.Abrir + 16) };
     bool amostrandoCores;
 
     void AgendarCoresDaFolha()
@@ -515,10 +541,11 @@ public sealed partial class MainWindow
             using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             // Preservar o alfa do Mica nos vãos e nas margens da folha. Em JPEG esses pixels viram preto sob o acrílico.
             await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, fluxo);
+            if (fechada || origem != sessao || versao != versaoJanelaGrupo || !JanelaGrupoAberta || esperaCores.IsEnabled) return;
             fluxo.Seek(0);
             var cores = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
             {
-                DecodePixelWidth = Math.Clamp((int)(navegador.ActualWidth / 16), 1, 160)
+                DecodePixelWidth = Math.Clamp((int)(navegador.ActualWidth / 8), 1, 256)
             };
             await cores.SetSourceAsync(fluxo);
             if (fechada || origem != sessao || versao != versaoJanelaGrupo || !JanelaGrupoAberta || esperaCores.IsEnabled) return;

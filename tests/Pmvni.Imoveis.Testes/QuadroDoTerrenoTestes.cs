@@ -70,6 +70,29 @@ public class QuadroDoTerrenoTestes : IDisposable
     }
 
     [Fact]
+    public void desmarcar_tudo_remove_o_quadro_e_preserva_as_observacoes_na_ficha()
+    {
+        var opcoes = MapaParaAnalise.OpcoesPadrao with
+        {
+            Quadro = CamposDoQuadro.Nenhum,
+            ObservacoesExtras = ["Verificar a divisa."],
+        };
+        var feicao = b[Camada.Lotes]!.Feicoes.Single(f => f.Atributo("InscImob") == BaseFicticia.Lote4).Indice;
+        var mapa = MapaParaAnalise.Gerar(pasta, feicao, true, exigirCompleto: false, opcoes: opcoes);
+        Assert.DoesNotContain("dados-do-lote", mapa.Svg);
+        Assert.DoesNotContain("Verificar a divisa.", mapa.Svg);
+        Assert.Contains(">LOTE ", mapa.Svg);
+        Assert.Contains("Verificar a divisa.", mapa.ObservacoesMapa);
+        Assert.Equal(mapa.ObservacoesMapa, mapa.Dados.Where(d => d.Rotulo.StartsWith("Observação do mapa ")).Select(d => d.Valor));
+        var parcial = MapaParaAnalise.PorInscricao(pasta, BaseFicticia.Lote4, true,
+            opcoes with { Quadro = CamposDoQuadro.Inscricao }, exigirCompleto: false);
+        if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+            Assert.NotEqual(MapaParaAnalise.ImagemPng(parcial), MapaParaAnalise.ImagemPng(mapa));
+        Assert.Contains("Inscrição", TextosDoQuadro(parcial));
+        Assert.DoesNotContain("Endereço", TextosDoQuadro(parcial));
+    }
+
+    [Fact]
     public void o_lote_da_inscricao_anterior_mostra_o_cadastro_atual_vinculado()
     {
         var analise = b.Analisar(b.Cadastro.PorInscricao(BaseFicticia.Renumerada).Single());

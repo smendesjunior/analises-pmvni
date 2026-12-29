@@ -60,11 +60,6 @@ public sealed partial class MainWindow
         }
     }
 
-    void IniciarSites()
-    {
-        MontarSitesNosAjustes();
-    }
-
     // ---------- Ajustes › Pastas e fontes de dados › Sites da Prefeitura ----------
 
     void MontarSitesNosAjustes()
@@ -76,7 +71,7 @@ public sealed partial class MainWindow
             var linha = new StackPanel { Padding = new Thickness(16, 12, 16, 12), Spacing = 6 };
             var descricao = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             descricao.Children.Add(new TextBlock { TextAlignment = TextAlignment.Left, Text = Modulos.Rotulo(m), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
-            var situacao = new TextBlock { TextAlignment = TextAlignment.Left, Text = PaginaSites.Situacao(m), Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] };
+            var situacao = new TextBlock { TextAlignment = TextAlignment.Left, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] };
             descricao.Children.Add(situacao);
             var usuario = new TextBox { PlaceholderText = "Usuário (opcional)", HorizontalAlignment = HorizontalAlignment.Stretch };
             var senha = new PasswordBox { PlaceholderText = "Senha", HorizontalAlignment = HorizontalAlignment.Stretch };

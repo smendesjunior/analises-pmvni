@@ -3,21 +3,6 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:local="using:Pmvni.App">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="FundoControleMapa" Color="#FFFFFF"/>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="FundoControleMapa" Color="#2C2C2C"/>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="HighContrast">
-          <SolidColorBrush x:Key="FundoControleMapa" Color="{ThemeResource SystemColorButtonFaceColor}"/>
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
   <!-- Módulo Imóveis (2026-11-16): consulta à base QGIS escolhida em Ajustes › Pastas e fontes de dados. Duas vistas (2026-11-28): Pesquisa
        e Visualizador QGIS (mapa navegável), escolhidas no seletor abaixo do título, com o botão Google Maps ao lado. Os comandos de pesquisa
        acompanham a largura disponível. Cada resultado tem "Abrir relatório", que mostra o relatório cadastral e territorial (HTML A4)
@@ -190,7 +175,7 @@
 
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Padding="{StaticResource PmvniRecuoAcaoPequena}"
-                      Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
+                      Background="{StaticResource PmvniFundoTransparente}" AutomationProperties.Name="Camadas do mapa"
                       ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
@@ -200,7 +185,7 @@
         <!-- 2026-12-02: vista de satélite (imagem do Google, a mesma camada "Imagem de satélite" da lista), na altura da busca do mapa. -->
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="96" Padding="{StaticResource PmvniRecuoAcaoPequena}"
-                      Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
+                      Background="{StaticResource PmvniFundoTransparente}" AutomationProperties.Name="Vista de satélite"
                       ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
@@ -209,7 +194,7 @@
         </ToggleButton>
         <Button x:Name="AbrirStreetViewVisor" x:FieldModifier="internal" Visibility="Collapsed" IsEnabled="False"
                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="120" Padding="{StaticResource PmvniRecuoAcaoCurta}"
-                Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Abrir Street View no navegador"
+                Background="{StaticResource PmvniFundoTransparente}" AutomationProperties.Name="Abrir Street View no navegador"
                 ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <Button.Shadow><ThemeShadow/></Button.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">

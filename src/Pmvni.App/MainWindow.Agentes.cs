@@ -59,6 +59,7 @@ public sealed partial class MainWindow
             var botoesOk = botoes.Values.Distinct().Count() == 3 && Provedores.DaAnalise.All(p =>
                 rotulos[Provedores.Sufixo(p)] == "Analisar com o " + Provedores.Nome(p)
                 && FluxoNovoRelatorio.CancelarTitulo(p) == $"Cancelar a análise com o {Provedores.Nome(p)}?");
+            PaginaDeAjustes.PrepararCategoria(CategoriasAjustes.Ia);
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();
             d["cartoes"] = cartoes.Count;
             const string etapaAnalise = "analisar_grupos";
@@ -392,7 +393,6 @@ public sealed partial class MainWindow
         }
         MostrarAgentes();
         AtualizarBotoesNR();     // o modo muda o motivo do botão Analisar (chave guardada)
-        if (catalogoIa is not null) MostrarModelosIa();   // a Claude API entra/sai da lista de Modelos de IA
     }));
 
     /// <summary>"Escolher programa…" (o <c>codex.exe</c> do ChatGPT) ou, com null, "Usar o padrão". Um caminho que não termina em
@@ -437,7 +437,7 @@ public sealed partial class MainWindow
     {
         // Uma análise pode ter atualizado a conta antes de o usuário abrir Ajustes.
         // Os cartões lerão o estado mais recente em IniciarAgentesNosAjustes.
-        if (fechada || ajustesCriados is null) return;
+        if (fechada || ajustesCriados?.CategoriaPronta(CategoriasAjustes.Ia) != true) return;
         foreach (var p in Provedores.Ativos) MostrarCartao(p);
         MostrarModelosIa();   // a chave guardada ou o programa achado mudam as fontes de Modelos de IA
     }

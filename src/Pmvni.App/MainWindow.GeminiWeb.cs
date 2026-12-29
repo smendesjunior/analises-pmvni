@@ -75,7 +75,7 @@ public sealed partial class MainWindow
         operacaoGeminiWeb = cancelar;
         try
         {
-            ajustesCriados?.LoginGeminiWeb.IsEnabled = false;
+            ajustesCriados?.LoginGeminiWeb?.IsEnabled = false;
             novoRelatorioCriado?.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
             novoRelatorioCriado?.DiagnosticoGeminiWeb.IsEnabled = false;
             AtualizarBotoesNR();
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             operacaoGeminiWeb = null;
             if (!fechada)
             {
-                ajustesCriados?.LoginGeminiWeb.IsEnabled = true;
+                ajustesCriados?.LoginGeminiWeb?.IsEnabled = true;
                 novoRelatorioCriado?.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
                 novoRelatorioCriado?.DiagnosticoGeminiWeb.IsEnabled = true;
                 AtualizarBotoesNR();
@@ -234,7 +234,7 @@ public sealed partial class MainWindow
                 }
                 gemini.ConfirmarSessao();
                 estado.Text = "Gemini Web conectado.";
-                ajustesCriados?.SituacaoGeminiWeb.Text = "Sessão do Gemini Web ativa no Editor.";
+                ajustesCriados?.SituacaoGeminiWeb?.Text = "Sessão do Gemini Web ativa no Editor.";
                 if (!analisar)
                 {
                     temporarios.EntregaCompleta = true;

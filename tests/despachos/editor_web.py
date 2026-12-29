@@ -15,6 +15,7 @@ class DespachoWeb(unittest.TestCase):
         recursos = Path(__file__).parents[2] / "src/Pmvni.App/Recursos"
         cls.html = (recursos / "despacho.html").read_text("utf-8")
         cls.motor = (recursos / "gramatica-despacho.js").read_text("utf-8")
+        cls.dicas = (recursos / "dicas.js").read_text("utf-8")
 
     @classmethod
     def tearDownClass(cls):
@@ -508,6 +509,74 @@ class DespachoWeb(unittest.TestCase):
         self.page.keyboard.press("Enter")
         self.assertEqual([["revisarDocumento", "revisar"]], self.js("mensagens.map(m=>[m.tipo,m.acao])"))
         self.assertEqual("Conferir área", self.js("buscar('texto').textContent"))
+
+    def test_menu_revisao_com_dicas_reais_mantem_as_duas_acoes_livres(self):
+        self.js(self.dicas)
+        self.page.set_viewport_size(dict(width=530, height=390))
+        botao = self.page.locator("#revisarComIa")
+        botao.press("ArrowDown")
+        self.assertEqual(0, self.page.get_by_role("tooltip").count())
+        self.page.keyboard.press("ArrowDown")
+        self.assertEqual(0, self.page.get_by_role("tooltip").count())
+        self.page.keyboard.press("Escape")
+        self.assertEqual(0, self.page.get_by_role("tooltip").count())
+        botao.click()
+        self.page.locator("[data-revisao=reescrever]").hover()
+        self.page.wait_for_timeout(520)
+        self.assertEqual(0, self.page.get_by_role("tooltip").count())
+        self.assertTrue(self.js("""() => $$('#popRevisaoIa button').every(b => {
+            const r = b.getBoundingClientRect(), d = document.getElementById(b.getAttribute('aria-describedby'));
+            return d && d === b.querySelector('small') && r.bottom <= innerHeight &&
+                b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        })"""))
+        self.page.locator("[data-revisao=revisar]").click()
+        self.assertEqual(["revisar"], self.js("mensagens.map(m=>m.acao)"))
+
+    def test_menus_de_despacho_compartilham_material_rolagem_e_alto_contraste(self):
+        self.js(self.dicas)
+        for tema in ("light", "dark"):
+            self.page.emulate_media(color_scheme=tema, reduced_motion="reduce", forced_colors="none")
+            self.page.set_viewport_size(dict(width=240, height=280))
+            for menu in ("#popRevisaoIa", "#popContexto"):
+                with self.subTest(tema=tema, menu=menu):
+                    if menu == "#popContexto":
+                        self.js("abrirContexto(116,156)")
+                        self.page.locator("#contexto button:enabled").first.hover()
+                        self.page.wait_for_timeout(520)
+                        self.assertEqual(0, self.page.get_by_role("tooltip").count())
+                    else:
+                        self.page.locator("#revisarComIa").click()
+                    self.assertTrue(self.page.locator(menu).evaluate("""el => {
+                        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+                        return s.backgroundColor.startsWith('rgba(') && s.backdropFilter.includes('blur(') &&
+                            s.animationName === 'none' &&
+                            el.clientWidth === el.scrollWidth && r.left >= 0 && r.right <= innerWidth &&
+                            r.top >= 0 && r.bottom <= innerHeight;
+                    }"""))
+                    self.page.emulate_media(forced_colors="active")
+                    self.assertEqual("none", self.page.locator(menu).evaluate("e=>getComputedStyle(e).backdropFilter"))
+                    self.page.keyboard.press("Escape")
+                    self.page.emulate_media(forced_colors="none")
+        self.page.add_style_tag(content=":root{--pmvni-vidro:rgb(32,39,36);--pmvni-desfoque:none}")
+        self.js("abrirContexto(116,156)")
+        self.assertEqual(["rgb(32, 39, 36)", "none"], self.page.locator("#popContexto").evaluate(
+            "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).backdropFilter]"))
+
+    def test_menu_contextual_navega_sem_mudar_a_selecao_nem_digitar_na_folha(self):
+        self.js("abrirContexto(400,300)")
+        self.page.keyboard.press("ArrowDown")
+        self.assertEqual("Recortar", self.js("document.activeElement.firstChild.textContent"))
+        self.page.keyboard.press("ArrowUp")
+        self.assertEqual("Mais comandos…", self.js("document.activeElement.firstChild.textContent"))
+        self.page.keyboard.press("Escape")
+        self.assertTrue(self.page.is_hidden("#popContexto"))
+        self.assertTrue(self.js("document.activeElement === ativo"))
+        self.assertEqual("Conferir área", self.js("getSelection().toString()"))
+        self.js("abrirContexto(400,300)")
+        self.page.keyboard.press("End")
+        self.page.keyboard.press("Enter")
+        self.assertEqual(["menuDespacho"], self.js("mensagens.map(m=>m.tipo)"))
+        self.assertEqual("Conferir área", self.js("ativo.textContent"))
 
     def test_menu_revisao_fecha_antes_dos_atalhos_de_busca_e_da_faixa(self):
         botao = self.page.locator("#revisarComIa")

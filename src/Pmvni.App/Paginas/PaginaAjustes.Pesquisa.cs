@@ -17,6 +17,7 @@ public sealed partial class PaginaAjustes
 
     IReadOnlyList<OpcaoAjusteTela> LerOpcoes()
     {
+        PrepararSites();
         var recursos = Application.Current.Resources;
         var estiloTitulo = recursos.TryGetValue(OpcoesCategoriaAjustes.EstiloTitulo, out var t) ? t as Style : null;
         var estiloGrupo = recursos.TryGetValue(OpcoesCategoriaAjustes.EstiloGrupo, out var g) ? g as Style : null;
@@ -24,7 +25,7 @@ public sealed partial class PaginaAjustes
         var lista = new List<OpcaoAjusteTela>();
         foreach (var c in CategoriasAjustes.Menu)
         {
-            if (!categorias.TryGetValue(c.Tag, out var pagina)) continue;
+            if (ObterCategoria(c.Tag) is not { } pagina) continue;
             var opcoes = new OpcoesCategoriaAjustes(c, lista);
             Visitar(pagina);
 

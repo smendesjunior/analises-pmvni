@@ -562,14 +562,17 @@ public static class MapaSvg
         var (cartucho, notasNoMapa) = QuadroDoLote(topo, cabecalhoLote, dadosLote, observacoes, cl, rosa, linhasFixas);
         if (tLote.Length > 0)
         {
-            posLote = PosicaoEtiquetaLote(ptsLote, centroLote, we, he, lw, lh, [rosa.Contorno(), cartucho.Contorno(), .. linhasFixas]);
+            var obstaculos = new List<P[]> { rosa.Contorno() };
+            if (cartucho is { } caixaLote) obstaculos.Add(caixaLote.Contorno());
+            obstaculos.AddRange(linhasFixas);
+            posLote = PosicaoEtiquetaLote(ptsLote, centroLote, we, he, lw, lh, obstaculos);
             caixaEtiqueta = new Ret(posLote.X - we / 2, posLote.Y - he / 2, posLote.X + we / 2, posLote.Y + he / 2);
         }
 
         // Ensaio dos nomes, para a escala escolher onde ficar sem cobri-los.
         var ensaio = new QuadroRotulos(lw, lh);
         ensaio.Ocupar(rosa);
-        ensaio.Ocupar(cartucho);
+        if (cartucho is { } caixaEnsaio) ensaio.Ocupar(caixaEnsaio);
         if (caixaEtiqueta is { } ce0) ensaio.Ocupar(ce0);
         foreach (var l in linhasFixas) ensaio.Ocupar(l);
         var jaPostos = ensaio.Ocupados.Count;
@@ -597,7 +600,8 @@ public static class MapaSvg
         }
 
         // escala gráfica (no canto livre mais próximo), reservada antes do posicionamento final dos nomes
-        var evitar = new List<Ret> { rosa, cartucho, new Ret(cl.X0 - m_, cl.Y0 - m_, cl.X1 + m_, cl.Y1 + m_) };
+        var evitar = new List<Ret> { rosa, new Ret(cl.X0 - m_, cl.Y0 - m_, cl.X1 + m_, cl.Y1 + m_) };
+        if (cartucho is { } caixaEscala) evitar.Add(caixaEscala);
         if (caixaEtiqueta is { } ce1) evitar.Add(ce1);
         evitar.AddRange(cotasEnsaio);
         evitar.AddRange(linhasFixas.Select(Rotulagem.Envolvente));
@@ -605,7 +609,7 @@ public static class MapaSvg
         var quadro = new QuadroRotulos(lw, lh);
         quadro.Ocupar(rosa);
         quadro.Ocupar(painel);
-        quadro.Ocupar(cartucho);
+        if (cartucho is { } caixaQuadro) quadro.Ocupar(caixaQuadro);
         if (caixaEtiqueta is { } ce3) quadro.Ocupar(ce3);
         foreach (var l in linhasFixas) quadro.Ocupar(l);
         var cotasSvg = new StringBuilder();
@@ -737,11 +741,12 @@ public static class MapaSvg
     static double Sobre(double x, double y, double larg, double alt, Ret r) =>
         Math.Max(0, Math.Min(x + larg, r.X1) - Math.Max(x, r.X0)) * Math.Max(0, Math.Min(y + alt, r.Y1) - Math.Max(y, r.Y0));
 
-    static (Ret Caixa, int NotasNoMapa) QuadroDoLote(StringBuilder svg, string titulo,
+    static (Ret? Caixa, int NotasNoMapa) QuadroDoLote(StringBuilder svg, string titulo,
         IReadOnlyList<(string Rotulo, string Valor)> dados, IReadOnlyList<string> observacoes, Ret lote, Ret rosa, IReadOnlyList<P[]> linhasFixas)
     {
         const double corpo = 13 * S, corpoTitulo = 14 * S, margem = 11 * S, entrelinhas = 17 * S;
-        // Todas as linhas do quadro podem estar desmarcadas na janela do mapa (CamposDoQuadro.Nenhum): fica só o título.
+        // Sem campos, a etiqueta identifica o lote e todas as observações seguem para a ficha.
+        if (dados.Count == 0) return (null, 0);
         double coluna = dados.Select(c => Letras.Largura(c.Rotulo, corpo, false)).DefaultIfEmpty(0).Max() + 11 * S;
         double areaValor = Math.Clamp(dados.Select(c => Letras.Largura(c.Valor, corpo, true)).DefaultIfEmpty(0).Max(), 125 * S, 195 * S);
         var linhas = new List<(string Nome, string Valor)>();

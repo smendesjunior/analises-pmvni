@@ -9,6 +9,8 @@ internal sealed class TransicaoDoTrilho
     double origem, destino;
     internal double Abertura { get; private set; }
     internal bool EmCurso => Abertura != destino;
+    internal bool Abrindo => destino == 1;
+    internal double Duracao => (Abrindo ? 255 : 205) * Math.Abs(destino - origem);
 
     internal void Iniciar(bool abrir)
     {
@@ -35,9 +37,10 @@ internal sealed class TransicaoDoTrilho
         // Carregar um módulo durante o clique pode ocupar a UI antes do próximo quadro.
         // Esse tempo não faz parte da animação de recolher a barra.
         inicio ??= agora;
-        var duracao = (destino == 1 ? 255 : 205) * Math.Abs(destino - origem);
-        var t = Stopwatch.GetElapsedTime(inicio.Value, agora).TotalMilliseconds / duracao;
+        var t = Stopwatch.GetElapsedTime(inicio.Value, agora).TotalMilliseconds / Duracao;
         // A curva começa e termina em repouso, inclusive ao inverter o gesto.
-        Abertura = t >= 1 ? destino : origem + (destino - origem) * t * t * (3 - 2 * t);
+        Abertura = Amostra(t);
     }
+
+    internal double Amostra(double t) => t >= 1 ? destino : origem + (destino - origem) * t * t * (3 - 2 * t);
 }

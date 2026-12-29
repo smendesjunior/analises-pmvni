@@ -1017,6 +1017,11 @@ public sealed partial class MainWindow
                 break;
             case "pronto":
                 visorPronto = true;
+                // O canvas e o iframe estão fora do fundo que o AcrylicBrush do WinUI
+                // consegue desfocar. A página pinta o material sob as molduras nativas.
+                if (CoreVisor is not null)
+                    I.PainelCamadasVisor.Background = I.PainelFichaVisor.Background =
+                        (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PmvniFundoTransparente"];
                 DisporPaineisDoVisor();
                 if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
                 EnviarSelecaoPendenteAoVisor();
@@ -1322,6 +1327,8 @@ public sealed partial class MainWindow
         selecaoEnviadaVisor = null;
         visorEm3d = false;
         visorPronto = false;
+        I.PainelCamadasVisor.ClearValue(Panel.BackgroundProperty);
+        I.PainelFichaVisor.ClearValue(Panel.BackgroundProperty);
         I.AlternarCamadasVisor.IsChecked = false;
         AtualizarVisibilidadeDaFicha(false);
         referenciasStreetView = null;
@@ -1378,12 +1385,16 @@ public sealed partial class MainWindow
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         I.PainelCamadasVisor.Width = layout.LarguraPainel;
         I.PainelCamadasVisor.Margin = new Thickness(DisposicaoVisor.Margem, layout.TopoCamadas, DisposicaoVisor.Margem, 32 + DisposicaoVisor.Margem);
-        // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
+        // A mesma mensagem alinha as ferramentas e recorta o vidro por baixo do XAML.
+        // As posições são relativas ao WebView. Descontar a borda só uma vez.
         if (visorPronto)
             CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new
             {
                 tipo = "paineis", camadas, direita = layout.Direita, estreita = layout.Estreita,
                 esquerda = I.PainelCamadasVisor.Visibility == Visibility.Visible ? layout.LarguraPainel + DisposicaoVisor.Margem : 0,
+                botoes = camadas ? new[] { layout.Camadas, layout.Satelite, layout.Rua } : Array.Empty<int>(),
+                topoCamadas = layout.TopoCamadas - DisposicaoVisor.Borda,
+                baseCamadas = I.PainelCamadasVisor.Margin.Bottom - DisposicaoVisor.Borda,
                 recuo = layout.RecuoBusca, borda = DisposicaoVisor.Borda, margem = DisposicaoVisor.Margem
             }, JsonVisor));
     }

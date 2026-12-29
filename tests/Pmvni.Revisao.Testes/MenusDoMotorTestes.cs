@@ -13,6 +13,53 @@ public class MenusDoMotorTestes
     static string? Valor(XElement estilo, string propriedade) =>
         (string?)estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade).Attribute("Value");
 
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    [InlineData("HighContrast")]
+    public void cartoes_de_edicao_deixam_ver_o_material_unico_da_janela(string tema)
+    {
+        var recursos = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
+        var estilos = Ler("Estilos.xaml");
+        foreach (var chave in new[] { "PmvniJanelaLinha", "PmvniCartaoProcesso" })
+            Assert.Equal("{ThemeResource PmvniCartaoSobreVidro}", Valor(Recurso(estilos, chave), "Background"));
+        var cartao = Recurso(recursos, "PmvniCartaoSobreVidro");
+        foreach (var chave in new[] { "PmvniAcrilicoFlutuante", "PmvniAcrilicoMenu", "VidroCorreio" })
+        {
+            var fundo = Recurso(recursos, chave);
+            if (tema == "HighContrast")
+            {
+                Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)fundo.Attribute("Color"));
+                Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)cartao.Attribute("Color"));
+                continue;
+            }
+            Assert.Equal("AcrylicBrush", fundo.Name.LocalName);
+            Assert.Matches("^#[0-9A-F]{6}$", fundo.Attribute("FallbackColor")!.Value);
+            Assert.InRange((double)fundo.Attribute("TintLuminosityOpacity")!, .1, .38);
+            Assert.InRange((double)fundo.Attribute("TintOpacity")!, .03, .17);
+            Assert.InRange(Convert.ToInt32(cartao.Attribute("Color")!.Value.Substring(1, 2), 16), 60, 110);
+            foreach (var tinta in new[] { fundo.Attribute("TintColor")!, fundo.Attribute("FallbackColor")!, cartao.Attribute("Color")! })
+            {
+                var rgb = tinta.Value[^6..];
+                Assert.Equal(rgb[..2], rgb[2..4]);
+                Assert.Equal(rgb[..2], rgb[4..]);
+            }
+        }
+    }
+
+    [Fact]
+    public void moldura_e_recorte_do_relatorio_tem_o_mesmo_raio_e_folga_para_acoes()
+    {
+        var janela = Ler("Paginas/PaginaRelatorios.xaml").Descendants()
+            .Single(e => (string?)e.Attribute(Chave.Namespace + "Name") == "JanelaGrupo");
+        var camadas = janela.Elements().Where(e => e.Name.LocalName == "Border").ToArray();
+        Assert.Equal(2, camadas.Length);
+        Assert.All(camadas, c => Assert.Equal("{StaticResource PmvniRaioJanelaGrupo}", (string?)c.Attribute("CornerRadius")));
+        var externo = (int)Recurso(Ler("Interface/Motor.xaml"), "PmvniRaioJanelaGrupo");
+        var acao = (int)Recurso(Ler("Interface/FormasDoMotor.xaml"), "PmvniRaioBotaoPadrao");
+        Assert.InRange(externo - acao, 16, 22);
+    }
+
     [Fact]
     public void curvas_de_menu_e_seletor_descontam_a_margem_do_modelo_do_winui()
     {

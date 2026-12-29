@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.1
+
+- O **acrílico** mais transparente deixa aparecer as cores do fundo na barra lateral, nos menus, nas janelas de edição e nas ferramentas de Imóveis, CAD e PDF. A janela de edição do relatório ganhou mais espaço nas bordas. O Mica segue o Windows, sem uma camada verde sobre ele.
+- A barra lateral acompanha o movimento mesmo durante a troca de módulo. O Editor reaproveita animações e evita trabalho repetido ao abrir menus e passar o ponteiro pelos comandos e pelo mapa.
+- No **mapa do relatório**, a prévia acompanha as caixas marcadas. Desmarque todas para retirar o quadro do terreno e manter as observações na ficha. Confira a prévia, escolha **Aplicar mapa ao relatório** e salve.
+- Em **Despachos**, as duas opções de **Revisar com IA** ficam visíveis sem a dica por cima. O menu de contexto da folha ganhou desfoque e navegação por teclado.
+
 ## 9.3.0
 
 - O Editor volta à interface e ao funcionamento da versão **9.1.0**. A nova numeração permite distribuir a restauração pelo atualizador automático, inclusive para quem já instalou a versão 9.2.

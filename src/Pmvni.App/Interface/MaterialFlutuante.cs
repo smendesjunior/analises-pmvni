@@ -84,11 +84,11 @@ internal static class MaterialFlutuante
                     }
                     acrilico.SetSystemBackdropConfiguration(configuracao);
                 }
-                // As proporções de tinta e luminosidade seguem a janela de conversa do WinStatusBar.
-                acrilico.TintColor = escuro ? Windows.UI.Color.FromArgb(255, 32, 33, 36) : Windows.UI.Color.FromArgb(255, 250, 250, 251);
-                acrilico.TintOpacity = escuro ? .28f : .15f;
-                acrilico.LuminosityOpacity = escuro ? .77f : .56f;
-                acrilico.FallbackColor = escuro ? Windows.UI.Color.FromArgb(255, 41, 42, 44) : Windows.UI.Color.FromArgb(255, 247, 247, 248);
+                // A camada de escrita já tem preenchimento próprio sobre o vidro.
+                acrilico.TintColor = escuro ? Windows.UI.Color.FromArgb(255, 28, 28, 28) : Windows.UI.Color.FromArgb(255, 255, 255, 255);
+                acrilico.TintOpacity = escuro ? .13f : .05f;
+                acrilico.LuminosityOpacity = escuro ? .31f : .18f;
+                acrilico.FallbackColor = escuro ? Windows.UI.Color.FromArgb(255, 37, 37, 37) : Windows.UI.Color.FromArgb(255, 245, 245, 245);
             }
             catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException or InvalidCastException or NotSupportedException)
             {

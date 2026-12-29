@@ -29,9 +29,20 @@ public sealed class VersoesDoMapa
     public IReadOnlyList<VersaoDoMapa> Todas => todas;
     public VersaoDoMapa Escolhida { get; private set; }
     public bool Pendente => !Escolhida.Original;
-    public string? Rodape => Pendente ? "Versão " + Escolhida.Numero.ToString(CultureInfo.InvariantCulture) + " do mapa ainda não validada" : null;
+    // Nenhum é uma escolha válida. Só null significa que a prévia já corresponde às marcas.
+    public CamposDoQuadro? QuadroPendente { get; private set; }
+    public string TextoPendente => QuadroPendente is { } quadro ? $"quadro {quadro}"
+        : Pendente ? "versão " + Escolhida.Numero.ToString(CultureInfo.InvariantCulture) : "";
+    public string? Rodape => QuadroPendente is not null ? "Quadro do terreno aguardando nova prévia"
+        : Pendente ? "Versão " + Escolhida.Numero.ToString(CultureInfo.InvariantCulture) + " do mapa ainda não validada" : null;
 
     public VersoesDoMapa() => Escolhida = todas[0];
+
+    public void DefinirQuadro(CamposDoQuadro quadro, JsonObject? opcoesDoRelatorio)
+    {
+        var atuais = MapaDaJanela.Opcoes(Escolhida.Mapa?["opcoes"] as JsonObject ?? opcoesDoRelatorio);
+        QuadroPendente = quadro == atuais.Quadro ? null : quadro;
+    }
 
     /// <summary>Uma versão nova (escolhida). Sem mapa não há versão.</summary>
     public VersaoDoMapa Adicionar(string rotulo, JsonObject mapa, byte[] png)
@@ -41,25 +52,28 @@ public sealed class VersoesDoMapa
         var v = new VersaoDoMapa(todas.Count + 1, rotulo, (JsonObject)mapa.DeepClone(), png);
         todas.Add(v);
         Escolhida = v;
+        QuadroPendente = null;
         return v;
     }
 
     public void Escolher(int numero)
     {
-        if (numero >= 1 && numero <= todas.Count) Escolhida = todas[numero - 1];
+        if (numero < 1 || numero > todas.Count) return;
+        Escolhida = todas[numero - 1];
+        QuadroPendente = null;
     }
 
     /// <summary>Validada (ou descartada a janela): volta a só ter o original.</summary>
     public void Limpar()
     {
         todas.RemoveRange(1, todas.Count - 1);
-        Escolhida = todas[0];
+        Escolher(1);
     }
 
     /// <summary>O Lote que aplica a versão escolhida (só a troca do mapa; a situação tem menu próprio); null sem versão pendente.</summary>
     public Lote? Lote(string rotulo, EdicoesPendentes? pendentes = null)
     {
-        if (!Pendente) return null;
+        if (!Pendente || QuadroPendente is not null) return null;
         var troca = new TrocarMapa(MapaDoRelatorio.Linha, Escolhida.Mapa)
         {
             CamposDaJanela = pendentes?.Todas().Select(t => t.Campo).ToArray() ?? []
@@ -82,6 +96,15 @@ public static class MapaDaJanela
 
     /// <summary>As escolhas do quadro do terreno quando o mapa ainda não foi refeito na janela (o quadro da importação).</summary>
     public const CamposDoQuadro QuadroPadrao = CamposDoQuadro.Todos & ~CamposDoQuadro.Proprietario;
+
+    /// <summary>A barra de "s/ nº" faz parte do valor, não separa o lote da quadra.</summary>
+    public static string Titulo(string? loteEQuadra)
+    {
+        var valor = loteEQuadra?.Trim();
+        if (string.IsNullOrEmpty(valor) || valor.StartsWith("s/", StringComparison.OrdinalIgnoreCase)) return "Lote na base municipal";
+        var lote = valor.Split('/', '—')[0].Trim();
+        return lote.Length == 0 ? "Lote na base municipal" : "Lote " + lote + " na base municipal";
+    }
 
     /// <summary>As escolhas do mapa: as gravadas com o mapa refeito, senão as da importação (cotas, sem nomes do cadastro).</summary>
     public static OpcoesMapa Opcoes(JsonObject? gravadas)

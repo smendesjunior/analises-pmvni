@@ -65,6 +65,19 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("O pedido ao provedor não gerou o mapa solicitado.");
                 png = livrePng;
             }
+            var quantidade = versoesDoMapa!.Todas.Count;
+            foreach (var marca in marcasDoQuadro.Values.Where(m => m.IsChecked == true).ToList())
+                new CheckBoxAutomationPeer(marca).Toggle();
+            await Task.Yield();
+            if (validarMapa?.IsEnabled != false || imagemDaPreviaDoMapa is not null || ComandoDaVersaoDoMapa() is not null)
+                throw new InvalidOperationException("Uma prévia anterior ficou disponível após desmarcar o quadro.");
+            await Task.WhenAll(previaDoQuadro, gerandoPrevia).WaitAsync(TimeSpan.FromMinutes(2));
+            ultima = versoesDoMapa.Escolhida;
+            if (versoesDoMapa.Todas.Count != quantidade + 1 || escolhasDoMapa.Quadro != Imoveis.CamposDoQuadro.Nenhum ||
+                validarMapa?.IsEnabled != true || imagemDaPreviaDoMapa is null || ultima.Png is not { Length: > 8 } semQuadro ||
+                png.AsSpan().SequenceEqual(semQuadro))
+                throw new InvalidOperationException("A seleção vazia não produziu uma nova prévia única. " + mensagemDoMapa);
+            png = semQuadro;
             if (MapaDoRelatorio.Imagem(s.Revisao.Projeto) != anterior)
                 throw new InvalidOperationException("A prévia mudou o relatório antes da validação.");
             var imagem = ultima.Mapa!["imagem"]!.GetValue<string>();
@@ -81,11 +94,12 @@ public sealed partial class MainWindow
             await SelecionarAsync(MapaDoRelatorio.Linha);
             AbrirJanelaGrupo();
             if (MapaDoRelatorio.Imagem(sessao!.Revisao.Projeto) != imagem || escolhasDoMapa.Cotas ||
+                escolhasDoMapa.Quadro != Imoveis.CamposDoQuadro.Nenhum || marcasDoQuadro.Values.Any(m => m.IsChecked != false) ||
                 escolhasDoMapa.AproximacaoEfetiva != opcoes.AproximacaoEfetiva || imagemDaPreviaDoMapa is not { } caminho ||
                 !(await File.ReadAllBytesAsync(caminho)).SequenceEqual(png))
                 throw new InvalidOperationException("A imagem ou as opções do mapa mudaram após reabrir o pacote.");
             var origem = testarProvedor ? "Duas sugestões locais e pedido livre ao provedor verificados." : "Duas sugestões locais verificadas.";
-            await File.WriteAllTextAsync(Path.Combine(pasta, "janela-mapa.ok"), $"{origem} Aproximação {opcoes.AproximacaoEfetiva}; cotas desativadas. Imagem validada e reaberta: {imagem}.");
+            await File.WriteAllTextAsync(Path.Combine(pasta, "janela-mapa.ok"), $"{origem} Aproximação {opcoes.AproximacaoEfetiva}, cotas e quadro desativados. Imagem validada e reaberta: {imagem}.");
         }
         finally { ajustes.PastaQgisRede = pastaAnterior; }
     }

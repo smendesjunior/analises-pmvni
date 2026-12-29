@@ -70,7 +70,6 @@ public sealed partial class MainWindow
         IniciarPastasNosAjustes();
         IniciarKitNosAjustes();
         IniciarAssinatura();
-        IniciarAgentesNosAjustes();
         p.InformarGravacao(avisoGravacaoAjustes);
         Faixa.Integrar(p.TopoDaFaixa, Modulo.Ajustes);
         ObservarCabecalho(p.Rolagem);

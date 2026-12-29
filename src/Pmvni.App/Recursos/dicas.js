@@ -250,6 +250,9 @@
   function mostrar(b, aguardar = false) {
     if (b === alvo && (aguardar || !espera)) return;
     fechar();
+    // A folha já exibe explicações e atalhos. Um balão no item em foco cobre
+    // o próximo comando e pode repetir a descrição inteira como título.
+    if (b.matches('.popup [role="menuitem"], [data-pop][aria-expanded="true"]')) return;
     const [nome, descricao] = dica(b);
     if (!nome) return;
     if (!balao) criar();

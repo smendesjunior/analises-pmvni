@@ -25,10 +25,6 @@
  .alcaPainel{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
  .alcaPainel::before{content:"";justify-self:end;margin-right:2px;width:3px;height:min(46px,100%);border-radius:3px;background:CanvasText;opacity:.6}
  .alcaPainel:is(:hover,:focus-visible,:active)::before{background:var(--acento);opacity:1}
- @media (forced-colors:none) and (prefers-reduced-transparency:no-preference){
-  aside{background:color-mix(in srgb,var(--cartao) 95%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
- }
- @media(forced-colors:active){aside{border-color:ButtonText;box-shadow:none;--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
  summary{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:var(--pmvni-altura,32px);
   padding:4px 5px 4px 0;border-radius:var(--pmvni-raio,5px);font-size:15px;line-height:20px;font-weight:600;cursor:pointer;user-select:none}
  summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
@@ -54,7 +50,16 @@
  #cuboVista .canto circle+circle{opacity:0}
  #cuboVista .canto:is(:hover,:focus-visible) circle+circle{opacity:1}
  #cuboVista .rumo:is(:hover,:focus-visible) text{fill:#165687}
- #home,.zoom{pointer-events:auto;border:1px solid var(--borda);border-radius:var(--pmvni-raio,6px);background:var(--cartao);box-shadow:0 1px 4px #0002}
+ #home,.zoom{pointer-events:auto;border:1px solid var(--borda);border-radius:var(--pmvni-raio-botao,16px);background:var(--cartao);box-shadow:var(--pmvni-sombra,0 2px 5px #0001,0 8px 22px -4px #0002)}
+ @supports (backdrop-filter:blur(18px)){
+  @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){
+   aside,#home,.zoom{
+    background:var(--pmvni-vidro,light-dark(#ffffff78,#101010ab));
+    backdrop-filter:var(--pmvni-desfoque,blur(12px) saturate(120%))
+   }
+  }
+ }
+ @media(forced-colors:active){aside,#home,.zoom{border-color:ButtonText;box-shadow:none;--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
  #home{position:absolute;top:0;left:0;display:grid;place-items:center;width:28px;min-height:28px;padding:4px}
  #home svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6}
  .zoom{display:flex;width:max-content;margin:-2px auto 0;overflow:hidden}

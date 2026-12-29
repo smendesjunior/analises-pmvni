@@ -5,14 +5,14 @@
          O documento pode conservar o tema da formatação ao trocar o da janela. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#ADFFFFFF"/>
+            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#88FFFFFF"/>
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#BAFFFFFF"/>
             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#D4FFFFFF"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#BD252825"/>
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#C92A302C"/>
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#DB1F2521"/>
+            <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="#9C252525"/>
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#B82A2A2A"/>
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#DB202020"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="PmvniPapelFlutuante" Color="{ThemeResource SystemColorWindowColor}"/>

@@ -79,6 +79,52 @@ public class MapaDaJanelaTestes
     }
 
     [Fact]
+    public void desmarcar_tudo_invalida_a_previa_anterior_e_o_quadro_vazio_persiste()
+    {
+        var s = Sessao();
+        var v = new VersoesDoMapa();
+        var padrao = MapaDaJanela.Opcoes(null);
+        var parcial = padrao with { Quadro = CamposDoQuadro.Endereco };
+        var vazio = padrao with { Quadro = CamposDoQuadro.Nenhum };
+        v.DefinirQuadro(CamposDoQuadro.Nenhum, null);
+        Assert.NotEmpty(v.TextoPendente);
+        Assert.NotNull(v.Rodape);
+        v.DefinirQuadro(MapaDaJanela.QuadroPadrao, null);
+        Assert.Empty(v.TextoPendente);
+        Assert.Null(v.Rodape);
+        v.Adicionar("parcial", MapaDaJanela.Valor(s.Projeto, Gerado(), Imagem, parcial), [1]);
+        v.DefinirQuadro(CamposDoQuadro.Nenhum, null);
+        Assert.Equal(CamposDoQuadro.Nenhum, v.QuadroPendente);
+        Assert.Null(v.Lote("prévia antiga"));
+        v.DefinirQuadro(CamposDoQuadro.Endereco, null);
+        Assert.Null(v.QuadroPendente);
+        Assert.NotNull(v.Lote("parcial"));
+        v.DefinirQuadro(CamposDoQuadro.Nenhum, null);
+        v.Adicionar("sem quadro", MapaDaJanela.Valor(s.Projeto, Gerado(), Imagem, vazio), [2]);
+        Assert.Null(v.QuadroPendente);
+        s.Aplicar(v.Lote("sem quadro")!);
+        var reaberto = ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto));
+        var opcoes = MapaDoRelatorio.Opcoes(reaberto);
+        Assert.Empty(opcoes!["quadro"]!.AsArray());
+        Assert.Equal(vazio, MapaDaJanela.Opcoes(opcoes));
+        Assert.Equal(CamposDoQuadro.Nenhum, MapaDaJanela.ParaGerar(reaberto, vazio).Quadro);
+        v.Limpar();
+        v.DefinirQuadro(CamposDoQuadro.Nenhum, opcoes);
+        Assert.Empty(v.TextoPendente);
+        v.DefinirQuadro(MapaDaJanela.QuadroPadrao, opcoes);
+        Assert.NotEmpty(v.TextoPendente);
+        v.Escolher(1);
+        Assert.Empty(v.TextoPendente);
+    }
+
+    [Theory]
+    [InlineData("s/ nº", "Lote na base municipal")]
+    [InlineData(" S/ Nº / 01 — Bairro", "Lote na base municipal")]
+    [InlineData("18-A / 07", "Lote 18-A na base municipal")]
+    public void titulo_da_janela_distingue_lote_e_quadra(string ficha, string esperado) =>
+        Assert.Equal(esperado, MapaDaJanela.Titulo(ficha));
+
+    [Fact]
     public void ajustes_compostos_conservam_o_quadro_marcado_e_aceitam_comandos_em_portugues()
     {
         var atual = MapaDaJanela.Opcoes(null) with { Quadro = CamposDoQuadro.Inscricao | CamposDoQuadro.Endereco };

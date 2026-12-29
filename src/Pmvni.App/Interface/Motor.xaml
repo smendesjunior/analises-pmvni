@@ -158,6 +158,7 @@
   <CornerRadius x:Key="PmvniRaioBarraBusca">25</CornerRadius>
   <CornerRadius x:Key="PmvniRaioCartaoComparativo">16,16,28,28</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelGrande">28</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioJanelaGrupo">34</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMarcador">3</CornerRadius>
   <CornerRadius x:Key="PmvniRaioDetalhe">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioEtiqueta">5</CornerRadius>

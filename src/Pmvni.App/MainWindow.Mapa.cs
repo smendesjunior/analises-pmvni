@@ -25,11 +25,15 @@ public sealed partial class MainWindow
     string assinaturaMapa = "";
     VersoesDoMapa? versoesDoMapa;
     SessaoEdicao? sessaoDoMapa;
-    /// <summary>As escolhas do quadro do terreno e do enquadramento para o próximo "Atualizar do QGIS".</summary>
+    /// <summary>As escolhas da prévia. A versão validada só muda no ✓.</summary>
     OpcoesMapa escolhasDoMapa = MapaDaJanela.Opcoes(null);
     JsonObject? opcoesSalvasDoMapa;
     CancellationTokenSource? geracaoDoMapa;
-    DropDownButton? situacaoDoMapa;
+    Task previaDoQuadro = Task.CompletedTask;
+    Task gerandoPrevia = Task.CompletedTask;
+    bool PreparandoPreviaDoMapa => mapaNaJanela && (!previaDoQuadro.IsCompleted || !gerandoPrevia.IsCompleted);
+    int pedidoDePrevia;
+    bool gerandoSoQuadro;
     Image? previaDoMapa;
     TextBlock? avisoDaPreviaDoMapa, legendaDaPreviaDoMapa, motivoSemQgisDoMapa, resumoDosDados;
     TextBlock? estadoDoPedidoDoMapa;
@@ -63,7 +67,7 @@ public sealed partial class MainWindow
             opcoesSalvasDoMapa = MapaDoRelatorio.Opcoes(p);
             escolhasDoMapa = MapaDaJanela.Opcoes(opcoesSalvasDoMapa);
         }
-        else if (!versoesDoMapa.Pendente && !JsonNode.DeepEquals(opcoesSalvasDoMapa, MapaDoRelatorio.Opcoes(p)))
+        else if (!versoesDoMapa.Pendente && versoesDoMapa.QuadroPendente is null && !JsonNode.DeepEquals(opcoesSalvasDoMapa, MapaDoRelatorio.Opcoes(p)))
         {
             // Desfazer/refazer pode trocar o mapa sem fechar a janela.
             opcoesSalvasDoMapa = MapaDoRelatorio.Opcoes(p);
@@ -74,6 +78,7 @@ public sealed partial class MainWindow
         // A situação da identificação tem menu próprio (Confirmado, A confirmar); a etiqueta das situações de item fica escondida.
         R.JanelaGrupoFaixaSituacao.Visibility = Visibility.Visible;
         R.PropSituacao.Visibility = Visibility.Collapsed;
+        R.PropSituacaoMapa.Visibility = Visibility.Visible;
         R.PropSituacaoOriginal.Visibility = Visibility.Visible;
         R.PropSituacaoOriginal.Text = "O relatório aceita só Confirmado ou A confirmar.";
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;   // o "Ajustar o mapa com a IA" faz o papel da IA aqui
@@ -96,8 +101,7 @@ public sealed partial class MainWindow
     static string TituloDoMapa(Projeto p)
     {
         var lote = MapaDoRelatorio.Dados(p).OfType<JsonObject>().FirstOrDefault(d => d["rotulo"]?.ToString() == "Lote / quadra")?["valor"]?.ToString();
-        var numero = lote?.Split('/', '—')[0].Trim();
-        return string.IsNullOrEmpty(numero) || numero.StartsWith("s/", StringComparison.Ordinal) ? "Lote na base municipal" : "Lote " + numero + " na base municipal";
+        return MapaDaJanela.Titulo(lote);
     }
 
     /// <summary>A janela saiu da localização: a seção some e as versões ficam para trás (as pendências já foram resolvidas por quem trocou
@@ -105,16 +109,16 @@ public sealed partial class MainWindow
     void LimparMapa()
     {
         R.PropMapa.Visibility = Visibility.Collapsed;
-        if (situacaoDoMapa?.Parent is Panel faixa) faixa.Children.Remove(situacaoDoMapa);
         if (assinaturaMapa.Length == 0 && versoesDoMapa is null) return;
         R.PropSituacao.Visibility = Visibility.Visible;
+        R.PropSituacaoMapa.Visibility = Visibility.Collapsed;
+        pedidoDePrevia++;
         geracaoDoMapa?.Cancel();
         assinaturaMapa = "";
         versoesDoMapa = null;
         sessaoDoMapa = null;
         R.PropMapa.Children.Clear();
         marcasDoQuadro.Clear();
-        situacaoDoMapa = null;
         previaDoMapa = null;
         avisoDaPreviaDoMapa = legendaDaPreviaDoMapa = motivoSemQgisDoMapa = resumoDosDados = null;
         atualizarDoQgis = ampliarMapa = cancelarMapa = ajustarMapa = validarMapa = marcarTerreno = null;
@@ -161,12 +165,7 @@ public sealed partial class MainWindow
         }
         R.PropMapa.Children.Add(LinhaDeCampo.Orientacao("Os valores vêm da base municipal (QGIS) e das peças do processo. Corrija só com documento à vista; o ✓ grava e a ficha do relatório acompanha. Desmarque a linha para tirá-la da tabela."));
 
-        // A situação da identificação: um menu na faixa da situação, no lugar da etiqueta das situações de item.
-        if (situacaoDoMapa?.Parent is Panel antiga) antiga.Children.Remove(situacaoDoMapa);
-        situacaoDoMapa = new DropDownButton { VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(situacaoDoMapa, "Situação da identificação do lote");
-        Dicas.Aplicar(situacaoDoMapa, "Situação da identificação", "Escolha se o lote da base é o do processo.");
-        if (R.PropSituacao.Parent is Panel faixa) faixa.Children.Insert(faixa.Children.IndexOf(R.PropSituacao) + 1, situacaoDoMapa);
+        Dicas.Aplicar(R.PropSituacaoMapa, "Situação da identificação", "Escolha se o lote da base é o do processo.");
 
         // Mapa no relatório: a prévia, "Atualizar do QGIS", "Ampliar" e o quadro do terreno.
         var cartao = new StackPanel { Spacing = 8 };
@@ -178,6 +177,7 @@ public sealed partial class MainWindow
         previaDoMapa = new Image { Stretch = Stretch.Uniform };
         AutomationProperties.SetName(previaDoMapa, "Prévia do mapa de localização");
         avisoDaPreviaDoMapa = new TextBlock { Style = EstiloDoMapa("PmvniSecondaryTextStyle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12),
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed };
         host.Children.Add(previaDoMapa);
         host.Children.Add(avisoDaPreviaDoMapa);
@@ -206,7 +206,7 @@ public sealed partial class MainWindow
         cancelarMapa.Click += (_, _) => { if (geracaoDoMapa is { } geracao) geracao.Cancel(); else if (ajustandoComIa) CancelarIa(); };
         botoes.Children.Add(cancelarMapa);
         cartao.Children.Add(botoes);
-        cartao.Children.Add(LinhaDeCampo.Orientacao("Mapa, legenda e quadro do terreno são gerados pelo QGIS. \"Atualizar do QGIS\" refaz tudo com a base atual e as escolhas abaixo."));
+        cartao.Children.Add(LinhaDeCampo.Orientacao("A prévia acompanha as escolhas abaixo. Use Atualizar do QGIS para consultar a base novamente."));
         motivoSemQgisDoMapa = new TextBlock { Style = EstiloDoMapa("PmvniJanelaOrientacao"), TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"], Visibility = Visibility.Collapsed };
         cartao.Children.Add(motivoSemQgisDoMapa);
@@ -218,20 +218,27 @@ public sealed partial class MainWindow
             var marca = new CheckBox { Content = nome, MinWidth = 0 };
             AutomationProperties.SetName(marca, "Mostrar " + nome + " no quadro do terreno");
             var c = campo;
-            marca.Click += (_, _) => EscolherNoQuadro(c, marca.IsChecked == true);
+            marca.Checked += (_, _) => EscolherNoQuadro(c, true);
+            marca.Unchecked += (_, _) => EscolherNoQuadro(c, false);
             marcasDoQuadro[campo] = marca;
             quadro.Children.Add(marca);
         }
         cartao.Children.Add(quadro);
-        cartao.Children.Add(LinhaDeCampo.Orientacao("Os valores vêm do cadastro; aqui você só escolhe o que aparece no quadro do canto do mapa. Atualize do QGIS para ver."));
+        cartao.Children.Add(LinhaDeCampo.Orientacao("Desmarque tudo para ocultar o quadro. As observações passam para a ficha do imóvel."));
+        versoesDoMapaPainel = new PainelQuebra { Espaco = 8, EspacoLinhas = 8 };
+        cartao.Children.Add(versoesDoMapaPainel);
+        validarMapa = new Button { Content = "Aplicar mapa ao relatório", Style = EstiloDoMapa("PmvniBotaoPrimarioStyle") };
+        IconeDeAcao.SetGlifo(validarMapa, Glifos.Validar);
+        AutomationProperties.SetName(validarMapa, "Aplicar mapa ao relatório");
+        validarMapa.Click += async (_, _) => await ValidarVersaoDoMapaAsync();
+        cartao.Children.Add(validarMapa);
         R.PropMapa.Children.Add(new Border { Style = EstiloDoMapa("PmvniJanelaLinha"), Child = cartao });
 
-        // Ajustar o mapa com a IA: o pedido, "Ajustar", o ✓ da versão escolhida, as sugestões e as versões.
+        // A IA e as marcas do quadro compartilham a prévia e a validação acima.
         R.PropMapa.Children.Add(TituloDeSecao(Glifos.Ia, "Ajustar o mapa com a IA"));
         var corpo = new StackPanel { Spacing = 8 };
         var linhaPedido = new Grid { ColumnSpacing = 8 };
         linhaPedido.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        linhaPedido.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         linhaPedido.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pedidoDoMapa = new TextBox { TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, PlaceholderText = "Ex.: aproxime o lote e mostre os nomes dos vizinhos" };
         AutomationProperties.SetName(pedidoDoMapa, "Pedido para a IA ajustar o mapa");
@@ -248,23 +255,15 @@ public sealed partial class MainWindow
         ajustarMapa.Click += async (_, _) => await AjustarMapaComIaAsync();
         Grid.SetColumn(ajustarMapa, 1);
         linhaPedido.Children.Add(ajustarMapa);
-        validarMapa = new Button { Style = EstiloDoMapa("PmvniJanelaBotaoIconeDestaque"), VerticalAlignment = VerticalAlignment.Top,
-            Content = new FontIcon { Glyph = Glifos.Validar, Style = EstiloDoMapa("PmvniIconeAcao") } };
-        AutomationProperties.SetName(validarMapa, "Validar a versão escolhida do mapa");
-        validarMapa.Click += async (_, _) => await ValidarVersaoDoMapaAsync();
-        Grid.SetColumn(validarMapa, 2);
-        linhaPedido.Children.Add(validarMapa);
         linhaPedido.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         linhaPedido.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var pedido = pedidoDoMapa;
         var ajustar = ajustarMapa;
-        var validar = validarMapa;
         linhaPedido.SizeChanged += (_, e) =>
         {
             var estreita = e.NewSize.Width < 340;
-            Grid.SetColumnSpan(pedido, estreita ? 3 : 1);
+            Grid.SetColumnSpan(pedido, estreita ? 2 : 1);
             Grid.SetRow(ajustar, estreita ? 1 : 0);
-            Grid.SetRow(validar, estreita ? 1 : 0);
             linhaPedido.RowSpacing = estreita ? 6 : 0;
         };
         corpo.Children.Add(linhaPedido);
@@ -293,9 +292,7 @@ public sealed partial class MainWindow
             sugestoes.Children.Add(b);
         }
         corpo.Children.Add(sugestoes);
-        versoesDoMapaPainel = new PainelQuebra { Espaco = 8, EspacoLinhas = 8 };
-        corpo.Children.Add(versoesDoMapaPainel);
-        corpo.Children.Add(LinhaDeCampo.Orientacao("Cada mapa refeito vira uma versão. Clique numa versão para ver a prévia; o ✓ valida a versão escolhida."));
+        corpo.Children.Add(LinhaDeCampo.Orientacao("Confira a nova versão na prévia acima e escolha Aplicar mapa ao relatório."));
         R.PropMapa.Children.Add(new Border { Style = EstiloDoMapa("PmvniJanelaLinha"), Child = corpo });
 
         // Conclusão da localização: a caixa de sempre (LinhaDeCampo), montada por MontarCampos nesta vaga.
@@ -307,13 +304,14 @@ public sealed partial class MainWindow
     /// <summary>Os valores da janela: a situação, as escolhas, a prévia, as versões e os dados (a estrutura fica).</summary>
     void AtualizarMapaNaJanela(Projeto p)
     {
-        if (versoesDoMapa is not { } v || situacaoDoMapa is null) return;
+        if (versoesDoMapa is not { } v) return;
         montandoMapa = true;
         try
         {
             var editavel = Editavel;
             var gerando = geracaoDoMapa is not null;
             // Situação da identificação.
+            var situacaoDoMapa = R.PropSituacaoMapa;
             var codigo = TabelasRevisao.SituacaoEfetiva(p, MapaDoRelatorio.Linha);
             situacaoDoMapa.Tag = codigo;
             situacaoDoMapa.Content = MapaDaJanela.NomeDaSituacao(codigo).ToUpper(Formatos.Cultura);
@@ -336,16 +334,16 @@ public sealed partial class MainWindow
             foreach (var (campo, marca) in marcasDoQuadro)
             {
                 marca.IsChecked = (escolhasDoMapa.Quadro ?? MapaDaJanela.QuadroPadrao).HasFlag(campo);
-                marca.IsEnabled = editavel && !gerando && !ajustandoComIa;
-                ToolTipService.SetToolTip(marca, !editavel ? MotivoRevisaoIndisponivel() : gerando ? "Espere o mapa ser gerado para mudar o quadro." : null);
+                marca.IsEnabled = editavel && (!gerando || gerandoSoQuadro) && !ajustandoComIa;
+                ToolTipService.SetToolTip(marca, !editavel ? MotivoRevisaoIndisponivel() : gerando && !gerandoSoQuadro ? "Espere o mapa ser gerado para mudar o quadro." : null);
             }
 
             // Os botões.
             var motivo = !editavel ? MotivoRevisaoIndisponivel() : gerando ? "O mapa está sendo gerado." : ajustandoComIa ? "Já há uma consulta à IA em andamento." : null;
             if (atualizarDoQgis is not null)
             {
-                atualizarDoQgis.IsEnabled = motivo is null && semQgis is null;
-                Dicas.Aplicar(atualizarDoQgis, "Atualizar do QGIS", "Refaz mapa, legenda e quadro com a base atual, sem mudar o relatório.", null, motivo ?? semQgis);
+                atualizarDoQgis.IsEnabled = motivo is null && MotivoSemBaseDaPrevia is null;
+                Dicas.Aplicar(atualizarDoQgis, "Atualizar do QGIS", "Refaz mapa, legenda e quadro com a base atual, sem mudar o relatório.", null, motivo ?? MotivoSemBaseDaPrevia);
             }
             if (ajustarMapa is not null)
             {
@@ -354,9 +352,9 @@ public sealed partial class MainWindow
             }
             if (validarMapa is not null)
             {
-                validarMapa.IsEnabled = editavel && v.Pendente && !gerando && !ajustandoComIa;
-                Dicas.Aplicar(validarMapa, "Validar", "Aplica a versão escolhida ao relatório. Um Desfazer volta o mapa anterior.", null,
-                    !editavel ? MotivoRevisaoIndisponivel() : !v.Pendente ? "Escolha uma versão refeita para validar." : null);
+                validarMapa.IsEnabled = editavel && v.Pendente && v.QuadroPendente is null && !gerando && !ajustandoComIa;
+                Dicas.Aplicar(validarMapa, "Aplicar mapa ao relatório", "Aplica a versão escolhida. Desfazer recupera o mapa anterior.", null,
+                    !editavel ? MotivoRevisaoIndisponivel() : v.QuadroPendente is not null ? v.Rodape : !v.Pendente ? "Escolha uma versão refeita para validar." : null);
             }
             if (pedidoDoMapa is not null) pedidoDoMapa.IsReadOnly = !editavel || gerando || ajustandoComIa;
             foreach (var sugestao in sugestoesDoMapa) sugestao.IsEnabled = motivo is null;
@@ -364,8 +362,8 @@ public sealed partial class MainWindow
             AtualizarBotaoMarcarTerreno(p, editavel, gerando);
             if (motivoSemQgisDoMapa is not null)
             {
-                motivoSemQgisDoMapa.Text = semQgis ?? "";
-                motivoSemQgisDoMapa.Visibility = semQgis is null ? Visibility.Collapsed : Visibility.Visible;
+                motivoSemQgisDoMapa.Text = MotivoSemBaseDaPrevia ?? "";
+                motivoSemQgisDoMapa.Visibility = MotivoSemBaseDaPrevia is null ? Visibility.Collapsed : Visibility.Visible;
             }
 
             AtualizarVersoesDoMapa(v);
@@ -404,15 +402,20 @@ public sealed partial class MainWindow
     {
         if (sessao is not { } s || previaDoMapa is null || legendaDaPreviaDoMapa is null || avisoDaPreviaDoMapa is null) return;
         var rel = v.Escolhida.Mapa?["imagem"]?.GetValue<string>() ?? MapaDoRelatorio.Imagem(p);
-        var caminho = rel is null ? null : CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true);
+        var novoQuadro = v.QuadroPendente is not null;
+        var caminho = novoQuadro || rel is null ? null : CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true);
         if (caminho != imagemDaPreviaDoMapa)
         {
             imagemDaPreviaDoMapa = caminho;
             previaDoMapa.Source = caminho is null ? null : new BitmapImage(new Uri(caminho));
         }
-        avisoDaPreviaDoMapa.Text = caminho is null ? "A imagem do mapa não foi encontrada no pacote." : "";
+        avisoDaPreviaDoMapa.Text = novoQuadro
+            ? geracaoDoMapa is not null || !previaDoQuadro.IsCompleted ? "Atualizando o quadro do terreno…"
+                : MotivoSemBaseDaPrevia ?? "Prévia indisponível. Clique em Atualizar do QGIS para tentar novamente."
+            : caminho is null ? "A imagem do mapa não foi encontrada no pacote." : "";
         avisoDaPreviaDoMapa.Visibility = caminho is null ? Visibility.Visible : Visibility.Collapsed;
         legendaDaPreviaDoMapa.Text = geracaoDoMapa is not null ? "Gerando o mapa pelo QGIS… (pode levar alguns segundos)"
+            : novoQuadro ? "Escolhas pendentes · o mapa do relatório foi mantido"
             : v.Escolhida.Original ? (p.Mapa is null ? "Mapa do relatório · como veio da análise" : "Mapa do relatório · refeito na revisão")
             : "Prévia da versão " + v.Escolhida.Numero.ToString(Formatos.Cultura) + " · ainda não validada";
         if (ampliarMapa is not null)
@@ -448,24 +451,51 @@ public sealed partial class MainWindow
         await TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(MapaDoRelatorio.Linha, MapaDoRelatorio.CampoDoDado(rotulo), noRelatorio)));
     }
 
-    /// <summary>Uma marca do quadro do terreno: só muda a escolha do próximo "Atualizar do QGIS" (o relatório não muda).</summary>
+    // Uma versão recém-gerada pode ter uma indicação manual antes de ela existir no relatório.
+    string? MotivoSemBaseDaPrevia => versoesDoMapa?.Escolhida.Mapa?["indicacao"] is JsonObject ? null : semQgis;
+
+    /// <summary>Invalida a imagem anterior já no clique. Os cliques seguidos geram uma única nova prévia.</summary>
     void EscolherNoQuadro(CamposDoQuadro campo, bool mostrar)
     {
-        if (montandoMapa) return;
+        if (montandoMapa || versoesDoMapa is not { } v || sessao?.Revisao.Projeto is not { } p || !Editavel) return;
         var q = escolhasDoMapa.Quadro ?? MapaDaJanela.QuadroPadrao;
-        escolhasDoMapa = escolhasDoMapa with { Quadro = mostrar ? q | campo : q & ~campo };
-        if (legendaDaPreviaDoMapa is not null && geracaoDoMapa is null)
-            legendaDaPreviaDoMapa.Text = "Escolhas do quadro mudadas · clique em Atualizar do QGIS para ver o mapa novo";
+        var quadro = mostrar ? q | campo : q & ~campo;
+        if (q == quadro) return;
+        escolhasDoMapa = escolhasDoMapa with { Quadro = quadro };
+        v.DefinirQuadro(quadro, MapaDoRelatorio.Opcoes(p));
+        pendentes.Digitado(VersoesDoMapa.Campo, v.TextoPendente, "");
+        EstadoDoPedidoDoMapa("");
+        var pedido = ++pedidoDePrevia;
+        if (gerandoSoQuadro) geracaoDoMapa?.Cancel();
+        previaDoQuadro = v.QuadroPendente is not null && MotivoSemBaseDaPrevia is null
+            ? PrepararQuadroAsync(pedido, v) : Task.CompletedTask;
+        if (validarMapa is not null)
+            validarMapa.IsEnabled = v.Pendente && v.QuadroPendente is null && geracaoDoMapa is null && !ajustandoComIa;
+        AtualizarPreviaDoMapa(p, v);
+        AtualizarRodapeDaJanela();
+    }
+
+    async Task PrepararQuadroAsync(int pedido, VersoesDoMapa versoes)
+    {
+        await Task.Delay(400);
+        if (pedido != pedidoDePrevia) return;
+        await gerandoPrevia; // aguarda o cancelamento da renderização anterior sem concorrer pela base
+        if (fechada || pedido != pedidoDePrevia || !ReferenceEquals(versoes, versoesDoMapa) || versoes.QuadroPendente is null) return;
+        previaDoQuadro = Task.CompletedTask;
+        if (!ajustandoComIa && !seletorAberto && Editavel && MotivoSemBaseDaPrevia is null)
+            await AtualizarMapaDoQgisAsync("quadro do terreno", escolhasDoMapa, soQuadro: true);
+        else if (sessao?.Revisao.Projeto is { } p) AtualizarPreviaDoMapa(p, versoes);
     }
 
     internal void EscolherVersaoDoMapa(int numero)
     {
         if (versoesDoMapa is not { } v || numero < 1 || numero > v.Todas.Count) return;
+        pedidoDePrevia++;
+        geracaoDoMapa?.Cancel();
         v.Escolher(numero);
         if (sessao?.Revisao.Projeto is { } projeto)
             escolhasDoMapa = MapaDaJanela.Opcoes(v.Escolhida.Mapa?["opcoes"] as JsonObject ?? MapaDoRelatorio.Opcoes(projeto));
-        if (v.Pendente) pendentes.Digitado(VersoesDoMapa.Campo, "versão " + numero.ToString(Formatos.Cultura), "");
-        else pendentes.Validado(VersoesDoMapa.Campo);
+        pendentes.Digitado(VersoesDoMapa.Campo, v.TextoPendente, "");
         if (sessao?.Revisao.Projeto is { } p) AtualizarMapaNaJanela(p);
     }
 
@@ -483,7 +513,17 @@ public sealed partial class MainWindow
     /// <param name="indicacao">2026-11-29: o terreno marcado agora no seletor do mapa (<see cref="TerrenoNoMapa.Gravar"/>), com a base já lida
     /// em <paramref name="baseLida"/>. Sem ele, vale o terreno já indicado (o da versão escolhida, senão o do relatório): com a indicação, o
     /// mapa sai do lote ou da região indicada, e não da consulta automática.</param>
-    internal async Task<bool> AtualizarMapaDoQgisAsync(string rotulo, OpcoesMapa escolhas, JsonObject? indicacao = null, BaseQgis? baseLida = null)
+    internal Task<bool> AtualizarMapaDoQgisAsync(string rotulo, OpcoesMapa escolhas, JsonObject? indicacao = null, BaseQgis? baseLida = null, bool soQuadro = false)
+    {
+        if (geracaoDoMapa is not null) return Task.FromResult(false);
+        pedidoDePrevia++;
+        previaDoQuadro = Task.CompletedTask;
+        var tarefa = GerarPreviaDoMapaAsync(rotulo, escolhas, indicacao, baseLida, soQuadro);
+        gerandoPrevia = tarefa;
+        return tarefa;
+    }
+
+    async Task<bool> GerarPreviaDoMapaAsync(string rotulo, OpcoesMapa escolhas, JsonObject? indicacao, BaseQgis? baseLida, bool soQuadro)
     {
         if (versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || sessao is not { Revisao.Projeto: { } p } s) return false;
         indicacao ??= (versoes.Pendente ? versoes.Escolhida.Mapa?["indicacao"] as JsonObject : null) ?? MapaDoRelatorio.Indicacao(p);
@@ -503,10 +543,11 @@ public sealed partial class MainWindow
         var opcoes = MapaDaJanela.ParaGerar(p, escolhas);
         using var cancelar = new CancellationTokenSource();
         geracaoDoMapa = cancelar;
-        AtualizarMapaNaJanela(p);
+        gerandoSoQuadro = soQuadro;
         var ct = cancelar.Token;
         try
         {
+            AtualizarMapaNaJanela(p);
             var pasta = baseLida?.Inventario.Pasta ?? await ajustes.ResolverPastaQgisAsync()
                 ?? throw new IOException("A pasta prioritária e a alternativa da base QGIS estão indisponíveis.");
             var (mapa, png) = await Task.Run(() =>
@@ -532,7 +573,12 @@ public sealed partial class MainWindow
             }
             return CriarVersaoDoMapa(rotulo, MapaDaJanela.Valor(s.Revisao.Projeto, mapa, s.AdicionarImagem(png), escolhas, indicacao), png);
         }
-        catch (OperationCanceledException) { if (ReferenceEquals(versoesDoMapa, versoes)) EstadoDoPedidoDoMapa("Geração do mapa cancelada."); return false; }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(versoesDoMapa, versoes) && (!soQuadro || previaDoQuadro.IsCompleted && versoes.QuadroPendente is not null))
+                EstadoDoPedidoDoMapa("Geração do mapa cancelada.");
+            return false;
+        }
         catch (Exception e)
         {
             // Qualquer falha com a base externa (geometria, shapefile, imagem, disco): aviso na janela, o relatório fica como estava; o clique
@@ -548,6 +594,7 @@ public sealed partial class MainWindow
         finally
         {
             geracaoDoMapa = null;
+            gerandoSoQuadro = false;
             if (sessao?.Revisao.Projeto is { } agora && mapaNaJanela) AtualizarMapaNaJanela(agora);
         }
     }
@@ -564,11 +611,12 @@ public sealed partial class MainWindow
         }
         var mesmaImagem = valor["imagem"]?.ToString() == (v.Escolhida.Mapa?["imagem"]?.ToString() ?? MapaDoRelatorio.Imagem(p));
         var versao = v.Adicionar(rotulo, valor, png);
-        pendentes.Digitado(VersoesDoMapa.Campo, "versão " + versao.Numero.ToString(Formatos.Cultura), "");
-        AtualizarMapaNaJanela(p);
+        escolhasDoMapa = MapaDaJanela.Opcoes(valor["opcoes"] as JsonObject ?? MapaDoRelatorio.Opcoes(p));
+        pendentes.Digitado(VersoesDoMapa.Campo, v.TextoPendente, "");
+        if (geracaoDoMapa is null) AtualizarMapaNaJanela(p);
         EstadoDoPedidoDoMapa(versao.Nome + (mesmaImagem ? ". As opções mudaram, mas o desenho deste lote ficou igual." : " gerada pelo QGIS.") +
-            " Conferir a prévia e clicar em ✓ para aplicar ao relatório.");
-        MostrarMensagem(mesmaImagem ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "Mapa da localização",
+            " Confira a prévia e escolha Aplicar mapa ao relatório.");
+        if (!gerandoSoQuadro || mesmaImagem) MostrarMensagem(mesmaImagem ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "Mapa da localização",
             mesmaImagem ? "As opções mudaram, mas o desenho ficou igual. Confira o enquadramento e os dados disponíveis antes de validar."
                 : versao.Nome + " criada. Confira a prévia e valide no ✓; nada mudou no relatório.");
         return true;
@@ -597,6 +645,8 @@ public sealed partial class MainWindow
 
         var janela = versaoJanelaGrupo;
         // As caixas do quadro podem ter mudado desde a geração da versão selecionada.
+        pedidoDePrevia++;
+        previaDoQuadro = Task.CompletedTask;
         var atuais = escolhasDoMapa;
         var ajuste = MapaDaJanela.ResolverPedido(pedido, atuais);
         if (ajuste is null)
@@ -631,10 +681,7 @@ public sealed partial class MainWindow
         }
 
         EstadoDoPedidoDoMapa("Gerando a prévia no QGIS…");
-        if (!await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas, indicacao)) return false;
-        escolhasDoMapa = novas;
-        AtualizarMapaNaJanela(s.Revisao.Projeto);
-        return true;
+        return await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas, indicacao);
     }
 
     void EstadoDoPedidoDoMapa(string texto)
@@ -642,13 +689,13 @@ public sealed partial class MainWindow
         mensagemDoMapa = texto;
         if (estadoDoPedidoDoMapa is not { } estado) return;
         estado.Text = texto;
-        estado.Visibility = Visibility.Visible;
+        estado.Visibility = texto.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>O ✓ da versão: aplica a escolhida num Lote (um Desfazer); as versões voltam a só ter o mapa do relatório.</summary>
     internal async Task<bool> ValidarVersaoDoMapaAsync()
     {
-        if (versoesDoMapa is not { Pendente: true } v || !Editavel || ajustandoComIa || geracaoDoMapa is not null || sessao is not { } s) return false;
+        if (versoesDoMapa is not { Pendente: true, QuadroPendente: null } v || !Editavel || ajustandoComIa || geracaoDoMapa is not null || sessao is not { } s) return false;
         var escolhida = v.Escolhida;
         var janela = versaoJanelaGrupo;
         var nome = escolhida.Nome;
@@ -658,9 +705,9 @@ public sealed partial class MainWindow
             if (!ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, v) || !ReferenceEquals(escolhida, v.Escolhida) ||
                 janela != versaoJanelaGrupo || v.Lote(escolhida.Rotulo, pendentes) is not { } lote) return;
             aplicou = await AplicarResultadoDaRevisaoAsync(s, lote, () => janela == versaoJanelaGrupo &&
-                ReferenceEquals(versoesDoMapa, v) && ReferenceEquals(escolhida, v.Escolhida));
+                ReferenceEquals(versoesDoMapa, v) && ReferenceEquals(escolhida, v.Escolhida) && v.QuadroPendente is null);
         }));
-        if (!aplicou || !ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, v) ||
+        if (!aplicou || !ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, v) || v.QuadroPendente is not null ||
             !ReferenceEquals(escolhida, v.Escolhida)) return false;
         v.Limpar();
         pendentes.Validado(VersoesDoMapa.Campo);

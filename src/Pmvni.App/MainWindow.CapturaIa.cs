@@ -201,10 +201,18 @@ public sealed partial class MainWindow
                 try
                 {
                     // Os pedidos terminam antes da geração, sem consultar a base.
+                    semQgis = "Base de teste indisponível.";
                     var quadroAntes = escolhasDoMapa.Quadro;
+                    var imagemAntes = imagemDaPreviaDoMapa;
                     var (campo, marca) = marcasDoQuadro.First();
                     new CheckBoxAutomationPeer(marca).Toggle();
                     await EsperarAsync(() => escolhasDoMapa.Quadro != quadroAntes, "mudar a seleção do quadro do terreno");
+                    AtualizarMapaNaJanela(projeto);
+                    if (versoesDoMapa.QuadroPendente is null || !pendentes.Pendente(VersoesDoMapa.Campo) ||
+                        imagemDaPreviaDoMapa is not null || previaDoMapa?.Source is not null || ampliarMapa?.IsEnabled != false ||
+                        validarMapa?.IsEnabled != false || ComandoDaVersaoDoMapa() is not null ||
+                        avisoDaPreviaDoMapa?.Text != semQgis || R.PropSituacaoMapa.Visibility != Visibility.Visible)
+                        throw new InvalidOperationException("Com a base indisponível, a imagem antiga não pode representar a seleção nova.");
                     var opcoes = MapaDaJanela.Gravar(escolhasDoMapa).ToJsonString();
                     semQgis = null;
                     const string pedido = "Mudar a cor do rio fictício";
@@ -256,6 +264,8 @@ public sealed partial class MainWindow
                         throw new InvalidOperationException("O mapa não descartou a resposta tardia ou manteve os controles bloqueados.");
                     new CheckBoxAutomationPeer(marcasDoQuadro[campo]).Toggle();
                     await EsperarAsync(() => escolhasDoMapa.Quadro == quadroAntes, "restaurar a seleção do quadro do terreno");
+                    if (versoesDoMapa.QuadroPendente is not null || pendentes.Pendente(VersoesDoMapa.Campo) || imagemDaPreviaDoMapa != imagemAntes)
+                        throw new InvalidOperationException("Voltar à seleção original não recuperou a prévia do relatório.");
                     ConferirOriginal("Cancelar pelo mapa, ignorar a resposta tardia e reativar os controles");
                 }
                 finally { semQgis = indisponivel; }

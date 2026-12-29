@@ -1106,7 +1106,7 @@
     <Setter Property="VerticalAlignment" Value="Top"/>
   </Style>
   <Style x:Key="PmvniJanelaLinha" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniCartaoSobreVidro}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPainelGrande}"/>
@@ -1179,6 +1179,9 @@
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="16,12"/>
+  </Style>
+  <Style x:Key="PmvniCartaoProcesso" TargetType="Border" BasedOn="{StaticResource PmvniCartaoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniCartaoSobreVidro}"/>
   </Style>
   <Style x:Key="PmvniCartaoCompactoStyle" TargetType="Border" BasedOn="{StaticResource PmvniCartaoStyle}">
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>

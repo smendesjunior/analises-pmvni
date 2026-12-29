@@ -38,6 +38,7 @@ public sealed partial class MainWindow
 
     void IniciarAjustes()
     {
+        R.PropEnsinar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EnsinarPeloItemAsync));
         TrilhoModulos.ExpansaoAlterada += expandido =>
         {
             Raiz.ColumnDefinitions[0].Width = new GridLength(TrilhoModulos.LarguraReservada);
@@ -70,28 +71,16 @@ public sealed partial class MainWindow
     void IniciarPaginaAjustes()
     {
         var p = PaginaDeAjustes;
-        IniciarGeminiWebNosAjustes();
         static void Preencher(ComboBox c, IEnumerable<(object Valor, string Texto)> itens)
         {
             foreach (var (valor, texto) in itens) c.Items.Add(new ComboBoxItem { Content = texto, Tag = valor });
         }
-        Preencher(p.CaixaIntervalo, Ajustes.Intervalos.Select(s => ((object)s, s + " segundos")));
         Preencher(p.CaixaTema, Ajustes.Temas.Select(t => ((object)t, TextosTema.De(t))));
         Preencher(p.CaixaAbrirEm, Ajustes.OpcoesAbrirEm.Select(valor =>
             ((object)valor, valor == "ultimo" ? "Último usado" : Modulos.Rotulo(Enum.Parse<Modulo>(valor)))));
-        Preencher(p.CaixaRecentes, Ajustes.OpcoesRecentes.Select(n => ((object)n, n + " arquivos")));
         Preencher(p.CaixaRotulosFaixa, TextosRotulos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaAvisosLayout, TextosAvisos.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaZoomInicial, TextosZoom.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaListaSecoes, new (object Valor, string Texto)[] { ("compacta", "Compacta"), ("confortavel", "Confortável") });
-        Preencher(p.CaixaRecuperacao, Ajustes.OpcoesRecuperacaoDias.Order().Select(d => ((object)d, d + " dias")));
-        Preencher(p.CaixaOrdemProcessos, TextosOrdemProcessos.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaAgruparDespachos, TextosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaOrdemDespachos, TextosOrdemDespachos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaEscopo, TextosEscopo.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaArquivosExibicao, TextosArquivosExibicao.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaArquivosAgrupar, TextosArquivosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
-        Preencher(p.CaixaArquivosOrdenar, TextosArquivosOrdenar.Select(x => ((object)x.Valor, x.Texto)));
 
         // Cada escolha grava na hora (barra "Alterações salvas automaticamente") e vale já onde é lida.
         void AoEscolher(ComboBox c, Action<object> aplicar) => c.SelectionChanged += (_, _) =>
@@ -105,12 +94,6 @@ public sealed partial class MainWindow
             if (atualizandoAjustes) return;
             aplicar(t.IsOn);
             SalvarAjustes();
-        };
-        p.CaixaIntervalo.SelectionChanged += (_, _) =>
-        {
-            if (atualizandoAjustes || p.CaixaIntervalo.SelectedItem is not ComboBoxItem { Tag: int s } || s == ajustes.IntervaloAutosaveS) return;
-            DefinirIntervaloAutosave(s);
-            ReiniciarAutosave();
         };
         p.CaixaTema.SelectionChanged += (_, _) =>
         {
@@ -136,57 +119,17 @@ public sealed partial class MainWindow
             }
         });
         AoAlternar(p.AlternarJanela, sim => { ajustes.LembrarJanela = sim; if (!sim) ajustes.Janela = null; });
-        AoEscolher(p.CaixaRecentes, v => { ajustes.RecentesMax = (int)v; AtualizarRecentes(); });
-        p.BotaoLimparRecentes.Click += (_, _) => LimparListaDeRecentes();
         AoEscolher(p.CaixaRotulosFaixa, v => { ajustes.FaixaRotulos = (string)v; AplicarLargura(Raiz.ActualWidth); });
         AoEscolher(p.CaixaAvisosLayout, v =>
         {
             ajustes.AvisosLayout = (string)v;
             if (sessao?.Atual is { } r) MostrarRecomposicao(r);
         });
-        AoEscolher(p.CaixaZoomInicial, v => ajustes.ZoomInicial = (string)v);
-        AoEscolher(p.CaixaListaSecoes, v => { ajustes.ListaSecoes = (string)v; ItemNavegacao.Compacta = ajustes.ListaSecoes == "compacta"; MontarSecoes(); });
-        // Marcas de revisão: o mesmo que Revisão › Marcas de revisão (a faixa e a página andam juntas).
-        p.AlternarMarcas.Toggled += async (_, _) =>
-        {
-            if (atualizandoAjustes || p.AlternarMarcas.IsOn == ajustes.MarcasRevisao) return;
-            await TentarAsync(AlternarMarcasAsync);
-        };
-        AoAlternar(p.AlternarPaineis, sim =>
-        {
-            ajustes.LembrarPaineis = sim;
-            ajustes.PainelLateral = R.PainelNavegacao.Visibility == Visibility.Visible;
-        });
-        AoEscolher(p.CaixaRecuperacao, v => ajustes.RecuperacaoDias = (int)v);
-        p.BotaoAbrirRecuperacao.Click += async (_, _) => await AbrirPastaDosAjustesAsync(Path.Combine(PastaDados.Raiz, "recuperacao"));
         p.BotaoAbrirPastaProcessos.Click += async (_, _) => await AbrirPastaDosAjustesAsync(ajustes.PastaProcessosEfetiva);
         p.BotaoAbrirPastaKit.Click += async (_, _) => await AbrirPastaDosAjustesAsync(ajustes.PastaKitEfetiva);
-        AoEscolher(p.CaixaOrdemProcessos, v => ajustes.ProcessosOrdem = (string)v);
-        AoEscolher(p.CaixaAgruparDespachos, v => ajustes.DespachosAgrupar = (string)v);
-        AoEscolher(p.CaixaOrdemDespachos, v => ajustes.DespachosOrdem = (string)v);
-        // Arquivos do processo (2026-11-23): a mesma escolha do Exibir da página do processo, que vale na hora e fica lembrada.
-        AoEscolher(p.CaixaArquivosExibicao, v => { ajustes.ArquivosExibicao = (string)v; SincronizarPastas(); });
-        AoEscolher(p.CaixaArquivosAgrupar, v => { ajustes.ArquivosAgrupar = (string)v; SincronizarPastas(); });
-        AoEscolher(p.CaixaArquivosOrdenar, v => { ajustes.ArquivosOrdenar = (string)v; SincronizarPastas(); });
-        AoAlternar(p.AlternarArquivosDecrescente, sim => { ajustes.ArquivosDecrescente = sim; SincronizarPastas(); });
-        p.BotaoTestarSoffice.Click += (_, _) => TestarSoffice();
-        p.BotaoEscolherSoffice.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EscolherSofficeAsync));
-        p.BotaoSofficeAutomatico.Click += (_, _) => DefinirSoffice(null);
-        p.BotaoRedefinirPerfil.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(RedefinirPerfilSofficeAsync));
-        AoAlternar(p.AlternarAbrirPdf, sim => ajustes.DespachoAbrirPdf = sim);
-        AoAlternar(p.AlternarDetectarAcompanhamento, sim => ajustes.AcompanhamentoDetectar = sim);
         AoEscolher(p.CaixaEscopo, v => ajustes.LegislacaoEscopo = (string)v);
-        IniciarModelosIa();
         IniciarModelosDaAnalise();
-        IniciarAprendizado();
-        IniciarSites();
-        // Grava ao digitar também (antes só ao sair da caixa, e o texto se perdia se a janela fechasse com o cursor nela).
-        p.CaixaPedidoPadrao.TextChanged += (_, _) =>
-        {
-            if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
-            ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
-            SalvarAjustes();
-        };
+        p.MontarSites = MontarSitesNosAjustes;
         // Profissional responsável (2026-11-17): grava a cada letra e já vale para o próximo despacho e relatório.
         foreach (var (caixa, definir) in new (TextBox, Action<string?>)[]
         {
@@ -216,41 +159,127 @@ public sealed partial class MainWindow
                 ? "Dados salvos. Valem a partir do próximo despacho e relatório."
                 : "Não foi possível salvar os dados do profissional.";
         };
-        AoAlternar(p.AlternarConfirmarCancelar, sim => ajustes.ConfirmarCancelar = sim);
         AoEscolher(p.CaixaPluginDaAnalise, valor =>
         {
             ajustes.PluginDaAnalise = (string)valor;
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, MostrarModelosDaAnalise);
             AtualizarBotoesNR();
         });
-        AoEscolher(p.CaixaRotaCodex, valor => ajustes.RotaCodex = (string)valor);
-        AoAlternar(p.AlternarConfirmarFechar, sim => ajustes.ConfirmarFechar = sim);
-        IniciarAtualizacoes();
-        p.BotaoCopiarVersoes.Click += (_, _) =>
+        IniciarComponentesDoKit();
+        p.CategoriaCriada += tag =>
         {
-            if (AreaTransferencia.Copiar(p.TextoVersoes.Text))
-                MostrarMensagem(InfoBarSeverity.Success, "Diagnóstico copiado", "As informações de versão estão na área de transferência.");
-            else
-                MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível copiar o diagnóstico", "Verifique se outro aplicativo está usando a área de transferência e tente de novo.");
+            switch (tag)
+            {
+                case CategoriasAjustes.Relatorios: IniciarRelatorios(); break;
+                case CategoriasAjustes.Modulos: IniciarModulos(); break;
+                case CategoriasAjustes.Ia: IniciarIa(); break;
+                case CategoriasAjustes.Sobre: IniciarSistema(); break;
+            }
+            SincronizarCategoriasAdiadas(p, tag);
         };
-        p.BotaoVerAtalhos.Click += async (_, _) => await TentarAsync(MostrarAtalhosAsync);
-        p.TextoPastaDados.Text = PastaDados.Raiz;
-        p.BotaoAbrirPastaDados.Click += async (_, _) => await AbrirPastaDosAjustesAsync(PastaDados.Raiz);
-        p.BotaoExportarPreferencias.IsEnabled = p.BotaoImportarPreferencias.IsEnabled = !ajustes.SomenteLeitura;
-        p.BotaoExportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ExportarPreferenciasAsync));
-        p.BotaoImportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ImportarPreferenciasAsync));
-        p.BotaoRestaurarAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await RestaurarAjustesAsync()));
-        p.TextoPerfilSoffice.Text = Path.Combine(PastaDados.Raiz, "lo");
-
-        p.TextoPastaRecuperacao.Text = Path.Combine(PastaDados.Raiz, "recuperacao");
-        IniciarSobre();
         SincronizarAjustes();
+
+        void IniciarRelatorios()
+        {
+            Preencher(p.CaixaIntervalo, Ajustes.Intervalos.Select(s => ((object)s, s + " segundos")));
+            Preencher(p.CaixaRecentes, Ajustes.OpcoesRecentes.Select(n => ((object)n, n + " arquivos")));
+            Preencher(p.CaixaZoomInicial, TextosZoom.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaListaSecoes, new (object Valor, string Texto)[] { ("compacta", "Compacta"), ("confortavel", "Confortável") });
+            Preencher(p.CaixaRecuperacao, Ajustes.OpcoesRecuperacaoDias.Order().Select(d => ((object)d, d + " dias")));
+            p.TextoPastaRecuperacao.Text = Path.Combine(PastaDados.Raiz, "recuperacao");
+            p.CaixaIntervalo.SelectionChanged += (_, _) =>
+            {
+                if (atualizandoAjustes || p.CaixaIntervalo.SelectedItem is not ComboBoxItem { Tag: int s } || s == ajustes.IntervaloAutosaveS) return;
+                DefinirIntervaloAutosave(s);
+                ReiniciarAutosave();
+            };
+            AoEscolher(p.CaixaRecentes, v => { ajustes.RecentesMax = (int)v; AtualizarRecentes(); });
+            p.BotaoLimparRecentes.Click += (_, _) => LimparListaDeRecentes();
+            AoEscolher(p.CaixaZoomInicial, v => ajustes.ZoomInicial = (string)v);
+            AoEscolher(p.CaixaListaSecoes, v => { ajustes.ListaSecoes = (string)v; ItemNavegacao.Compacta = ajustes.ListaSecoes == "compacta"; MontarSecoes(); });
+            // Marcas de revisão: o mesmo que Revisão › Marcas de revisão (a faixa e a página andam juntas).
+            p.AlternarMarcas.Toggled += async (_, _) =>
+            {
+                if (atualizandoAjustes || p.AlternarMarcas.IsOn == ajustes.MarcasRevisao) return;
+                await TentarAsync(AlternarMarcasAsync);
+            };
+            AoAlternar(p.AlternarPaineis, sim =>
+            {
+                ajustes.LembrarPaineis = sim;
+                ajustes.PainelLateral = R.PainelNavegacao.Visibility == Visibility.Visible;
+            });
+            AoEscolher(p.CaixaRecuperacao, v => ajustes.RecuperacaoDias = (int)v);
+            p.BotaoAbrirRecuperacao.Click += async (_, _) => await AbrirPastaDosAjustesAsync(Path.Combine(PastaDados.Raiz, "recuperacao"));
+        }
+
+        void IniciarModulos()
+        {
+            Preencher(p.CaixaOrdemProcessos, TextosOrdemProcessos.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaAgruparDespachos, TextosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaOrdemDespachos, TextosOrdemDespachos.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaArquivosExibicao, TextosArquivosExibicao.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaArquivosAgrupar, TextosArquivosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
+            Preencher(p.CaixaArquivosOrdenar, TextosArquivosOrdenar.Select(x => ((object)x.Valor, x.Texto)));
+            p.TextoPerfilSoffice.Text = Path.Combine(PastaDados.Raiz, "lo");
+            AoEscolher(p.CaixaOrdemProcessos, v => ajustes.ProcessosOrdem = (string)v);
+            AoEscolher(p.CaixaAgruparDespachos, v => ajustes.DespachosAgrupar = (string)v);
+            AoEscolher(p.CaixaOrdemDespachos, v => ajustes.DespachosOrdem = (string)v);
+            // Arquivos do processo (2026-11-23): a mesma escolha do Exibir da página do processo, que vale na hora e fica lembrada.
+            AoEscolher(p.CaixaArquivosExibicao, v => { ajustes.ArquivosExibicao = (string)v; SincronizarPastas(); });
+            AoEscolher(p.CaixaArquivosAgrupar, v => { ajustes.ArquivosAgrupar = (string)v; SincronizarPastas(); });
+            AoEscolher(p.CaixaArquivosOrdenar, v => { ajustes.ArquivosOrdenar = (string)v; SincronizarPastas(); });
+            AoAlternar(p.AlternarArquivosDecrescente, sim => { ajustes.ArquivosDecrescente = sim; SincronizarPastas(); });
+            p.BotaoTestarSoffice.Click += (_, _) => TestarSoffice();
+            p.BotaoEscolherSoffice.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EscolherSofficeAsync));
+            p.BotaoSofficeAutomatico.Click += (_, _) => DefinirSoffice(null);
+            p.BotaoRedefinirPerfil.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(RedefinirPerfilSofficeAsync));
+            AoAlternar(p.AlternarAbrirPdf, sim => ajustes.DespachoAbrirPdf = sim);
+            AoAlternar(p.AlternarDetectarAcompanhamento, sim => ajustes.AcompanhamentoDetectar = sim);
+        }
+
+        void IniciarIa()
+        {
+            IniciarGeminiWebNosAjustes();
+            IniciarModelosIa();
+            IniciarAprendizado();
+            // Grava ao digitar também (antes só ao sair da caixa, e o texto se perdia se a janela fechasse com o cursor nela).
+            p.CaixaPedidoPadrao.TextChanged += (_, _) =>
+            {
+                if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
+                ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
+                SalvarAjustes();
+            };
+            AoAlternar(p.AlternarConfirmarCancelar, sim => ajustes.ConfirmarCancelar = sim);
+            AoEscolher(p.CaixaRotaCodex, valor => ajustes.RotaCodex = (string)valor);
+            AoAlternar(p.AlternarConfirmarFechar, sim => ajustes.ConfirmarFechar = sim);
+            IniciarAgentesNosAjustes();
+        }
+
+        void IniciarSistema()
+        {
+            IniciarAtualizacoes();
+            p.BotaoCopiarVersoes.Click += (_, _) =>
+            {
+                if (AreaTransferencia.Copiar(p.TextoVersoes.Text))
+                    MostrarMensagem(InfoBarSeverity.Success, "Diagnóstico copiado", "As informações de versão estão na área de transferência.");
+                else
+                    MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível copiar o diagnóstico", "Verifique se outro aplicativo está usando a área de transferência e tente de novo.");
+            };
+            p.BotaoVerAtalhos.Click += async (_, _) => await TentarAsync(MostrarAtalhosAsync);
+            p.TextoPastaDados.Text = PastaDados.Raiz;
+            p.BotaoAbrirPastaDados.Click += async (_, _) => await AbrirPastaDosAjustesAsync(PastaDados.Raiz);
+            p.BotaoExportarPreferencias.IsEnabled = p.BotaoImportarPreferencias.IsEnabled = !ajustes.SomenteLeitura;
+            p.BotaoExportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ExportarPreferenciasAsync));
+            p.BotaoImportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ImportarPreferenciasAsync));
+            p.BotaoRestaurarAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await RestaurarAjustesAsync()));
+            IniciarSobre();
+        }
     }
 
     /// <summary>Ajustes › Módulos › Arquivos do processo acompanha o Exibir da página do processo (sem gravar de novo).</summary>
     void MostrarArquivosNosAjustes()
     {
-        if (ajustesCriados is null) return;
+        if (ajustesCriados?.CategoriaPronta(CategoriasAjustes.Modulos) != true) return;
         var anterior = atualizandoAjustes;
         atualizandoAjustes = true;
         try
@@ -287,26 +316,11 @@ public sealed partial class MainWindow
         try
         {
             var p = PaginaDeAjustes;
-            static void Escolher(ComboBox c, object valor)
-            {
-                foreach (var item in c.Items.OfType<ComboBoxItem>())
-                    if (Equals(item.Tag, valor)) { c.SelectedItem = item; return; }
-            }
-            Escolher(p.CaixaTema, ajustes.Tema);
-            Escolher(p.CaixaIntervalo, ajustes.IntervaloAutosaveS);
-            Escolher(p.CaixaAbrirEm, ajustes.AbrirEm);
-            Escolher(p.CaixaRecentes, ajustes.RecentesMax);
-            Escolher(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
-            Escolher(p.CaixaAvisosLayout, ajustes.AvisosLayout);
-            Escolher(p.CaixaZoomInicial, ajustes.ZoomInicial);
-            Escolher(p.CaixaListaSecoes, ajustes.ListaSecoes);
-            Escolher(p.CaixaRecuperacao, ajustes.RecuperacaoDias);
-            Escolher(p.CaixaOrdemProcessos, ajustes.ProcessosOrdem);
-            Escolher(p.CaixaAgruparDespachos, ajustes.DespachosAgrupar);
-            Escolher(p.CaixaOrdemDespachos, ajustes.DespachosOrdem);
-            Escolher(p.CaixaEscopo, ajustes.LegislacaoEscopo);
-            MostrarArquivosNosAjustes();
-            MostrarModelosIa();
+            EscolherPreferencia(p.CaixaTema, ajustes.Tema);
+            EscolherPreferencia(p.CaixaAbrirEm, ajustes.AbrirEm);
+            EscolherPreferencia(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
+            EscolherPreferencia(p.CaixaAvisosLayout, ajustes.AvisosLayout);
+            EscolherPreferencia(p.CaixaEscopo, ajustes.LegislacaoEscopo);
             p.AlternarJanela.IsOn = ajustes.LembrarJanela;
             p.AlternarAnteciparSites.IsOn = ajustes.AnteciparSites;
             p.AlternarIniciarCorreio.IsOn = ajustes.IniciarCorreio;
@@ -317,27 +331,68 @@ public sealed partial class MainWindow
                 p.AlternarIniciarWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarPreviaWhatsApp.IsOn = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
             p.AlternarPreviaWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
-            p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;
-            p.AlternarPaineis.IsOn = ajustes.LembrarPaineis;
-            p.AlternarAbrirPdf.IsOn = ajustes.DespachoAbrirPdf;
-            p.AlternarDetectarAcompanhamento.IsOn = ajustes.AcompanhamentoDetectar;
-            p.AlternarConfirmarCancelar.IsOn = ajustes.ConfirmarCancelar;
-            Escolher(p.CaixaPluginDaAnalise, ajustes.PluginDaAnalise);
-            Escolher(p.CaixaRotaCodex, ajustes.RotaCodex);
-            p.AlternarConfirmarFechar.IsOn = ajustes.ConfirmarFechar;
-            p.AlternarAtualizarSozinho.IsOn = ajustes.AtualizarAutomaticamente;
-            p.CaixaPedidoPadrao.Text = ajustes.PedidoPadrao;
+            EscolherPreferencia(p.CaixaPluginDaAnalise, ajustes.PluginDaAnalise);
             p.CaixaProfissionalNome.Text = ajustes.ProfissionalNome ?? "";
             p.CaixaProfissionalProfissao.Text = ajustes.ProfissionalProfissao ?? "";
             p.CaixaProfissionalRegistro.Text = ajustes.ProfissionalRegistro ?? "";
             p.CaixaProfissionalMatricula.Text = ajustes.ProfissionalMatricula ?? "";
-            AtualizarTextoSoffice();
+            SincronizarCategoriasAdiadas(p);
             // PMVNI_KIT_RAIZ (testes, roteiro) manda no kit: a escolha da página não vale enquanto ela estiver definida.
             var env = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
             p.TextoAvisoKitAmbiente.Text = string.IsNullOrWhiteSpace(env) ? "" : "A variável PMVNI_KIT_RAIZ está definida: o editor lê o kit em " + env + ".";
             p.TextoAvisoKitAmbiente.Visibility = string.IsNullOrWhiteSpace(env) ? Visibility.Collapsed : Visibility.Visible;
         }
         finally { atualizandoAjustes = false; }
+    }
+
+    static void EscolherPreferencia(ComboBox c, object valor)
+    {
+        foreach (var item in c.Items.OfType<ComboBoxItem>())
+            if (Equals(item.Tag, valor)) { c.SelectedItem = item; return; }
+    }
+
+    // Na primeira visita, inicialize apenas a seção nova. Restaurar/importar
+    // preferências também atualiza as categorias que o usuário já abriu.
+    void SincronizarCategoriasAdiadas(PaginaAjustes p, string? nova = null)
+    {
+        bool Incluir(string tag) => nova is null ? p.CategoriaPronta(tag) : nova == tag;
+        var anterior = atualizandoAjustes;
+        atualizandoAjustes = true;
+        try
+        {
+            if (Incluir(CategoriasAjustes.Relatorios))
+            {
+                EscolherPreferencia(p.CaixaIntervalo, ajustes.IntervaloAutosaveS);
+                EscolherPreferencia(p.CaixaRecentes, ajustes.RecentesMax);
+                EscolherPreferencia(p.CaixaZoomInicial, ajustes.ZoomInicial);
+                EscolherPreferencia(p.CaixaListaSecoes, ajustes.ListaSecoes);
+                EscolherPreferencia(p.CaixaRecuperacao, ajustes.RecuperacaoDias);
+                p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;
+                p.AlternarPaineis.IsOn = ajustes.LembrarPaineis;
+            }
+            if (Incluir(CategoriasAjustes.Modulos))
+            {
+                EscolherPreferencia(p.CaixaOrdemProcessos, ajustes.ProcessosOrdem);
+                EscolherPreferencia(p.CaixaAgruparDespachos, ajustes.DespachosAgrupar);
+                EscolherPreferencia(p.CaixaOrdemDespachos, ajustes.DespachosOrdem);
+                MostrarArquivosNosAjustes();
+                p.AlternarAbrirPdf.IsOn = ajustes.DespachoAbrirPdf;
+                p.AlternarDetectarAcompanhamento.IsOn = ajustes.AcompanhamentoDetectar;
+                AtualizarTextoSoffice();
+            }
+            if (Incluir(CategoriasAjustes.Ia))
+            {
+                p.AlternarConfirmarCancelar.IsOn = ajustes.ConfirmarCancelar;
+                EscolherPreferencia(p.CaixaRotaCodex, ajustes.RotaCodex);
+                p.AlternarConfirmarFechar.IsOn = ajustes.ConfirmarFechar;
+                p.CaixaPedidoPadrao.Text = ajustes.PedidoPadrao;
+                // IniciarAgentesNosAjustes já montou os cartões na primeira visita.
+                if (nova is null) MostrarModelosIa();
+            }
+            if (Incluir(CategoriasAjustes.Sobre))
+                p.AlternarAtualizarSozinho.IsOn = ajustes.AtualizarAutomaticamente;
+        }
+        finally { atualizandoAjustes = anterior; }
     }
 
     async Task AbrirPastaDosAjustesAsync(string pasta)
@@ -453,7 +508,7 @@ public sealed partial class MainWindow
         certificadoConferido = null;
         MostrarAssinaturaNosAjustes();
         PaginaDeAjustes.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
-        PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
+        if (PaginaDeAjustes.CategoriaPronta(CategoriasAjustes.Modulos)) PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
         if (tinhaKit) AplicarPastaKit(qgisAnterior);
         AplicarTemaDosAjustes();
         ConfigurarVisualWhatsApp();
@@ -493,7 +548,6 @@ public sealed partial class MainWindow
         MostrarEstadoAtualizacao(Atualizador.UltimoEstado ?? (Atualizador.Habilitado
             ? new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Ainda não verificado nesta abertura.")
             : new EstadoAtualizacao(EtapaAtualizacao.Desligada, "Compilação de desenvolvimento: a atualização automática fica desligada.")));
-        IniciarComponentesDoKit();
     }
 
     void IniciarServicoDeAtualizacoes()
@@ -1055,7 +1109,7 @@ public sealed partial class MainWindow
     void MostrarEstadoAtualizacao(EstadoAtualizacao e)
     {
         if (fechada) return;
-        if (ajustesCriados is { } p)
+        if (ajustesCriados is { } p && p.CategoriaPronta(CategoriasAjustes.Sobre))
         {
             p.TextoEstadoAtualizacao.Text = e.Texto;
             p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;

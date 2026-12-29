@@ -15,17 +15,17 @@
         <ResourceDictionary.ThemeDictionaries>
           <ResourceDictionary x:Key="Light">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni.svg"/>
-            <!-- Faixa "Você sabia?" (2026-12-02; verde na 5.5.3): vidro do branco translúcido ao verde-menta; selo em degradê verde suave. -->
+            <!-- O Mica do Windows define o fundo. O verde fica no selo da dica. -->
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#C8FFFFFF" Offset="0"/>
-              <GradientStop Color="#B0EEF6F0" Offset="0.55"/>
-              <GradientStop Color="#A8DCEEE2" Offset="1"/>
+              <GradientStop Color="#74FFFFFF" Offset="0"/>
+              <GradientStop Color="#50FFFFFF" Offset="0.55"/>
+              <GradientStop Color="#3BFFFFFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#99FFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#4D5E9C74"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#27000000"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#FFE9F5ED" Offset="0"/>
               <GradientStop Color="#FFCFE7D7" Offset="1"/>
@@ -38,14 +38,14 @@
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
               <GradientStop Color="#1FFFFFFF" Offset="0"/>
-              <GradientStop Color="#1A9FD3B3" Offset="0.55"/>
-              <GradientStop Color="#2678C49A" Offset="1"/>
+              <GradientStop Color="#18FFFFFF" Offset="0.55"/>
+              <GradientStop Color="#0EFFFFFF" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#1FFFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#3392D6AE"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#29FFFFFF"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#4D3F7A57" Offset="0"/>
               <GradientStop Color="#33285C3F" Offset="1"/>

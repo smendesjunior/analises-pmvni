@@ -102,7 +102,7 @@ internal sealed class Baloes
     }
 
     static bool PodeMostrar(PointerRoutedEventArgs e) =>
-        e.Pointer.PointerDeviceType != PointerDeviceType.Touch && !e.Pointer.IsInContact;
+        e.Pointer is { PointerDeviceType: not PointerDeviceType.Touch, IsInContact: false };
 
     static FrameworkElement? Encontrar(object origem)
     {
@@ -160,18 +160,22 @@ internal sealed class Baloes
         }
         baloes.Ocultar();
         if (!teclado && botao.Tag is Modulo && NoTrilho(botao) is { EmPrevia: true }) return;
-        if (Conteudo(botao) is not { } dica) return;
-        baloes.dicaPendente = dica;
         baloes.Agendar(botao, teclado);
     }
 
     void Agendar(FrameworkElement botao, bool teclado)
     {
+        // Só antecipar a leitura quando é preciso retirar a dica nativa. Nos demais
+        // botões, passar pela faixa não percorre rótulos nem monta descrições.
+        if (ToolTipService.GetToolTip(botao) is { } nativa)
+        {
+            if (Conteudo(botao) is not { } dica) return;
+            dicaNativa = nativa;
+            dicaPendente = dica;
+            ToolTipService.SetToolTip(botao, null);
+        }
         alvo = botao;
         porTeclado = teclado;
-        // Alguns controles antigos recebem uma string pelo ToolTipService. Não abrir uma segunda dica após a espera nativa.
-        dicaNativa = ToolTipService.GetToolTip(botao);
-        if (dicaNativa is not null) ToolTipService.SetToolTip(botao, null);
         botao.PointerExited += AoSair;
         botao.LostFocus += AoPerderFoco;
         botao.Unloaded += AoPerderFoco;
@@ -194,7 +198,7 @@ internal sealed class Baloes
         for (var pai = VisualTreeHelper.GetParent(botao); pai is not null; pai = VisualTreeHelper.GetParent(pai))
             if (pai is UIElement { Visibility: Visibility.Collapsed }) { Ocultar(); return; }
         // A dica nativa pode conter a única descrição do botão. Ela foi retirada durante a espera.
-        var dica = dicaPendente;
+        var dica = dicaPendente ?? Conteudo(botao);
         if (dica is null) { Ocultar(); return; }
         var lateral = botao is MenuFlyoutItemBase || NoTrilho(botao) is not null;
         cartao.Margin = new Thickness(8);

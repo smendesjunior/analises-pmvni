@@ -20,7 +20,6 @@ public sealed partial class MainWindow
     void IniciarAprendizado()
     {
         var p = PaginaDeAjustes;
-        R.PropEnsinar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EnsinarPeloItemAsync));
         p.BotaoNovaOrientacao.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => ProporOrientacaoAsync(null)));
         p.BotaoConhecimento.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(RevisarOrientacoesAsync));
         p.BotaoIndicadoresRevisoes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(IndicadoresDasRevisoesAsync));
@@ -46,7 +45,6 @@ public sealed partial class MainWindow
         p.BotaoExportarAprendizado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ExportarAprendizadoAsync));
         p.BotaoApagarAprendizado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ApagarAprendizadoAsync));
         p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Ia && PaginaAjustesVisivel) _ = MostrarAprendizadoAsync(); };
-        _ = MostrarAprendizadoAsync();
     }
 
     // ---------- captura ----------
@@ -98,7 +96,7 @@ public sealed partial class MainWindow
 
     async Task MostrarAprendizadoAsync()
     {
-        var p = PaginaDeAjustes;
+        if (ajustesCriados is not { } p || !p.CategoriaPronta(CategoriasAjustes.Ia)) return;
         var versao = ++versaoDoAprendizado;
         var raiz = PastaDados.Raiz;
         var recebido = sessao?.Conteudo.Recebido;

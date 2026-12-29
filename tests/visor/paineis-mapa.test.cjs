@@ -51,8 +51,7 @@ async function conferirMargens(conteudo){
     assert.deepEqual(medidas.slice(4),[0,0]);
 }
 
-test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha nativa',
-    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+async function abrirVisor(t){
     const navegador=await chromium.launch({channel:'msedge',headless:true});
     t.after(()=>navegador.close());
     const pagina=await navegador.newPage({viewport:{width:960,height:620}});
@@ -79,11 +78,85 @@ test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha
         };
     });
     await pagina.goto('https://visor.test/visor.html');
-    const reservar=(direita,esquerda=0)=>pagina.evaluate(([direita,esquerda])=>receber({tipo:'paineis',margem:6,borda:1,direita,esquerda}),[direita,esquerda]);
+    const reservar=(direita,esquerda=0,estreita=false,botoes=[])=>pagina.evaluate(
+        ([direita,esquerda,estreita,botoes])=>receber({tipo:'paineis',margem:6,borda:1,direita,esquerda,
+            estreita,botoes,topoCamadas:estreita?85:45,baseCamadas:37,recuo:345,camadas:!!botoes.length}),
+        [direita,esquerda,estreita,botoes]);
+    t.after(()=>assert.deepEqual(erros,[]));
+    return {pagina,reservar};
+}
+
+async function conferirVidro(elemento,pseudo=null){
+    const [cor,filtro]=await elemento.evaluate((e,p)=>{
+        const s=getComputedStyle(e,p);
+        return [s.backgroundColor,s.backdropFilter];
+    },pseudo);
+    assert.match(cor,/^rgba\(.+, 0\.[0-8]\d*\)$/);
+    assert.match(filtro,/blur\([1-9]/);
+}
+
+test('o vidro acompanha cada controle do WinUI, sem cobrir o mapa nem interceptar cliques',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const {pagina,reservar}=await abrirVisor(t);
+    const ficha=pagina.locator('#vidroFicha'),camadas=pagina.locator('#vidroCamadas'),botoes=pagina.locator('#vidroBotoes span');
+    const barra=pagina.locator('#ferramentas');
+    await reservar(306,270,false,[100,96,120]);
+    assert.deepEqual(await ficha.boundingBox(),{x:655,y:5,width:300,height:610});
+    assert.deepEqual(await camadas.boundingBox(),{x:5,y:45,width:264,height:538});
+    assert.deepEqual(await botoes.nth(2).boundingBox(),{x:217,y:5,width:120,height:32});
+    assert.equal(await pagina.evaluate(()=>document.elementFromPoint(810,160).id),'tela');
+    for(const el of [ficha,camadas,barra,botoes.first()])await conferirVidro(el);
+    await conferirVidro(pagina.locator('#busca'),'::before');
+    await reservar(286,222,true,[36,0,36]);
+    assert.deepEqual(await camadas.boundingBox(),{x:5,y:85,width:216,height:498});
+    assert.equal(await botoes.nth(1).isVisible(),false);
+    assert.deepEqual(await botoes.nth(2).boundingBox(),{x:49,y:45,width:36,height:32});
+    await pagina.emulateMedia({colorScheme:'dark'});
+    await conferirVidro(ficha);
+    const solido=async el=>assert.deepEqual(await el.evaluate(e=>{
+        const s=getComputedStyle(e);
+        return [s.backdropFilter,s.backgroundColor.startsWith('rgb(')];
+    }),['none',true]);
+    await pagina.emulateMedia({forcedColors:'active'});
+    await solido(ficha);
+    await solido(barra);
+    await pagina.emulateMedia({forcedColors:'none'});
+    await pagina.addStyleTag({content:':root{--pmvni-desfoque:none;--pmvni-vidro:#fff}'});
+    await solido(ficha);
+    await solido(barra);
+    await reservar(0,0,false,[]);
+    assert.equal(await pagina.locator('#vidroNativo :visible:not(#vidroBotoes)').count(),0);
+});
+
+test('o rodapé do mapa usa a última posição do quadro sem reescrever a mesma coordenada',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const {pagina}=await abrirVisor(t);
+    await pagina.locator('#aviso').waitFor({state:'hidden'});
+    const escritas=await pagina.evaluate(async()=>{
+        const alvo=document.getElementById('tela'),campo=document.getElementById('cursor');
+        const observador=new MutationObserver(registros=>total+=registros.length);
+        let total=0;
+        observador.observe(campo,{childList:true,characterData:true});
+        const mover=x=>alvo.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:150,isPrimary:true}));
+        for(let x=30;x<=400;x++)mover(x);
+        await new Promise(ok=>requestAnimationFrame(ok));
+        const ultimo=campo.textContent;
+        mover(400);
+        await new Promise(ok=>requestAnimationFrame(ok));
+        observador.disconnect();
+        return [total,!!ultimo && campo.textContent===ultimo];
+    });
+    assert.deepEqual(escritas,[1,true]);
+});
+
+test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha nativa',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const {pagina,reservar}=await abrirVisor(t);
     const painel=pagina.locator('#cartaoLugares'),alca=painel.getByRole('separator');
     const largura=async el=>(await el.boundingBox()).width;
     await reservar(306,270);
     await pagina.locator('#abrirLugares').click();
+    await conferirVidro(painel);
     assert.equal((await painel.boundingBox()).x,275);
     await conferirMargens(pagina.locator('#painelLugares'));
     const pedidos=()=>pagina.evaluate(()=>window.pedidosEspaco);
@@ -142,6 +215,7 @@ test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha
     await pagina.emulateMedia({forcedColors:'none'});
     await pagina.locator('#modo3d').click();
     const cena=pagina.frameLocator('#cena3d'),legenda=cena.locator('aside');
+    for(const el of [legenda,cena.locator('#home'),cena.locator('.zoom')])await conferirVidro(el);
     await cena.getByText('Camadas 3D',{exact:true}).click();
     await arrastar(pagina,legenda.getByRole('separator'),-50);
     assert.equal(await largura(legenda),272);
@@ -163,5 +237,4 @@ test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha
     const canto=await legenda.boundingBox(),credito=await pagina.locator('#creditoLugares').boundingBox();
     assert.ok(canto.y+canto.height<=credito.y,'A legenda 3D não deve encobrir a atribuição do mapa.');
     await pagina.locator('#modo3d').click();
-    assert.deepEqual(erros,[]);
 });

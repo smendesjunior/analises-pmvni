@@ -565,13 +565,14 @@
       }
     }
     #popRevisaoIa {
-      width: 294px;
-      background: color-mix(in srgb, var(--faixa) 95%, transparent);
-      backdrop-filter: blur(24px) saturate(135%);
+      width: 312px;
+      min-width: 0;
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
     }
     #popRevisaoIa button {
       display: grid;
-      grid-template-columns: 22px 1fr;
+      grid-template-columns: 22px minmax(0, 1fr);
       align-items: center;
       gap: 3px 10px;
       padding: 9px 10px;
@@ -759,12 +760,12 @@
       max-width: calc(100vw - 14px);
       overflow: auto;
       overscroll-behavior: contain;
+      scrollbar-width: thin;
       z-index: 30;
-      background: var(--faixa);
       color: var(--texto);
+      font: var(--pmvni-corpo, 14px)/1.35 var(--pmvni-fonte, 'Segoe UI Variable Text', 'Segoe UI', sans-serif);
       border: 1px solid var(--borda);
       border-radius: var(--pmvni-raio-menu, 22px);
-      box-shadow: var(--pmvni-sombra, 0 8px 28px #0000003a);
       padding: var(--pmvni-recuo-menu, 7px);
       user-select: none;
     }
@@ -775,6 +776,9 @@
       color: var(--suave);
     }
     .popup button {
+      /* A escala global dos botões invade o item vizinho nas listas. */
+      scale: none;
+      transition-property: background-color;
       font: inherit;
       color: inherit;
       background: transparent;
@@ -790,31 +794,34 @@
       border-top: 1px solid var(--borda);
       margin: 4px 2px;
     }
+    #popContexto {
+      width: max-content;
+    }
     #contexto {
-      min-width: 236px;
+      min-width: min(236px, 100%);
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
     }
     #contexto button {
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      gap: 28px;
+      min-height: var(--pmvni-altura, 32px);
+      gap: clamp(8px, 4vw, 28px);
       padding: 5px 10px;
     }
     #contexto button:disabled {
-      opacity: 0.42;
+      opacity: 0.52;
       cursor: default;
       background: transparent;
     }
     #contexto kbd {
       font: inherit;
+      white-space: nowrap;
       color: var(--suave);
     }
     #contexto .perigo {
-      color: #b3261e;
-    }
-    @media (prefers-color-scheme: dark) {
-      #contexto .perigo {
-        color: #ff9d94;
-      }
+      color: light-dark(#8e100d, #ffebe7);
     }
 
     /* ---------- Movimento: abas, botões e menus ---------- */
@@ -1119,16 +1126,42 @@
       color: #111;
     }
 
+    /* Menus, busca e janelas usam o mesmo material. Sem desfoque disponível,
+       mantenha uma base sólida sobre o texto da folha. */
+    .popup,
+    #lateral,
+    #busca,
+    dialog {
+      /* O papel continua branco no tema escuro. O contraste também precisa
+         se manter sobre imagens escuras, inclusive no item sob o ponteiro. */
+      --texto: light-dark(#000, #fff);
+      --suave: light-dark(#080808, #eee);
+      --borda: light-dark(#0000002e, #ffffff47);
+      --realce: light-dark(#282828, #f5f5f5);
+      --realce2: light-dark(#00000014, #ffffff18);
+      --passa: light-dark(#80808026, #ffffff10);
+      background: var(--faixa);
+      box-shadow: var(--pmvni-sombra, 0 2px 4px var(--sombra-curta), 0 10px 30px var(--sombra-ampla));
+    }
+    @supports (backdrop-filter: blur(1px)) {
+      @media screen and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+        .popup,
+        #lateral,
+        #busca,
+        dialog {
+          background: var(--pmvni-vidro, light-dark(#ffffff78, #101010ab));
+          backdrop-filter: var(--pmvni-desfoque, blur(12px) saturate(120%));
+        }
+      }
+    }
+
     /* ---------- Navegação e busca ---------- */
     #lateral,
     #busca,
     dialog {
-      background: color-mix(in srgb, var(--faixa) 95%, transparent);
-      backdrop-filter: blur(24px) saturate(135%);
       color: var(--texto);
       border: 1px solid var(--borda);
       border-radius: var(--pmvni-raio-painel, 26px);
-      box-shadow: var(--pmvni-sombra, 0 2px 4px var(--sombra-curta), 0 10px 30px var(--sombra-ampla));
     }
     #lateral:has(#navegacao[hidden]) {
       display: none;
@@ -1490,12 +1523,17 @@
       background: var(--passa);
     }
     @media (forced-colors: active) {
+      .popup,
       #busca,
       #lateral,
       dialog {
         background: Canvas;
         backdrop-filter: none;
         border-color: CanvasText;
+      }
+      .popup button:enabled:is(:hover, :focus-visible) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
       }
       .alcaPainel::after {
         forced-color-adjust: none;
@@ -2028,13 +2066,13 @@ SOFTWARE.
 
   <!-- Menus suspensos -->
   <div class="popup menu" id="popRevisaoIa" role="menu" aria-label="Revisão do despacho inteiro" hidden>
-    <button role="menuitem" tabindex="-1" data-revisao="reescrever" data-i="ia" aria-label="Reescrever com IA">
+    <button role="menuitem" tabindex="-1" data-revisao="reescrever" data-i="ia" aria-label="Reescrever com IA" aria-describedby="descricaoReescrever">
       Reescrever com IA
-      <small>Deixa o texto mais claro, conciso e profissional, mantendo as informações.</small>
+      <small id="descricaoReescrever">Deixa o texto mais claro, conciso e profissional, mantendo as informações.</small>
     </button>
-    <button role="menuitem" tabindex="-1" data-revisao="revisar" data-i="ortografia" aria-label="Revisar com IA">
+    <button role="menuitem" tabindex="-1" data-revisao="revisar" data-i="ortografia" aria-label="Revisar com IA" aria-describedby="descricaoRevisar">
       Revisar com IA
-      <small>Corrige gramática e ortografia e aponta inconsistências, sem mudar o estilo.</small>
+      <small id="descricaoRevisar">Corrige gramática e ortografia e aponta inconsistências, sem mudar o estilo.</small>
     </button>
   </div>
   <div class="popup" id="popMarca" hidden>
@@ -2769,14 +2807,14 @@ SOFTWARE.
     }
 
     /* ================= Botão direito: os comandos do trecho ================= */
-    let contextoAberto = null;
+    let contextoAberto = null, origemContexto = null;
+    const popContexto = $('#popContexto');
     // O WebView2 ainda consulta o elemento sob o ponteiro depois do evento contextmenu.
     // Mantenha a palavra livre até em janelas onde o menu só cabe acima ou abaixo do clique.
     function posicionarContexto(pop, x, y) {
       const margem = 8;
-      pop.style.left = pop.style.top = '0px';
       pop.style.maxHeight = '';
-      const { width, height } = pop.getBoundingClientRect();
+      const width = pop.offsetWidth, height = pop.offsetHeight;
       const cabeADireita = x + width + 2 * margem <= innerWidth;
       if (cabeADireita || x >= width + 2 * margem) {
         pop.style.left = (cabeADireita ? x + margem : x - width - margem) + 'px';
@@ -2785,7 +2823,7 @@ SOFTWARE.
         const abaixo = y <= innerHeight / 2;
         pop.style.maxHeight = Math.max(1, (abaixo ? innerHeight - y : y) - 2 * margem) + 'px';
         pop.style.left = Math.max(4, Math.min(x, innerWidth - width - 6)) + 'px';
-        pop.style.top = (abaixo ? y + margem : y - pop.getBoundingClientRect().height - margem) + 'px';
+        pop.style.top = (abaixo ? y + margem : y - pop.offsetHeight - margem) + 'px';
       }
     }
     function abrirContexto(x, y, pedido = null) {
@@ -2850,8 +2888,7 @@ SOFTWARE.
       sep();
       item('Descartar rascunho…', acoes.descartar, { perigo: true });
       item('Mais comandos…', () => enviar('menuDespacho', { x, y }));
-      const menu = $('#contexto'),
-        pop = $('#popContexto');
+      const menu = $('#contexto');
       menu.replaceChildren(
         ...itens.map((i) => {
           if (!i) return node('hr');
@@ -2872,11 +2909,35 @@ SOFTWARE.
       if (pedido?.gramatica) menuDeGramatica(menu, pedido);
       fecharPopups();
       contextoAberto = pedido;
-      pop.hidden = false;
-      pop.scrollTop = 0;
-      posicionarContexto(pop, x, y);
+      origemContexto = { x, y, foco: document.activeElement };
+      popContexto.hidden = false;
+      popContexto.scrollTop = 0;
+      posicionarContexto(popContexto, x, y);
       if (pedido?.resposta) mostrarSugestoes(pedido.resposta);
     }
+    // O foco inicial fica no texto para o corretor do WebView2. Ao usar as
+    // setas, navegue pelos comandos sem mover o cursor nem editar a seleção.
+    document.addEventListener('keydown', (e) => {
+      if (popContexto.hidden) return;
+      const noMenu = popContexto.contains(e.target);
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        fecharPopups();
+        return;
+      }
+      if (noMenu && (e.key === 'Enter' || e.key === ' ')) return;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(e.key) || e.ctrlKey || e.altKey) {
+        fecharPopups();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const itens = $$('#contexto button:enabled'), i = itens.indexOf(e.target);
+      const proximo = e.key === 'End' || (i < 0 && e.key === 'ArrowUp') ? itens.length - 1 :
+        i < 0 || e.key === 'Home' ? 0 : (i + (e.key === 'ArrowUp' ? -1 : 1) + itens.length) % itens.length;
+      itens[proximo]?.focus();
+    }, true);
     area.addEventListener('contextmenu', (e) => {
       // Num campo editável com a ortografia ligada o pedido segue para o aplicativo: ele não mostra o menu do navegador e devolve
       // as sugestões do corretor para a palavra clicada (mensagem "sugestoes").
@@ -3894,13 +3955,20 @@ SOFTWARE.
       if (e.target.closest('[data-tab]')) $('#faixa').classList.toggle('recolhida', !recolhidaAntesDoClique);
     });
     function fecharPopups() {
+      if (origemContexto && popContexto.contains(document.activeElement))
+        origemContexto.foco.focus({ preventScroll: true });
+      origemContexto = null;
       contextoAberto = null;
       for (const p of $$('.popup')) p.hidden = true;
       $('#revisarComIa').setAttribute('aria-expanded', 'false');
       $('[data-pop=popTabela]').setAttribute('aria-expanded', 'false');
     }
     window.addEventListener('resize', () => {
-      for (const p of $$('.popup:not([hidden])')) posicionarPopup(p, $('[data-pop="' + p.id + '"]'));
+      for (const p of $$('.popup:not([hidden])')) {
+        if (p === popContexto && origemContexto)
+          posicionarContexto(p, Math.min(origemContexto.x, innerWidth), Math.min(origemContexto.y, innerHeight));
+        else posicionarPopup(p, $('[data-pop="' + p.id + '"]'));
+      }
     });
     function abrirPopup(id, ancora) {
       const p = $('#' + id),
@@ -3924,10 +3992,11 @@ SOFTWARE.
       const sair = e.key === 'Escape' || e.key === 'Tab',
         busca = e.ctrlKey && !e.altKey && !e.shiftKey && ['f', 'l', 'h'].includes(e.key.toLowerCase());
       if (sair || busca || ['F1', 'F7', 'F8'].includes(e.key)) {
-        fecharPopups();
         // Ctrl+F1 oculta o botão. Deixe o foco na guia e o atalho seguir até o documento.
         const destino = e.ctrlKey && e.key === 'F1' ? $('#abas [aria-selected="true"]') : botao;
+        // Volte enquanto o botão ainda está expandido para não reabrir sua dica.
         destino.focus({ preventScroll: true });
+        fecharPopups();
         if (sair) e.stopPropagation();
         return true;
       }
@@ -3943,11 +4012,16 @@ SOFTWARE.
     });
     function posicionarPopup(p, ancora) {
       const a = ancora?.getBoundingClientRect(),
-        esquerda = a ? a.left : p.offsetLeft,
-        topo = p.id === 'popRevisaoIa' ? $('#faixa').getBoundingClientRect().bottom + 4 : a ? a.bottom + 2 : p.offsetTop;
+        revisao = p === menuRevisao,
+        topo = revisao ? $('#faixa').getBoundingClientRect().bottom + 4 : a ? a.bottom + 2 : p.offsetTop;
+      // A revisão fica alinhada à direita do acionador, com rolagem interna
+      // quando há espaço para uma opção só abaixo da faixa.
+      if (revisao) p.style.maxHeight = Math.min(innerHeight - 14, Math.max(124, innerHeight - topo - 6)) + 'px';
       // A animação de entrada altera getBoundingClientRect por alguns quadros.
-      p.style.left = Math.max(6, Math.min(esquerda, innerWidth - p.offsetWidth - 6)) + 'px';
-      p.style.top = Math.max(6, Math.min(topo, innerHeight - p.offsetHeight - 6)) + 'px';
+      const largura = p.offsetWidth, altura = p.offsetHeight,
+        esquerda = revisao ? a.right - largura : a ? a.left : p.offsetLeft;
+      p.style.left = Math.max(6, Math.min(esquerda, innerWidth - largura - 6)) + 'px';
+      p.style.top = Math.max(6, Math.min(topo, innerHeight - altura - 6)) + 'px';
     }
     // Os botões não tiram o foco nem a seleção da folha.
     document.addEventListener('mousedown', (e) => {
@@ -4861,7 +4935,7 @@ SOFTWARE.
       if (pedido.gramatica)
         novos.unshift(Object.assign(node('div', 'gramMsg'), { textContent: 'Ortografia de “' + pedido.palavra.trecho + '”' }));
       menu.prepend(...novos, node('hr'));
-      posicionarContexto($('#popContexto'), pedido.x, pedido.y);
+      posicionarContexto(popContexto, pedido.x, pedido.y);
     }
 
     /* ================= Número por extenso ================= */

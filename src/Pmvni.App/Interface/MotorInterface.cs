@@ -84,6 +84,7 @@ internal static class MotorInterface
     internal static CornerRadius Raio => Recurso<CornerRadius>("PmvniRaioBotao");
     internal static CornerRadius RaioCampo => Recurso<CornerRadius>("ControlCornerRadius");
     internal static CornerRadius RaioCartao => Recurso<CornerRadius>("PmvniRaioCartao");
+    internal static CornerRadius RaioJanelaGrupo => Recurso<CornerRadius>("PmvniRaioJanelaGrupo");
     internal static CornerRadius TopoCartao => Recurso<CornerRadius>("PmvniRaioTopoCartao");
 
     // Medidas das superfícies e das ações próprias dos visores, só em tela.
@@ -100,11 +101,22 @@ internal static class MotorInterface
         RaioCss("amostra", FormasDoMotor.Botao(RaioMarcador));
         RaioCss("reto", RaioReto);
         css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;"));
+        // Os WebViews têm superfície própria. Uma camada por painel, com reserva sólida
+        // se a preferência do Windows ou o navegador impedir a composição.
+        css.Append("--pmvni-vidro:light-dark(#f5f5f5,#252525);--pmvni-desfoque:none;");
         css.Append("""
             --pmvni-recuo-menu:max(0px,calc(var(--pmvni-raio-menu) - var(--pmvni-raio-item-menu) - 1px));
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
-            @media (forced-colors:active){:root{--pmvni-sombra:none}}
+            @media (forced-colors:active){:root{--pmvni-sombra:none;--pmvni-vidro:Canvas}}
             """);
+        if (Movimento.TransparenciaPermitida)
+            css.Append("""
+                @supports (backdrop-filter:blur(1px)) {
+                  @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
+                    :root{--pmvni-vidro:light-dark(#ffffff78,#101010ab);--pmvni-desfoque:blur(12px) saturate(120%)}
+                  }
+                }
+                """);
 
         // Só os itens de lista, segmentos e amostras diferem da ação comum.
         // O raio único também alcança essas variantes.
@@ -160,7 +172,7 @@ internal static class MotorInterface
             css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
                   :where(button:enabled:not(#mesa *)) {
-                    transition-property:scale,background-color,border-color,color,box-shadow,filter;
+                    transition-property:scale,background-color,border-color,color;
                     transition-duration:var(--pmvni-soltar);
                     transition-timing-function:var(--pmvni-curva)
                   }

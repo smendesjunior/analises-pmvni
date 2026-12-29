@@ -12,7 +12,9 @@ public sealed partial class FaixaDeOpcoes
     {
         var recebidos = new List<string>();
         var esperados = new List<string>();
-        var faixa = new FaixaDeOpcoes { ItensDinamicos = id => [("Exemplo", id + ".teste", "Dados de teste")] };
+        var opcoes = new List<(string Texto, string Valor, string Dica)>();
+        int consultas = 0;
+        var faixa = new FaixaDeOpcoes { ItensDinamicos = _ => { consultas++; return opcoes; } };
         faixa.ComandoInvocado += recebidos.Add;
         faixa.ItemDinamicoEscolhido += (menu, valor) => recebidos.Add(menu + "/" + valor);
 
@@ -31,9 +33,26 @@ public sealed partial class FaixaDeOpcoes
             Estado(c.Id, controle);
             if (c.Tipo == TipoComando.Menu)
             {
-                if (controle is not Button { Flyout: MenuFlyout menu } || c.Itens is null ||
-                    menu.Items.Count != Math.Max(1, c.Itens.Count))
+                if (controle is not Button { Flyout: MenuFlyout menu } || c.Itens is null)
                     throw new InvalidOperationException($"Itens incorretos no menu {c.Id}.");
+                if (c.Itens.Count == 0)
+                {
+                    opcoes.Clear();
+                    faixa.PreencherMenuDinamico(c.Id, menu);
+                    if (menu.Items.Count != 1 || menu.Items[0].IsEnabled)
+                        throw new InvalidOperationException($"Menu {c.Id} sem aviso de lista vazia.");
+                    opcoes.Add(("Exemplo", "anterior", "Dados de teste"));
+                    faixa.PreencherMenuDinamico(c.Id, menu);
+                    var anterior = menu.Items[0];
+                    faixa.PreencherMenuDinamico(c.Id, menu);
+                    if (menu.Items[0] != anterior)
+                        throw new InvalidOperationException($"Menu {c.Id} recriou o item sem alteração.");
+                    // O mesmo rótulo pode apontar para outro documento após a troca de página.
+                    opcoes[0] = ("Exemplo", c.Id + ".teste", "Dados de teste");
+                    faixa.PreencherMenuDinamico(c.Id, menu);
+                }
+                if (menu.Items.Count != Math.Max(1, c.Itens.Count))
+                    throw new InvalidOperationException($"Quantidade incorreta no menu {c.Id}.");
                 for (int i = 0; i < menu.Items.Count; i++)
                 {
                     var item = (MenuFlyoutItem)menu.Items[i];
@@ -60,7 +79,10 @@ public sealed partial class FaixaDeOpcoes
             var f = Faixas.Para(modulo);
             for (int i = 0; i < f.Abas.Count; i++)
             {
+                consultas = 0;
                 faixa.Montar(f, i);
+                if (consultas != 0)
+                    throw new InvalidOperationException($"A aba {f.Abas[i].Nome} consultou um menu fechado.");
                 esperados.Clear();
                 recebidos.Clear();
                 if (f.Primario is { } p) Acionar(p, faixa.primario);

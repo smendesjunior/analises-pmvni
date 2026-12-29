@@ -19,7 +19,7 @@ Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionári
 | Interruptores | `PmvniBaseToggleSwitch` | O estilo implícito vale também em C#. `PmvniAjusteAlternar` acrescenta alinhamento, largura e rótulos de Ajustes. |
 | Botões com estado | `PmvniBaseToggleButton` e `PmvniBaseAppBarToggleButton` | Filtros e ferramentas preservam o estado nativo. Em `PmvniAlternadorFaixa`, só o modo compacto fixa a largura. Em Mais comandos, o ícone original acompanha o rótulo e o visto ocupa uma coluna própria. Ao voltar à faixa, o visto substitui o ícone da opção ligada. |
 | Pílulas | `PmvniPilulaVerde` e `PmvniTituloPilula` | Fundo tonal para identificadores e estados. Os títulos das seções ficam livres. O selo compacto usa raio de 12. Texto no tema claro em #0F5132 sobre #D4EEDD. |
-| Temas e materiais | `Recursos/IconesModulos.xaml` e `App.xaml` | O verde institucional é #1E7A46. Preserve os acrílicos e os recursos Light, Dark e HighContrast. Ofereça preenchimento sólido quando o efeito estiver desativado. |
+| Temas e materiais | `Recursos/IconesModulos.xaml` e `App.xaml` | Reserve o verde institucional #1E7A46 para ações e estados. Mantenha o Mica do Windows e a tinta neutra do acrílico. A cor sob o vidro vem do conteúdo ao fundo. Preserve Light, Dark e HighContrast e ofereça preenchimento sólido quando o efeito estiver desativado. |
 | Variações | `Estilos.xaml` e `Interface/Variantes.xaml` | As telas usam estilos implícitos ou uma chave que deriva da regra central. Um valor atribuído diretamente no controle tem precedência. O modelo do monitor e os cartões iniciais mantêm seus templates. |
 | C# e HTML | `Interface/MotorInterface.cs` | Controles criados em código leem as mesmas medidas. A ponte fornece variáveis aos controles de CAD, PDF, leitor PDF de e-mail e Despachos. A aplicação das variáveis depende de cada seletor. |
 | Movimento | `Ritmo` e `Controles/Movimento.cs` | Pressionar 90 ms, soltar 165 ms, ícone 135 ms, aba 180 ms, painel 190 ms e lateral 215 ms. Curva cúbica (0,22 / 0,08 / 0,24 / 1). Evite mexer no layout durante a animação. |
@@ -73,6 +73,8 @@ Para que os arcos tenham o mesmo centro, use o mesmo afastamento nos dois eixos.
 | Abas e painéis | A seleção desliza sem empurrar itens vizinhos. | Na aba, 5 DIP horizontais em 180 ms. Painel lateral, 7 DIP em 215 ms. Janela flutuante, 235 ms para abrir e 165 ms para fechar. |
 
 A direção, a curva, os tempos e os limites compartilhados de pressão e menu estão no código do motor. `Movimento` aplica os efeitos no compositor. Desligue deslocamentos adicionais com movimento reduzido ou alto contraste. Confira sempre o estado final sem animação.
+
+Para medir as transições, use `--captura` com uma pasta de saída, um perfil isolado em `PMVNI_DADOS_DIR` e `PMVNI_CAPTURA_APENAS=movimento`. O arquivo `movimento.json` registra sete rodadas. Compare a primeira abertura separadamente das demais, na mesma escala e com as mesmas opções de animação e transparência. Os intervalos são dos eventos de renderização da interface e não medem a taxa de quadros do monitor.
 
 ## Como ler as fichas
 

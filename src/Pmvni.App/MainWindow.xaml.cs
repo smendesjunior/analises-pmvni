@@ -527,11 +527,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     return;
                 }
                 if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos"
-                    or "aprendizado" or "cabecalho")
+                    or "aprendizado" or "cabecalho" or "movimento")
                 {
                     try
                     {
-                        if (cenarioJanela == "cabecalho") await ConferirCabecalhoAsync(pastaCaptura);
+                        if (cenarioJanela == "movimento") await MedirMovimentoAsync(pastaCaptura);
+                        else if (cenarioJanela == "cabecalho") await ConferirCabecalhoAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);
                         else if (cenarioJanela == "progresso") await ConferirProgressoAsync(pastaCaptura);

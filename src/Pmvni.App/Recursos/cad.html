@@ -27,7 +27,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;b
 #surface :is(#draftBar,#edicaoBarra,.exibir-barra) {
   position:absolute; top:var(--edge)!important; left:var(--edge)!important; right:var(--edge)!important;
   display:flex; align-items:center; flex-wrap:wrap; width:fit-content; max-width:calc(100% - 12px)!important;
-  background:var(--paper); border:1px solid var(--line); border-radius:var(--pmvni-raio-painel,26px)!important;
+  background:var(--pmvni-vidro,var(--paper))!important; backdrop-filter:var(--pmvni-desfoque,none);
+  border:1px solid var(--line); border-radius:var(--pmvni-raio-painel,26px)!important;
   gap:8px!important; padding:var(--recuo-acao) var(--recuo-acao) var(--recuo-acao) var(--inset)!important;
 }
 #surface :is(#draftBar,#edicaoBarra,.exibir-barra) button { min-height:var(--pmvni-altura,32px); border-radius:var(--pmvni-raio-botao,16px) }
@@ -40,8 +41,8 @@ footer{border-top:1px solid var(--line);padding:4px 16px;color:var(--muted);min-
 #activity:empty { display:none }
 footer button{padding:1px 8px}
 dialog, #workspace > aside {
-  color:var(--text); background:color-mix(in srgb,var(--paper) 98%,transparent);
-  backdrop-filter:blur(22px) saturate(140%);
+  color:var(--text); background:var(--pmvni-vidro,var(--paper));
+  backdrop-filter:var(--pmvni-desfoque,none);
   border:1px solid color-mix(in srgb,var(--text) 16%,transparent); border-radius:var(--pmvni-raio-painel,26px);
   box-shadow:var(--pmvni-sombra,0 8px 32px #00000038, 0 2px 6px #0000001c);
   font-size:var(--pmvni-corpo,14px); line-height:1.4; overflow-wrap:anywhere;
@@ -118,8 +119,8 @@ dialog .actions button { min-width:min(100%,104px); font-weight:600; flex:1 1 au
   position:absolute; top:var(--edge); right:var(--edge); z-index:9;
   display:inline-flex; align-items:center; gap:6px;
   padding:6px var(--inset); border-radius:999px; font-size:13px; font-weight:600;
-  background:color-mix(in srgb,var(--paper) 98%,transparent);
-  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  background:var(--pmvni-vidro,var(--paper));
+  backdrop-filter:var(--pmvni-desfoque,none);
   border:1px solid color-mix(in srgb,var(--text) 18%,transparent);
   box-shadow:0 4px 16px #0000002e;
 }

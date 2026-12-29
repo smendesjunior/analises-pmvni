@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Diagnostics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -27,7 +29,8 @@ public sealed partial class Trilho : UserControl
     readonly Vector3Transition transicaoDaSelecao = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
     readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(85) };
     readonly RectangleGeometry recorteDaSelecao = new();
-    readonly RectangleGeometry recorteDaLista = new();
+    InsetClip? recorteDaLista;
+    CompositionScopedBatch? lote;
     readonly TransicaoDoTrilho transicao = new();
     readonly double limiteRaio;
     Modulo? atual;
@@ -128,6 +131,10 @@ public sealed partial class Trilho : UserControl
     {
         Baloes.Fechar(this);
         var aberta = Expandido || EmPrevia;
+        if (transicao.EmCurso && transicao.Abrindo == aberta && Movimento.Permitido) return;
+        // Uma inversão começa na posição atual, mesmo durante uma troca de módulo.
+        if (lote != null) transicao.Avancar(Stopwatch.GetTimestamp());
+        lote = null;
         transicao.Iniciar(aberta);
         if (!IsLoaded || !Movimento.Permitido || !transicao.EmCurso)
         {
@@ -135,63 +142,96 @@ public sealed partial class Trilho : UserControl
             return;
         }
         if (Vidro.Visibility != Visibility.Visible) DisporConteudo(true);
-        Lista.Clip = recorteDaLista;
-        AplicarAbertura();
+        // Aguarde a primeira medida dos nomes. Não há manipulador por quadro.
         CompositionTarget.Rendering -= AnimarBarra;
         CompositionTarget.Rendering += AnimarBarra;
     }
 
     void AnimarBarra(object? sender, object args)
     {
+        CompositionTarget.Rendering -= AnimarBarra;
         transicao.Avancar(Stopwatch.GetTimestamp());
         if (!transicao.EmCurso || !Movimento.Permitido || !IsLoaded)
         {
             ConcluirTransicao(Expandido || EmPrevia);
             return;
         }
-        AplicarAbertura();
-    }
-
-    void AplicarAbertura()
-    {
-        // A lista expandida mede 212 e a coluna de glifos 36. O recorte mantém a seleção, os
-        // fundos dos botões e os nomes dentro do vidro, sem esticar ícones ou texto.
-        const double larguraLista = LarguraAberta - 24;
-        var abertura = transicao.Abertura;
-        var falta = (float)(1 - abertura);
-        var deslocamento = (float)(larguraLista - Alternar.Width) * falta;
-        // Só o fundo muda de escala. Mexer na largura a cada quadro refazia o layout
-        // do acrílico e da sombra enquanto a página ainda estava sendo carregada.
-        Vidro.Scale = new Vector3(1 - deslocamento / (float)Vidro.Width, 1, 1);
-        Vidro.Opacity = abertura;
-        // A mesma folga da rolagem também protege o realce durante a prévia.
+        var visual = ElementCompositionPreview.GetElementVisual(Lista);
+        var c = visual.Compositor;
+        var tempo = TimeSpan.FromMilliseconds(Math.Max(1, transicao.Duracao));
+        var curva = c.CreateCubicBezierEasingFunction(new(1f / 3, 0), new(2f / 3, 1));
+        var de = (float)transicao.Abertura;
+        var ate = transicao.Abrindo ? 1f : 0f;
+        var curso = (float)(LarguraAberta - 24 - Alternar.Width);
         var folga = Cima.Margin;
-        recorteDaLista.Rect = new Rect(-folga.Left, -folga.Top,
-            larguraLista - deslocamento + folga.Left + folga.Right, Math.Max(0, Raiz.ActualHeight));
-        Alternar.Translation = new Vector3(-deslocamento, -37 * falta, 0);
+        recorteDaLista ??= c.CreateInsetClip(-(float)folga.Left, -(float)folga.Top, 0, -(float)folga.Bottom);
+        visual.Clip = recorteDaLista;
+        var grupo = lote = c.CreateScopedBatch(CompositionBatchTypes.Animation);
+        grupo.Completed += (_, _) =>
+        {
+            if (lote == grupo) ConcluirTransicao(Expandido || EmPrevia);
+        };
+        // A borda, a sombra, os contadores e o recorte têm o mesmo relógio.
+        // A thread de interface fica livre para criar a página de destino.
+        var borda = c.CreateScalarKeyFrameAnimation();
+        borda.Duration = tempo;
+        borda.InsertKeyFrame(0, curso * (1 - de) - (float)folga.Right);
+        borda.InsertKeyFrame(1, curso * (1 - ate) - (float)folga.Right, curva);
+        recorteDaLista.StartAnimation(nameof(InsetClip.RightInset), borda);
+        var opacidade = c.CreateScalarKeyFrameAnimation();
+        opacidade.Duration = tempo;
+        opacidade.Target = nameof(Opacity);
+        opacidade.InsertKeyFrame(0, de);
+        opacidade.InsertKeyFrame(1, ate, curva);
+        Vidro.StartAnimation(opacidade);
+        Vector3KeyFrameAnimation Deslocar(string propriedade, Vector3 baseAberta, Vector3 delta)
+        {
+            var animacao = c.CreateVector3KeyFrameAnimation();
+            animacao.Target = propriedade;
+            animacao.Duration = tempo;
+            animacao.InsertKeyFrame(0, baseAberta + delta * (1 - de));
+            animacao.InsertKeyFrame(1, baseAberta + delta * (1 - ate), curva);
+            return animacao;
+        }
+        Vidro.StartAnimation(Deslocar(nameof(Scale), Vector3.One, new(-curso / (float)Vidro.Width, 0, 0)));
+        Alternar.StartAnimation(Deslocar(nameof(Translation), Vector3.Zero, new(-curso, -37, 0)));
+        var selo = Deslocar(nameof(Translation), Vector3.Zero, new(-curso + 12, -5, 0));
         var indice = 0;
         foreach (var i in itens.Values)
         {
-            // No modo compacto o selo fica junto ao ícone, 12 unidades mais à direita em relação à borda.
-            if (i.Selo.Visibility == Visibility.Visible)
-                i.Selo.Translation = new Vector3(-deslocamento + 12 * falta, -5 * falta, 0);
-            // A faixa disponível para o texto termina antes do contador ou do botão de fixar.
-            var reservado = i.Selo.Visibility == Visibility.Visible ? 38 :
-                i.Botao.Parent == Baixo ? 40 : 0;
-            var inicio = (36 + i.Rotulo.DesiredSize.Width + reservado - Alternar.Width) / (larguraLista - Alternar.Width);
-            Movimento.RotuloTrilho(i.Rotulo, indice++, abertura, inicio);
+            var temSelo = i.Selo.Visibility == Visibility.Visible;
+            if (temSelo) i.Selo.StartAnimation(selo);
+            var reservado = temSelo ? 38 : i.Botao.Parent == Baixo ? 40 : 0;
+            var minimo = (36 + i.Rotulo.DesiredSize.Width + reservado - Alternar.Width) / curso;
+            var nome = c.CreateScalarKeyFrameAnimation();
+            nome.Target = nameof(Opacity);
+            nome.Duration = tempo;
+            // Só o nome aparece gradualmente. A coluna dos glifos fica imóvel.
+            for (int k = 0; k <= 12; k++)
+            {
+                var t = k / 12f;
+                nome.InsertKeyFrame(t, (float)TransicaoDoTrilho.ProgressoRotulo(indice, transicao.Amostra(t), minimo));
+            }
+            i.Rotulo.StartAnimation(nome);
+            indice++;
         }
+        grupo.End();
     }
 
     void ConcluirTransicao(bool aberta)
     {
         CompositionTarget.Rendering -= AnimarBarra;
+        lote = null;
         transicao.Concluir(aberta);
-        Lista.Clip = null;
+        if (recorteDaLista != null)
+        {
+            recorteDaLista.StopAnimation(nameof(InsetClip.RightInset));
+            ElementCompositionPreview.GetElementVisual(Lista).Clip = null;
+        }
         Alternar.Translation = Vector3.Zero;
         foreach (var i in itens.Values)
         {
-            i.Selo.Translation = i.Rotulo.Translation = Vector3.Zero;
+            i.Selo.Translation = Vector3.Zero;
             i.Rotulo.Opacity = 1;
         }
         Vidro.Scale = Vector3.One;

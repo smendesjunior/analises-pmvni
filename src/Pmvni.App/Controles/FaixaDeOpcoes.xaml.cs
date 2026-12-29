@@ -287,13 +287,30 @@ public sealed partial class FaixaDeOpcoes : UserControl
     static bool SemRotulo(Control botao) => botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }
         or AppBarToggleButton { LabelPosition: CommandBarLabelPosition.Collapsed };
 
+    [ThreadStatic] static HashSet<Control>? posicoesPendentes;
+
     static void ReaplicarPosicao(Control botao)
     {
-        // O WinUI pode trocar o modelo durante o ajuste do estouro. Aguarde a troca
-        // e corrija o último comando que voltou do menu com o estado FullSize.
-        botao.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        // Loaded, SizeChanged e as trocas de overflow podem pedir o mesmo acerto
+        // várias vezes na montagem da faixa. Leia o modelo final uma vez por botão.
+        if (posicoesPendentes is { } lote)
         {
-            if (!botao.IsLoaded || botao is ICommandBarElement { IsInOverflow: true }) return;
+            lote.Add(botao);
+            return;
+        }
+        posicoesPendentes = [botao];
+        if (!botao.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AlinharComandosPendentes))
+            posicoesPendentes = null;
+    }
+
+    static void AlinharComandosPendentes()
+    {
+        var lote = posicoesPendentes;
+        posicoesPendentes = null;
+        if (lote is null) return;
+        foreach (var botao in lote)
+        {
+            if (!botao.IsLoaded || botao is ICommandBarElement { IsInOverflow: true }) continue;
             var compacto = SemRotulo(botao);
             VisualStateManager.GoToState(botao, compacto ? "LabelCollapsed" : "LabelOnRight", false);
             // Sem o recuo local o último glifo mantém a margem zero do menu.
@@ -301,7 +318,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 icone.Margin = GeometriaDoMotor.MargemIcone(compacto);
             if (Descendente(botao, "ContentRoot") is FrameworkElement { RenderTransform: TranslateTransform ajuste } raiz)
                 ajuste.Y = compacto ? 0 : Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
-        });
+        }
     }
 
     internal static void DimensionarAlternador(AppBarToggleButton botao, CommandBar barra)
@@ -488,10 +505,13 @@ public sealed partial class FaixaDeOpcoes : UserControl
         _ => c.Rotulo,
     };
 
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyout, (string Texto, string Valor, string Dica)[]> opcoesExibidas = new();
+
     void PreencherMenuDinamico(string menu, MenuFlyout m)
     {
-        m.Items.Clear();
         var itens = ItensDinamicos?.Invoke(menu) ?? [];
+        if (opcoesExibidas.TryGetValue(m, out var anteriores) && anteriores.SequenceEqual(itens)) return;
+        m.Items.Clear();
         foreach (var (texto, valor, dica) in itens)
         {
             var mi = new MenuFlyoutItem { Text = texto, Tag = valor };
@@ -507,6 +527,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Dicas.Aplicar(vazio, vazio.Text, "Não há opções para mostrar neste menu.");
             m.Items.Add(vazio);
         }
+        // Nunca guardar a lista do provedor, que pode ser atualizada no lugar.
+        opcoesExibidas.AddOrUpdate(m, itens.ToArray());
     }
 
     public bool Ligado(string id) => ligado.TryGetValue(id, out var l) && l;
@@ -861,8 +883,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
             menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             if (itens.Count == 0)
             {
+                // O botão precisa de um item para abrir. Não percorrer históricos,
+                // processos ou figuras para cada troca de aba sem abrir o menu.
+                menu.Items.Add(new MenuFlyoutItem { Text = "Nenhum item", IsEnabled = false });
                 menu.Opening += (_, _) => PreencherMenuDinamico(c.Id, menu);
-                PreencherMenuDinamico(c.Id, menu);
             }
             foreach (var i in itens) menu.Items.Add(CriarItemMenu(c, i));
             b.Flyout = menu;

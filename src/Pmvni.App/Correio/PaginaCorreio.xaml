@@ -14,19 +14,19 @@
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#10176C47"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#30176C47"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-        <SolidColorBrush x:Key="FundoCorreio" Color="#96FFFFFF"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.10" TintLuminosityOpacity="0.35" FallbackColor="#66FFFFFF"/>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#72FFFFFF"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#C52B24"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="Dark">
-        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#AC303A36"/>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#90343434"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#146CD69E"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#356CD69E"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-        <SolidColorBrush x:Key="FundoCorreio" Color="#8A2A3531"/>
-        <AcrylicBrush x:Key="VidroLista" TintColor="#27342E" TintOpacity="0.20" TintLuminosityOpacity="0.36" FallbackColor="#722C3934"/>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#682C2C2C"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#202020" TintOpacity="0.13" TintLuminosityOpacity="0.30" FallbackColor="#252525"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#D32F2F"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>

@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prancha PDF</title>
 <style>
-:root{color-scheme:light dark;font:var(--pmvni-corpo,14px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif);--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#1e7544,#80d9a2);--glass:light-dark(#fffffff2,#212624f5)}
+:root{color-scheme:light dark;font:var(--pmvni-corpo,14px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif);--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#1e7544,#80d9a2);--glass:var(--pmvni-vidro,Canvas)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:transparent;color:CanvasText}
@@ -52,7 +52,7 @@ nav button{flex:1;min-width:0}
 /* Mesmo com as barras em mais de uma linha, mantenha a prancha utilizável. */
 main,#stage{min-height:96px}
 main{display:flex;flex:1;position:relative}
-aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:blur(24px) saturate(135%);border:1px solid var(--line);border-radius:var(--pmvni-raio-painel,26px);box-shadow:var(--pmvni-sombra,0 2px 4px #0001,0 10px 30px #0002)}
+aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:var(--pmvni-desfoque,none);border:1px solid var(--line);border-radius:var(--pmvni-raio-painel,26px);box-shadow:var(--pmvni-sombra,0 2px 4px #0001,0 10px 30px #0002)}
 aside:has(#thumbs[hidden]){display:none}
 /* O último botão acompanha os cantos inferiores. Reserve também os 10 px da alça. */
 aside{--recuo-miniaturas:max(10px,calc(var(--pmvni-raio-painel,26px) - var(--pmvni-raio-item-menu,14px) - 1px));position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px var(--recuo-miniaturas) var(--recuo-miniaturas)}

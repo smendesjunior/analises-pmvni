@@ -61,7 +61,7 @@
         XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Border x:Name="Vidro" Margin="8" HorizontalAlignment="Left" Visibility="Collapsed"
             Background="{ThemeResource PmvniAcrilicoFlutuante}" local:Elevacao.Altura="{StaticResource PmvniElevacaoTrilho}"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="{StaticResource PmvniBorda}"
+            BorderBrush="{ThemeResource PmvniBordaMenu}" BorderThickness="{StaticResource PmvniBorda}"
             CornerRadius="{StaticResource PmvniRaioPainelCompacto}" IsHitTestVisible="False">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
     </Border>

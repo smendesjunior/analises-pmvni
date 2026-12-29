@@ -221,15 +221,15 @@
             </Grid.RowDefinitions>
 
             <!-- Duas alturas para separar a janela da folha, com sombra próxima e sombra difusa. -->
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
+            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
               <Canvas>
                 <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
               </Canvas>
             </Border>
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"
-                    BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
+            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"
+                    BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniBordaMenu}">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
             </Border>
 
@@ -300,6 +300,7 @@
                     <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
                     <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True">
                       <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
+                      <DropDownButton x:Name="PropSituacaoMapa" x:FieldModifier="internal" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Situação da identificação do lote"/>
                       <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                       <!-- Num índice: o que a conta diz do limite, ao lado da situação (docs/esbocos-janela/2-indice.png). -->
                       <Grid x:Name="PropPeloCalculo" x:FieldModifier="internal" ColumnSpacing="6" VerticalAlignment="Center" Visibility="Collapsed">

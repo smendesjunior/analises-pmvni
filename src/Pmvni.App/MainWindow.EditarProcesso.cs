@@ -729,7 +729,7 @@ public sealed partial class MainWindow
 
     static Border CartaoDoProcesso(FrameworkElement conteudo) => new()
     {
-        Style = Estilo("PmvniCartaoStyle"), CornerRadius = MotorInterface.RaioRotulo,
+        Style = Estilo("PmvniCartaoProcesso"), CornerRadius = MotorInterface.RaioRotulo,
         Padding = new Thickness(16, 14, 16, 16), Child = conteudo,
     };
 

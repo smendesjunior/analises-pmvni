@@ -229,8 +229,27 @@ public sealed partial class MainWindow
 
     async Task ConferirCartoesDeAtualizacaoAsync()
     {
-        await IrParaCategoriaAsync(CategoriasAjustes.Sobre);
         var pagina = PaginaDeAjustes;
+        string[] adiadas = [CategoriasAjustes.Relatorios, CategoriasAjustes.Modulos, CategoriasAjustes.Ia, CategoriasAjustes.Sobre];
+        var anteriores = adiadas.Where(pagina.CategoriaPronta).ToArray();
+        // A busca precisa achar os rótulos antes de ativar a categoria.
+        SincronizarAjustes();
+        MostrarArquivosNosAjustes();
+        MostrarEstadoAtualizacao(new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Teste de atualização."));
+        var opcoes = pagina.OpcoesDaTela();
+        if (!anteriores.SequenceEqual(adiadas.Where(pagina.CategoriaPronta)) ||
+            adiadas.Any(tag => !opcoes.Any(o => o.Categoria == tag)) || pagina.PainelSites.Children.Count == 0)
+            throw new InvalidOperationException("A pesquisa dos ajustes perdeu opções ou iniciou categorias ocultas.");
+        await IrParaCategoriaAsync(CategoriasAjustes.Relatorios);
+        var intervalos = pagina.CaixaIntervalo;
+        await IrParaCategoriaAsync(CategoriasAjustes.Modulos);
+        if (pagina.CaixaOrdemDespachos.SelectedIndex < 0 || string.IsNullOrWhiteSpace(pagina.TextoSoffice.Text))
+            throw new InvalidOperationException("A categoria Módulos abriu sem os valores atuais.");
+        await IrParaCategoriaAsync(CategoriasAjustes.Relatorios);
+        if (!ReferenceEquals(intervalos, pagina.CaixaIntervalo) || intervalos.SelectedIndex < 0 ||
+            intervalos.Items.Count != Ajustes.Intervalos.Count())
+            throw new InvalidOperationException("Reabrir Relatórios e revisão perdeu a seleção ou repetiu opções.");
+        await IrParaCategoriaAsync(CategoriasAjustes.Sobre);
         var notas = pagina.TextoOQueMudou;
         const string amostra = "- **Meus processos** mostra os resultados por conta.\n- Consulte **Acompanhar** nos favoritos.";
         var estado = new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Editor, plugins e e-mail em dia.", amostra);
