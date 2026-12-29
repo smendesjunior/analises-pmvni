@@ -81,6 +81,8 @@ public sealed partial class MainWindow
             }
             if (lido == null) throw new InvalidOperationException($"O leitor não concluiu o carregamento em {caso}.");
 
+            if (lido.Visual.Mensagem.Anexos.Length != 0 || NosDe(lido).OfType<EstiloEmailAnexos>().Any())
+                throw new InvalidOperationException($"Imagem incorporada exibida como anexo em {caso}.");
             var texto = (TextBlock)lido.FindName("Texto");
             string esperado = mostrarImagem ? "Atenciosamente," : atual;
             if (texto.Visibility != Visibility.Visible || texto.IsTextTrimmed ||

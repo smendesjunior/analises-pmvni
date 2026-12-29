@@ -126,8 +126,9 @@ public sealed partial class MainWindow
                     foreach (var caixa in new[] { geral, linha })
                     {
                         var areaCaixa = caixa.TransformToVisual(moldura).TransformBounds(new Windows.Foundation.Rect(0, 0, caixa.ActualWidth, caixa.ActualHeight));
-                        if (areaCaixa.Width is < 24 or > 28 || areaCaixa.Height < 24 || areaCaixa.Width / caixa.ActualWidth > 0.76)
-                            throw new InvalidOperationException("Confira a redução da caixa e a área de seleção da mensagem.");
+                        if (areaCaixa.Width is < 24 or > 28 || areaCaixa.Height < 24 || Math.Abs(areaCaixa.Width - caixa.ActualWidth) > 0.5 ||
+                            Math.Abs(areaCaixa.Height - caixa.ActualHeight) > 0.5 || !caixa.UseLayoutRounding)
+                            throw new InvalidOperationException("A caixa de seleção deve manter o tamanho nativo e o alinhamento aos pixels.");
                     }
                     var esquerda = geral.TransformToVisual(moldura).TransformPoint(default).X;
                     if (Math.Abs(linha.TransformToVisual(moldura).TransformPoint(default).X - esquerda) > 2)
@@ -299,6 +300,10 @@ public sealed partial class MainWindow
                 try
                 {
                     VisualStateManager.GoToState(contaVisivel, "Pressed", false);
+                    if (!Movimento.AplicarEscalaBotao(fundoConta, false, true) || Movimento.EscalaDestino(fundoConta) <= 1 ||
+                        !Movimento.AplicarEscalaBotao(fundoConta, true, true) || Movimento.EscalaDestino(fundoConta) >= 1)
+                        throw new InvalidOperationException("A pasta não reagiu à entrada ou à pressão do ponteiro.");
+                    Movimento.RestaurarEscala(fundoConta);
                     pagina.AplicarPressaoDaPasta(fundoConta, 1);
                     await CapturaXaml.CapturarXamlAsync((FrameworkElement)pagina.FindName("Lateral"),
                         Path.Combine(pasta, "conta-pressionada" + sufixo + ".png"));

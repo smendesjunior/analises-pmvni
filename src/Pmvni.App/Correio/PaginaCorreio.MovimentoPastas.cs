@@ -40,6 +40,11 @@ public sealed partial class PaginaCorreio
             : "PmvniTrilhoFundoSobreStyle";
         var proximo = (Style)Application.Current.Resources[estilo];
         if (fundo.Style != proximo) fundo.Style = proximo;
+        // Só a pílula se move. A grade continua recebendo cliques e arrastes.
+        if (Movimento.Permitido)
+            Movimento.AplicarEscalaBotao(fundo, fundo == pastaPressionada, fundo == pastaSobPonteiro);
+        else
+            Movimento.RestaurarEscala(fundo);
     }
 
     void PressionarPasta(object sender, PointerRoutedEventArgs e)
@@ -100,6 +105,7 @@ public sealed partial class PaginaCorreio
         if (grade.Children is not [Border fundo]) return;
         if (pastaPressionada == fundo) pastaPressionada = null;
         if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
+        Movimento.RestaurarEscala(fundo);
         AtualizarFundoDaPasta(fundo);
     }
 
@@ -203,7 +209,7 @@ public sealed partial class PaginaCorreio
             DestaqueDaPasta.Visibility = Visibility.Collapsed;
             return;
         }
-        // A seleção desliza atrás do texto fixo. A pílula só muda de cor.
+        // A seleção acompanha a grade fixa mesmo durante o salto da pílula.
         var posicao = grade.TransformToVisual(CamadaDasPastas).TransformPoint(default);
         var destino = new Vector3((float)(posicao.X + fundo.Margin.Left), (float)(posicao.Y + grade.BorderThickness.Top + fundo.Margin.Top), 0);
         if (destino.Y >= altura || destino.Y + fundo.ActualHeight <= 0)

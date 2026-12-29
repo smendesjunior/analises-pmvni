@@ -52,7 +52,7 @@ public sealed partial class CorreioMailKit : IListaPorData
 
     static string Secao(BodyPart parte) => string.IsNullOrEmpty(parte.PartSpecifier) ? "TEXT" : parte.PartSpecifier;
 
-    static IEnumerable<BodyPartBasic> Anexos(IMessageSummary m)
+    static IEnumerable<BodyPartBasic> PartesDeArquivo(IMessageSummary m)
     {
         foreach (var parte in m.BodyParts)
         {
@@ -62,9 +62,30 @@ public sealed partial class CorreioMailKit : IListaPorData
         }
     }
 
+    internal static (AnexoRemoto[] Anexos, AnexoRemoto[] Incorporadas) SepararArquivos(IMessageSummary m)
+    {
+        List<AnexoRemoto> anexos = [], incorporadas = [];
+        bool temHtml = m.HtmlBody != null;
+        foreach (var a in PartesDeArquivo(m))
+        {
+            var arquivo = new AnexoRemoto(Secao(a),
+                string.IsNullOrWhiteSpace(a.FileName) ? NomeDaParte(a) : a.FileName,
+                a.ContentType.MimeType.ToLowerInvariant(), a.Octets, a.ContentId?.Trim('<', '>'));
+            // A estrutura MIME já inclui os recursos do HTML, mesmo em mensagens citadas.
+            // Um arquivo anexado explicitamente pode ter CID e deve continuar acessível.
+            if (temHtml && !a.IsAttachment && !string.IsNullOrWhiteSpace(arquivo.Cid) &&
+                arquivo.Tipo.StartsWith("image/", StringComparison.Ordinal))
+                incorporadas.Add(arquivo);
+            else
+                anexos.Add(arquivo);
+        }
+        return (anexos.ToArray(), incorporadas.ToArray());
+    }
+
     Resumo Converter(IMailFolder pasta, IMessageSummary m)
     {
         if (!Disponivel(m, pasta)) throw MensagemMudou();
+        var (anexos, incorporadas) = SepararArquivos(m);
         var env = m.Envelope!;
         var flags = m.Flags!.Value;
         var previa = NormalizarPrevia(m.PreviewText);
@@ -95,9 +116,8 @@ public sealed partial class CorreioMailKit : IListaPorData
             Rascunho = flags.HasFlag(MessageFlags.Draft),
             Bytes = m.Size ?? 0,
             ModSeq = m.ModSeq,
-            Anexos = Anexos(m).Select(a => new AnexoRemoto(Secao(a),
-                string.IsNullOrWhiteSpace(a.FileName) ? NomeDaParte(a) : a.FileName,
-                a.ContentType.MimeType.ToLowerInvariant(), a.Octets, a.ContentId?.Trim('<', '>'))).ToArray()
+            Anexos = anexos,
+            ImagensIncorporadas = incorporadas
         };
     }
 

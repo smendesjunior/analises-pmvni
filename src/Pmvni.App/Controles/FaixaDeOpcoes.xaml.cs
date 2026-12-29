@@ -85,11 +85,16 @@ public sealed partial class FaixaDeOpcoes : UserControl
             mais.Padding = MotorInterface.SemRecuo;
             mais.HorizontalContentAlignment = HorizontalAlignment.Center;
             mais.VerticalContentAlignment = VerticalAlignment.Center;
-            // A mesma reserva dos outros comandos protege as pontas das reticências.
+            // O botão mantém a área de clique da faixa. O realce das reticências
+            // é quadrado e centralizado, independente da largura reservada pelo WinUI.
             if (Descendente(mais, "ContentPresenter") is ContentPresenter fundo)
             {
-                fundo.Margin = GeometriaDoMotor.MargemDoRealce;
-                fundo.CornerRadius = mais.CornerRadius;
+                var lado = mais.Height - 2 * GeometriaDoMotor.MargemDoRealce.Top;
+                fundo.Margin = MotorInterface.SemRecuo;
+                fundo.Width = fundo.Height = lado;
+                fundo.HorizontalAlignment = HorizontalAlignment.Center;
+                fundo.VerticalAlignment = VerticalAlignment.Center;
+                fundo.CornerRadius = new(MedidasDaPilula.Raio(lado, lado, mais.CornerRadius.TopLeft));
             }
             if (Descendente(mais, "EllipsisIcon") is FontIcon elipse)
             {

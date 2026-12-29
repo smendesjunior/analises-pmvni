@@ -188,7 +188,7 @@ public sealed partial class PaginaCorreio
         // Os comandos de autorização permanecem na barra. Não capture o corpo original com eles.
         static Task<LeituraFormatada> PrepararHtmlAsync(string html, string texto, AnexoRemoto[] anexos, bool externas, CancellationToken token) =>
             Task.Run(() => LeituraFormatada.Preparar(html, anexos, externas, texto), token);
-        var leitura = await PrepararHtmlAsync(corpo.Html, corpo.Texto, m.Anexos, permitir || autorizado, ct);
+        var leitura = await PrepararHtmlAsync(corpo.Html, corpo.Texto, m.PartesParaLeitura, permitir || autorizado, ct);
         ct.ThrowIfCancellationRequested();
         var painel = new Grid();
         var barra = PrepararVisor(a, m.Assunto, painel);

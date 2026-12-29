@@ -129,7 +129,8 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
         antes.Assunto == depois.Assunto && antes.De == depois.De && antes.Para == depois.Para &&
         antes.Cc == depois.Cc && antes.ResponderPara == depois.ResponderPara &&
         antes.EmRespostaA == depois.EmRespostaA && antes.Referencias.SequenceEqual(depois.Referencias) &&
-        antes.Anexos.SequenceEqual(depois.Anexos) && esperadas.SetEquals(depois.Etiquetas);
+        antes.Anexos.SequenceEqual(depois.Anexos) &&
+        antes.ImagensIncorporadas.SequenceEqual(depois.ImagensIncorporadas) && esperadas.SetEquals(depois.Etiquetas);
 
     public Task<Chave> MoverParaEntradaAsync(Chave origem, string etiqueta, CancellationToken ct) =>
         MoverParaEntradaAsync(origem, etiqueta, static _ => Task.CompletedTask, ct);

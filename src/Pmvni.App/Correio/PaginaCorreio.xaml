@@ -219,11 +219,9 @@
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
             <Grid x:Name="CantoSelecao" Padding="{StaticResource RecuoSelecaoEmail}" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{ThemeResource FundoCorreio}">
-              <Viewbox Width="26" Height="32" Margin="6,3,0,0">
-                <CheckBox x:Name="MarcarLista" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
+              <CheckBox x:Name="MarcarLista" MinWidth="26" Width="26" Height="32" Margin="6,3,0,0" UseLayoutRounding="True" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
                           ToolTipService.ToolTip="Selecionar mensagens carregadas"
                           AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
-              </Viewbox>
             </Grid>
             <SelectorBar Grid.Column="2" x:Name="Prioridades" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
                          SelectionChanged="MudarPrioridade" AutomationProperties.Name="Exibir mensagens">
@@ -385,12 +383,11 @@
               <DataTemplate>
                 <Grid AutomationProperties.Name="{Binding Acessivel}" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                  <Viewbox Width="26" Height="32" Margin="{StaticResource RecuoSelecaoEmail}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <CheckBox x:Name="SelecionarMensagem" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}"
+                  <CheckBox x:Name="SelecionarMensagem" MinWidth="26" Width="26" Height="32" UseLayoutRounding="True"
+                              Margin="{StaticResource RecuoSelecaoEmail}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
                               IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
                               Click="MarcarMensagem" DoubleTapped="ConterDuploCliqueDaMarca" ToolTipService.ToolTip="Selecionar mensagem"
                               AutomationProperties.Name="{Binding RotuloSelecao}" AutomationProperties.AutomationId="EmailSelecionarMensagem"/>
-                  </Viewbox>
                   <Border Grid.Column="1" Width="30" Height="30" CornerRadius="{StaticResource PmvniRaioMoldura}"
                           VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
                 var x = balao.TransformToVisual(cartao).TransformPoint(new()).X;
                 var direita = cartao.ActualWidth - x - balao.ActualWidth;
                 var (junto, livre) = cartao.Visual.Saida ? (direita, x) : (x, direita);
-                if (Math.Abs(junto) > 2 || livre < cartao.ActualWidth / 7 - 2)
+                if (Math.Abs(junto - 12) > 2 || balao.Margin.Bottom < 16 || livre < cartao.ActualWidth / 7 - 2)
                     throw new InvalidOperationException($"Posição do balão {cartao.Visual.Direcao} incorreta em {nome}.");
                 double fim = balao.TransformToVisual(lista).TransformPoint(new()).X + balao.ActualWidth;
                 if (lista.ActualWidth - fim < 14)

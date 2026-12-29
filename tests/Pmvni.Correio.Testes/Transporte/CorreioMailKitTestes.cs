@@ -5,6 +5,34 @@ namespace Pmvni.Correio.Testes.Transporte;
 
 public sealed class CorreioMailKitTestes
 {
+    [Fact]
+    public void ImagensDoHtmlNaoContamComoAnexosMasContinuamDisponiveisNoLeitor()
+    {
+        static MailKit.BodyPartBasic Parte(string tipo, string secao, string? cid, string? disposicao) =>
+            new(ContentType.Parse(tipo), secao)
+            {
+                ContentId = cid,
+                ContentDisposition = disposicao == null ? null : new ContentDisposition(disposicao) { FileName = "imagem" + secao }
+            };
+        var corpo = new MailKit.BodyPartMultipart(new ContentType("multipart", "mixed"), "")
+        {
+            BodyParts =
+            {
+                new MailKit.BodyPartText(new ContentType("text", "html"), "1"),
+                Parte("image/png", "2", "<assinatura>", "inline"),
+                Parte("image/jpeg", "3", "<logo>", null),
+                Parte("image/jpeg", "4", "<foto>", "attachment"),
+                Parte("image/png", "5", null, "inline"),
+                Parte("application/pdf", "6", "<projeto>", "inline")
+            }
+        };
+        var (anexos, imagens) = CorreioMailKit.SepararArquivos(new MailKit.MessageSummary(0) { Body = corpo });
+        Assert.Equal(["4", "5", "6"], anexos.Select(a => a.Parte));
+        Assert.Equal(["assinatura", "logo"], imagens.Select(a => a.Cid));
+        var foto = new MailKit.MessageSummary(0) { Body = Parte("image/jpeg", "1", "<foto>", "inline") };
+        Assert.Single(CorreioMailKit.SepararArquivos(foto).Anexos);
+    }
+
     static MimeMessage Mensagem(string id, string assunto = "Parecer fictício")
     {
         var m = new MimeMessage

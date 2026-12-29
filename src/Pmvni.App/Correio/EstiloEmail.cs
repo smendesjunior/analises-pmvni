@@ -130,6 +130,7 @@ internal static class CoresEmail
     public static void Cartao(Border moldura, TextBlock sigla, string autor, bool saida)
     {
         EstiloEmailAvatar.SetNome(sigla, autor);
+        moldura.RequestedTheme = saida ? ElementTheme.Default : ElementTheme.Dark;
         Grid.SetColumn(moldura, saida ? 1 : 0);
         moldura.Style = (Style)moldura.Resources[saida ? "CartaoEnviado" : "CartaoRecebido"];
     }

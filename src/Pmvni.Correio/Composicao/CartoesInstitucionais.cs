@@ -22,9 +22,9 @@ internal sealed record CartaoInstitucional(string Nome, string Descricao, string
             : Html ?? $"<div style=\"color:#17663A\"><strong>{WebUtility.HtmlEncode(Nome)}</strong><br>{WebUtility.HtmlEncode(Descricao.StartsWith(Nome + "\n", StringComparison.Ordinal) ? Descricao[(Nome.Length + 1)..] : Descricao).ReplaceLineEndings("<br>")}</div>") +
         "</div>";
 
-    // 5 cm a 96 DIPs por polegada. O tamanho de exibição independe da densidade
+    // 6,5 cm a 96 DIPs por polegada. O tamanho de exibição independe da densidade
     // de pixels do monitor e do PNG fornecido pelo analista.
-    internal const int AlturaCartao = 189;
+    internal const int AlturaCartao = 246;
 
     internal static (int Largura, int Altura) Medida(int largura, int altura, double disponivel = 0)
     {

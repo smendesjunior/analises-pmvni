@@ -55,6 +55,9 @@ public sealed record Resumo(Chave Chave, string Assunto, string De, DateTimeOffs
     internal StringComparer ComparadorEtiquetas => Etiqueta.Comparador(UsaMarcadoresGmail);
     public string[] Etiquetas { get; init; } = [];
     public AnexoRemoto[] Anexos { get; init; } = [];
+    internal AnexoRemoto[] ImagensIncorporadas { get; init; } = [];
+    internal AnexoRemoto[] PartesParaLeitura => ImagensIncorporadas.Length == 0 ? Anexos :
+        Anexos.Length == 0 ? ImagensIncorporadas : [.. Anexos, .. ImagensIncorporadas];
     public bool Lida { get; init; }
     public bool Estrela { get; init; }
     public bool Rascunho { get; init; }

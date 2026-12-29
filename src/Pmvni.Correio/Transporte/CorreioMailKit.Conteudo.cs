@@ -125,7 +125,7 @@ public sealed partial class CorreioMailKit
             var pasta = await AbrirAsync(cliente, chave, false, token).ConfigureAwait(false);
             var mensagem = await ObterAsync(cliente, pasta, chave, token).ConfigureAwait(false);
             // Nunca concatenar o argumento recebido da interface em um comando IMAP.
-            var anexo = Anexos(mensagem).SingleOrDefault(a => Secao(a) == parte)
+            var anexo = PartesDeArquivo(mensagem).SingleOrDefault(a => Secao(a) == parte)
                 ?? throw new InvalidOperationException("O anexo não existe nesta mensagem. Atualize a lista.");
             if (limite is { } maximo && (anexo.Octets == 0 || anexo.Octets > maximo)) return false;
             return !await DecodificarAsync(pasta, chave, anexo, destino, limite, token).ConfigureAwait(false);

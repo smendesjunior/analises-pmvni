@@ -208,7 +208,7 @@ public static partial class Movimento
     static FrameworkElement? RaizDoModelo(FrameworkElement controle) =>
         VisualTreeHelper.GetChildrenCount(controle) > 0 ? VisualTreeHelper.GetChild(controle, 0) as FrameworkElement : null;
 
-    static void RestaurarEscala(FrameworkElement botao)
+    internal static void RestaurarEscala(FrameworkElement botao)
     {
         if (!Escalas.Remove(botao, out var estado)) return;
         if (botao is Control b)
@@ -276,14 +276,14 @@ public static partial class Movimento
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
-    static bool AceitaEscala(Control botao) =>
+    static bool AceitaEscala(FrameworkElement botao) =>
         botao is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
 
-    internal static bool AplicarEscalaBotao(Control elemento, bool pressionado, bool sobre)
+    internal static bool AplicarEscalaBotao(FrameworkElement elemento, bool pressionado, bool sobre)
     {
         try
         {
-            var raiz = RaizDoModelo(elemento);
+            var raiz = elemento is Border ? elemento : RaizDoModelo(elemento);
             // A faixa pode aplicar uma translação no conteúdo para centralizar
             // o rótulo. Preserve esse alinhamento e use a camada externa livre.
             if (raiz?.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
@@ -308,9 +308,12 @@ public static partial class Movimento
                 Escalas.Add(elemento, estado);
                 // Não tratar o layout e a desmontagem de todos os botões da página
                 // quando só o botão sob o ponteiro tem uma escala a restaurar.
-                elemento.SizeChanged += RedimensionarBotao;
-                elemento.IsEnabledChanged += HabilitarBotao;
-                elemento.Unloaded += DescarregarBotao;
+                if (elemento is Control controle)
+                {
+                    controle.SizeChanged += RedimensionarBotao;
+                    controle.IsEnabledChanged += HabilitarBotao;
+                    controle.Unloaded += DescarregarBotao;
+                }
             }
             // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
             var lado = Math.Max(tamanho.X, tamanho.Y);

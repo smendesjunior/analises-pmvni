@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.10
+
+- As pastas do e-mail voltam a reagir ao passar o mouse e clicar. O realce das reticências da faixa fica circular.
+- As caixas de seleção da lista de e-mails usam a escala nativa do monitor para manter o contorno nítido.
+- No e-mail, imagens incorporadas como assinaturas e logotipos ficam no corpo e saem da lista de anexos.
+- A conversa ganha sombras nos balões, recebidos em verde-oliva e enviados em cinza. O cartão da assinatura passa a 6,5 cm de altura, com largura proporcional.
+
 ## 9.3.9
 
 - Nas contas que pedem confirmação, a revisão do envio agora permite salvar a cópia em Enviados na mesma operação. O Editor confere se ela já existe e só retira o rascunho depois de confirmar a cópia. Se a gravação falhar, indica onde conferir a pendência sem reenviar.

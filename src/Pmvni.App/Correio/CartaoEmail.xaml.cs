@@ -253,7 +253,7 @@ public sealed partial class CartaoEmail : UserControl
         if (pagina == null) return;
         try
         {
-            var anexos = Mensagem.Anexos;
+            var anexos = Mensagem.PartesParaLeitura;
             var arquivo = await Task.Run(() => partes.ImagemDaAssinatura(html, anexos), ct);
             if (arquivo == null || ct.IsCancellationRequested || pagina == null || !Visual.Expandido) return;
             var imagem = new Image { HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
@@ -321,7 +321,8 @@ public sealed partial class CartaoEmail : UserControl
             if (recebido.Truncado)
                 Complementos.Children.Add(PaginaCorreio.Legenda("Prévia limitada. Salve o original em EML para consultar todo o conteúdo."));
             if (string.IsNullOrWhiteSpace(recebido.Texto) && Mensagem.Anexos.Length == 0)
-                ExibirTexto("Mensagem sem texto. Consulte o original ou a assinatura digital no menu.", aviso: true);
+                ExibirTexto(Mensagem.ImagensIncorporadas.Length > 0 ? "Abra a versão formatada para ver as imagens desta mensagem." :
+                    "Mensagem sem texto. Consulte o original ou a assinatura digital no menu.", aviso: true);
             else ExibirTexto(principal);
             if (previa != Texto.Text)
                 Movimento.Revelar(Texto);

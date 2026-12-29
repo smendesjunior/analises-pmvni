@@ -21,7 +21,7 @@
       <TextBlock Grid.Column="1" x:Name="Dia" Style="{StaticResource LegendaCartao}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       <Border Grid.Column="2" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Grid>
-    <Border x:Name="Moldura" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="1040"
+    <Border x:Name="Moldura" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="1040" Margin="12,6,12,17"
         Padding="12,8,12,4" SizeChanged="AjustarCartao">
       <Border.Resources>
         <ResourceDictionary>
