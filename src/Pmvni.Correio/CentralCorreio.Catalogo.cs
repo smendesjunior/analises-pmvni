@@ -2,12 +2,9 @@ namespace Pmvni.Correio;
 
 public sealed partial class CentralCorreio
 {
-    // A primeira conexão pode ter ocorrido enquanto o perfil ainda era copiado.
-    // Não iniciar sessões nem exigir que a página do E-mail esteja aberta.
-    internal void SincronizarEtiquetasImportadas()
+    internal void SolicitarCatalogo(string id)
     {
-        foreach (var ciclo in ciclos.Values)
-            ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
+        if (ciclos.TryGetValue(id, out var ciclo)) ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
     }
 
     async Task AcompanharEtiquetasAsync(CicloConta ciclo, CancellationToken ct)
@@ -18,8 +15,8 @@ public sealed partial class CentralCorreio
         {
             await foreach (var _ in ciclo.AtualizarEtiquetas.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                if (AvisoAtual(id)?.Online != true || (Opcoes.ImportacaoCorreio == null &&
-                    !Opcoes.EdicoesEtiquetas.Any(e => e.ContaId == id))) continue;
+                // Uma estação sem edições também precisa ler o catálogo publicado pelas demais.
+                if (AvisoAtual(id)?.Online != true) continue;
                 try
                 {
                     // LIST identifica contas Gmail antes de publicar qualquer metadado.

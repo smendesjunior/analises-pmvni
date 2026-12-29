@@ -721,7 +721,7 @@ public sealed partial class Ajustes
         Directory.CreateDirectory(raizDados);
         var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
         JsonObject? antigo = null, existente = null;
-        // Uma leitura bloqueada não pode apagar opções de outra versão nem impedir a cópia do perfil anterior.
+        // Uma leitura bloqueada não pode apagar opções de outra versão.
         RepetirSeOcupado(() =>
         {
             if (!File.Exists(arquivo)) return;

@@ -111,7 +111,7 @@ public sealed partial class PaginaCorreio
             var ausentes = selecao.Except(catalogo.Select(e => e.Codigo)).Count();
             bool demais = selecao.GroupBy(x => x.ContaId).Any(g => g.Count() > ConsultaRemota.MaximoChavesEtiquetas);
             dialogo.IsPrimaryButtonEnabled = livre || (selecao.Count > 0 && ausentes == 0 && !demais);
-            resumo.Text = catalogo.Length == 0 ? "Crie uma etiqueta ou importe o perfil anterior para escolher um analista." :
+            resumo.Text = catalogo.Length == 0 ? "Crie uma etiqueta para escolher um analista." :
                 ausentes > 0 ? "Há etiquetas indisponíveis. Marque a opção de mostrar todos para reiniciar a seleção." :
                 demais ? $"Escolha até {ConsultaRemota.MaximoChavesEtiquetas} etiquetas em cada conta." :
                 livre ? "Todas as contas ativas. A preferência vale só neste computador." :

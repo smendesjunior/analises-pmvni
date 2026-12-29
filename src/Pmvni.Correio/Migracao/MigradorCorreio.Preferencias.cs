@@ -17,57 +17,6 @@ public sealed partial class MigradorCorreio
     static string Identidade(VinculoIdentidade c) => c.ContaId + "\0" + c.Endereco;
     static string Protecao(SegurancaIdentidade c) => c.ContaId + "\0" + c.Endereco;
 
-    static Etiqueta[] MesclarEtiquetas(Preferencias atual, Preferencias importada)
-    {
-        var resultado = atual.Etiquetas.ToList();
-        foreach (var grupo in importada.Etiquetas.GroupBy(e => e.ContaId))
-        {
-            var indices = new Dictionary<string, int>(atual.ComparadorEtiquetas(grupo.Key));
-            for (int i = 0; i < resultado.Count; i++)
-                if (resultado[i].ContaId == grupo.Key) indices.TryAdd(resultado[i].Chave, i);
-            foreach (var anterior in grupo)
-            {
-                if (indices.TryAdd(anterior.Chave, resultado.Count)) resultado.Add(anterior);
-                else if (!atual.UsaMarcadoresGmail(grupo.Key) && anterior.OrigemCor == OrigemCorEtiqueta.Importada &&
-                    resultado[indices[anterior.Chave]] is { OrigemCor: OrigemCorEtiqueta.Automatica } existente)
-                    resultado[indices[anterior.Chave]] = existente with
-                        { Cor = anterior.Cor, OrigemCor = OrigemCorEtiqueta.Importada };
-            }
-        }
-        return [.. resultado];
-    }
-
-    static Preferencias Mesclar(Preferencias atual, Preferencias importada, string nome)
-    {
-        static T[] Adicionar<T>(T[] anteriores, T[] novas, Func<T, string> chave)
-        {
-            var chaves = anteriores.Select(chave).ToHashSet(StringComparer.Ordinal);
-            return [.. anteriores, .. novas.Where(n => chaves.Add(chave(n)))];
-        }
-        bool nova = atual.Contas.Length == 0 && atual.ImportacaoCorreio is null;
-        return atual with
-        {
-            ImportacaoCorreio = nome,
-            ImportacaoRevertida = false,
-            Contas = Adicionar(atual.Contas, importada.Contas, c => c.Id),
-            Etiquetas = MesclarEtiquetas(atual, importada),
-            ReferenciasEtiquetas = Adicionar(atual.ReferenciasEtiquetas, importada.ReferenciasEtiquetas, Referencia),
-            Regras = Adicionar(atual.Regras, importada.Regras, Regra),
-            Pessoas = Adicionar(atual.Pessoas, importada.Pessoas, Pessoa),
-            Agenda = Adicionar(atual.Agenda, importada.Agenda, Evento),
-            Provedores = Adicionar(atual.Provedores, importada.Provedores, p => p.Id),
-            VinculosIdentidades = Adicionar(atual.VinculosIdentidades, importada.VinculosIdentidades, Identidade),
-            SegurancaIdentidades = Adicionar(atual.SegurancaIdentidades, importada.SegurancaIdentidades, Protecao),
-            Compacta = nova ? importada.Compacta : atual.Compacta,
-            RecentesPrimeiro = nova ? importada.RecentesPrimeiro : atual.RecentesPrimeiro,
-            Notificar = nova ? importada.Notificar : atual.Notificar,
-            MostrarPrevia = nova ? importada.MostrarPrevia : atual.MostrarPrevia,
-            Silenciosa = nova ? importada.Silenciosa : atual.Silenciosa
-        };
-    }
-
-    // A reversão retira apenas entradas criadas por esta geração se elas não foram editadas.
-    // Contas reautenticadas, com vínculos novos ou com configuração revista permanecem disponíveis.
     static Preferencias Desfazer(Preferencias atual, Revisao revisao)
     {
         var antes = revisao.Antes;

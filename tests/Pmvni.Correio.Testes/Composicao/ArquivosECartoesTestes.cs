@@ -48,30 +48,24 @@ public class ArquivosECartoesTestes
     }
 
     [Fact]
-    public async Task MigraSomenteRecursosPermitidosSemAvaliarScriptsNemDuplicarImagens()
+    public async Task ImportaCartaoDoKitSemDuplicarImagens()
     {
         using var lab = new LaboratorioComposicao();
         using var pacote = new MemoryStream();
         using (var zip = new ZipArchive(pacote, ZipArchiveMode.Create, true))
         {
-            using (var js = new StreamWriter(zip.CreateEntry("api.js").Open()))
-                await js.WriteAsync("""
-                throw new Error("Não executar");
-                function installInstitutionalSignatures(w) {
-                  const entries = [["Analista de Teste","Revisora","01_Nome.png"]];
-                  function linesFor() { return [name, role, "Setor fictício"]; }
-                }
+            using (var indice = new StreamWriter(zip.CreateEntry("assinaturas.json").Open()))
+                await indice.WriteAsync("""
+                {"versao":1,"cartoes":[{"arquivo":"01.png","nome":"Analista de Teste","cargo":"Revisora"}],
+                 "rodape":["Setor fictício"]}
                 """);
-            foreach (var nome in new[] { "assinaturas/01_Nome.png", "assinaturas/../ignorar.png", "outra/foto.png", "assinaturas/falso.jpg" })
-            {
-                using var png = zip.CreateEntry(nome).Open();
-                await png.WriteAsync(LaboratorioComposicao.Pixel);
-            }
+            using var png = zip.CreateEntry("assinaturas/01.png").Open();
+            await png.WriteAsync(LaboratorioComposicao.Pixel);
         }
         for (int i = 0; i < 2; i++)
         {
             pacote.Position = 0;
-            Assert.Equal(1, await CartoesInstitucionais.ImportarAsync(lab.Cofre, pacote));
+            Assert.Equal(1 - i, await CartoesInstitucionais.ImportarPacoteAsync(lab.Cofre, pacote, default));
         }
         var cartao = Assert.Single(await CartoesInstitucionais.ListarAsync(lab.Cofre, default));
         Assert.Equal("Analista de Teste", cartao.Nome);

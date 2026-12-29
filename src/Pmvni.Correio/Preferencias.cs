@@ -283,7 +283,7 @@ public sealed record Preferencias
         return this with { Etiquetas = etiquetas };
     }
 
-    // As cinco categorias do Thunderbird continuam intactas nos FLAGS do servidor.
+    // As cinco categorias padrão do IMAP continuam intactas nos FLAGS do servidor.
     static bool CategoriaPadrao(Etiqueta e) =>
         (e.Chave.ToLowerInvariant(), e.Nome.Trim().ToUpperInvariant()) is
             ("$label1", "IMPORTANTE") or ("$label2", "TRABALHO") or ("$label3", "PESSOAL")

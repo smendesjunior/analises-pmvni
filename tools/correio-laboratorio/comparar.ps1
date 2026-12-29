@@ -2,10 +2,7 @@
 # Publica somente cópias instrumentadas em TEMP. Não chama o instalador da estação.
 [CmdletBinding()]
 param(
-    [string] $PacoteAnterior,
-    [string] $AdaptadorAnterior,
-    [string] $RefAnterior = 'b8b42cb9a6a2bf134dfc2d2c293590cbe2554e43',
-    [ValidateSet('ambos','antes','depois')] [string] $Versao = 'ambos',
+    [ValidateSet('depois')] [string] $Versao = 'depois',
     [ValidateRange(3,12)] [int] $Repeticoes = 3,
     [switch] $Capturas,
     [switch] $SomenteCapturas,
@@ -24,23 +21,17 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-if (-not $AdaptadorAnterior) {
-    $AdaptadorAnterior = Join-Path $repo 'artifacts\correio-evidencias\referencia-8.7.11-confirmacao.zip'
-}
 if ($SomenteAvisos) {
-    if ($SomenteGreenMail -or $Capturas -or $SomenteCapturas -or $Matriz -or $SomenteRetencao -or $Versao -eq 'antes') {
+    if ($SomenteGreenMail -or $Capturas -or $SomenteCapturas -or $Matriz -or $SomenteRetencao) {
         throw 'O ensaio exclusivo de avisos é uma execução separada do novo Editor.'
     }
-    $Versao = 'depois'
     $Avisos = $true
 }
 if ($SomenteRetencao) {
-    if ($SomenteGreenMail -or $Capturas -or $SomenteCapturas -or $Avisos -or $Matriz -or $Versao -eq 'antes') {
+    if ($SomenteGreenMail -or $Capturas -or $SomenteCapturas -or $Avisos -or $Matriz) {
         throw 'A análise de retenção requer uma execução separada do novo Editor.'
     }
-    $Versao = 'depois'
 }
-if (($Avisos -or $Matriz) -and $Versao -eq 'antes') { throw 'Os avisos e a matriz visual são para o novo Editor.' }
 if ($AcionarAviso -and (-not $Avisos -or -not $ExigirAvisosWindows)) { throw 'Use -AcionarAviso com -Avisos e -ExigirAvisosWindows.' }
 if ($ConferirCallback -and (-not $Avisos -or -not $ExigirAvisosWindows)) { throw 'Use -ConferirCallback com -Avisos e -ExigirAvisosWindows.' }
 if ($AltoContraste -and -not $Matriz) { throw 'A rodada de alto contraste exige -Matriz.' }
@@ -53,7 +44,7 @@ if ($SomenteGreenMail -and ($Capturas -or $SomenteCapturas -or $Avisos -or $Matr
 $raiz = [IO.Directory]::CreateTempSubdirectory('PMVNI-medicao-').FullName
 $entrada = Join-Path $raiz 'entrada'
 $saida = Join-Path $raiz 'saida'
-$versoes = if ($Versao -eq 'ambos') { @('antes','depois') } else { @($Versao) }
+$versoes = @($Versao)
 if ($SomenteGreenMail) { $versoes = @() }
 New-Item -ItemType Directory -Path $entrada,$saida | Out-Null
 Write-Host "Resultados do ensaio em $saida"
@@ -83,59 +74,30 @@ function Copiar-PythonEnsaio {
     Assert-SucessoEnsaio 'Python 3.14 com cryptography e psutil'
 }
 
-function Copiar-PacoteEnsaio {
-    if (-not $PacoteAnterior) { throw 'Informe -PacoteAnterior com a pasta contendo Aplicativo.zip, Aplicativo.sha256 e Correio.ps1.' }
-    if (-not (Test-Path -LiteralPath $AdaptadorAnterior -PathType Leaf)) {
-        throw 'Informe o ZIP de referência com -AdaptadorAnterior ou use -Versao depois.'
-    }
-    $destino = Join-Path $entrada 'kit\06 - COMPLEMENTOS\Correio'
-    New-Item -ItemType Directory -Path $destino -Force | Out-Null
-    foreach ($nome in 'Aplicativo.zip','Aplicativo.sha256','Correio.ps1') {
-        Copy-Item -LiteralPath (Join-Path $PacoteAnterior $nome) -Destination $destino
-    }
-    $sha = (Get-FileHash -LiteralPath "$destino\Aplicativo.zip" -Algorithm SHA256).Hash
-    if ($sha -ne (Get-Content -LiteralPath "$destino\Aplicativo.sha256" -Raw).Trim()) {
-        throw 'O SHA-256 do pacote de referência diverge.'
-    }
-    $sha | Set-Content -LiteralPath "$entrada\pacote.sha256"
-}
-
 function Publicar-SondaEnsaio([string] $Build) {
     $copia = Join-Path $raiz $Build
     New-Item -ItemType Directory -Path $copia | Out-Null
-    if ($Build -eq 'antes') {
-        if ($RefAnterior -notmatch '^[0-9a-fA-F]{8,40}$') { throw 'Informe o hash da revisão anterior.' }
-        git -C $repo archive --format=tar -o "$raiz\antes.tar" $RefAnterior -- src Directory.Build.props
-        Assert-SucessoEnsaio 'Exportação da revisão de referência'
-        tar.exe -xf "$raiz\antes.tar" -C $copia
-        Assert-SucessoEnsaio 'Extração da revisão de referência'
-    } else {
-        # Inclui fontes novas e modificadas, exclui bin, obj e dados ignorados.
-        $arquivos = git -C $repo -c core.quotePath=false ls-files --cached --others --exclude-standard -- src Directory.Build.props
-        Assert-SucessoEnsaio 'Listagem da cópia em validação'
-        foreach ($relativo in $arquivos) {
-            $origem = Join-Path $repo $relativo
-            if (-not (Test-Path -LiteralPath $origem -PathType Leaf)) { continue }
-            $alvo = [IO.Path]::GetFullPath((Join-Path $copia $relativo))
-            if (-not $alvo.StartsWith($copia + '\',[StringComparison]::OrdinalIgnoreCase)) {
-                throw 'Caminho de origem inesperado.'
-            }
-            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($alvo)) | Out-Null
-            Copy-Item -LiteralPath $origem -Destination $alvo
+    # Inclui fontes novas e modificadas, exclui bin, obj e dados ignorados.
+    $arquivos = git -C $repo -c core.quotePath=false ls-files --cached --others --exclude-standard -- src Directory.Build.props
+    Assert-SucessoEnsaio 'Listagem da cópia em validação'
+    foreach ($relativo in $arquivos) {
+        $origem = Join-Path $repo $relativo
+        if (-not (Test-Path -LiteralPath $origem -PathType Leaf)) { continue }
+        $alvo = [IO.Path]::GetFullPath((Join-Path $copia $relativo))
+        if (-not $alvo.StartsWith($copia + '\',[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Caminho de origem inesperado.'
         }
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($alvo)) | Out-Null
+        Copy-Item -LiteralPath $origem -Destination $alvo
     }
-    python.exe -B "$PSScriptRoot\instrumentar.py" $copia $Build --referencia $AdaptadorAnterior
+    python.exe -B "$PSScriptRoot\instrumentar.py" $copia $Build
     Assert-SucessoEnsaio 'Sonda em cópia temporária'
-    if ($Build -eq 'antes') {
-        Copy-Item -LiteralPath "$copia\adaptador\adaptador.py" -Destination $entrada
-    }
     dotnet publish "$copia\src\Pmvni.App\Pmvni.App.csproj" -c Release -p:Platform=x64 -r win-x64 --self-contained true -o "$raiz\publicacao-$Build"
     Assert-SucessoEnsaio "Compilação $Build"
     Copy-Item -LiteralPath "$raiz\publicacao-$Build\Pmvni.App.exe" -Destination "$entrada\$Build.exe"
 }
 
 if (-not (Get-Command wsb.exe -ErrorAction SilentlyContinue)) { throw 'A CLI do Windows Sandbox não está instalada.' }
-if ('antes' -in $versoes) { Copiar-PacoteEnsaio }
 Copiar-PythonEnsaio
 foreach ($item in 'medir.py','mensagens.py','protocolo.py','servidor.py','sandbox.ps1','acionar-aviso.ps1') {
     if ($item.EndsWith('.ps1')) {
@@ -199,9 +161,6 @@ if ($SomentePreparar) {
     return
 }
 & "$PSScriptRoot\iniciar-sandbox.ps1" -Entrada $entrada -Saida $saida
-if ('antes' -in $versoes) {
-    Copy-Item -LiteralPath "$entrada\pacote.sha256" -Destination $saida
-}
 if ($SomenteRetencao) {
     python.exe -B "$PSScriptRoot\resumir.py" "$saida\retencao-$SomenteRetencao" --retencao --saida "$saida\retencao.json"
     Assert-SucessoEnsaio 'Conferência da retenção durante as trocas de módulo'

@@ -40,7 +40,6 @@ public class GlifosDoCorreioTestes
         { "correio.ampla", "Leitura ampla", Glifos.PainelLeitura },
         { "correio.unificada", "Unificada", Glifos.Agrupar },
         { "correio.recentes", "Recentes primeiro", Glifos.Ordenar },
-        { "correio.migracao", "Migração", Glifos.Importar },
         { "correio.salvar", "Salvar como EML", Glifos.SalvarComo },
         { "correio.imprimir", "Imprimir", Glifos.Imprimir },
         { "correio.abrir", "Abrir EML", Glifos.Abrir },

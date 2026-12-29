@@ -13,6 +13,20 @@ public class AtualizacaoDaListaTestes
     }
 
     [Fact]
+    public async Task TrocaEmOutraPastaAtualizaOrigemDaEtiquetaHerdada()
+    {
+        var origem = Adicionar(1);
+        var resposta = Adicionar(2, "Sent") with { Etiquetas = [] };
+        servidor.Itens[resposta.Chave] = (resposta, "");
+        var conversa = new Conversa("conversa", [new(origem, [origem], []), new(resposta, [resposta], [])]);
+        servidor.Itens[origem.Chave] = (origem with { Etiquetas = ["outra-equipe"], ModSeq = 11 }, "");
+        var alvos = AtualizacaoDaLista.OrigensDasMarcas([conversa, conversa]).ToArray();
+        Assert.Equal([origem, resposta], alvos);
+        var alteracao = await AtualizacaoDaLista.ConferirAsync(servidor, alvos, default);
+        Assert.Equal(["outra-equipe"], Assert.Single(alteracao.Confirmadas).Etiquetas);
+    }
+
+    [Fact]
     public async Task AtualizaEtiquetasSinalizacaoEExclusaoSemAlterarItensEstaveis()
     {
         var dados = new[] { Adicionar(1), Adicionar(2), Adicionar(3), Adicionar(4) };

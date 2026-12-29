@@ -116,7 +116,7 @@ public sealed class RevalidacaoEntregaTestes
         var remoto = lab.Sessao();
         await using var central = new CentralCorreio(new(Path.Combine(perfil.Raiz, "Nativo")), (_, _) => remoto);
         var migrador = perfil.Migrador;
-        var item = Assert.Single((await migrador.ImportarAsync(central, null, default)).Pendentes);
+        var item = Assert.Single((await perfil.RegistrarAsync(central)).Pendentes);
         var conta = remoto.Conta;
         await central.SalvarContaAsync(conta, new("teste", "teste"), default);
         var pasta = Assert.Single(await central.PastasAsync(conta.Id, default), p => p.Funcao == FuncaoPasta.Enviados);

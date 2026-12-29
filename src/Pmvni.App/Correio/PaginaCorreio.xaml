@@ -127,8 +127,6 @@
       </Button>
     </Grid>
     <StackPanel Grid.Row="1">
-      <TextBlock x:Name="ProgressoPerfil" Visibility="Collapsed" Margin="8,4" TextWrapping="Wrap"
-          Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AutomationId="EmailProgressoPerfil"/>
       <InfoBar x:Name="Aviso" CornerRadius="{StaticResource PmvniRaioCartao}" IsOpen="False" IsClosable="True" AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
     <Grid Grid.Row="2" x:Name="Paineis" SizeChanged="Dimensoes">

@@ -72,8 +72,6 @@ public sealed partial class MainWindow
                     case "correio-interacoes-reinicio": await ConferirInteracoesCorreioAsync(true); break;
                     case "correio-seletor": await ConferirSeletorEmailAsync(); break;
                     case "correio-instalacao": await ConferirAtualizacaoSemPacoteAsync(); break;
-                    case "correio-transferencia": await ConferirTransferenciaEmailAsync(false); break;
-                    case "correio-reversao": await ConferirTransferenciaEmailAsync(true); break;
                     case "correio-fluxo": await ConferirFluxoCorreioAsync(false); break;
                     case "correio-reinicio": await ConferirFluxoCorreioAsync(true); break;
                     case "correio-documentos": await ConferirVisoresEmailAsync(); break;

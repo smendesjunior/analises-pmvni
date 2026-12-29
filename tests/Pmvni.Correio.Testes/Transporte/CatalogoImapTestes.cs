@@ -56,7 +56,35 @@ public sealed class CatalogoImapTestes
     public Task ServidorSemUidPlusNaoRepeteAppend() => DuasSessoes("--minimo");
 
     [ComServidor]
-    public async Task ContaJaConectadaPublicaCorAposImportarSemAbrirPaginaDeEmail()
+    public async Task EstacaoNovaObtemResponsavelDaContaSemEdicaoLocalNemPaginaAberta()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
+        await using var origem = lab.Sessao();
+        var outra = lab.Sessao();
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var ct = prazo.Token;
+        var etiqueta = new Etiqueta("pc1", "equipeazul", "PROCESSOS JÚNIOR", "#2563EB", TipoEtiqueta.Responsavel);
+        await CatalogoCompartilhado.SincronizarAsync(CatalogoCompartilhado.Editar(new(), etiqueta), "pc1", origem, ct);
+        await using var central = new CentralCorreio(new(Path.Combine(lab.Raiz, "Novo")), (_, _) => outra);
+        await central.SalvarContaAsync(outra.Conta, new("teste", "teste"), ct);
+        while (central.Opcoes.Etiquetas.Length == 0) await Task.Delay(50, ct);
+        var recebida = Assert.Single(central.Opcoes.Etiquetas, e => e.Chave == etiqueta.Chave);
+        Assert.Equal(outra.Conta.Id, recebida.ContaId);
+        Assert.Equal(etiqueta.Nome, recebida.Nome);
+        Assert.Equal(etiqueta.Cor, recebida.Cor);
+        Assert.Equal(etiqueta.Tipo, recebida.Tipo);
+        Assert.Equal(1, (await lab.EstatisticasAsync())["APPEND"]);
+        var original = Assert.Single((await outra.PaginaAsync("INBOX", null, 1, ct)).Itens);
+        await origem.AlterarAsync(original.Chave, new(Adicionar: [etiqueta.Chave]), ct);
+        var marcada = Assert.Single((await AtualizacaoDaLista.ConferirAsync(outra, [original], ct)).Confirmadas);
+        Assert.Contains(recebida.Chave, marcada.Etiquetas);
+        await origem.AlterarAsync(original.Chave, new(Remover: [etiqueta.Chave]), ct);
+        var limpa = Assert.Single((await AtualizacaoDaLista.ConferirAsync(outra, [marcada], ct)).Confirmadas);
+        Assert.DoesNotContain(recebida.Chave, limpa.Etiquetas);
+    }
+
+    [ComServidor]
+    public async Task ContaJaConectadaPublicaCorSemAbrirPaginaDeEmail()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
         var pc1 = lab.Sessao();
@@ -66,16 +94,14 @@ public sealed class CatalogoImapTestes
         var ct = prazo.Token;
         await central.SalvarContaAsync(pc1.Conta, new("teste", "teste"), ct);
         while (central.EstadoAtual(pc1.Conta.Id)?.Aviso.Online != true) await Task.Delay(50, ct);
-        var cor = new Etiqueta(pc1.Conta.Id, "dono", "Equipe", "#008660", TipoEtiqueta.Responsavel)
-            { ImportadaImap = true, OrigemCor = OrigemCorEtiqueta.Importada };
-        await central.AlterarAsync(p => p with { ImportacaoCorreio = "migracao", Etiquetas = [cor] }, ct);
-        central.SincronizarEtiquetasImportadas();
+        var cor = new Etiqueta(pc1.Conta.Id, "dono", "Equipe", "#008660", TipoEtiqueta.Responsavel);
+        await central.AlterarAsync(p => CatalogoCompartilhado.Editar(p, cor), ct);
         while ((await lab.EstatisticasAsync()).GetValueOrDefault("APPEND") == 0) await Task.Delay(50, ct);
         var segunda = await CatalogoCompartilhado.SincronizarAsync(new(), "caixa", pc2, ct);
         Assert.Equal(cor.Cor, Assert.Single(segunda.Etiquetas).Cor);
         segunda = CatalogoCompartilhado.Editar(segunda, segunda.Etiquetas[0] with { Cor = "#454545" }, somenteCor: true);
         await CatalogoCompartilhado.SincronizarAsync(segunda, "caixa", pc2, ct);
-        central.SincronizarEtiquetasImportadas();
+        central.SolicitarCatalogo(pc1.Conta.Id);
         while (central.Opcoes.Etiquetas[0].Cor != "#454545") await Task.Delay(50, ct);
         var dados = await lab.EstatisticasAsync();
         Assert.Equal(2, dados["APPEND"]);

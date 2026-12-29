@@ -17,7 +17,7 @@ def registro(pid, tipo, mib):
 
 
 def serie(raiz, versao="depois", n=1):
-    legado = versao == "antes"
+    referencia = versao == "antes"
     base = n * 100
     etapas = [
         (0, "referencia", {"escala": 1.5}), (300000, "iniciar", None), (301000, "fundo", "4"),
@@ -27,10 +27,7 @@ def serie(raiz, versao="depois", n=1):
         *((665000 + 1000 * i, "ciclo", i) for i in range(1, 31)),
         (695000, "retorno", None), (755000, "fim", None),
     ]
-    if legado:
-        etapas.append((300500, "thunderbird", base + 3))
-    else:
-        etapas.extend([(361500, "chegada", {"tokenResolvido": True, "previa": False}),
+    etapas.extend([(361500, "chegada", {"tokenResolvido": True, "previa": False}),
                        (362000, "central-de-notificacoes", {"noHistorico": False, "gerouId": False, "privado": False}),
                        (623000, "historico", 110), (642800, "resposta-rapida", True), (643500, "pdf-desenhado", True),
                        (757000, "apos-coleta", {"paginas": 0, "historicos": 0, "chegadas": 1})])
@@ -48,10 +45,10 @@ def serie(raiz, versao="depois", n=1):
     with (raiz / "amostras.jsonl").open("w", encoding="utf-8") as f:
         for t in range(0, 755000, 250):
             ativo = t >= 300000
-            editor = 75 if legado or not ativo else 100
+            editor = 75 if referencia or not ativo else 100
             processos = [registro(base + 1, "editor", editor), registro(base + 2, "webview2", 25)]
-            if ativo and legado:
-                processos.append(registro(base + 3, "thunderbird", 150 if t != 301000 else 300))
+            if ativo and referencia:
+                processos.append(registro(base + 3, "auxiliar", 150 if t != 301000 else 300))
             f.write(json.dumps({"utc": t, "processos": processos, "incompletos": [],
                                 "servidor": {"corpos": 0} if ativo else {}}) + "\n")
 

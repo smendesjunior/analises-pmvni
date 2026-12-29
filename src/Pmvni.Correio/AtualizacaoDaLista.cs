@@ -6,6 +6,15 @@ public static class AtualizacaoDaLista
 {
     public const int Limite = 150;
 
+    internal static IEnumerable<Resumo> OrigensDasMarcas(IEnumerable<Conversa> conversas)
+    {
+        var contexto = conversas.DistinctBy(c => (c.Ultima.Mensagem.Chave.ContaId, c.Id))
+            .SelectMany(c => c.Cartoes.Reverse()).SelectMany(c => c.Ocorrencias).DistinctBy(m => m.Chave);
+        // Priorize a remoção e a troca de responsável. Inclua também as ocorrências
+        // sem marca, pois outro computador pode ter acabado de atribuir uma.
+        return contexto.OrderByDescending(m => m.Etiquetas.Length != 0);
+    }
+
     public static async Task<BalancoOperacao> ConferirAsync(ICorreioRemoto sessao, IEnumerable<Resumo> carregadas,
         CancellationToken ct)
     {

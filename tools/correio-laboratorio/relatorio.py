@@ -63,10 +63,10 @@ def tabelas(r, retencao=None):
     linhas = []
     for v in VERSOES:
         rodadas = r[v]["rodadas"]
-        for tipo in ("editor", "thunderbird", "webview2", "auxiliar"):
+        for tipo in ("editor", "webview2", "auxiliar"):
             origens = [median(x["cenarios"][k]["origensMiB"][tipo] for x in rodadas) for k in ETAPAS]
             if any(origens):
-                rotulo = {"editor": "Editor", "thunderbird": "Thunderbird", "webview2": "WebView2", "auxiliar": "Auxiliar"}
+                rotulo = {"editor": "Editor", "webview2": "WebView2", "auxiliar": "Auxiliar"}
                 linhas.append([f"{versao(r, v)} · {rotulo[tipo]}"] + [numero(x) for x in origens])
     yield "RAM por origem, em MiB", ["Versão e grupo", *ETAPAS.values()], linhas
 

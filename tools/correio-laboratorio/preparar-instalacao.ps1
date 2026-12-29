@@ -3,14 +3,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $KitDeEnsaio,
-    [string] $Anterior,
     [string] $Candidata,
     [switch] $Executar
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $nome = 'Editor de Relatorios PMVNI.exe'
-if (!$Anterior) { $Anterior = Join-Path $repo "Aplicativo\$nome" }
 if (!$Candidata) { $Candidata = Join-Path $repo "artifacts\correio-validacao\$nome" }
 $temp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath())
 $kit = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $KitDeEnsaio).ProviderPath)
@@ -31,18 +29,19 @@ $raiz = Join-Path $temp ('pmvni-instala-' + [guid]::NewGuid().ToString('N'))
 $entrada = Join-Path $raiz 'entrada'
 $saida = Join-Path $raiz 'saida'
 New-Item -ItemType Directory -Path $raiz, $entrada, $saida, "$entrada\kit" | Out-Null
-foreach ($versao in '8.7.11','9.0.0') {
-    $arquivo = if ($versao -eq '8.7.11') { $Anterior } else { $Candidata }
-    $info = Get-Item -LiteralPath $arquivo
-    if ($info.VersionInfo.ProductVersion.Split('+')[0] -ne $versao -or $info.Length -lt 1MB) {
-        throw "Esperado o executável da versão $versao."
-    }
-    New-Item -ItemType Directory -Path "$entrada\$versao" | Out-Null
-    $destino = Join-Path $entrada "$versao\$nome"
-    Copy-Item -LiteralPath $arquivo -Destination $destino
-    if ((Get-FileHash -LiteralPath $arquivo).Hash -ne (Get-FileHash -LiteralPath $destino).Hash) {
-        throw "Cópia incompleta da versão $versao."
-    }
+$arquivo = $Candidata
+$info = Get-Item -LiteralPath $arquivo
+$versao = $info.VersionInfo.ProductVersion.Split('+')[0]
+if ([version]$versao -lt [version]'9.3.12') { throw 'Use uma versão com o correio nativo atualizado.' }
+Set-Content -LiteralPath "$entrada\versao.txt" -Value $versao -Encoding ascii
+if ($info.Length -lt 1MB) {
+    throw "Esperado o executável da versão $versao."
+}
+New-Item -ItemType Directory -Path "$entrada\$versao" | Out-Null
+$destino = Join-Path $entrada "$versao\$nome"
+Copy-Item -LiteralPath $arquivo -Destination $destino
+if ((Get-FileHash -LiteralPath $arquivo).Hash -ne (Get-FileHash -LiteralPath $destino).Hash) {
+    throw "Cópia incompleta da versão $versao."
 }
 foreach ($sub in '01 - PLUGINS','02 - MODELOS DE DOCUMENTOS') {
     $origem = Get-Item -LiteralPath (Join-Path $kit $sub)

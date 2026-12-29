@@ -1,6 +1,6 @@
 # Laboratório descartável do E-mail
 
-Os ensaios usam Ana e Bia, endereços reservados no domínio `laboratorio.invalid` e um processo inventado. O servidor aceita conexões apenas em `127.0.0.1`. Não há encaminhamento, acesso ao Thunderbird pessoal ou instalação de certificados. As chaves TLS duram uma sessão. O servidor do ensaio fica fora da árvore de processos medida.
+Os ensaios usam Ana e Bia, endereços reservados no domínio `laboratorio.invalid` e um processo inventado. O servidor aceita conexões apenas em `127.0.0.1`. Não há encaminhamento, acesso a caixas pessoais ou instalação de certificados. As chaves TLS duram uma sessão. O servidor do ensaio fica fora da árvore de processos medida.
 
 ## Preparação
 
@@ -88,8 +88,6 @@ Na raiz do repositório, execute o comando correspondente à validação desejad
 # Diagnóstico prolongado de retenção, fora da comparação
 ./tools/correio-laboratorio/comparar.ps1 -SomenteRetencao 180
 
-# Comparação com o Editor 8.7.11, se as duas entradas históricas estiverem disponíveis
-./tools/correio-laboratorio/comparar.ps1 -PacoteAnterior $pastaDeReferencia -AdaptadorAnterior $zipDeReferencia -ExigirAvisosWindows
 ```
 
 Sem `-ExigirAvisosWindows`, o ensaio usa a conta padrão da Sandbox e registra se o Windows aceitou a entrega. A recepção IMAP, a atualização do selo e a resolução privada do destino são conferidas mesmo quando a Central de Notificações não estiver disponível. A opção `-Avisos` executa uma rodada separada que abre a conversa por esse destino.
@@ -113,10 +111,6 @@ Nos registros do servidor, `corpos` e `bytesCorpo` incluem as seções parciais.
 A opção `--previas` acompanha a extensão PREVIEW separadamente por `preview`, `previewNulos` e `previewBytes`. O teste de memória usa o servidor padrão e inclui o custo da leitura parcial.
 
 `-SomenteRetencao` aceita 60, 120, 180 ou 240 ciclos. O ensaio registra memória gerenciada, coleções de cada geração, identificadores do processo, objetos USER e GDI e referências fracas. Na cópia instrumentada, `previasPdf` e `previasImagem` contam as miniaturas prontas desde o início da sessão. Compare o avanço dos contadores com os ciclos para distinguir liberação de recursos de uma prévia que deixou de funcionar. O resumo usa blocos de 30 ciclos. A coleta explícita de lixo ocorre após o intervalo final de 60 segundos. Para refazer os cálculos, use `python.exe -B tools/correio-laboratorio/resumir.py $pastaDaRodada --retencao`.
-
-O material histórico é externo aos fontes da versão nova. `$pastaDeReferencia` deve ser uma cópia de teste contendo unicamente o pacote de correio anterior, seu arquivo SHA-256 e o script de preparação. Não aponte para uma pasta de perfil. A revisão de referência é `b8b42cb9a6a2bf134dfc2d2c293590cbe2554e43`. A saída de compilação das sondas permanece em TEMP e não deve ser instalada.
-
-O padrão de `$zipDeReferencia` é `artifacts/correio-evidencias/referencia-8.7.11-confirmacao.zip`. O adaptador de laboratório repete o sinal se, após 1,2 segundo, o convidado ainda não tiver recolhido a ordem. O primeiro adaptador `referencia-8.7.11.zip`, sem a repetição, continua aceito para reprodução da série inicial. O instrumento só aceita as duas somas SHA-256 registradas na [auditoria de memória](../../docs/auditoria/correio-memoria.md).
 
 Durante a medição de RAM as duas janelas do Editor ficam fora da área interativa, na posição usada pelo autoteste oficial, com as dimensões preservadas. A posição não equivale a minimizar o aplicativo. O arquivo `janela.jsonl` contém as condições de visibilidade verificadas aproximadamente a cada dois segundos. O ensaio visual e a abertura por aviso usam rodadas independentes com a janela na tela. Evite interagir com o convidado durante os testes.
 

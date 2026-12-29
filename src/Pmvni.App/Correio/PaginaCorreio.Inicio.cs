@@ -29,13 +29,12 @@ public sealed partial class PaginaCorreio
         [
             new("correio.adicionarConta", "Adicionar conta", "Enviar e receber mensagens pelo Editor.", "correio-adicionar-conta"),
             new("correio.abrir", "Abrir e-mail", "Ler uma mensagem salva em um arquivo .eml.", "relatorio-abrir"),
-            new("correio.migracao", "Importar perfil", "Revisar e importar o perfil anterior do Editor.", "correio-importar-perfil"),
-        ], maxColunas: 3, larguraMinima: 200, vertical: true);
+        ], maxColunas: 2, larguraMinima: 200, vertical: true);
         inicio.DefinirRodape("Gerencie as contas e as notificações nos ajustes.",
             ("Ajustes do e-mail", Glifos.Engrenagem, "correio.contas"));
 
         // TelaInicial expõe os cartões em ordem de leitura, seguidos pelo rodapé.
-        string[] ids = ["EmailConfigurarConta", "EmailAbrirEml", "EmailMigracao", "EmailAbrirAjustes"];
+        string[] ids = ["EmailConfigurarConta", "EmailAbrirEml", "EmailAbrirAjustes"];
         foreach (var (botao, id) in inicio.Clicaveis.Zip(ids))
             AutomationProperties.SetAutomationId(botao, id);
         inicio.ComandoEscolhido += id => Fazer(() => ExecutarAsync(id));

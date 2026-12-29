@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.Data.Sqlite;
 using Pmvni.Correio.Migracao;
 
 namespace Pmvni.Correio.Testes.Migracao;
@@ -160,63 +159,5 @@ public sealed class IntercambioTestes
         await Assert.ThrowsAsync<InvalidDataException>(() => Intercambio.LerVCardAsync(vazio, "", "", default));
         using var excessivo = new MemoryStream(new byte[Intercambio.Limite + 1]);
         await Assert.ThrowsAsync<InvalidDataException>(() => Intercambio.LerIcsAsync(excessivo, "", "", default));
-    }
-
-    [Fact]
-    public async Task CatalogosSQLiteComGruposEventosETarefasSaoLidosEmCopiaDescartavel()
-    {
-        using var ensaio = new PerfilSintetico();
-        ensaio.Preencher();
-        void Banco(string relativo, string comandos)
-        {
-            string caminho = ensaio.Gravar(relativo, "");
-            using var banco = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = caminho, Pooling = false
-            }.ConnectionString);
-            banco.Open();
-            using var comando = banco.CreateCommand();
-            comando.CommandText = "PRAGMA journal_mode=WAL; " + comandos;
-            comando.ExecuteNonQuery();
-        }
-        Banco("abook.sqlite", """
-            CREATE TABLE properties(card TEXT, name TEXT, value TEXT);
-            INSERT INTO properties VALUES('u1','DisplayName','Ana'), ('u1','PrimaryEmail','ana@teste.invalid'),
-              ('u2','_vCard','BEGIN:VCARD
-            VERSION:4.0
-            FN:Bia
-            EMAIL:bia@teste.invalid
-            END:VCARD');
-            CREATE TABLE lists(uid TEXT, name TEXT);
-            INSERT INTO lists VALUES('lista1','Dupla');
-            CREATE TABLE list_cards(list TEXT, card TEXT);
-            INSERT INTO list_cards VALUES('lista1','u1'), ('lista1','u2');
-            """);
-        Banco("calendar-data/local.sqlite", """
-            CREATE TABLE cal_events(cal_id TEXT, id TEXT, title TEXT, event_start INTEGER, event_end INTEGER, flags INTEGER);
-            INSERT INTO cal_events VALUES('cal', 'e1', 'Vistoria', 1800000000000000, 1800003600000000, 0);
-            CREATE TABLE cal_todos(cal_id TEXT, id TEXT, title TEXT, todo_entry INTEGER, todo_due INTEGER, todo_completed INTEGER);
-            INSERT INTO cal_todos VALUES('cal','t1','Conferir',NULL,NULL,1800000000000000);
-            CREATE TABLE cal_properties(cal_id TEXT, item_id TEXT, key TEXT, value TEXT);
-            INSERT INTO cal_properties VALUES('cal','e1','LOCATION','Sala 1'), ('cal','e1','DESCRIPTION','Descrição');
-            CREATE TABLE cal_recurrence(cal_id TEXT, item_id TEXT, icalString TEXT);
-            INSERT INTO cal_recurrence VALUES('cal','e1','RRULE:FREQ=WEEKLY');
-            """);
-        var antes = ensaio.Resumo(ensaio.Perfil);
-        await using var central = ensaio.Abrir();
-        var relatorio = await ensaio.Migrador.ImportarAsync(central, null, default);
-        Assert.Equal(3, relatorio.Pessoas);
-        Assert.Equal(2, relatorio.Compromissos);
-        Assert.Equal("ana@teste.invalid, bia@teste.invalid", central.Opcoes.Pessoas.Single(p => p.Grupo).Enderecos);
-        var evento = central.Opcoes.Agenda.Single(a => !a.Tarefa);
-        Assert.Equal("Sala 1", evento.Local);
-        Assert.Equal("Descrição", evento.Descricao);
-        Assert.Equal(1800000000, evento.Inicio.ToUnixTimeSeconds());
-        Assert.Contains("RRULE:FREQ=WEEKLY", evento.Ics);
-        var tarefa = central.Opcoes.Agenda.Single(a => a.Tarefa);
-        Assert.True(tarefa.SemData && tarefa.Concluido);
-        Assert.Equal(antes, ensaio.Resumo(ensaio.Perfil));
-        Assert.Equal(antes, ensaio.Resumo(Path.Combine(relatorio.Backup, "Perfil")));
-        Assert.Empty(Directory.GetDirectories(relatorio.Backup, "leitura-*"));
     }
 }

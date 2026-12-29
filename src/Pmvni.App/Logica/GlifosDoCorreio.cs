@@ -31,7 +31,6 @@ internal static class GlifosDoCorreio
         new("correio.contas", "Contas", Glifos.Conta),
         new("correio.regras", "Regras", Glifos.Filtro),
         new("correio.pendencias", "Pendências", Glifos.Pendente),
-        new("correio.migracao", "Migração", Glifos.Importar),
     ]);
     internal static readonly AbaFaixa Exibir = new("Exibir", [
         new("correio.filtros", "Filtros", Glifos.Filtro),
@@ -55,7 +54,6 @@ internal static class GlifosDoCorreio
 
     static readonly DefinicaoFaixa PrimeiroAcesso = Faixas.ParaCorreioContextual([new(Faixas.NomePaginaInicial, [
         new("correio.abrir", "Abrir e-mail", Glifos.Abrir),
-        new("correio.migracao", "Importar perfil", Glifos.Importar),
         new("correio.contas", "Ajustes do e-mail", Glifos.Engrenagem)
     ])], "settings") with { Primario = new("correio.adicionarConta", "Adicionar conta", Glifos.Adicionar) };
 

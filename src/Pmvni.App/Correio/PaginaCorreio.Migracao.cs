@@ -11,23 +11,6 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    internal void ExibirProgressoPerfil(string? etapa)
-    {
-        ProgressoPerfil.Text = etapa == null ? "" : $"Importando o perfil anterior em segundo plano · {etapa}";
-        ProgressoPerfil.Visibility = Ver(etapa != null);
-    }
-
-    internal void PerfilImportado()
-    {
-        if (!Ativa) return;
-        if (paginaAuxiliar == 6 && Opcoes.Contas.Length > 0) Fazer(EntradaAsync);
-        else
-        {
-            if (paginaAuxiliar == 0) MontarPastas();
-            Informar("Perfil importado. Confira as contas e o relatório em Ajustes › E-mail.");
-        }
-    }
-
     sealed record GrupoMigracao(ResumoContaMigrada Conta, bool Filtros)
     {
         public override string ToString() => (Filtros ? $"Filtros anteriores ({Conta.FiltrosPendentes.Length})" :
@@ -36,31 +19,10 @@ public sealed partial class PaginaCorreio
 
     async Task MigracaoAsync()
     {
-        if (ProgressoPerfil.Visibility == Visibility.Visible)
-        {
-            Informar("A importação já está em andamento. Você pode continuar usando o E-mail.");
-            return;
-        }
         var migrador = new MigradorCorreio(raiz);
         var ct = vida.Token;
         var relatorio = await migrador.UltimoAsync(central, ct);
-        if (relatorio == null)
-        {
-            var inventario = await migrador.InventariarAsync(ct);
-            if (!inventario.Encontrado) { Informar(inventario.Resumo); return; }
-            var corpo = Campos(Legenda(inventario.Resumo, true));
-            foreach (var conta in inventario.Contas) corpo.Children.Add(Legenda(conta.ToString()));
-            foreach (var aviso in inventario.Avisos) corpo.Children.Add(Legenda(aviso));
-            corpo.Children.Add(Legenda("Feche o cliente anterior. O Editor verificará a cópia de segurança antes de importar. O perfil original e o servidor permanecem intactos. Conecte as contas que ainda não têm acesso no Editor."));
-            if (!await PerguntarAsync("Migrar e-mail do Editor", corpo, "Copiar e importar", glifo: Glifos.Importar)) return;
-            await TrabalharAsync(async token =>
-            {
-                var progresso = new Progress<string>(s => { if (Ativa && operacao != null) Situacao.Text = s; });
-                relatorio = await migrador.ImportarAsync(central, progresso, token);
-            });
-            if (!Ativa || relatorio == null) return;
-            await AreaAsync(5);
-        }
+        if (relatorio == null) return;
         while (Ativa)
         {
             var dados = Campos(Legenda(relatorio.Resumo, true), Legenda("Cópia verificada · " + relatorio.Backup));
@@ -115,7 +77,7 @@ public sealed partial class PaginaCorreio
                 else await RevisarLocaisAsync(migrador, relatorio.Pendentes);
                 continue;
             }
-            if (!await ConfirmarAsync("Reverter a importação?", "Os dados importados sem edições serão retirados da configuração nova. O perfil original, a cópia de segurança e as ações confirmadas no servidor ficam preservados.", "Reverter")) continue;
+            if (!await ConfirmarAsync("Reverter a importação?", "Os dados importados sem edições serão retirados da configuração nova. A cópia de segurança e as ações confirmadas no servidor ficam preservados.", "Reverter")) continue;
             if (!await compositor.PrepararSaidaAsync()) return;
             await migrador.RestaurarAsync(central, ct);
             await central.SincronizarContasAsync(ct);
@@ -123,7 +85,7 @@ public sealed partial class PaginaCorreio
             consultadas.Clear();
             pastas.Clear();
             await AreaAsync(5);
-            Informar("Importação revertida. O perfil anterior permanece disponível.", InfoBarSeverity.Success);
+            Informar("Importação revertida.", InfoBarSeverity.Success);
             return;
         }
     }

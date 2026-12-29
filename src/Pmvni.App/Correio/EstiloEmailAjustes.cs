@@ -166,7 +166,7 @@ internal sealed class EstiloEmailAjustes
     internal void Migracao(Button recuperar)
     {
         contas.Children.Add(Cabecalho("Migração e recuperação"));
-        Inserir(contas, [PaginaCorreio.Legenda("O Editor verifica a cópia do perfil anterior e mantém os acessos já configurados aqui. Use Conectar conta nas caixas que pedem autenticação. A importação não envia mensagens."), recuperar], recuperar);
+        Inserir(contas, [PaginaCorreio.Legenda("Consulte o relatório e os itens já guardados neste computador."), recuperar], recuperar);
     }
 
     internal void Avisos(ToggleSwitch avisar, CheckBox previa, CheckBox semSom)

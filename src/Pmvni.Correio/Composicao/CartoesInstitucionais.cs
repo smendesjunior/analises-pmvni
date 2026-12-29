@@ -1,9 +1,7 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using AngleSharp.Html.Parser;
 
 namespace Pmvni.Correio.Composicao;
@@ -67,72 +65,13 @@ internal sealed record CartaoInstitucional(string Nome, string Descricao, string
 }
 
 /// <summary>
-/// Lê exclusivamente os recursos de assinatura do arquivo fornecido pela migração.
-/// Não abre perfis, não instala extensões e não avalia scripts. A imagem só entra em memória
-/// quando selecionada. Os dados são compartilhados pelas identidades deste usuário do Windows.
+/// Cartões de assinatura compartilhados pelas identidades deste usuário do Windows.
 /// </summary>
 public static partial class CartoesInstitucionais
 {
     const string Indice = "composicao/cartoes/v1";
     const int Maximo = 2 * 1024 * 1024;
     static readonly SemaphoreSlim Fila = new(1, 1);
-
-    public static async Task<int> ImportarAsync(CofreCorreio cofre, Stream xpi, CancellationToken ct = default,
-        bool preservarExistentes = false)
-    {
-        using var pacote = new ZipArchive(xpi, ZipArchiveMode.Read, leaveOpen: true);
-        var dados = new Dictionary<string, (string Nome, string Cargo)>(StringComparer.Ordinal);
-        string[] rodape = [];
-        if (pacote.GetEntry("api.js") is { Length: > 0 and <= Maximo } arquivo)
-        {
-            var texto = Encoding.UTF8.GetString(await LerEntradaAsync(arquivo, Maximo, ct).ConfigureAwait(false));
-            int inicio = texto.IndexOf("function installInstitutionalSignatures(", StringComparison.Ordinal);
-            if (inicio >= 0)
-            {
-                // Somente as duas listas literais de dados, com limites e sintaxe JSON.
-                int lista = texto.IndexOf("const entries = [", inicio, StringComparison.Ordinal);
-                if (lista > inicio)
-                {
-                    int a = texto.IndexOf('[', lista), b = texto.IndexOf("];", a, StringComparison.Ordinal);
-                    if (b > a && b - a <= 16384)
-                        try
-                        {
-                            foreach (var linha in JsonSerializer.Deserialize<string[][]>(texto[a..(b + 1)]) ?? [])
-                                if (linha is [var nome, var cargo, var imagem] && Valido(nome) && Valido(cargo) && Valido(imagem))
-                                    dados.TryAdd(imagem, (nome, cargo));
-                        }
-                        catch (JsonException) { /* Nomes dos arquivos como alternativa. */ }
-                }
-                int footer = texto.IndexOf("return [name, role,", inicio, StringComparison.Ordinal);
-                if (footer > inicio)
-                {
-                    int a = footer + "return [name, role,".Length, b = texto.IndexOf("];", a, StringComparison.Ordinal);
-                    if (b > a && b - a <= 2048)
-                        try { rodape = [.. (JsonSerializer.Deserialize<string[]>("[" + texto[a..(b + 1)]) ?? []).Where(Valido)]; }
-                        catch (JsonException) { /* Pode não haver rodapé textual nesta versão. */ }
-                }
-            }
-        }
-
-        int total = 0;
-        foreach (var item in pacote.Entries.Where(e => e.FullName == "assinaturas/" + e.Name &&
-            e.Name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && e.Length is > 0 and <= Maximo).Take(64))
-        {
-            ct.ThrowIfCancellationRequested();
-            var nome = Path.GetFileNameWithoutExtension(item.Name).TrimStart('0','1','2','3','4','5','6','7','8','9','_').Replace('_',' ');
-            string cargo = "";
-            if (dados.TryGetValue(item.Name, out var registro)) (nome, cargo) = registro;
-            if (!Valido(nome)) continue;
-            var bytes = await LerEntradaAsync(item, Maximo, ct).ConfigureAwait(false);
-            if (!PngValido(bytes)) continue;
-            var detalhes = string.Join('\n', new[] { nome, cargo }.Concat(rodape).Where(Valido));
-            await GuardarAsync(cofre, nome, detalhes, bytes, ct, preservarExistentes).ConfigureAwait(false);
-            total++;
-        }
-        return total;
-
-        static bool Valido(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 256 && !s.Any(char.IsControl);
-    }
 
     internal static async Task<CartaoInstitucional> GuardarAsync(CofreCorreio cofre, string nome, string detalhes,
         byte[] png, CancellationToken ct, bool preservarExistentes = false)

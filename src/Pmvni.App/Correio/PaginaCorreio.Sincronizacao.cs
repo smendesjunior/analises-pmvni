@@ -118,9 +118,14 @@ public sealed partial class PaginaCorreio
             int fim = Math.Min(itens.Count, inicio + Buscador.PorPagina);
             for (int i = inicio; i < fim; i++) yield return itens[i];
         }
-        foreach (var c in Janela(Historico, cartoes)) yield return c.Mensagem;
-        foreach (var l in Janela(Lista, linhas)) yield return l.Mensagem;
-        // Inclui os ancestrais carregados para a herança, inclusive se o filtro os ocultar.
+        var historico = Janela(Historico, cartoes).ToArray();
+        var visiveis = Janela(Lista, linhas).ToArray();
+        foreach (var c in historico) yield return c.Mensagem;
+        foreach (var l in visiveis) yield return l.Mensagem;
+        // Uma marca herdada pode vir de outra pasta, fora da página dos resultados.
+        var conversas = visiveis.Select(l => l.Conversa);
+        if (conversa != null && historico.Length != 0) conversas = conversas.Prepend(conversa);
+        foreach (var m in AtualizacaoDaLista.OrigensDasMarcas(conversas)) yield return m;
         foreach (var m in resumos.Take(Buscador.PorPagina)) yield return m;
     }
 
@@ -129,7 +134,7 @@ public sealed partial class PaginaCorreio
         var ct = fonte.Token;
         try
         {
-            await Task.Delay(aguardar ? TimeSpan.FromSeconds(90) : TimeSpan.FromMilliseconds(350), ct);
+            await Task.Delay(aguardar ? TimeSpan.FromSeconds(20) : TimeSpan.FromMilliseconds(350), ct);
             if (revisaoEmTela != fonte || carregando || operacao != null) return;
             conferindo = true;
             var solicitadas = revisarContas.ToHashSet();

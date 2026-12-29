@@ -138,8 +138,7 @@ class Arvore:
                     exe = Path(p.exe())
                     nome = exe.name.lower()
                     tipo = ("editor" if p == self.raiz else
-                            "webview2" if nome == "msedgewebview2.exe" else
-                            "thunderbird" if nome == "thunderbird.exe" else "auxiliar")
+                            "webview2" if nome == "msedgewebview2.exe" else "auxiliar")
                     origem = {"pid": p.pid, "pai": p.ppid(), "inicio": chave[1],
                               "executavel": caminho_relativo(exe, self.pasta), "tipo": tipo}
                     self.conhecidos[chave] = p, origem
@@ -531,15 +530,12 @@ def executar(args):
         "sha256": hash_exe,
     }
     gravar_json(destino / "ambiente.json", dados_host)
-    lab = Laboratorio(10000, legado=args.versao == "antes", visual=args.matriz)
+    lab = Laboratorio(10000, visual=args.matriz)
     with iniciar(lab, dados) as config, contraste_temporario(args.alto_contraste):
         gravar_json(dados / "laboratorio.json", config)
         controle = Path(config["controle"])
         pedido = dados / "capturar.txt"
         teclas = dados / "teclar.txt"
-        if args.versao == "antes":
-            from adaptador import preparar_legado
-            preparar_legado(ambiente, config)
         resultado = dados / "autoteste.json"
         fim = time.monotonic() + (440 + 5 * args.diagnostico if args.rapido else 1800)
         sinal = raiz / "ativacao.txt"
@@ -637,7 +633,7 @@ def executar(args):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("versao", choices=("antes", "depois"))
+    cli.add_argument("versao", choices=("depois",))
     cli.add_argument("rodada", type=str)
     cli.add_argument("--serie", default="serie")
     cli.add_argument("--tema", choices=("claro", "escuro"), default="claro")

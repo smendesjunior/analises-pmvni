@@ -76,10 +76,12 @@ public sealed partial class PaginaCorreio
             var mais = new DropDownButton { Content = "Gerenciar", Flyout = acoes };
             painel.Conta(c, central.Ativa(c.Id), configurar, mais);
         }
-        var recuperar = Botao(Opcoes.ImportacaoCorreio == null ? "Revisar e importar perfil anterior" : "Ver relatório e recuperar itens locais",
-            Glifos.Importar, MigracaoAsync);
-        AutomationProperties.SetAutomationId(recuperar, "EmailMigracao");
-        painel.Migracao(recuperar);
+        if (Opcoes.ImportacaoCorreio != null)
+        {
+            var recuperar = Botao("Recuperar itens locais", Glifos.Importar, MigracaoAsync);
+            AutomationProperties.SetAutomationId(recuperar, "EmailMigracao");
+            painel.Migracao(recuperar);
+        }
         var avisar = new ToggleSwitch { Header = "Notificar novas mensagens", IsOn = Opcoes.Notificar };
         var previa = new CheckBox { Content = "Incluir remetente e assunto", IsChecked = Opcoes.MostrarPrevia, IsEnabled = avisar.IsOn };
         var semSom = new CheckBox { Content = "Receber sem som", IsChecked = Opcoes.Silenciosa, IsEnabled = avisar.IsOn };

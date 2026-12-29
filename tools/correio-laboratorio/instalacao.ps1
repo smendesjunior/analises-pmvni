@@ -1,4 +1,4 @@
-﻿# Autoteste isolado com dois executáveis oficiais, sem acesso à rede e a perfis do anfitrião.
+# Autoteste isolado com o executável candidato, sem acesso à rede e a perfis do anfitrião.
 $ErrorActionPreference = 'Stop'
 if ($env:USERNAME -ne 'WDAGUtilityAccount' -or $PSScriptRoot -ne 'C:\Lab' -or
     (Get-NetAdapter | Where-Object Status -EQ 'Up')) {
@@ -57,37 +57,6 @@ function Testar-ExecutavelEstacao([string]$versao, [string]$etapa, [string]$cena
     } finally { $processo.Dispose() }
 }
 
-function New-PerfilDeEnsaio {
-    $perfil = Join-Path $env:PMVNI_DADOS_DIR 'PMVNI\Correio\Perfil'
-    New-Item -ItemType Directory -Path $perfil -Force | Out-Null
-    $texto = @'
-user_pref("mail.accountmanager.accounts", "account1");
-user_pref("mail.account.account1.server", "server1");
-user_pref("mail.account.account1.identities", "id1");
-user_pref("mail.server.server1.type", "imap");
-user_pref("mail.server.server1.hostname", "imap.exemplo.invalid");
-user_pref("mail.server.server1.userName", "ana@exemplo.invalid");
-user_pref("mail.server.server1.port", 993);
-user_pref("mail.server.server1.socketType", 3);
-user_pref("mail.identity.id1.useremail", "ana@exemplo.invalid");
-user_pref("mail.identity.id1.fullName", "Ana");
-user_pref("mail.identity.id1.htmlSigText", "Equipe de ensaio");
-user_pref("mail.identity.id1.htmlSigFormat", false);
-user_pref("mail.identity.id1.smtpServer", "smtp1");
-user_pref("mail.smtp.defaultserver", "smtp1");
-user_pref("mail.smtpserver.smtp1.hostname", "smtp.exemplo.invalid");
-user_pref("mail.smtpserver.smtp1.username", "ana@exemplo.invalid");
-user_pref("mail.smtpserver.smtp1.try_ssl", 3);
-user_pref("mail.smtpserver.smtp1.port", 465);
-user_pref("mailnews.tags.dono.tag", "PROCESSOS EQUIPE A");
-user_pref("mailnews.tags.dono.color", "#123456");
-'@
-    $arquivo = Join-Path $perfil 'prefs.js'
-    if (Test-Path -LiteralPath $arquivo) { throw 'Já existe um perfil na estação de teste.' }
-    [IO.File]::WriteAllText($arquivo, $texto, $utf8)
-    return (Get-FileHash -LiteralPath $arquivo).Hash
-}
-
 try {
     if (Test-Path -LiteralPath $lab) { throw 'A estação precisa ser nova.' }
     $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -105,7 +74,7 @@ try {
     Copy-Item -LiteralPath $runtime.FullName -Destination $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER -Recurse
     $cenarios = 'abertura,correio-instalacao,comandos,imoveis,cad,pdf,pdfjs,despacho,atendimento-whatsapp,sites,correio,correio-integracao'
     foreach ($estado in 'presente','ausente') {
-        foreach ($tipo in 'limpa','atualizada') {
+        foreach ($tipo in 'limpa','reabertura') {
             $caso = "$tipo-$estado"
             $pasta = Join-Path $lab $caso
             $env:LOCALAPPDATA = Join-Path $pasta 'local'
@@ -127,25 +96,11 @@ try {
             $registro = @{kit_root=$env:PMVNI_KIT_RAIZ; processos_root=$processos; modo_kit='local'} | ConvertTo-Json
             [IO.File]::WriteAllText((Join-Path $cfg 'instalacao.json'), $registro, $utf8)
             [IO.File]::WriteAllText((Join-Path $env:PMVNI_DADOS_DIR 'estacao-sintetica'), $estado, $utf8)
-            if ($tipo -eq 'limpa') {
-                Testar-ExecutavelEstacao '9.0.0' 'primeira' $cenarios
-                if (Test-Path -LiteralPath "$env:PMVNI_DADOS_DIR\PMVNI\Correio\Perfil") { throw 'Criação indevida de perfil anterior.' }
-            } else {
-                Testar-ExecutavelEstacao '8.7.11' 'anterior' 'abertura'
-                $hashOriginal = New-PerfilDeEnsaio
-                $raiz = Join-Path $env:PMVNI_DADOS_DIR 'PMVNI\Correio'
-                Testar-ExecutavelEstacao '9.0.0' 'nova' "$cenarios,correio-transferencia"
-                $backup = [IO.File]::ReadAllText("$env:PMVNI_DADOS_DIR\migracao.txt")
-                if ($backup -notmatch '^Migracao-[0-9a-f]{32}$') { throw 'Nome de backup inesperado.' }
-                Testar-ExecutavelEstacao '8.7.11' 'retorno' 'abertura'
-                Testar-ExecutavelEstacao '9.0.0' 'reabertura' 'abertura,correio-instalacao,correio-reversao'
-                if ([IO.File]::ReadAllText("$env:PMVNI_DADOS_DIR\reversao.txt") -ne $backup -or
-                    (Get-FileHash -LiteralPath "$raiz\$backup\Perfil\prefs.js").Hash -ne $hashOriginal -or
-                    (Get-FileHash -LiteralPath "$raiz\Perfil\prefs.js").Hash -ne $hashOriginal) {
-                    throw 'O perfil ou a cópia de segurança mudou após a reversão.'
-                }
-                "$caso $hashOriginal" | Out-File -FilePath "$saida\perfis.txt" -Append -Encoding UTF8
-            }
+            $versao = (Get-Content -LiteralPath "$pacote\versao.txt" -Raw).Trim()
+            if ($versao -notmatch '^\d+\.\d+\.\d+$') { throw 'Versão inválida.' }
+            Testar-ExecutavelEstacao $versao 'primeira' $cenarios
+            if ($tipo -eq 'reabertura') { Testar-ExecutavelEstacao $versao 'segunda' 'abertura,correio-instalacao' }
+            if (Test-Path -LiteralPath "$env:PMVNI_DADOS_DIR\PMVNI\Correio\Perfil") { throw 'Criação indevida de perfil anterior.' }
         }
     }
     'OK' | Set-Content -LiteralPath "$saida\concluido.txt" -Encoding UTF8

@@ -17,9 +17,7 @@ public sealed class CopiaLocalTestes
     public async Task NaoTransfereEntreContasNemRepeteOperacaoConcorrenteOuConfirmadaAposReabertura()
     {
         using var perfil = new PerfilSintetico();
-        perfil.Preencher();
-        perfil.Gravar("Mail/Local Folders/Sent/cur/local", Mensagem("confirmada"));
-        var originais = perfil.Resumo(perfil.Perfil);
+        perfil.Gravar("enviada.eml", Mensagem("confirmada"), vincular: true);
         var migrador = perfil.Migrador;
         var remoto = new ServidorEmMemoria();
         var outra = new ServidorEmMemoria();
@@ -32,7 +30,7 @@ public sealed class CopiaLocalTestes
         var enviados = new PastaRemota("Sent", FuncaoPasta.Enviados);
         await using (var central = Abrir(perfil, Criar))
         {
-            var item = Assert.Single((await migrador.ImportarAsync(central, null, default)).Pendentes);
+            var item = Assert.Single((await perfil.RegistrarAsync(central)).Pendentes);
             var inativa = Assert.Single(central.Opcoes.Contas);
             Assert.False(item.Permite(inativa));
             var conta = inativa with { Ativa = true };
@@ -80,7 +78,6 @@ public sealed class CopiaLocalTestes
         await migrador.RestaurarAsync(reaberta, default);
         Assert.Single(remoto.Itens);
         Assert.Empty(outra.Itens);
-        Assert.Equal(originais, perfil.Resumo(perfil.Perfil));
     }
 
     [Theory]
@@ -93,7 +90,7 @@ public sealed class CopiaLocalTestes
         var migrador = perfil.Migrador;
         var remoto = new ServidorEmMemoria { PerderConfirmacao = true };
         await using var central = Abrir(perfil, _ => remoto);
-        var item = Assert.Single((await migrador.ImportarAsync(central, null, default)).Pendentes);
+        var item = Assert.Single((await perfil.RegistrarAsync(central)).Pendentes);
         var conta = remoto.Conta;
         await central.SalvarContaAsync(conta, new("teste", "teste"), default);
         var pasta = new PastaRemota("Sent", FuncaoPasta.Enviados);
@@ -123,7 +120,7 @@ public sealed class CopiaLocalTestes
         var remoto = lab.Sessao();
         await using var central = Abrir(perfil, _ => remoto);
         var migrador = perfil.Migrador;
-        var item = Assert.Single((await migrador.ImportarAsync(central, null, default)).Pendentes);
+        var item = Assert.Single((await perfil.RegistrarAsync(central)).Pendentes);
         var conta = remoto.Conta;
         await central.SalvarContaAsync(conta, new("teste", "teste"), default);
         await remoto.CriarPastaAsync(null, "Prioridade", default);

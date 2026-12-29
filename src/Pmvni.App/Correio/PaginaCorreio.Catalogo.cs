@@ -7,7 +7,7 @@ public sealed partial class PaginaCorreio
 {
     async Task AcompanharCatalogosAsync(CancellationToken ct)
     {
-        using var relogio = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(20));
         try
         {
             // O IDLE está associado à Entrada. As alterações de outro computador

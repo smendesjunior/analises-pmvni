@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.12
+
+- As etiquetas de responsáveis são sincronizadas ao conectar a conta, inclusive em um computador novo. A lista também confere as mensagens que dão origem às etiquetas herdadas de outras pastas.
+- O E-mail usa apenas o cliente nativo. O Editor deixou de procurar e copiar o perfil do cliente antigo na inicialização. As mensagens da caixa são consultadas no servidor, e os rascunhos e envios pendentes continuam protegidos neste computador.
+- Itens já registrados no cofre do Editor continuam disponíveis em Ajustes › E-mail › Recuperar itens locais.
+
 ## 9.3.11
 
 - Nos despachos, o cursor permanece visível ao digitar ou apagar na continuação de um parágrafo em outra página.

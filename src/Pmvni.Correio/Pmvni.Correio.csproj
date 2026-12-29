@@ -12,7 +12,6 @@
     <!-- O módulo OpenPGP usa o mesmo MimeKit.Core. BouncyCastle.Cryptography é transitivo. -->
     <PackageReference Include="MimeKit.Cryptography" Version="5.2.0" />
     <PackageReference Include="AngleSharp" Version="1.11.4" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.16" />
     <!-- Expansão de séries iCalendar somente ao abrir a agenda. Ical.Net é MIT. -->
     <PackageReference Include="Ical.Net" Version="5.2.4" />

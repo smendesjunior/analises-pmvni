@@ -166,7 +166,10 @@ public sealed partial class CentralCorreio : IAsyncDisposable
             if (mudouFiltro) nova = AtualizarFiltros(preferencias, nova);
             await Cofre.GravarAsync(Configuracao, nova, ct).ConfigureAwait(false);
             var reverPrazos = preferencias.Conversas != nova.Conversas || preferencias.Contas != nova.Contas;
+            var publicar = preferencias.EdicoesEtiquetas != nova.EdicoesEtiquetas;
             preferencias = nova;
+            if (publicar)
+                foreach (var id in nova.EdicoesEtiquetas.Select(e => e.ContaId).Distinct()) SolicitarCatalogo(id);
             if (reverPrazos) reagendar.Writer.TryWrite(true);
         }
         finally { gravacao.Release(); }

@@ -66,7 +66,7 @@ public sealed partial class PaginaCorreio
     bool HabilitadoPara(string id, Resumo[]? selecao)
     {
         if (!Ativa) return false;
-        if (id is ComandosApp.CorreioEmail or ComandosApp.CorreioAjustes or "correio.contas" or "correio.adicionarConta" or "correio.migracao") return true;
+        if (id is ComandosApp.CorreioEmail or ComandosApp.CorreioAjustes or "correio.contas" or "correio.adicionarConta") return true;
         if (id is ComandosApp.CorreioPessoas or ComandosApp.CorreioCalendario or ComandosApp.CorreioTarefas or ComandosApp.CorreioConversa)
             return ContaAtual != null;
         if (operacao != null) return false;
@@ -159,7 +159,6 @@ public sealed partial class PaginaCorreio
                 case "correio.novapasta": await PastaRemotaAsync(ContaDaAba, null, true); break;
                 case "correio.regras": await RegrasAsync(ContaDaAba); break;
                 case "correio.pendencias": await PendenciasAsync(ContaDaAba); break;
-                case "correio.migracao": await MigracaoAsync(); break;
                 case "correio.pesquisaAvancada": await BuscaAvancadaAsync(); break;
                 case "correio.filtros":
                     if (PainelLista.Visibility == Visibility.Visible) MostrarFiltros();

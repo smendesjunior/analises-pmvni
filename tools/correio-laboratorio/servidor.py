@@ -105,7 +105,7 @@ def processar_controle(lab, controle, estatisticas):
 
 
 class Laboratorio:
-    def __init__(self, tamanho, minimo=False, gmail=False, legado=False, incremental=False, visual=False, espacos=False,
+    def __init__(self, tamanho, minimo=False, gmail=False, incremental=False, visual=False, espacos=False,
                  previas=False):
         self.contas = {c: acervo(c, min(tamanho, 160) if i else tamanho, grande=(i == 0), visual=visual)
                        for i, c in enumerate(CONTAS)}
@@ -125,7 +125,7 @@ class Laboratorio:
                 for i, nome in enumerate(("Equipes.Projetos", "Equipes.Sent", "Equipes.Drafts", "Equipes.Trash",
                                           "Coletivos.Decisoes", "Coletivos.Sent", "Coletivos.Drafts", "Coletivos.Trash")):
                     pastas[nome] = Pasta(810 + i)
-        self.minimo, self.gmail, self.legado = minimo, gmail, legado
+        self.minimo, self.gmail = minimo, gmail
         self.incremental = incremental
         self.estatisticas = collections.Counter()
         self.lock = threading.RLock()
@@ -247,8 +247,8 @@ class Laboratorio:
 class Servidor(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
-    def __init__(self, classe, lab, contexto, preauth=None):
-        self.lab, self.contexto, self.preauth = lab, contexto, preauth
+    def __init__(self, classe, lab, contexto):
+        self.lab, self.contexto = lab, contexto
         super().__init__((HOST, 0), classe)
 
     def finish_request(self, request, client_address):
@@ -378,7 +378,7 @@ class Imap(Sessao):
 
     def handle(self):
         self.lab = self.server.lab
-        self.conta = self.server.preauth
+        self.conta = None
         self.pasta, self.contagem = None, 0
         self.leitura = True
         self.qresync = False
@@ -393,7 +393,7 @@ class Imap(Sessao):
                 self.caps += " PREVIEW"
             if self.lab.incremental:
                 self.caps += f" ENABLE CONDSTORE QRESYNC ESEARCH APPENDLIMIT={MAXIMO}"
-        self.enviar(f"* {'PREAUTH' if self.conta else 'OK'} [CAPABILITY {self.caps}] laboratorio")
+        self.enviar(f"* OK [CAPABILITY {self.caps}] laboratorio")
         while True:
             literal = None
             bruto = self.linha()
@@ -852,8 +852,8 @@ def iniciar(lab, diretorio):
     contexto, hash256, publico = tls(diretorio)
     servidores = []
 
-    def abrir(classe, conta=None):
-        servidor = Servidor(classe, lab, contexto, conta)
+    def abrir(classe):
+        servidor = Servidor(classe, lab, contexto)
         servidores.append(servidor)
         threading.Thread(target=servidor.serve_forever, args=(.1,), daemon=True).start()
         return servidor.server_address[1]
@@ -863,7 +863,6 @@ def iniciar(lab, diretorio):
                "sha256": hash256, "contas": list(CONTAS), "senha": SENHA,
                "controle": str(diretorio / "controle.json"), "certificado": publico,
                "estatisticas": str(diretorio / "estatisticas.json"),
-               "legado": [abrir(Imap, conta) for conta in CONTAS] if lab.legado else [],
                "minimo": lab.minimo, "gmail": lab.gmail, "incremental": lab.incremental}
     finally:
         for servidor in servidores:
@@ -877,7 +876,6 @@ def executar():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arquivo", type=Path, required=True, help="novo arquivo JSON com parâmetros da sessão")
     p.add_argument("--mensagens", type=int, default=10000, help="mensagens na INBOX principal (64 a 100000)")
-    p.add_argument("--legado", action="store_true", help="portas PREAUTH por conta para a linha de base")
     p.add_argument("--visual", action="store_true", help="seis anexos no parecer e padrão PNG para o visor")
     p.add_argument("--duracao", type=int, default=3600, help="tempo máximo em segundos")
     modos = p.add_mutually_exclusive_group()
@@ -896,7 +894,7 @@ def executar():
     saida = args.arquivo.absolute()
     saida.parent.mkdir(parents=True, exist_ok=True)
     diretorio = Path(tempfile.mkdtemp(prefix="pmvni-lab-", dir=saida.parent))
-    lab = Laboratorio(args.mensagens, args.minimo, args.gmail, args.legado, args.incremental, args.visual,
+    lab = Laboratorio(args.mensagens, args.minimo, args.gmail, args.incremental, args.visual,
                       args.espacos, args.previas)
     with iniciar(lab, diretorio) as config:
         controle = Path(config["controle"])

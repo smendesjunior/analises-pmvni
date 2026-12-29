@@ -109,12 +109,8 @@ def medir(raiz):
                              "cpu": sum(p["deltaCpu"] for p in processos), "servidor": m.get("servidor")})
     exigir(descartadas < max(3, .02 * len(amostras)), "Muitas lacunas na amostragem.")
     exigir(any(p["tipo"] == "webview2" for p in pids.values()), "WebView2 ausente na medição.")
-    legado = ambiente["versao"] == "antes"
-    exigir(any(p["tipo"] == "thunderbird" for p in pids.values()) == legado, "Árvore de correio divergente.")
-    if legado:
-        exigir(any(p["pid"] == valores["thunderbird"] and p["tipo"] == "thunderbird"
-                   for p in pids.values()), "O PID registrado pelo Editor não foi medido.")
-    else:
+    # Registros históricos podem não conter os eventos da interface atual.
+    if ambiente["versao"] == "depois":
         exigir(valores["historico"] == 110 and valores["resposta-rapida"], "Falha no histórico ou na resposta rápida.")
         exigir(valores["pdf-desenhado"], "A página do PDF não foi desenhada.")
         exigir(valores["chegada"] == {"tokenResolvido": True, "previa": False} and
@@ -130,7 +126,7 @@ def medir(raiz):
     servidor_por_etapa = {}
     for nome in ("iniciar", "abrir-caixa", "abrir-conversa", "abrir-compositor", "ciclos", "fim"):
         servidor_por_etapa[nome] = next(s["servidor"] for s in reversed(amostras) if s["utc"] < marcas[nome])
-    if not legado:
+    if ambiente["versao"] == "depois":
         exigir(servidor_por_etapa["iniciar"] == {}, "Houve sincronização durante a referência.")
         exigir(servidor_por_etapa["abrir-conversa"].get("corpos", 0) < 10000,
                "A lista trouxe a caixa inteira antes da leitura.")
@@ -150,10 +146,6 @@ def medir(raiz):
         estavel = intervalo(fim - segundos * 1000, fim)
         exigir(len(estavel) >= segundos * 2, f"Poucas amostras em {nome}.")
         exigir(max(s["duracao"] for s in estavel) <= 2, f"Lacuna prolongada em {nome}.")
-        if nome == "sem":
-            exigir(not any(m["grupos"]["thunderbird"] for m in fase), "Correio ativo na referência.")
-        if nome == "fundo" and legado:
-            exigir(all(s["grupos"]["thunderbird"] > 0 for s in estavel), "Legado interrompido.")
         ram = statistics.median(s["residente"] for s in estavel)
         cpu = sum(s["cpu"] for s in estavel) / sum(s["duracao"] for s in estavel)
         cenarios[nome] = {
@@ -166,7 +158,7 @@ def medir(raiz):
             "picoProcessos": max(s["processos"] for s in fase),
             "adicionalMiB": round(ram - cenarios["sem"]["residenteMiB"], 3) if nome != "sem" else 0,
             "origensMiB": {grupo: round(statistics.median(s["grupos"][grupo] for s in estavel), 3)
-                           for grupo in ("editor", "webview2", "thunderbird", "auxiliar")},
+                           for grupo in ("editor", "webview2", "auxiliar")},
             "amostras": len(estavel),
         }
     def ponto(t):
@@ -260,7 +252,6 @@ def retencao(raiz):
             dado = json.loads(linha)
             if dado["incompletos"] or not dado["processos"]:
                 continue
-            exigir(not any(p["tipo"] == "thunderbird" for p in dado["processos"]), "Legado iniciado.")
             principal = [p for p in dado["processos"] if p["tipo"] == "editor"]
             exigir(len(principal) == 1, "Processo do Editor ausente ou repetido.")
             amostras.append((dado["utc"], {

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>A migração de perfil e pastas é exercitada em Pmvni.Correio.Testes. Estes testes
+/// <summary>A recuperação de itens locais é exercitada em Pmvni.Correio.Testes. Estes testes
 /// impedem o retorno do instalador ou da ponte antiga no caminho de inicialização e recuperação.</summary>
 public sealed class InstalacaoCorreioTestes
 {
@@ -18,7 +18,8 @@ public sealed class InstalacaoCorreioTestes
     {
         var fonte = File.ReadAllText(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", relativo));
         foreach (var proibido in new[] { "InstalacaoCorreio", "AplicarPacoteDoCorreioAsync", "CorreioSha256",
-            "pmvni-ui-action.json", "pmvni-ui-status.json", "CorreioWin.", "thunderbird.exe" })
+            "pmvni-ui-action.json", "pmvni-ui-status.json", "CorreioWin.", "thunderbird", "PrepararPerfilAnteriorAsync",
+            "TentarArquivarAnterior", "sessaoDoPerfil", "correio-transferencia" })
             Assert.DoesNotContain(proibido, fonte, StringComparison.OrdinalIgnoreCase);
     }
 
