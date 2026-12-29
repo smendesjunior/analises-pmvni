@@ -10,6 +10,8 @@ import base64
 import collections
 import contextlib
 import datetime as dt
+import email.policy
+from email.parser import BytesParser
 import errno
 import ipaddress
 import json
@@ -29,7 +31,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from mensagens import CONTAS, ESPECIAIS, SENHA, MOMENTO, Pasta, acervo, carta, analisar
+from mensagens import CONTAS, ESPECIAIS, SENHA, MOMENTO, Pasta, acervo, carta, analisar, padrao_png, pdf
 from protocolo import aspas, fetch, pesquisar, selecionados, tokens
 
 HOST = "127.0.0.1"
@@ -110,6 +112,7 @@ class Laboratorio:
         self.visual = visual
         self.espacos = espacos
         self.previas = previas
+        self.previas_pesquisa = {}
         self.delimitador = "." if espacos else "/"
         self.prefixo = "INBOX." if espacos else ""
         if espacos:
@@ -141,7 +144,31 @@ class Laboratorio:
         self.medir_busca = False
         self.busca_livre = threading.Event()
         self.busca_livre.set()
+        self.texto_livre = threading.Event()
+        self.texto_livre.set()
         self.offline = 0
+
+    def conversa_pesquisa(self, conta):
+        # A prévia inclui a citação longa. Ao carregar o corpo, o texto curto
+        # deixa a largura de cada balão por conta dos três anexos.
+        self.previas = True
+        imagem = padrao_png()
+        for enviada in (True, False):
+            data = MOMENTO + dt.timedelta(days=1 if enviada else 2)
+            titulo = "Processo 99001/2026 - Parecer Romério"
+            texto = ("Bom dia! Seguem os ajustes solicitados.\nAtenciosamente,\n\n"
+                     "Em qui., 3 de dez. de 2026, Equipe escreveu:\n> " + "Projeto em análise. " * 25)
+            dados = carta(conta, "projeto" if enviada else "revisao", titulo if enviada else "Re: " + titulo,
+                          texto, quando=data, resposta="" if enviada else "projeto", enviada=enviada,
+                          nome="Ana Ribeiro" if enviada else "Romério Lima", anexo="imagem", miniatura=imagem)
+            msg = BytesParser(policy=email.policy.SMTP).parsebytes(dados)
+            for nome, kb in (("parecer.pdf", 331), ("relatorio.pdf", 562)):
+                # Um comentário antes do trailer mantém as referências do PDF válidas.
+                arquivo = pdf().replace(b"trailer", b"%" + b" " * (kb * 1024) + b"\ntrailer")
+                msg.add_attachment(arquivo, maintype="application", subtype="pdf", filename=nome)
+            item = self.contas[conta]["Sent" if enviada else "INBOX"].receber(
+                msg.as_bytes(), data=data, labels=["equipeA"])
+            self.previas_pesquisa[id(item)] = texto[:180].encode("utf-8")
 
     def controlar(self, ordem):
         acao = ordem["acao"]
@@ -197,8 +224,15 @@ class Laboratorio:
                 self.busca_livre.clear()
             elif acao == "retomar-busca":
                 self.busca_livre.set()
+            elif acao == "conversa-pesquisa":
+                self.conversa_pesquisa(conta)
+            elif acao == "pausar-texto":
+                self.texto_livre.clear()
+            elif acao == "retomar-texto":
+                self.texto_livre.set()
             elif acao == "parar":
                 self.busca_livre.set()
+                self.texto_livre.set()
                 self.parar.set()
             else:
                 raise ValueError("acao desconhecida")
@@ -332,10 +366,13 @@ class Imap(Sessao):
         # RFC 8970. O servidor pode não dispor da prévia de certas mensagens.
         # Uma resposta curta com UTF-8 testa o literal sem buscar partes MIME.
         self.lab.estatisticas["preview"] += 1
-        if item.uid % 7 == 0:
+        if id(item) in self.lab.previas_pesquisa:
+            texto = self.lab.previas_pesquisa[id(item)]
+        elif item.uid % 7 == 0:
             self.lab.estatisticas["previewNulos"] += 1
             return b"PREVIEW NIL"
-        texto = f"Prévia do laboratório · UID {item.uid}".encode("utf-8")
+        else:
+            texto = f"Prévia do laboratório · UID {item.uid}".encode("utf-8")
         self.lab.estatisticas["previewBytes"] += len(texto)
         return b"PREVIEW {" + str(len(texto)).encode("ascii") + b"}\r\n" + texto
 
@@ -406,10 +443,25 @@ class Imap(Sessao):
                     self.conta = self.autenticar(args, "+ ")
                     resultado = self.logado()
                 else:
-                    # Simula um SEARCH preso sem impedir outras conexões de ler a caixa.
-                    if op == "SEARCH" and not self.lab.busca_livre.wait(30):
-                        self.enviar(tag + " NO Tempo de teste esgotado")
-                        continue
+                    # Na conversa com prévias, só prenda a conferência por
+                    # referências. O monitor de não lidas usa SEARCH COUNT
+                    # na conexão dos anexos e precisa continuar respondendo.
+                    if op == "SEARCH" and not self.lab.busca_livre.is_set() and (
+                            not self.lab.previas_pesquisa or "HEADER" in args):
+                        if self.lab.previas_pesquisa:
+                            self.lab.estatisticas["historicoRetido"] += 1
+                        if not self.lab.busca_livre.wait(30):
+                            self.enviar(tag + " NO Tempo de teste esgotado")
+                            continue
+                    if op == "SEARCH" and "TEXT" in args and not self.lab.texto_livre.is_set():
+                        self.lab.estatisticas["textoRetido"] += 1
+                        if not self.lab.texto_livre.wait(30):
+                            self.enviar(tag + " NO Tempo de teste esgotado")
+                            continue
+                    if op == "FETCH" and self.lab.previas_pesquisa and any(
+                            k.startswith(("BODY.PEEK[1]", "BODY[1]")) for k in args):
+                        # Dê tempo para o primeiro layout da prévia antes do corpo.
+                        time.sleep(.25)
                     with self.lab.lock:
                         resultado = self.comando(op, args, literal, uid)
                 self.enviar(f"{tag} {resultado}")

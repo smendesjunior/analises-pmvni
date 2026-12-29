@@ -18,6 +18,8 @@ GRUPOS = {
     "fluxo": (88, ["correio,correio-fluxo", "correio-reinicio"]),
     "interacoes": (10000, ["correio-interacoes", "correio-interacoes-reinicio"]),
     "historico": (10000, ["correio-historico"]),
+    "pesquisa": (88, ["correio-pesquisa-em-curso"]),
+    "assinatura-lida": (88, ["correio-assinatura-lida"]),
     "unificada": (10000, ["correio-unificada"]),
     "seletor": (10000, ["correio-seletor"]),
     "retomada": (88, ["correio-retomada"]),
@@ -88,6 +90,13 @@ def executar_grupo(exe, build, raiz, grupo, janela):
             "--arquivo", str(config), "--mensagens", str(tamanho), "--duracao", "960", "--incremental"]
     if grupo in ("visual", "documentos"):
         args.append("--visual")
+    if grupo == "pesquisa":
+        args.append("--previas")
+        if larguras := os.environ.get("PMVNI_LARGURAS_PESQUISA"):
+            campos = larguras.split(",")
+            if len(campos) > 24 or any(not v.isdecimal() or not 600 <= int(v) <= 7680 for v in campos):
+                raise ValueError("Indique até 24 larguras de janela em pixels, separadas por vírgula.")
+            ambiente["PMVNI_LARGURAS_PESQUISA"] = larguras
     controle = None
     resultados = []
     servidor = subprocess.Popen(args, env=ambiente, cwd=pasta, startupinfo=janela, stdout=subprocess.DEVNULL)

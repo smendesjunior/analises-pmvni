@@ -62,6 +62,8 @@ public sealed partial class MainWindow
                     case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
                     case "correio-visual": await ConferirVisualCorreioAsync(); break;
                     case "correio-historico": await ConferirHistoricoCorreioAsync(); break;
+                    case "correio-assinatura-lida": await ConferirAssinaturaLidaAsync(); break;
+                    case "correio-pesquisa-em-curso": await ConferirPesquisaEmCursoAsync(); break;
                     case "correio-unificada": await ConferirEntradaUnificadaAsync(); break;
                     case "correio-retomada": await ConferirRetomadaCorreioAsync(); break;
                     case "correio-pendencias": await ConferirPendenciaCorreioAsync(false); break;

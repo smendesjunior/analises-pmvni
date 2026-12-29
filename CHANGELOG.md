@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.7
+
+- O Correio corrige o travamento que ocorria ao abrir uma conversa com anexos quando uma prévia longa dava lugar à mensagem completa.
+- Ao abrir o e-mail, a saudação e a assinatura ficam visíveis por inteiro. Quando o cartão de assinatura original está incorporado e corresponde à descrição, o Editor exibe a imagem no lugar dessa descrição.
+- O histórico citado passa a incluir o cabeçalho “Em … escreveu” mesmo quando a data e o endereço ocupam linhas diferentes.
+
 ## 9.3.6
 
 - Com o atendimento do WhatsApp ativo, cada mensagem de texto leva a assinatura do atendente, inclusive mensagens consecutivas e atalhos. Uma linha em branco separa o texto da assinatura.

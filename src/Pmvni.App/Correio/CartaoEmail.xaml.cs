@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using Pmvni.Correio;
+using Pmvni.Correio.Composicao;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Pmvni.App;
 
@@ -16,6 +18,7 @@ public sealed partial class CartaoEmail : UserControl
     CancellationTokenSource? obtendo;
     // O cartão já tem os trechos exibidos. Não retenha também o HTML e os cabeçalhos.
     bool corpoCarregado;
+    internal bool LeituraConcluida => corpoCarregado && obtendo == null;
     Cartao? desenhado;
     internal CartaoVisual Visual { get; }
     Resumo Mensagem => Visual.Mensagem;
@@ -245,6 +248,40 @@ public sealed partial class CartaoEmail : UserControl
         Anexos.Visibility = Visibility.Visible;
     }
 
+    async Task MostrarAssinaturaAsync(string html, PartesDoTexto partes, CancellationToken ct)
+    {
+        // Não reconstrua um cartão antigo com os dados atuais do atendente.
+        // Só substitua a descrição quando o PNG original já estiver disponível.
+        if (pagina == null) return;
+        try
+        {
+            var anexos = Mensagem.Anexos;
+            var arquivo = await Task.Run(() => partes.ImagemDaAssinatura(html, anexos), ct);
+            if (arquivo == null || ct.IsCancellationRequested || pagina == null || !Visual.Expandido) return;
+            var origem = await pagina.MiniaturaAsync(Mensagem, arquivo, ct, assinatura: true);
+            if (ct.IsCancellationRequested || pagina == null || !Visual.Expandido ||
+                origem is not WriteableBitmap { PixelWidth: > 0, PixelHeight: > 0 } bitmap) return;
+            var (largura, altura) = CartaoInstitucional.Medida(bitmap.PixelWidth, bitmap.PixelHeight);
+            var imagem = new Image
+            {
+                Source = bitmap, MaxWidth = largura, MaxHeight = altura,
+                HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform
+            };
+            var linha = partes.Assinatura.IndexOf('\n');
+            AutomationProperties.SetAutomationId(imagem, "EmailAssinaturaImagem");
+            AutomationProperties.SetName(imagem, partes.Assinatura[(linha + 1)..].Trim());
+            Complementos.Children.Insert(0, imagem);
+            string saudacao = partes.Assinatura[..linha].TrimEnd();
+            ExibirTexto(partes.Principal.Length == 0 ? saudacao : partes.Principal + "\n\n" + saudacao);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            // Falha da imagem opcional não pode ocultar o corpo ou a assinatura textual.
+            RegistroErros.Aviso("correio.assinatura.leitura");
+        }
+    }
+
     async void Carregar()
     {
         if (pagina == null || vida.IsCancellationRequested) return;
@@ -281,9 +318,11 @@ public sealed partial class CartaoEmail : UserControl
                 expansor.Collapsed += (_, _) => expansor.Content = null;
                 Complementos.Children.Add(expansor);
             }
-            if (partes.Assinatura.Length > 0 && partes.Assinatura.Length < 115 && partes.Assinatura.Count(x => x == '\n') < 3)
-                principal = principal.Length == 0 ? partes.Assinatura : principal + "\n\n" + partes.Assinatura;
-            else Revelar("Assinatura", partes.Assinatura);
+            // A assinatura pertence ao texto atual. Apenas o histórico vai
+            // para o expansor. A alternativa textual já pode ser lida offline.
+            var assinatura = partes.Assinatura.TrimEnd();
+            if (assinatura.Length > 0)
+                principal = principal.Length == 0 ? assinatura : principal + "\n\n" + assinatura;
             Revelar("Mensagens citadas", partes.Citacao);
             if (recebido.Html is { Length: > 0 })
                 Complementos.Children.Add(pagina.Botao("Ver versão formatada", Glifos.Visualizar, () => pagina.ExibirHtmlAsync(Mensagem), true));
@@ -297,6 +336,8 @@ public sealed partial class CartaoEmail : UserControl
             if (Complementos.Children.Count != 0)
                 Movimento.Revelar(Complementos);
             corpoCarregado = true;
+            if (assinatura.Length > 0 && recebido.Html is { Length: > 0 } html)
+                await MostrarAssinaturaAsync(html, partes, ct);
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)

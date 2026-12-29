@@ -17,12 +17,15 @@ public sealed partial class PaginaCorreio
     static readonly SemaphoreSlim filaMiniaturas = new(1, 1);
     readonly Dictionary<(Chave, string), ImageSource> cacheMiniaturas = [];
 
-    internal async Task<ImageSource?> MiniaturaAsync(Resumo mensagem, AnexoRemoto anexo, CancellationToken ct)
+    internal async Task<ImageSource?> MiniaturaAsync(Resumo mensagem, AnexoRemoto anexo, CancellationToken ct,
+        bool assinatura = false)
     {
         if (!Ativa || ct.IsCancellationRequested || anexo.Bytes is not (> 0 and <= ICorreioRemoto.LimiteMiniatura) ||
             string.IsNullOrEmpty(anexo.Parte) || (!Imagem(anexo) && !Pdf(anexo))) return null;
         var id = (mensagem.Chave, anexo.Parte);
-        if (cacheMiniaturas.TryGetValue(id, out var pronta)) return pronta;
+        // A assinatura precisa de mais pixels do que a miniatura de anexo.
+        // O cartão visível mantém essa imagem só até sair da área de leitura.
+        if (!assinatura && cacheMiniaturas.TryGetValue(id, out var pronta)) return pronta;
 
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct, vida.Token);
         limite.CancelAfter(TimeSpan.FromSeconds(12));
@@ -31,15 +34,16 @@ public sealed partial class PaginaCorreio
         await filaMiniaturas.WaitAsync(token);
         try
         {
-            if (cacheMiniaturas.TryGetValue(id, out pronta)) return pronta;
+            if (!assinatura && cacheMiniaturas.TryGetValue(id, out pronta)) return pronta;
             // O decodificador recebe um único fluxo nativo. A leitura IMAP já limita a parte
             // a 1,5 MiB e o semáforo permite apenas uma miniatura de cada vez.
             using var dados = new InMemoryRandomAccessStream();
             await using var tmp = dados.AsStream(0);
             if (!await Sessao(mensagem.Chave).ObterParaMiniaturaAsync(mensagem.Chave, anexo.Parte, tmp, token) ||
                 tmp.Length is < 12 or > ICorreioRemoto.LimiteMiniatura) return null;
-            var fonte = await DecodificarMiniaturaAsync(dados, tmp, Pdf(anexo), Imagem(anexo), token);
-            if (fonte == null) return null;
+            var fonte = await DecodificarMiniaturaAsync(dados, tmp, Pdf(anexo), Imagem(anexo), token,
+                assinatura ? 6 * CartaoInstitucional.AlturaCartao : LadoMiniatura);
+            if (assinatura || fonte == null) return fonte;
             if (cacheMiniaturas.Count >= 32) cacheMiniaturas.Remove(cacheMiniaturas.Keys.First());
             cacheMiniaturas[id] = fonte;
             return fonte;
@@ -76,7 +80,7 @@ public sealed partial class PaginaCorreio
     }
 
     static async Task<ImageSource?> DecodificarMiniaturaAsync(IRandomAccessStream dados, Stream tmp,
-        bool pdf, bool imagem, CancellationToken ct)
+        bool pdf, bool imagem, CancellationToken ct, int lado = LadoMiniatura)
     {
         if (tmp.Length is < 12 or > ICorreioRemoto.LimiteMiniatura) return null;
         var assinatura = new byte[12];
@@ -85,7 +89,7 @@ public sealed partial class PaginaCorreio
         dados.Seek(0);
         using var bitmap = pdf && assinatura.AsSpan().StartsWith("%PDF-"u8)
             ? await Task.Run(() => MiniaturaPdfAsync(dados, ct), ct)
-            : imagem && AssinaturaImagem(assinatura) ? await ReduzirAsync(dados, ct) : null;
+            : imagem && AssinaturaImagem(assinatura) ? await ReduzirAsync(dados, lado, ct) : null;
         if (bitmap == null) return null;
         ct.ThrowIfCancellationRequested();
         var fonte = CopiarPixels(bitmap);
@@ -122,12 +126,12 @@ public sealed partial class PaginaCorreio
             (int)Math.Clamp(tamanho.Height * escala, 1, LadoMiniatura));
     }
 
-    static async Task<SoftwareBitmap?> ReduzirAsync(IRandomAccessStream dados, CancellationToken ct)
+    static async Task<SoftwareBitmap?> ReduzirAsync(IRandomAccessStream dados, int lado, CancellationToken ct)
     {
         var decoder = await BitmapDecoder.CreateAsync(dados).AsTask(ct);
         uint w = decoder.PixelWidth, h = decoder.PixelHeight;
         if (w is 0 or > 12000 || h is 0 or > 12000 || (long)w * h > 12000000) return null;
-        double escala = Math.Min(1, (double)LadoMiniatura / Math.Max(w, h));
+        double escala = Math.Min(1, (double)lado / Math.Max(w, h));
         var fator = new BitmapTransform { ScaledWidth = (uint)Math.Max(1, w * escala), ScaledHeight = (uint)Math.Max(1, h * escala) };
         return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
             fator, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(ct);

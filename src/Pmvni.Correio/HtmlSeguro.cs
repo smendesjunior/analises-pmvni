@@ -126,8 +126,13 @@ public sealed partial record PartesDoTexto(string Principal, string Assinatura, 
     {
         var texto = original.ReplaceLineEndings("\n");
         var c = InicioCitacao().Match(texto);
-        string citacao = c.Success ? texto[c.Index..] : "";
-        var atual = texto[..(texto.Length - citacao.Length)];
+        int inicio = c.Success ? c.Index : texto.Length;
+        // O Gmail pode quebrar entre data, endereço e "escreveu:" no
+        // text/plain. Preserve a quebra original dentro do trecho recolhido.
+        var quebrada = CitacaoEmVariasLinhas().Match(texto, 0, inicio);
+        if (quebrada.Success) inicio = quebrada.Index;
+        string citacao = texto[inicio..];
+        var atual = texto[..inicio];
         var a = InicioAssinatura().Match(atual);
         return a.Success ? new(atual[..a.Index].TrimEnd(), atual[a.Index..], citacao) :
             new(atual.TrimEnd(), "", citacao);
@@ -135,6 +140,40 @@ public sealed partial record PartesDoTexto(string Principal, string Assinatura, 
 
     [GeneratedRegex(@"^(?:>.*|Em .{1,500} escreveu:|On .{1,500} wrote:|-{2,} *(?:Mensagem original|Original Message|Forwarded message) *-{2,})", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex InicioCitacao();
+
+    [GeneratedRegex(@"^(?=[^\n]{0,120}\d)(?:Em [^\n]{1,500}\n(?:[^\n]{1,256}\n){0,2}(?:[^\n]{1,256}[ \t])?escreveu:|On [^\n]{1,500}\n(?:[^\n]{1,256}\n){0,2}(?:[^\n]{1,256}[ \t])?wrote:)", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CitacaoEmVariasLinhas();
+
+    // O texto alternativo só cede lugar ao PNG da própria assinatura.
+    // O HTML não é exibido nem pode iniciar requisições externas.
+    internal AnexoRemoto? ImagemDaAssinatura(string? html, AnexoRemoto[] anexos)
+    {
+        if (string.IsNullOrWhiteSpace(html) || !Assinatura.StartsWith("Atenciosamente", StringComparison.OrdinalIgnoreCase) ||
+            !anexos.Any(a => a.Cid != null && a.Tipo == "image/png" && a.Bytes is > 0 and <= ICorreioRemoto.LimiteMiniatura))
+            return null;
+        int linha = Assinatura.IndexOf('\n');
+        if (linha < 0) return null;
+        var descricao = Assinatura[(linha + 1)..].Trim();
+        using var doc = new HtmlParser().ParseDocument(html);
+        foreach (var imagem in doc.QuerySelectorAll("img[src]"))
+        {
+            if (imagem.Closest("blockquote,.gmail_quote,.gmail_quote_container,[type=cite]") != null ||
+                imagem.GetAttribute("src") is not { } src || !src.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) ||
+                src.Length <= 4 || imagem.GetAttribute("alt")?.Trim() is not { Length: > 0 } alt ||
+                !Equivalente(descricao, alt)) continue;
+            var relacionadas = anexos.Where(a => a.Cid == src[4..]).Take(2).ToArray();
+            if (relacionadas is [{ Tipo: "image/png", Bytes: > 0 and <= ICorreioRemoto.LimiteMiniatura } arquivo])
+                return arquivo;
+        }
+        return null;
+
+        // No cartão institucional o atributo alt usa pontos medianos no
+        // lugar das quebras do texto alternativo MIME.
+        static bool Equivalente(string descricao, string alt) =>
+            descricao.Split(['\r', '\n', ' ', '\t', '·', '\u00A0'], StringSplitOptions.RemoveEmptyEntries)
+                .SequenceEqual(alt.Split(['\r', '\n', ' ', '\t', '·', '\u00A0'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [GeneratedRegex(@"^(?:-- ?$|Atenciosamente[,!.]? *$|Cordialmente[,!.]? *$|Enviado do meu )", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex InicioAssinatura();
 }

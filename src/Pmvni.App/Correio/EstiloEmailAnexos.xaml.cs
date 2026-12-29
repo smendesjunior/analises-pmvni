@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
+using Windows.Foundation;
 using Windows.System;
 
 namespace Pmvni.App;
@@ -20,6 +21,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
     XamlRoot? raiz;
     double escala = 1;
     double passo = 180;
+    double larguraComRotulo = 164;
 
     internal EstiloEmailAnexos(PaginaCorreio pagina, Resumo mensagem, CancellationToken vida)
     {
@@ -44,12 +46,9 @@ public sealed partial class EstiloEmailAnexos : UserControl
         Arquivos.PreviewKeyDown += Teclado;
         Arquivos.Loaded += Carregar;
         Arquivos.Unloaded += Descarregar;
-        Salvar.SizeChanged += Redimensionar;
-        SizeChanged += Redimensionar;
     }
 
     void Mover(object sender, RoutedEventArgs e) => Avancar(ReferenceEquals(sender, Anterior) ? -1 : 1);
-    void Redimensionar(object sender, SizeChangedEventArgs e) => Dimensionar();
     void Escolher(object sender, RoutedEventArgs e)
     {
         if (pagina is { } atual) atual.Agir(() => atual.EscolherAnexosAsync(Mensagem));
@@ -76,7 +75,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
         if (raiz != null || rolagem != null) Desconectar();
         raiz = XamlRoot;
         if (raiz != null) raiz.Changed += MudouEscala;
-        Dimensionar();
+        if (raiz != null && raiz.RasterizationScale != escala) InvalidateMeasure();
         Arquivos.ItemsSource = Mensagem.Anexos;
         Arquivos.ApplyTemplate();
         rolagem = EncontrarRolagem(Arquivos);
@@ -105,8 +104,6 @@ public sealed partial class EstiloEmailAnexos : UserControl
         Salvar.Click -= Escolher;
         Anterior.Click -= Mover;
         Proximo.Click -= Mover;
-        Salvar.SizeChanged -= Redimensionar;
-        SizeChanged -= Redimensionar;
         Arquivos.PreviewKeyDown -= Teclado;
         Arquivos.Loaded -= Carregar;
         Arquivos.Unloaded -= Descarregar;
@@ -137,47 +134,61 @@ public sealed partial class EstiloEmailAnexos : UserControl
     IEnumerable<ListViewItem> Realizados() =>
         Arquivos.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [];
 
-    void Dimensionar()
+    // O balão se ajusta ao conteúdo. Quando a prévia longa é substituída pelo
+    // texto sem citação, a faixa pode ser o seu filho mais largo. Calcule-a
+    // pela oferta do pai, antes da organização, nunca a partir da largura
+    // que a própria faixa acabou de impor ao balão em SizeChanged.
+    protected override Size MeasureOverride(Size disponivel)
+    {
+        if (pagina != null && disponivel.Width > 0 && Mensagem.Anexos.Length != 0)
+            Dimensionar(disponivel.Width);
+        return base.MeasureOverride(disponivel);
+    }
+
+    void Dimensionar(double largura)
     {
         int total = Mensagem.Anexos.Length;
-        if (ActualWidth < 1 || total == 0) return;
         escala = XamlRoot?.RasterizationScale ?? 1;
-        // O texto ampliado pelo Windows pode ultrapassar a reserva normal do botão.
-        var livre = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
-        bool amplo = total * 180d + 164 <= ActualWidth;
+        var livre = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        // O mínimo para oferecer a legenda não reserva espaço vazio. Desconte
+        // só a largura real do botão, inclusive se o texto estiver ampliado.
+        bool amplo = DisposicaoAnexos.CabeRotulo(total, largura, larguraComRotulo);
+        var rotulo = amplo ? Visibility.Visible : Visibility.Collapsed;
+        if (SalvarTexto.Visibility != rotulo) SalvarTexto.Visibility = rotulo;
+        Salvar.Measure(livre);
         if (amplo)
         {
-            SalvarTexto.Visibility = Visibility.Visible;
-            Salvar.Measure(livre);
-            amplo = total * 180d + Salvar.DesiredSize.Width <= ActualWidth;
+            larguraComRotulo = Math.Max(164, Salvar.DesiredSize.Width);
+            if (!DisposicaoAnexos.CabeRotulo(total, largura, larguraComRotulo))
+            {
+                SalvarTexto.Visibility = Visibility.Collapsed;
+                Salvar.Measure(livre);
+            }
         }
-        if (!amplo)
-        {
-            SalvarTexto.Visibility = Visibility.Collapsed;
-            Salvar.Measure(livre);
-        }
-        double espaco = ActualWidth - Math.Max(amplo ? 164 : 36, Salvar.DesiredSize.Width);
-        bool rolar = total > 1 && total * 174d > espaco;
-        Anterior.Visibility = Proximo.Visibility = rolar ? Visibility.Visible : Visibility.Collapsed;
+
+        double salvar = Salvar.DesiredSize.Width;
+        bool rolar = DisposicaoAnexos.PrecisaRolar(total, largura, salvar);
+        var visibilidade = rolar ? Visibility.Visible : Visibility.Collapsed;
+        if (Anterior.Visibility != visibilidade) Anterior.Visibility = Proximo.Visibility = visibilidade;
+        double setas = 0;
         if (rolar)
         {
             Anterior.Measure(livre);
             Proximo.Measure(livre);
-            espaco -= Anterior.DesiredSize.Width + Proximo.DesiredSize.Width;
+            setas = Anterior.DesiredSize.Width + Proximo.DesiredSize.Width;
         }
-        // Cada célula é arredondada separadamente pelo WinUI. Arredondar o
-        // passo uma só vez evita acumular o erro em listas compridas a 125%.
-        int visiveis = rolar ? Math.Clamp((int)(espaco / 170), 1, total - 1) : total;
-        double largura = Math.Min(espaco / visiveis, rolar ? 340 : total == 1 ? 296 : 224);
-        passo = Math.Max(1, Math.Floor(largura * escala) / escala);
-        Arquivos.Width = passo * visiveis;
+        var faixa = DisposicaoAnexos.Calcular(total, largura, escala, salvar, setas);
+        if (Math.Abs(Arquivos.Width - faixa.Largura) > .001) Arquivos.Width = faixa.Largura;
+        if (passo == faixa.Passo) return;
+        passo = faixa.Passo;
         foreach (var item in Realizados()) item.Width = passo;
-        AtualizarSetas();
     }
 
     void MudouEscala(XamlRoot sender, XamlRootChangedEventArgs args)
     {
-        if (sender.RasterizationScale != escala) Dimensionar();
+        if (sender.RasterizationScale == escala) return;
+        larguraComRotulo = 164;
+        InvalidateMeasure();
     }
 
     void MudouLargura(object sender, SizeChangedEventArgs args) => AtualizarSetas();
