@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.3.7
 
+- O carimbo de projeto aprovado agora traz “ALVARÁ EMITIDO EM:” acima do campo de data, que continua em branco para preenchimento.
 - As etiquetas da lista de e-mails e da barra lateral mostram o nome completo e podem ocupar mais de uma linha. A coluna de processo permanece separada.
 - Os menus usam o fundo da janela para aplicar o desfoque, com base neutra no tema claro.
 - A barra flutuante dos sites ganha uma sombra mais ampla. O Editor lê as cores de fundo do cabeçalho sem tirar capturas da página e deixa a barra de rolagem fora da amostra.

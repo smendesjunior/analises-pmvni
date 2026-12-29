@@ -194,7 +194,9 @@ internal static class CoresEmail
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
             Tag = marca
         };
-        if (pessoa) Pilulas.SetAdaptar(selo, true);
+        // Na lista, mantenha o raio de uma linha mesmo se o nome quebrar.
+        // Arredondar pela altura total recortaria os acentos nos cantos.
+        if (pessoa && !naLista) Pilulas.SetAdaptar(selo, true);
         selo.ActualThemeChanged += AtualizarSelo;
         AtualizarSelo(selo, null);
         ToolTipService.SetToolTip(selo, Descrever(marca));
