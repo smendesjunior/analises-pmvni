@@ -50,7 +50,7 @@ public static partial class Movimento
     {
         readonly HashSet<FrameworkElement> montados = [];
         readonly Microsoft.UI.Dispatching.DispatcherQueue fila;
-        readonly BrushTransition cor = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) };
+        // Interpolar a partir de Transparent (branco sem alfa) cria um clarão no tema escuro.
         bool ativo = Permitido;
 
         public FundosAtivos(Microsoft.UI.Dispatching.DispatcherQueue fila)
@@ -70,7 +70,7 @@ public static partial class Movimento
             Configurar(alvo, ativo);
         }
 
-        void AoTrocarTema(FrameworkElement sender, object args) => Atualizar();
+        void AoTrocarTema(FrameworkElement sender, object args) => Configurar(sender, Permitido);
         void AoMudarPreferencia(UISettings sender, object args) => fila.TryEnqueue(Atualizar);
 
         public bool Retirar(FrameworkElement alvo)
@@ -101,7 +101,8 @@ public static partial class Movimento
             // Os itens usam o modelo nativo. Só interpolar o fundo se a raiz
             // der suporte a isso, sem animar a posição dos rótulos.
             if (alvo is Control && RaizDoModelo(alvo) is { } raiz) alvo = raiz;
-            var fundo = animar ? cor : null;
+            var fundo = animar && alvo.ActualTheme != ElementTheme.Dark
+                ? new BrushTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) } : null;
             if (alvo is Border borda) borda.BackgroundTransition = fundo;
             else if (alvo is Grid grade) grade.BackgroundTransition = fundo;
         }

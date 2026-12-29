@@ -47,7 +47,7 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0D4C30"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
-      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#FFFFFF" TintOpacity="0.07" TintLuminosityOpacity="0.22" FallbackColor="#F5F5F5"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#FFFFFF" TintOpacity="0.05" TintLuminosityOpacity="0.18" FallbackColor="#F5F5F5"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D22"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#211E7A46"/>
@@ -76,7 +76,7 @@
       <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="CommandBarFlyoutAppBarButtonBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
-      <StaticResource x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" ResourceKey="PmvniItemEscolha"/>
+      <StaticResource x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
       <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
       <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="PmvniItemEscolha"/>
@@ -97,7 +97,7 @@
         <GradientStop Offset="1" Color="#16000000"/>
       </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.04" TintLuminosityOpacity="0.16" FallbackColor="#F5F5F5"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.034" TintLuminosityOpacity="0.136" FallbackColor="#F5F5F5"/>
       <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#4BFFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
@@ -289,14 +289,14 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#0D4C30"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#202020" TintOpacity="0.13" TintLuminosityOpacity="0.30" FallbackColor="#252525"/>
-      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#191919" TintOpacity="0.15" TintLuminosityOpacity="0.34" FallbackColor="#252525"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoMenu" TintColor="#191919" TintOpacity="0.10" TintLuminosityOpacity="0.25" FallbackColor="#252525"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="PmvniItemSobre" Color="#1CFFFFFF"/>
+      <SolidColorBrush x:Key="PmvniItemSobre" Color="#385C49"/>
       <StaticResource x:Key="PmvniRealceResultado" ResourceKey="PmvniItemSobre"/>
       <SolidColorBrush x:Key="PmvniContornoResultado" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniItemEscolha" Color="#1F4D33"/>
-      <SolidColorBrush x:Key="PmvniItemPressao" Color="#28FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniItemPressao" Color="#2C513F"/>
       <SolidColorBrush x:Key="PmvniBordaMenu" Color="#5A5A5A"/>
       <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PmvniItemPressao"/>
@@ -318,7 +318,7 @@
       <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="CommandBarFlyoutAppBarButtonBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
-      <StaticResource x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" ResourceKey="PmvniItemEscolha"/>
+      <StaticResource x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
       <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
       <StaticResource x:Key="ComboBoxItemBackgroundSelectedUnfocused" ResourceKey="PmvniItemEscolha"/>
@@ -338,7 +338,7 @@
         <GradientStop Offset="0.5" Color="#12000000"/>
         <GradientStop Offset="1" Color="#40000000"/>
       </LinearGradientBrush>
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#171717" TintOpacity="0.12" TintLuminosityOpacity="0.29" FallbackColor="#252525"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#171717" TintOpacity="0.102" TintLuminosityOpacity="0.247" FallbackColor="#252525"/>
       <!-- Limita a luminosidade de fotos e mapas coloridos sob os rótulos claros. -->
       <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="#90242424"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#61242424"/>
@@ -373,10 +373,10 @@
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#D5E7FF"/>
       <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#192B43"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
-      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#393939"/>
-      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#F5F5F5"/>
-      <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#444444"/>
-      <SolidColorBrush x:Key="PmvniTonalBorda" Color="#686868"/>
+      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#244B37"/>
+      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#C1F4D6"/>
+      <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#385C49"/>
+      <SolidColorBrush x:Key="PmvniTonalBorda" Color="#478961"/>
       <!-- Botões de destaque (PmvniBotaoPrimarioStyle) no mesmo formato do tonal da faixa (2026-11-17, "padronizar todos os botões que
            brilham"): fundo verde suave, texto verde e borda fina verde-clara. -->
       <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PmvniTonalFundoSobre"/>

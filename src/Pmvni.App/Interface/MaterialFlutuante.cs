@@ -86,8 +86,8 @@ internal static class MaterialFlutuante
                 }
                 // A camada de escrita já tem preenchimento próprio sobre o vidro.
                 acrilico.TintColor = escuro ? Windows.UI.Color.FromArgb(255, 28, 28, 28) : Windows.UI.Color.FromArgb(255, 255, 255, 255);
-                acrilico.TintOpacity = escuro ? .12f : .04f;
-                acrilico.LuminosityOpacity = escuro ? .29f : .16f;
+                acrilico.TintOpacity = escuro ? .102f : .034f;
+                acrilico.LuminosityOpacity = escuro ? .247f : .136f;
                 acrilico.FallbackColor = escuro ? Windows.UI.Color.FromArgb(255, 37, 37, 37) : Windows.UI.Color.FromArgb(255, 245, 245, 245);
             }
             catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException or InvalidCastException or NotSupportedException)

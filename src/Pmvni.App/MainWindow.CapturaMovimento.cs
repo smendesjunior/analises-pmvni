@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             var posicao = superficie.Translation;
             await Medir("cartao", i, () => {
                 if (!VisualStateManager.GoToState(cartao, "PointerOver", true) ||
-                    (Movimento.Permitido && superficie.BackgroundTransition is null))
+                    (Movimento.Permitido && superficie.ActualTheme != ElementTheme.Dark && superficie.BackgroundTransition is null))
                     throw new InvalidOperationException("O cartão não recebeu o realce.");
                 return Task.CompletedTask;
             });

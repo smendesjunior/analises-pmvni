@@ -126,7 +126,7 @@ internal static class MotorInterface
             css.Append("""
                 @supports (backdrop-filter:blur(1px)) {
                   @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
-                    :root{--pmvni-vidro:light-dark(#ffffff70,#101010a6);--pmvni-desfoque:blur(18px) saturate(120%)}
+                    :root{--pmvni-vidro:light-dark(#ffffff5f,#10101091);--pmvni-desfoque:blur(18px) saturate(120%)}
                   }
                 }
                 """);
@@ -136,6 +136,8 @@ internal static class MotorInterface
         switch (arquivo)
         {
             case "despacho.html":
+                if (Movimento.TransparenciaPermitida)
+                    css.Append("@supports (backdrop-filter:blur(1px)){@media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)){.popup{--pmvni-vidro:light-dark(#ffffffd6,#191919d6);--pmvni-desfoque:blur(34px) saturate(120%)}}}");
                 css.Append(".popup button,#navegacao button,#achadosTexto button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
                 css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;

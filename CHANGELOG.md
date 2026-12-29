@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.2
+
+- O verde voltou aos números dos processos e à pasta selecionada. Os submenus mantêm a cor ao abrir.
+- Os menus do Editor e as janelas flutuantes ficaram mais transparentes. O menu de revisão com IA ganhou mais desfoque e contraste sobre o papel.
+
 ## 9.3.1
 
 - Esta versão reúne a interface restaurada da **9.1.0** e os ajustes abaixo em uma única atualização, inclusive para as estações que receberam a 9.2.

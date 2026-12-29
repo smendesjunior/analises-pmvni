@@ -367,7 +367,7 @@
   </Style>
   <Style x:Key="PmvniTrilhoFundoInativoStyle" TargetType="Border">
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemTrilho}"/>
-    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Background" Value="{StaticResource PmvniFundoTransparente}"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>

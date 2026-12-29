@@ -74,7 +74,7 @@
   <StaticResource x:Key="GridViewItemCornerRadius" ResourceKey="PmvniRaioItemMenu"/>
 
   <!-- Recuos das variantes com medidas próprias. Posição e tamanho dos painéis ficam na página. -->
-  <SolidColorBrush x:Key="PmvniFundoTransparente" Color="Transparent"/>
+  <SolidColorBrush x:Key="PmvniFundoTransparente" Color="#00385C49"/>
   <x:Double x:Key="PmvniOculto">0</x:Double>
   <Thickness x:Key="PmvniSemRecuo">0</Thickness>
   <Thickness x:Key="PmvniRecuoAcaoPequena">8,3</Thickness>
