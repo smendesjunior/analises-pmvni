@@ -39,9 +39,9 @@
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
-    <!-- O indicador de não lida termina 4 DIPs antes da coluna de seleção.
-         O recuo interno mantém as duas caixas no mesmo eixo sem mover os avatares. -->
-    <Thickness x:Key="RecuoSelecaoEmail">7,0,0,0</Thickness>
+    <!-- Entre o fim do indicador e a prévia há 4 + 38 DIPs. A caixa visível
+         mede cerca de 14 DIPs. Sobram 14 de cada lado, incluindo os 4 iniciais. -->
+    <Thickness x:Key="RecuoSelecaoEmail">10,0,0,0</Thickness>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
     <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}"/>
     <x:Double x:Key="AlturaBotaoPasta">36</x:Double>
