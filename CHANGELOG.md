@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.9
+
+- Nas contas que pedem confirmação, a revisão do envio agora permite salvar a cópia em Enviados na mesma operação. O Editor confere se ela já existe e só retira o rascunho depois de confirmar a cópia. Se a gravação falhar, indica onde conferir a pendência sem reenviar.
+- A seleção de texto do e-mail fica legível e a barra de formatação permanece livre, sem a segunda barra sobre os comandos.
+
 ## 9.3.8
 
 - Ao abrir um submenu com o mouse ou o teclado, a dica do comando deixa de aparecer atrás das opções.

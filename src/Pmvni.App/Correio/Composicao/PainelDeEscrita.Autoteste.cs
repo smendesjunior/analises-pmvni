@@ -46,6 +46,8 @@ public sealed partial class PainelDeEscrita
             Edicao.Assinatura == null || Edicao.Citacao == null)
             throw new InvalidOperationException("Confira o corpo, o cartão e o histórico da resposta em linha.");
         ct.ThrowIfCancellationRequested();
+        if (Corpo.SelectionFlyout != null)
+            throw new InvalidOperationException("A seleção ainda pode sobrepor a barra de formatação da resposta.");
         var resultado = await EnviarMensagemAsync(agendar: false, ct);
         if (resultado?.Estado != EstadoEnvio.Concluido || !encerrado)
             throw new InvalidOperationException($"O ensaio não confirmou a entrega e o encerramento da resposta ({resultado?.Estado}).");

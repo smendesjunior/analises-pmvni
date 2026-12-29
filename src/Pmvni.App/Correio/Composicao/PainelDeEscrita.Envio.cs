@@ -153,7 +153,7 @@ public sealed partial class PainelDeEscrita
         return prazo;
     }
 
-    async Task<bool> RevisarAsync(Enderecamento enderecos, DateTimeOffset? prazo)
+    async Task<bool> RevisarAsync(Enderecamento enderecos, DateTimeOffset? prazo, bool solicitarCopia)
     {
         List<string> lembretes = [];
         if (string.IsNullOrWhiteSpace(Edicao.Assunto)) lembretes.Add("A mensagem está sem assunto.");
@@ -172,10 +172,12 @@ public sealed partial class PainelDeEscrita
             lembretes.Add($"Envio em {agendado:dd/MM/yyyy HH:mm zzz} · {TimeZoneInfo.Local.DisplayName}\nMantenha o Editor aberto e conectado.");
         if (prazo != null && Edicao.UsaOpenPgp && (Edicao.Assinar || Edicao.Criptografar))
             lembretes.Add("Confirme o uso da chave OpenPGP na janela de escrita no horário agendado. Sem confirmação, o envio ficará pendente.");
+        if (solicitarCopia)
+            lembretes.Add("O Editor vai conferir Enviados e salvar uma cópia se ela ainda não existir. O rascunho só sai depois da confirmação.");
         if (lembretes.Count == 0) return true;
         var detalhe = Texto($"De {Edicao.Identidade.Endereco}\n\n" + string.Join("\n\n", lembretes));
         return await PerguntarAsync("Revisar mensagem", new ScrollViewer { Content = detalhe, MaxHeight = 390 },
-            prazo.HasValue ? "Agendar" : "Enviar", "Voltar à edição") == ContentDialogResult.Primary;
+            prazo.HasValue ? "Agendar" : solicitarCopia ? "Enviar e salvar" : "Enviar", "Voltar à edição") == ContentDialogResult.Primary;
     }
 
     async Task<ResultadoEnvio?> EnviarMensagemAsync(bool agendar, CancellationToken cancelamento = default)
@@ -190,7 +192,8 @@ public sealed partial class PainelDeEscrita
             var enderecos = Edicao.Conferir();
             DateTimeOffset? prazo = agendar ? await EscolherHorarioAsync() : null;
             if (agendar && !prazo.HasValue) return null;
-            if (!await RevisarAsync(enderecos, prazo)) return null;
+            bool solicitarCopia = Edicao.Conta.Copia == CopiaEnviados.Confirmar && Servicos.EnviarComCopiaAsync != null;
+            if (!await RevisarAsync(enderecos, prazo, solicitarCopia)) return null;
             if (agendar && emLinha) await dono.ExpandirAsync(sessao);
             var ct = IniciarOperacao("Preparando envio…", cancelamento);
             ResultadoEnvio resultado;
@@ -213,7 +216,7 @@ public sealed partial class PainelDeEscrita
                     };
                 });
                 resultado = await sessao.EnviarAsync(preferencias.Atraso, prazo, progresso, ct,
-                    (pedido, token) => AutorizacaoOpenPgp.PedirAsync(XamlRoot, pedido, token));
+                    (pedido, token) => AutorizacaoOpenPgp.PedirAsync(XamlRoot, pedido, token), solicitarCopia);
             }
             finally { FinalizarOperacao(); }
 
@@ -224,6 +227,8 @@ public sealed partial class PainelDeEscrita
                 return resultado;
             }
             string detalhe = resultado.Recusados.Length == 0 ? "" : "\nRecusados\n" + string.Join('\n', resultado.Recusados);
+            if (resultado.Estado == EstadoEnvio.CopiaPendente)
+                detalhe += " A mensagem já foi aceita. Em Arquivo › Pendências, confira a cópia sem reenviar.";
             Avisar(resultado.Mensagem + detalhe, resultado.Estado == EstadoEnvio.Recusado ? InfoBarSeverity.Error : InfoBarSeverity.Warning);
             if (sessao.Bloqueada) Servicos.Avisar(resultado.Mensagem);
             return resultado;

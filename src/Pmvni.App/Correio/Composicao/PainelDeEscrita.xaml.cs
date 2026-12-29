@@ -53,6 +53,8 @@ public sealed partial class PainelDeEscrita : UserControl
         };
         foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, ConferirArquivos })
             Movimento.SetPressao(botao, true);
+        // A barra própria já oferece estes comandos. Mantenha o menu de contexto.
+        Corpo.SelectionFlyout = null;
         editor = new(Corpo, Edicao, Servicos.Cofre);
         editor.LigarPrevia(PreviaCartao);
         IconeEnviar.Glyph = Glifos.Enviar;

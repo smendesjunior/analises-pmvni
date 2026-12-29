@@ -328,7 +328,8 @@ public sealed partial class PaginaCorreio
             return;
         }
         var resultado = await central.Entrega.ReconciliarAsync(id, selecionada.Id, !incerto, ct);
-        Informar(resultado.Mensagem);
+        Informar(resultado.Estado == EstadoEnvio.Concluido
+            ? "Cópia confirmada em Enviados. A mensagem não foi reenviada." : resultado.Mensagem);
         if (!incerto) return;
         var revisada = (await central.Entrega.PendentesAsync(id, ct)).SingleOrDefault(p => p.Id == selecionada.Id);
         if (revisada == null) return;

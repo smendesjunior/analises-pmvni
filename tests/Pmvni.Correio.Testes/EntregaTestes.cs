@@ -14,6 +14,35 @@ public class EntregaTestes
         return m;
     }
 
+    [Theory]
+    [InlineData(CopiaEnviados.Confirmar, true, AceiteSmtp.Aceito, EstadoEnvio.Concluido)]
+    [InlineData(CopiaEnviados.Confirmar, false, AceiteSmtp.Aceito, EstadoEnvio.CopiaPendente)]
+    [InlineData(CopiaEnviados.Servidor, true, AceiteSmtp.Aceito, EstadoEnvio.CopiaPendente)]
+    [InlineData(CopiaEnviados.Confirmar, true, AceiteSmtp.Incerto, EstadoEnvio.AConfirmar)]
+    [InlineData(CopiaEnviados.Confirmar, true, AceiteSmtp.Parcial, EstadoEnvio.Parcial)]
+    [InlineData(CopiaEnviados.Confirmar, true, AceiteSmtp.Recusado, EstadoEnvio.Recusado)]
+    public async Task RevisaoSoArquivaEnvioAceitoComAutorizacao(CopiaEnviados modo, bool autorizado,
+        AceiteSmtp aceite, EstadoEnvio esperado)
+    {
+        using var pasta = new Temporarios();
+        using var m = Criar();
+        servidor.Conta = servidor.Conta with { Copia = modo };
+        servidor.Aceite = aceite;
+        var entrega = new Entrega(new(pasta.Pasta), _ => servidor);
+        var rascunho = await entrega.SalvarRascunhoAsync("a", m, null, 1, default);
+        var envio = autorizado ? await entrega.EnviarComCopiaAsync("a", m, rascunho, null, default)
+            : await entrega.EnviarAsync("a", m, rascunho, null, default);
+        Assert.Equal(esperado, envio.Estado);
+        var unico = Assert.Single(servidor.Itens.Keys);
+        if (esperado == EstadoEnvio.Concluido)
+        {
+            Assert.Equal("Sent", unico.Pasta);
+            Assert.Empty(await entrega.PendentesAsync("a", default));
+        }
+        else Assert.Equal(rascunho, unico);
+        Assert.Equal(1, servidor.Submissoes);
+    }
+
     [Fact]
     public async Task AceiteSemCopiaSobreviveReinicioENuncaRepeteSmtp()
     {

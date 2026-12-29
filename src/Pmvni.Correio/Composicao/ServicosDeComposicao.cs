@@ -28,4 +28,7 @@ public sealed record ServicosDeComposicao(
     Func<string, string, CancellationToken, Task<bool>>? BloquearReenvioAsync = null,
     Func<Chave, CancellationToken, Task<MimeMessage>>? AbrirRascunhoAsync = null,
     Func<string, string, SegurancaIdentidade?>? SegurancaIdentidade = null,
-    Func<string, string, VinculoIdentidade?>? Vinculo = null);
+    Func<string, string, VinculoIdentidade?>? Vinculo = null)
+{
+    public Func<string, MimeMessage, Chave?, IProgress<double>?, CancellationToken, Task<ResultadoEnvio>>? EnviarComCopiaAsync { get; init; }
+}

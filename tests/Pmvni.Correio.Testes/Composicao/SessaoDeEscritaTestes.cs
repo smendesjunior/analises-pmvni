@@ -277,6 +277,7 @@ public class SessaoDeEscritaTestes
         Assert.Equal(resultado, retorno.Estado);
         Assert.Single(retorno.Recusados);
         Assert.True(sessao.Bloqueada);
+        Assert.Empty(sessao.Situacao);
         Assert.NotNull(sessao.Edicao.Rascunho);
         await Assert.ThrowsAsync<AvisoComposicao>(() => sessao.EnviarAsync(0, null, null, default));
         await Assert.ThrowsAsync<AvisoComposicao>(() => sessao.DescartarAsync(default));

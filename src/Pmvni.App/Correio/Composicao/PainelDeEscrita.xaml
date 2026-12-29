@@ -163,7 +163,7 @@
                 <!-- Apenas o papel usa o tema claro. O RichEdit também escolhe o cursor
                      e a cor automática do texto a partir desse tema antes da importação. -->
                 <RichEditBox x:Name="Corpo" AutomationProperties.Name="Corpo da mensagem" RequestedTheme="Light"
-                             AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR"
+                             AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR" SelectionHighlightColor="#17663A"
                              Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                              CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniBorda}"
                              BorderBrush="{ThemeResource TextControlBorderBrush}" Background="{ThemeResource PmvniPapelFlutuante}"

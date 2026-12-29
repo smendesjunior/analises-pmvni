@@ -12,6 +12,7 @@ public sealed record Pendencia(string ContaId, string Id, DateTimeOffset Data, C
 {
     // Não é necessário abrir o MIME protegido com anexos a cada conferência do servidor.
     public string? ResumoEnvelope { get; init; }
+    public bool CopiaSolicitada { get; init; }
 }
 
 /// <summary>Diário por conta. O único caminho que chama SMTP é EnviarAsync, depois de gravar o
@@ -63,8 +64,16 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
         await cofre.GravarAsync(Jornal(estado.ContaId), lista).ConfigureAwait(false);
     }
 
-    public async Task<ResultadoEnvio> EnviarAsync(string contaId, MimeMessage mensagem, Chave? rascunho,
-        IProgress<double>? progresso, CancellationToken ct)
+    public Task<ResultadoEnvio> EnviarAsync(string contaId, MimeMessage mensagem, Chave? rascunho,
+        IProgress<double>? progresso, CancellationToken ct) =>
+        SubmeterAsync(contaId, mensagem, rascunho, progresso, false, ct);
+
+    public Task<ResultadoEnvio> EnviarComCopiaAsync(string contaId, MimeMessage mensagem, Chave? rascunho,
+        IProgress<double>? progresso, CancellationToken ct) =>
+        SubmeterAsync(contaId, mensagem, rascunho, progresso, true, ct);
+
+    async Task<ResultadoEnvio> SubmeterAsync(string contaId, MimeMessage mensagem, Chave? rascunho,
+        IProgress<double>? progresso, bool solicitarCopia, CancellationToken ct)
     {
         var fila = Fila(contaId);
         await fila.WaitAsync(ct).ConfigureAwait(false);
@@ -83,7 +92,10 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
             if (await remoto.ProcurarMessageIdAsync(pasta, id, ct).ConfigureAwait(false) is not null)
                 return new(EstadoEnvio.AConfirmar, "Já existe uma mensagem com o mesmo identificador em Enviados.", []);
             var estado = new Pendencia(contaId, id, mensagem.Date, rascunho, AceiteSmtp.Incerto, [], Pasta: pasta)
-                { ResumoEnvelope = Envelope(mensagem) };
+                {
+                    ResumoEnvelope = Envelope(mensagem),
+                    CopiaSolicitada = solicitarCopia && remoto.Conta.Copia == CopiaEnviados.Confirmar
+                };
             await cofre.GravarMimeAsync(Copia(contaId, id), mensagem, ct).ConfigureAwait(false);
             try { await RegistrarAsync(estado).ConfigureAwait(false); }
             catch { cofre.Apagar(Copia(contaId, id)); throw; }
@@ -242,8 +254,12 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
         var encontrada = await ConferirCopiaAsync(remoto, estado, pasta, null, ct, mensagem).ConfigureAwait(false);
         if (encontrada is null && estado.CopiaConfirmada)
             throw new InvalidOperationException("A cópia não foi localizada novamente. Confira o servidor.");
+        // A revisão permite somente o primeiro APPEND deste envio. Autorizar uma
+        // nova tentativa depois de uma queda continua exigindo a tela de pendências.
+        bool salvar = remoto.Conta.Copia == CopiaEnviados.Editor ||
+            (remoto.Conta.Copia == CopiaEnviados.Confirmar && estado.CopiaSolicitada && estado.Aceite == AceiteSmtp.Aceito);
         if (encontrada is null && estado.Aceite != AceiteSmtp.Incerto &&
-            (autorizarCopia || (!estado.TentouAnexar && remoto.Conta.Copia == CopiaEnviados.Editor)))
+            (autorizarCopia || (!estado.TentouAnexar && salvar)))
         {
             // Gravar a tentativa ANTES do APPEND. Uma queda após o comando não autoriza um segundo.
             estado = estado with { TentouAnexar = true };

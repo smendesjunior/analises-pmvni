@@ -32,7 +32,7 @@ internal sealed class SessaoDeEscrita : IDisposable
     internal DateTimeOffset? Agendado { get; private set; }
     internal event Action? Mudou;
     internal event Action? Capturar;
-    internal string Situacao => Estado switch
+    internal string Situacao => Bloqueada ? string.Empty : Estado switch
     {
         LocalDoRascunho.Alterado => "Alterações por salvar",
         LocalDoRascunho.Salvando => "Salvando rascunho…",
@@ -292,7 +292,7 @@ internal sealed class SessaoDeEscrita : IDisposable
     }
 
     internal async Task<ResultadoEnvio> EnviarAsync(int atraso, DateTimeOffset? prazo,
-        IProgress<ProgressoDeEnvio>? progresso, CancellationToken ct, AutorizarOpenPgp? autorizar = null)
+        IProgress<ProgressoDeEnvio>? progresso, CancellationToken ct, AutorizarOpenPgp? autorizar = null, bool solicitarCopia = false)
     {
         if (Interlocked.CompareExchange(ref emEnvio, 1, 0) != 0)
             throw new AvisoComposicao("O envio já está em andamento.");
@@ -340,8 +340,11 @@ internal sealed class SessaoDeEscrita : IDisposable
                 throw new AvisoComposicao("O horário passou. Revise a mensagem antes de enviar.");
             mensagem.Date = relogio.GetLocalNow();
             progresso?.Report(new(EtapaEnvio.Transmitindo));
+            var enviar = solicitarCopia
+                ? servicos.EnviarComCopiaAsync ?? throw new AvisoComposicao("A gravação da cópia não está disponível.")
+                : servicos.EnviarAsync;
             entregueAoTransporte = true;
-            var resultado = await servicos.EnviarAsync(Edicao.Conta.Id, mensagem, Edicao.Rascunho,
+            var resultado = await enviar(Edicao.Conta.Id, mensagem, Edicao.Rascunho,
                 new ProgressoSmtp(progresso), ct);
             entregueAoTransporte = false;
             Bloqueada = resultado.Estado != EstadoEnvio.Recusado;
