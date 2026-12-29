@@ -223,7 +223,8 @@ public sealed partial class MainWindow
         Conferir(() => PaginaDeImoveis);
         Conferir(() => PaginaDeAcompanhamento);
         Conferir(() => PaginaDeAlvaras);
-        Conferir(() => PaginaDeSites);
+        // O fundo do site ocupa também a linha sob a faixa flutuante.
+        Conferir(() => PaginaDeSites, linhas: 2);
         Conferir(() => PaginaDeAjustes);
     }
 
