@@ -4,6 +4,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.3.7
 
+- As etiquetas da lista de e-mails e da barra lateral mostram o nome completo e podem ocupar mais de uma linha. A coluna de processo permanece separada.
+- Os menus usam o fundo da janela para aplicar o desfoque, com base neutra no tema claro.
+- A barra flutuante dos sites ganha uma sombra mais ampla. O Editor lê as cores de fundo do cabeçalho sem tirar capturas da página e deixa a barra de rolagem fora da amostra.
 - O Correio corrige o travamento que ocorria ao abrir uma conversa com anexos quando uma prévia longa dava lugar à mensagem completa.
 - Ao abrir o e-mail, a saudação e a assinatura ficam visíveis por inteiro. Quando o cartão de assinatura original está incorporado e corresponde à descrição, o Editor exibe a imagem no lugar dessa descrição.
 - O histórico citado passa a incluir o cabeçalho “Em … escreveu” mesmo quando a data e o endereço ocupam linhas diferentes.

@@ -174,6 +174,63 @@ public sealed partial class MainWindow
                 core.Settings.AreHostObjectsAllowed || core.Settings.IsWebMessageEnabled || AvisoGemini.IsOpen ||
                 AreaGemini.Visibility != Visibility.Visible || Faixa.Definicao?.Modulo != Modulo.Gemini)
                 throw new InvalidOperationException("A página isolada do Gemini não abriu na faixa esperada.");
+            if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+            {
+                var web = webGemini ?? throw new InvalidOperationException("O Gemini de teste perdeu a superfície.");
+                async Task EsperarCorAsync(byte canal)
+                {
+                    CorDeCabecalhoWeb.Reamostrar(web);
+                    for (int i = 0; i < 40; i++)
+                    {
+                        if (FundoSite.Background is SolidColorBrush { Color: var cor } &&
+                            cor.A == 255 && cor.R == canal && cor.G == canal && cor.B == canal) return;
+                        await Task.Delay(100);
+                    }
+                    throw new InvalidOperationException($"A faixa do Gemini não prolongou a cor {canal} até a borda direita.");
+                }
+
+                // Primeiro comprove que o branco posterior não é o fundo inicial do navegador.
+                await core.ExecuteScriptAsync("""
+                    document.body.style.cssText = 'margin:0;min-height:200vh;background:#202020';
+                    document.querySelector('textarea').style.marginTop = '110px';
+                    """);
+                await EsperarCorAsync(32);
+                await core.ExecuteScriptAsync("""
+                    const topo = document.createElement('header');
+                    topo.style.cssText = 'position:fixed;inset:0 0 auto;height:80px;background:white;border-top:3px solid #202020';
+                    document.body.prepend(topo);
+                    """);
+                await EsperarCorAsync(255);
+                var altura = web.ActualHeight;
+                var pincel = FundoSite.Background;
+                var mudou = false;
+                var observar = FundoSite.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => mudou = true);
+                void Redimensionou(object sender, SizeChangedEventArgs e) => mudou = true;
+                web.SizeChanged += Redimensionou;
+                try
+                {
+                    await core.ExecuteScriptAsync("""
+                        window.redimensionamentos = 0;
+                        window.addEventListener('resize', () => window.redimensionamentos++);
+                        """);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        CorDeCabecalhoWeb.Reamostrar(web);
+                        await Task.Delay(150);
+                    }
+                    await Task.Delay(1500);
+                    if (mudou || !ReferenceEquals(FundoSite.Background, pincel) || web.ActualHeight != altura ||
+                        await core.ExecuteScriptAsync("window.redimensionamentos") != "0")
+                        throw new InvalidOperationException("A leitura repetida do cabeçalho trocou a cor ou redimensionou a página.");
+                    if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_FAIXA_SITE") == "1")
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(raiz, "gemini-faixa.png"));
+                }
+                finally
+                {
+                    web.SizeChanged -= Redimensionou;
+                    FundoSite.UnregisterPropertyChangedCallback(Border.BackgroundProperty, observar);
+                }
+            }
             await core.ExecuteScriptAsync("document.querySelector('textarea').value = 'rascunho'");
             await MudarModuloAsync(Modulo.Relatorios);
             if (AreaGemini.Visibility != Visibility.Collapsed || FocoWeb.Tentar(webGemini) || SiteAtual is not null || core.IsSuspended ||

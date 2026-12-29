@@ -47,7 +47,10 @@ public static partial class Movimento
 
     static void AoAbrirMenu(object sender, RoutedEventArgs args)
     {
-        if (!Permitido || sender is not FrameworkElement menu) return;
+        if (sender is not FrameworkElement menu) return;
+        if (menu is MenuFlyoutPresenter or FlyoutPresenter or CommandBarOverflowPresenter)
+            DesfoqueDoFundo.AplicarNoPopup((Control)menu);
+        if (!Permitido) return;
         // O modelo varia entre Flyout, MenuFlyout e submenus. Um único efeito na raiz
         // acompanha também a moldura e não mantém referências a comandos individuais.
         // Em ComboBox e AutoSuggestBox já recebemos a raiz visual da superfície.

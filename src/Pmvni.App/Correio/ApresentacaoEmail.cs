@@ -49,7 +49,8 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
         (Vista != null ? Quantidade switch { 1 => " · 1 conversa", > 1 => $" · {Contagem} conversas", _ => "" } :
             Quantidade switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
     public string Contagem => Quantidade is > 0 and var n ? n.ToString() : "";
-    public TextWrapping QuebraTitulo => Vista != null ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    public TextWrapping QuebraTitulo => Vista != null || Etiqueta != null ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    public int LinhasDoTitulo => Etiqueta == null ? 2 : 0;
     public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || Vista == null && Quantidade > 0
         ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Visibility TemContagem => Quantidade > 0 ? Visibility.Visible : Visibility.Collapsed;

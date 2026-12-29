@@ -162,7 +162,7 @@ internal static class CoresEmail
         return selo;
     }
 
-    static Border CriarSelo(Marca marca, bool detalhar)
+    static Border CriarSelo(Marca marca, bool detalhar, bool naLista = false)
     {
         bool pessoa = marca.Etiqueta.Tipo == TipoEtiqueta.Responsavel;
         var conteudo = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
@@ -170,8 +170,10 @@ internal static class CoresEmail
         conteudo.ColumnDefinitions.Add(new());
         var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? Tipografia.Glifo14 : Tipografia.Glifo12,
             VerticalAlignment = VerticalAlignment.Center };
-        var texto = new TextBlock { Text = marca.Etiqueta.Rotulo(), TextWrapping = TextWrapping.NoWrap, FontSize = Tipografia.Legenda,
-            TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = detalhar ? 220 : 180,
+        var texto = new TextBlock { Text = marca.Etiqueta.Rotulo(), FontSize = Tipografia.Legenda,
+            TextWrapping = naLista ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = naLista ? TextTrimming.None : TextTrimming.CharacterEllipsis,
+            MaxWidth = naLista ? double.PositiveInfinity : detalhar ? 220 : 180,
             VerticalAlignment = VerticalAlignment.Center, FontWeight = Tipografia.PesoForte };
         conteudo.Children.Add(icone);
         Grid.SetColumn(texto, 1);
@@ -277,7 +279,9 @@ internal static class CoresEmail
             ?? marcas.FirstOrDefault(m => m != primeira);
         foreach (var marca in segunda == null ? new[] { primeira } : new[] { primeira, segunda })
         {
-            var selo = Selo(marca);
+            // Só o nome ocupa a coluna flexível. A linha cresce se faltar espaço,
+            // preservando o ícone de origem e o contador de etiquetas adicionais.
+            var selo = CriarSelo(marca, detalhar: false, naLista: true);
             Grid.SetRow(selo, grade.RowDefinitions.Count);
             grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
             grade.Children.Add(selo);

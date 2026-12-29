@@ -1,6 +1,10 @@
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using System.Numerics;
 
 namespace Pmvni.App;
 
@@ -29,7 +33,65 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         new() { Source = entrada, RedExponent = expoente, GreenExponent = expoente, BlueExponent = expoente, AlphaDisable = true };
 
     CompositionEffectFactory? fabrica;
-    CompositionBackdropBrush? fundo;
+    CompositionBrush? fundo;
+    CompositionVisualSurface? recorte;
+    Control? painel;
+    internal bool AmostraDaJanelaAtiva => recorte is { SourceVisual: not null, SourceSize.X: > 0, SourceSize.Y: > 0 };
+
+    // Um popup pode estar em outra árvore de composição. O backdrop nativo
+    // então devolve alfa zero em toda a área. Use o conteúdo da janela (que
+    // exclui os popups) como fonte do mesmo efeito, sem copiar pixels para a CPU.
+    internal static void AplicarNoPopup(Control menu)
+    {
+        if (!Movimento.TransparenciaPermitida ||
+            menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
+            menu.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
+            menu.XamlRoot?.Content == null) return;
+        var vidro = new DesfoqueDoFundo
+        {
+            TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
+            FallbackColor = modelo.FallbackColor, painel = menu, fabrica = modelo.fabrica
+        };
+        menu.Unloaded += AoFechar;
+        menu.Background = vidro;
+        void AoFechar(object sender, RoutedEventArgs args)
+        {
+            menu.Unloaded -= AoFechar;
+            menu.LayoutUpdated -= vidro.Posicionar;
+            vidro.painel = null;
+            if (ReferenceEquals(menu.Background, vidro)) menu.ClearValue(Control.BackgroundProperty);
+        }
+    }
+
+    void Posicionar(object? sender, object args)
+    {
+        if (recorte == null || painel?.XamlRoot?.Content is not { } raiz ||
+            painel.ActualWidth <= 0 || painel.ActualHeight <= 0) return;
+        var ponto = painel.TransformToVisual(raiz).TransformPoint(default);
+        var origem = new Vector2((float)ponto.X, (float)ponto.Y);
+        var tamanho = new Vector2((float)painel.ActualWidth, (float)painel.ActualHeight);
+        if (recorte.SourceOffset != origem) recorte.SourceOffset = origem;
+        if (recorte.SourceSize != tamanho) recorte.SourceSize = tamanho;
+    }
+
+    CompositionBrush ObterFundo(Compositor compositor)
+    {
+        if (painel?.XamlRoot?.Content is { } raiz)
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(raiz);
+            if (visual.Compositor == compositor)
+            {
+                recorte = compositor.CreateVisualSurface();
+                recorte.SourceVisual = visual;
+                Posicionar(null, EventArgs.Empty);
+                painel.LayoutUpdated += Posicionar;
+                var fonte = compositor.CreateSurfaceBrush(recorte);
+                fonte.Stretch = CompositionStretch.Fill;
+                return fonte;
+            }
+        }
+        return compositor.CreateBackdropBrush();
+    }
 
     protected override void OnConnected()
     {
@@ -67,7 +129,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
                     fabrica = compositor.CreateEffectFactory(vidro);
                 }
             }
-            fundo = compositor.CreateBackdropBrush();
+            fundo = ObterFundo(compositor);
             var pincel = fabrica.CreateBrush();
             pincel.SetSourceParameter("Fundo", fundo);
             CompositionBrush = pincel;
@@ -90,5 +152,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         pincel?.Dispose();
         fundo?.Dispose();
         fundo = null;
+        if (painel != null) painel.LayoutUpdated -= Posicionar;
+        recorte?.Dispose();
+        recorte = null;
     }
 }

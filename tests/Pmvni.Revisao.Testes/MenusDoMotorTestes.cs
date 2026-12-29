@@ -37,6 +37,9 @@ public class MenusDoMotorTestes
             {
                 Assert.Equal("DesfoqueDoFundo", fundo.Name.LocalName);
                 Assert.Equal(tema, fundo.Attribute("TemaMenu")!.Value);
+                var baseMenu = fundo.Attribute("BaseAmostra")!.Value;
+                Assert.Equal(baseMenu[1..3], baseMenu[3..5]);
+                Assert.Equal(baseMenu[1..3], baseMenu[5..7]);
                 Assert.NotNull(fundo.Attribute("FallbackColor"));
                 continue;
             }

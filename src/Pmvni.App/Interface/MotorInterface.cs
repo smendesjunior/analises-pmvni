@@ -93,7 +93,7 @@ internal static class MotorInterface
     const string BaseDaAmostra = """
         <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
           <filter id="pmvni-base-amostra" color-interpolation-filters="sRGB">
-            <feFlood style="flood-color:light-dark(#eff3f0,#192226)" result="base"/>
+            <feFlood style="flood-color:light-dark(#f5f5f5,#252525)" result="base"/>
             <feComposite in="SourceGraphic" in2="base" operator="over"/>
           </filter>
         </svg>

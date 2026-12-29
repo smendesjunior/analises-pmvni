@@ -446,8 +446,8 @@
   <Style x:Key="PmvniFaixaWeb" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
-    <!-- A sombra deve se dissipar nos 8 DIP livres antes da superfície do navegador. -->
-    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoSutil}"/>
+    <!-- Sombra nativa da barra, com 8 DIP livres até o topo da página. -->
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoAcaoPrimaria}"/>
   </Style>
   <Style x:Key="PmvniSombraTopoFaixa" TargetType="Border">
     <Setter Property="IsHitTestVisible" Value="False"/>

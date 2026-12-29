@@ -113,8 +113,10 @@ public sealed partial class PaginaCorreio
         colunas[1].Width = larga ? new(108) : GridLength.Auto;
         colunas[2].Width = larga ? new(59, GridUnitType.Star) : GridLength.Auto;
         colunas[3].Width = larga ? new(20, GridUnitType.Star) : new(0);
-        colunas[3].MinWidth = larga ? 112 : 0;
-        colunas[3].MaxWidth = 124;
+        // Os nomes de responsáveis e o vínculo cabem em uma linha nas vistas
+        // largas. Na lista menor o texto quebra sem deslocar a coluna de dias.
+        colunas[3].MinWidth = larga ? 136 : 0;
+        colunas[3].MaxWidth = 176;
         colunas[4].Width = new(larga ? 76 : 0);
         colunas[5].Width = new(larga ? 112 : 0);
         grade.ColumnSpacing = larga ? 6 : 0;

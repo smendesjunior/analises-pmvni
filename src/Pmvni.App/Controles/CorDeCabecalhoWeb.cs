@@ -5,8 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.Web.WebView2.Core;
-using Windows.Graphics.Imaging;
 using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
@@ -22,59 +20,70 @@ internal static class CorDeCabecalhoWeb
         if (site != null && atualizar.TryGetValue(site, out var solicitar)) solicitar();
     }
 
-    // Recorte no próprio navegador. Só uma linha do topo visível chega ao Editor, mesmo
-    // depois de rolar a página. Preserva divisórias, imagens, gradientes e cabeçalhos fixos.
-    static async Task<byte[]> LerLinhaAsync(CoreWebView2 core)
-    {
-        using var medidas = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Page.getLayoutMetrics", "{}"));
-        var vista = medidas.RootElement.GetProperty("cssVisualViewport");
-        double x = vista.GetProperty("pageX").GetDouble(), y = vista.GetProperty("pageY").GetDouble();
-        double width = vista.GetProperty("clientWidth").GetDouble();
-        if (width < 1 || vista.GetProperty("clientHeight").GetDouble() < 3) return [];
-        // Evite a borda horizontal de um pixel, sem descer até os ícones do cabeçalho.
-        var parametros = JsonSerializer.Serialize(new
-        {
-            format = "png", fromSurface = true, captureBeyondViewport = false,
-            clip = new { x, y = y + 2, width, height = 1, scale = 1 }
-        });
-        using var recorte = JsonDocument.Parse(await core.CallDevToolsProtocolMethodAsync("Page.captureScreenshot", parametros));
-        using var memoria = new MemoryStream(recorte.RootElement.GetProperty("data").GetBytesFromBase64(), writable: false);
-        using var fluxo = memoria.AsRandomAccessStream();
-        var png = await BitmapDecoder.CreateAsync(fluxo);
-        var linha = new BitmapTransform { Bounds = new BitmapBounds { Width = png.PixelWidth, Height = 1 } };
-        return (await png.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, linha,
-            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
-    }
-
-    // Se o ambiente bloquear o recorte, mantenha as seções pelas cores de fundo CSS.
-    // O canvas auxiliar é local ao script e não recebe conteúdo do documento.
+    // Consultar a pilha de fundos não muda o viewport nem solicita uma nova
+    // composição da página. Leia dentro do cabeçalho (depois de fios/bordas)
+    // e prolongue a última cor útil também por cima da barra de rolagem.
     const string LerFundos = """
         (() => {
             if (!document.body || !innerWidth || !innerHeight) return null;
-            const n = Math.min(512, innerWidth);
-            const ctx = new OffscreenCanvas(n, 1).getContext('2d');
+            const largura = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth);
+            const n = Math.min(4096, innerWidth), y = Math.min(12, innerHeight - 1);
+            const ctx = new OffscreenCanvas(n, 1).getContext('2d', {willReadFrequently:true});
             ctx.fillStyle = 'white';
             ctx.fillRect(0, 0, n, 1);
-            for (let i = 0; i < n; i++) {
-                const pilha = document.elementsFromPoint(innerWidth * (i + .5) / n, 2);
-                if (!pilha.includes(document.body)) pilha.push(document.body);
-                for (const elemento of pilha.reverse()) {
-                    const estilo = getComputedStyle(elemento);
-                    ctx.globalAlpha = Number(estilo.opacity);
-                    ctx.fillStyle = estilo.backgroundColor;
-                    ctx.fillRect(i, 0, 1, 1);
+            const estilos = new Map();
+            function pilha(i) {
+                const x = Math.max(0, Math.min(largura - 3, (i + .5) * innerWidth / n));
+                const elementos = document.elementsFromPoint(x, y);
+                if (!elementos.includes(document.body)) elementos.push(document.body);
+                return elementos;
+            }
+            function pintar(inicio, fim, elementos) {
+                for (let j = elementos.length - 1; j >= 0; --j) {
+                    const e = elementos[j];
+                    if (!estilos.has(e)) {
+                        const s = getComputedStyle(e);
+                        estilos.set(e, [s.backgroundColor, Number(s.opacity)]);
+                    }
+                    const [cor, opacidade] = estilos.get(e);
+                    if (!opacidade || cor === 'rgba(0, 0, 0, 0)') continue;
+                    ctx.globalAlpha = opacidade;
+                    ctx.fillStyle = cor;
+                    ctx.fillRect(inicio, 0, fim - inicio, 1);
                 }
             }
+            // Refine até o pixel só nas transições entre painéis.
+            function trecho(a, b, esquerda, direita) {
+                if (b - a <= 1 || (esquerda.length === direita.length &&
+                        esquerda.every((e, j) => direita[j] === e))) {
+                    pintar(a, b, esquerda);
+                    return;
+                }
+                const m = (a + b) >> 1, meio = pilha(m);
+                trecho(a, m, esquerda, meio);
+                trecho(m, b, meio, direita);
+            }
+            const passo = Math.max(1, Math.ceil(n / 128));
+            let esquerda = pilha(0);
+            for (let a = 0; a < n; a += passo) {
+                const b = Math.min(n, a + passo), direita = pilha(Math.min(n - 1, b));
+                trecho(a, b, esquerda, direita);
+                esquerda = direita;
+            }
             const p = ctx.getImageData(0, 0, n, 1).data;
-            for (let i = 0; i < p.length; i += 4) [p[i], p[i+2]] = [p[i+2], p[i]];
-            return btoa(String.fromCharCode(...p));
+            let uniforme = true;
+            for (let i = 0; i < p.length; i += 4) {
+                [p[i], p[i+2]] = [p[i+2], p[i]];
+                if (p[i] !== p[0] || p[i+1] !== p[1] || p[i+2] !== p[2]) uniforme = false;
+            }
+            return btoa(String.fromCharCode(...(uniforme ? p.subarray(0, 4) : p)));
         })()
         """;
 
     static Brush Fundo(byte[] pixels)
     {
         int largura = pixels.Length / 4;
-        if (pixels.AsSpan(4).SequenceEqual(pixels.AsSpan(0, pixels.Length - 4)))
+        if (largura == 1)
             return new SolidColorBrush(Windows.UI.Color.FromArgb(255, pixels[2], pixels[1], pixels[0]));
         var linha = new WriteableBitmap(largura, 1);
         using (var destino = linha.PixelBuffer.AsStream()) destino.Write(pixels);
@@ -113,40 +122,49 @@ internal static class CorDeCabecalhoWeb
         bool Visivel() => vigias.Count > 0 && site.IsLoaded && !acessibilidade.HighContrast &&
             vigias.All(v => v.Elemento.Visibility == Visibility.Visible);
 
-        async Task LerAsync(int pedido, int atraso)
+        var timer = new DispatcherTimer();
+        int pendentes = 0;
+        void Programar(int atraso)
         {
+            timer.Interval = TimeSpan.FromMilliseconds(atraso);
+            timer.Start();
+        }
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            int pedido = versao;
             try
             {
-                await Task.Delay(atraso);
-                if (pedido != versao || !Visivel() || site.CoreWebView2 is not { IsSuspended: false } core) return;
-                byte[] pixels;
-                try { pixels = await LerLinhaAsync(core); }
-                catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException
-                    or NotSupportedException or ArgumentException or JsonException or KeyNotFoundException or IOException)
-                {
-                    if (pedido != versao || !Visivel()) return;
-                    var json = await core.ExecuteScriptAsync(LerFundos);
-                    pixels = JsonSerializer.Deserialize<byte[]>(json) ?? [];
-                }
-                if (pedido != versao || !Visivel() || pixels.Length is < 4 or > 131072 ||
-                    pixels.Length % 4 != 0 || pixels.AsSpan().SequenceEqual(anterior)) return;
+                if (!Visivel() || site.CoreWebView2 is not { IsSuspended: false } core) return;
+                var json = await core.ExecuteScriptAsync(LerFundos);
+                if (pedido != versao || !Visivel() || json.Length > 24000) return;
+                var pixels = JsonSerializer.Deserialize<byte[]>(json) ?? [];
+                if (pixels.Length is < 4 or > 16384 || pixels.Length % 4 != 0 ||
+                    pixels.AsSpan().SequenceEqual(anterior)) return;
                 fundo.Background = cor = Fundo(pixels);
                 anterior = pixels;
             }
             catch (Exception e)
             {
-                // Não interrompa a navegação se o navegador estiver fechando ou indisponível.
+                // A página pode estar trocando de documento ou ter sido fechada.
                 System.Diagnostics.Debug.WriteLine("[cabeçalho web] " + e.Message);
             }
-        }
+            finally
+            {
+                // Alguns portais exibem uma tela provisória antes de montar o cabeçalho.
+                if (pedido == versao && pendentes > 0)
+                    Programar(--pendentes == 0 ? 2700 : 1200);
+            }
+        };
 
         void Atualizar(bool conferirCarga = false)
         {
             ++versao;
-            if (!Visivel()) { Limpar(); return; }
+            timer.Stop();
+            if (!Visivel()) { pendentes = 0; Limpar(); return; }
             if (cor != null && !ReferenceEquals(fundo.Background, cor)) fundo.Background = cor;
-            _ = LerAsync(versao, 100);
-            if (conferirCarga) _ = LerAsync(versao, 1400);
+            if (conferirCarga) pendentes = 2;
+            Programar(120);
         }
 
         void Ligar()
@@ -164,11 +182,12 @@ internal static class CorDeCabecalhoWeb
         site.Unloaded += (_, _) =>
         {
             ++versao;
+            timer.Stop();
             foreach (var (elemento, token) in vigias) elemento.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, token);
             vigias.Clear();
             Limpar();
         };
-        site.NavigationStarting += (_, _) => ++versao;
+        site.NavigationStarting += (_, _) => { ++versao; timer.Stop(); };
         site.NavigationCompleted += (_, _) => Atualizar(true);
         site.RegisterPropertyChangedCallback(WebView2.SourceProperty, (_, _) => Atualizar(true));
         site.ActualThemeChanged += (_, _) => Atualizar(true);

@@ -184,7 +184,7 @@
                     <FontIcon Style="{StaticResource IconeLateralEmail}" Glyph="{Binding Glifo}"
                               DataContextChanged="PrepararIconeLateral" ActualThemeChanged="TemaIconeLateral"/>
                     <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}"
-                               TextWrapping="{Binding QuebraTitulo}" MaxLines="2" Style="{StaticResource TextoLinha}"/>
+                               TextWrapping="{Binding QuebraTitulo}" MaxLines="{Binding LinhasDoTitulo}" Style="{StaticResource TextoLinha}"/>
                     <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
                               VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <Border Grid.Column="2" Visibility="{Binding TemContagem}" Background="{ThemeResource ContadorPastasFundo}"
