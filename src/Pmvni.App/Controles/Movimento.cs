@@ -288,7 +288,7 @@ public static partial class Movimento
                 estado.Tamanho = tamanho;
             }
             if (estado.Destino == escala) return true;
-            // Inverta a partir do valor apresentado, sem ultrapassar o destino.
+            // Inverta a partir do valor apresentado. A entrada tem um pequeno retorno.
             var ms = pressionado ? Ritmo.Pressionar : ampliar ? Ritmo.Sobre : Ritmo.Soltar;
             var animacao = EscalaDoBotao(estado.Escala, escala, ms);
             raiz.StartAnimation(animacao);

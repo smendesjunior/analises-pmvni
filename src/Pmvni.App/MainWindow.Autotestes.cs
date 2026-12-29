@@ -661,16 +661,16 @@ public sealed partial class MainWindow
             var altura = comando.ActualHeight;
             var id = comando.Tag ?? comando.Name;
             var marcado = comando is AppBarToggleButton { IsChecked: true };
-            var compacto = comando is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
-            if ((compacto && !Movimento.GetAmpliarAoApontar(comando)) || !Movimento.GetPressao(comando))
-                throw new InvalidOperationException($"O comando {id} perdeu o realce (compacto={compacto}, pressão={Movimento.GetPressao(comando)}, ampliação={Movimento.GetAmpliarAoApontar(comando)}).");
+            var animavel = comando is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
+            if ((animavel && !Movimento.GetAmpliarAoApontar(comando)) || !Movimento.GetPressao(comando))
+                throw new InvalidOperationException($"O comando {id} perdeu o realce (animável={animavel}, pressão={Movimento.GetPressao(comando)}, ampliação={Movimento.GetAmpliarAoApontar(comando)}).");
             void Estado(string nome, bool pressionado, bool sobre)
             {
                 VisualStateManager.GoToState(comando, nome, false);
                 if (!Movimento.AplicarEscalaBotao(comando, pressionado, sobre))
                     throw new InvalidOperationException($"Não animou {id} em {nome} ({largura} x {altura}).");
                 var escala = Movimento.EscalaDestino(comando);
-                if ((pressionado && compacto ? escala >= 1 : sobre && compacto
+                if ((pressionado && animavel ? escala >= 1 : sobre && animavel
                         ? escala <= 1 || escala > 1 + Ritmo.AmpliacaoMaxima || (escala - 1) * largura > Ritmo.AmpliacaoBordas + .01
                         : escala != 1)
                     || largura != comando.ActualWidth || altura != comando.ActualHeight)

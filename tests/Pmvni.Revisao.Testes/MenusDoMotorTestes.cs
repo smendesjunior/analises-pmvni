@@ -92,10 +92,16 @@ public class MenusDoMotorTestes
         foreach (var item in new[] { "AccentButtonBackground", "AccentButtonForeground", "AccentButtonBorderBrush", "ToggleSwitchFillOn" })
             foreach (var estado in new[] { "", "PointerOver", "Pressed" })
                 Assert.Equal(Recurso(claro, item + estado).Attribute("Color")!.Value, Recurso(escuro, item + estado).Attribute("Color")!.Value);
+        foreach (var item in new[] { "PmvniTonalTexto", "PmvniTonalFundo", "PmvniTonalBorda", "PmvniTonalFundoSobre" })
+        {
+            var rgb = Recurso(escuro, item).Attribute("Color")!.Value[^6..];
+            int verde = Convert.ToInt32(rgb[2..4], 16);
+            Assert.True(verde > Convert.ToInt32(rgb[..2], 16) && verde > Convert.ToInt32(rgb[4..], 16), item);
+        }
         foreach (var item in new[] { "PmvniFundoPesquisa", "PmvniBordaPesquisa", "PmvniFundoSoltura", "PmvniBordaSoltura",
             "TextControlBackground", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrush",
             "ButtonBackground", "ToggleButtonBackground", "CardBackgroundFillColorDefaultBrush", "PmvniSuperficieSuave",
-            "PmvniTonalTexto", "PmvniTonalFundo", "PmvniTonalBorda", "PmvniTonalFundoSobre", "ContentDialogSmokeFill" })
+            "ContentDialogSmokeFill" })
         {
             var rgb = Recurso(escuro, item).Attribute("Color")!.Value[^6..];
             Assert.True(rgb[..2] == rgb[2..4] && rgb[2..4] == rgb[4..], item + " tem tinta colorida.");
