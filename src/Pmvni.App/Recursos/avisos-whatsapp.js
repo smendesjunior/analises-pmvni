@@ -86,22 +86,62 @@
         return Math.min(intervalo,1440-intervalo)>5;
     }
     function foto(el) {
-        // Desenhar só a imagem já carregada não abre URLs. Se a origem vedar a
-        // leitura dos pixels, entregue o aviso normalmente sem a miniatura.
-        const img = el?.querySelector('img:not([data-plain-text]):not(.emoji)');
-        if (!img?.complete || !img.naturalWidth || img.closest('span[dir],[data-testid="last-msg"],[data-testid="msg-preview"]')) return "";
-        try {
-            const tela = document.createElement("canvas");
-            tela.width = tela.height = 64;
-            tela.getContext("2d").drawImage(img,0,0,64,64);
-            return tela.toDataURL("image/png");
-        } catch { return ""; }
+        // A primeira imagem pode ser um emoji, um anexo ou a foto ainda em carga.
+        // Reaproveite apenas pixels já disponíveis na página, sem abrir URLs.
+        if (!el?.isConnected) return "";
+        for (const img of el.querySelectorAll('img:not([data-plain-text]):not([data-emoji]):not(.emoji)')) {
+            if (!img.complete || !img.naturalWidth || !img.naturalHeight ||
+                img.closest('[data-testid="last-msg"],[data-testid="msg-preview"],[data-testid="cell-frame-secondary"],[data-testid="cell-frame-title"],[data-icon]')) continue;
+            if (img.closest('span[dir]') && !img.closest('[data-testid*="avatar" i],[data-testid*="profile-picture" i]')) continue;
+            try {
+                const tela = document.createElement("canvas");
+                tela.width = tela.height = 64;
+                const ctx = tela.getContext("2d");
+                ctx.beginPath();
+                ctx.arc(32,32,32,0,Math.PI*2);
+                ctx.clip();
+                const w = img.naturalWidth, h = img.naturalHeight, lado = Math.min(w,h);
+                ctx.drawImage(img,(w-lado)/2,(h-lado)/2,lado,lado,0,0,64,64);
+                return tela.toDataURL("image/png");
+            } catch { /* A origem pode vedar a leitura. Tente a outra imagem da conversa. */ }
+        }
+        return "";
     }
 
     let previa = false, foco = true, pronto = false;
     let listaAnterior, anteriores = new Map(), painelAnterior, ultimoTotal = 0;
     let possivelNova, aumento = -Infinity;
     const vistos = new Set(), recentes = [];
+    // O Editor exibe um único aviso de cada vez. Uma foto tardia completa esse
+    // aviso pelo ID, nunca por posição na lista nem pela última imagem carregada.
+    let pendente;
+    function cancelarFoto() {
+        if (!pendente) return;
+        clearTimeout(pendente.timer);
+        document.removeEventListener("load", imagemCarregada, true);
+        pendente = null;
+    }
+    function aguardarFoto(id, nome) {
+        pendente = {id,nome,limite:performance.now()+3800,timer:setTimeout(cancelarFoto,3800)};
+        document.addEventListener("load", imagemCarregada, true);
+    }
+    function completarFoto(atuais) {
+        if (!pendente) return;
+        const {id,nome,limite} = pendente;
+        if (foco || !previa || performance.now() >= limite) return cancelarFoto();
+        const item = atuais.get(nome);
+        if (item?.ambiguo) return cancelarFoto();
+        const cabecalho = document.querySelector("#main header");
+        const png = (item && nomeDe(item.el) === nome && foto(item.el)) ||
+            (nomeDe(cabecalho) === nome && foto(cabecalho));
+        if (!png) return;
+        cancelarFoto();
+        web.postMessage({tipo:"pmvni-whatsapp-foto",id,foto:png});
+    }
+    function imagemCarregada(e) {
+        if (e.target.tagName === "IMG" && e.target.closest("#pane-side,#side,#main header"))
+            agendar();
+    }
     function avisar(fonte, nome, mensagem, origem, alternativa) {
         if (foco) return;
         // Um aviso da lista pode vir antes ou depois da bolha no painel.
@@ -113,12 +153,16 @@
                 r.mensagem.endsWith(": " + mensagem) || mensagem.endsWith(": " + r.mensagem)));
         if (par >= 0) { recentes.splice(par,1); return; }
         if (painelAnterior?.nome === nome) recentes.push({fonte,nome,mensagem,quando:agora});
+        cancelarFoto();
+        const id = crypto.randomUUID();
+        const png = previa ? foto(origem) || foto(alternativa) : "";
         web.postMessage({
-            tipo:"pmvni-whatsapp-aviso", id:crypto.randomUUID(),
+            tipo:"pmvni-whatsapp-aviso", id,
             nome:previa ? nome.slice(0,200) : "",
             mensagem:previa ? mensagem.slice(0,600) : "",
-            foto:previa ? foto(origem) || foto(alternativa) : ""
+            foto:png
         });
+        if (previa && !png) aguardarFoto(id,nome);
     }
 
     // A conversa aberta em segundo plano nem sempre ganha selo de não lidas.
@@ -141,7 +185,8 @@
         if (!ids.length) return;
         painelAnterior = {painel,nome,ultimo:ids.at(-1)};
         const pos = anterior?.painel === painel && anterior.nome === nome ? ids.indexOf(anterior.ultimo) : -1;
-        const contato = atuais.get(nome)?.el;
+        const item = atuais.get(nome);
+        const contato = item?.ambiguo ? null : item?.el;
         if (comparar && pos >= 0 && !cabecalho.querySelector(silenciada) && !contato?.querySelector(silenciada)) {
             for (const id of ids.slice(pos+1)) {
                 const el = bolhas.get(id);
@@ -164,7 +209,7 @@
         for (const el of lista?.querySelectorAll(linha) || []) {
             if (el.parentElement.closest(linha)) continue;
             const nome = nomeDe(el);
-            if (nome) atuais.set(nome,{el,n:naoLidas(el)});
+            if (nome) atuais.set(nome,{el,n:naoLidas(el),ambiguo:atuais.has(nome)});
             if (foco && nome) break;
         }
         if (!pronto && atuais.size) {
@@ -208,6 +253,7 @@
         anteriores = atuais;
         listaAnterior = lista;
         ultimoTotal = total;
+        completarFoto(atuais);
     }
 
     // Agrupe as mutações da mesma atualização sem depender de animação ou de
@@ -215,16 +261,28 @@
     let iniciado = false, agendado = false;
     const canal = new MessageChannel();
     canal.port1.onmessage = () => { agendado = false; ler(true); };
+    function agendar() {
+        if (agendado) return;
+        agendado = true;
+        canal.port2.postMessage(null);
+    }
     const observador = new MutationObserver(mudancas => {
         if (agendado) return;
         if (listaAnterior?.isConnected && !mudancas.some(m => {
             const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
             return el?.closest("#pane-side,#side,#main,title") && !el.closest("footer");
         }) && painelAnterior?.painel === document.getElementById("main")) return;
-        agendado = true;
-        canal.port2.postMessage(null);
+        agendar();
     });
     web.addEventListener("message", ({data}) => {
+        if (data?.tipo === "pmvni-whatsapp-procurar-foto") {
+            if (!previa || foco || typeof data.id !== "string" || !data.id || data.id.length > 128 ||
+                typeof data.nome !== "string" || !limpar(data.nome) || data.nome.length > 200) return;
+            cancelarFoto();
+            aguardarFoto(data.id,limpar(data.nome));
+            agendar();
+            return;
+        }
         if (data?.tipo !== "pmvni-whatsapp-config") return;
         const novaPrevia = data.previa === true, novoFoco = data.foco !== false;
         if (iniciado && previa === novaPrevia && foco === novoFoco) return;
@@ -232,6 +290,7 @@
         foco = novoFoco;
         iniciado = true;
         recentes.length = 0;
+        cancelarFoto();
         if (foco) {
             // O Editor já lê o contador pelo título e pela conferência periódica.
             // Libere os nós antigos e observe só até a primeira lista ficar pronta.

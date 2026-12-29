@@ -7,7 +7,7 @@ internal sealed class FotoAvisoWhatsApp(string pasta)
     const string Prefixo = "data:image/png;base64,";
     (uint Id, Uri? Foto) atual;
 
-    internal Uri? Preparar(string? dados)
+    internal static byte[]? Decodificar(string? dados)
     {
         if (dados is null || dados.Length > 32768 || !dados.StartsWith(Prefixo, StringComparison.Ordinal)) return null;
         // PNG de 64 x 64, 8 bits por canal, RGB ou RGBA. A prévia de texto independe da imagem.
@@ -17,6 +17,12 @@ internal sealed class FotoAvisoWhatsApp(string pasta)
         if (png is not [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
                        0, 0, 0, 64, 0, 0, 0, 64, 8, 2 or 6, 0, 0, 0, .., 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
             || png.AsSpan(33).IndexOf("IDAT"u8) < 0) return null;
+        return png;
+    }
+
+    internal Uri? Preparar(string? dados)
+    {
+        if (Decodificar(dados) is not { } png) return null;
         try
         {
             Directory.CreateDirectory(pasta);

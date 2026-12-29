@@ -34,10 +34,33 @@ internal sealed class FimDaLista
 
 // A leitura cronológica e a consulta complementar de não lidas têm fronteiras
 // independentes. Um UID antigo da segunda não pode fazer a primeira saltar itens.
-internal readonly record struct CursorDaLista(uint? Antes, uint? AntesNaoLidas);
+internal sealed record OrdemDaLista(string Conta, string Pasta, uint Validade, uint[] Uids);
+internal interface IListaPorData
+{
+    Task<OrdemDaLista?> OrdenarPorDataAsync(string pasta, CancellationToken ct);
+}
+
+internal readonly record struct CursorDaLista(uint? Antes, uint? AntesNaoLidas)
+{
+    internal OrdemDaLista? Ordem { get; init; }
+    internal int Posicao { get; init; }
+}
 
 internal sealed record PaginaDaLista(IReadOnlyList<Resumo> Itens, uint UidValidity, CursorDaLista? Proxima)
 {
+    // A pasta principal reúne as cópias de envio pessoais reconhecidas pelo LIST da
+    // própria conta. Abrir o histórico diretamente continua mostrando só aquela origem.
+    internal static string[] OrigensDeEnvios(IReadOnlyList<PastaRemota> pastas, string aberta)
+    {
+        static bool Historico(PastaRemota p) => p is { OutrosEnvios: true, Funcao: FuncaoPasta.Comum,
+            Selecionavel: true, Compartilhada: false } && !p.Nome.Equals("INBOX", StringComparison.OrdinalIgnoreCase);
+        var atual = pastas.FirstOrDefault(p => p.Nome == aberta && p.Selecionavel);
+        if (atual == null || aberta.Equals("INBOX", StringComparison.OrdinalIgnoreCase)) return [];
+        if (atual.Funcao != FuncaoPasta.Enviados) return Historico(atual) ? [aberta] : [];
+        if (atual.Compartilhada) return [aberta];
+        return pastas.Where(Historico).Select(p => p.Nome).Prepend(aberta).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
     internal static void IncluirAusentes(List<Resumo> resumos, IEnumerable<Resumo> recebidas)
     {
         var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
@@ -48,12 +71,12 @@ internal sealed record PaginaDaLista(IReadOnlyList<Resumo> Itens, uint UidValidi
         CursorDaLista cursor, CancellationToken ct, IReadOnlySet<Chave>? conhecidas = null)
     {
         var pagina = await CarregarLoteAsync(sessao, pasta, cursor, ct).ConfigureAwait(false);
-        if (cursor.Antes == null || conhecidas is not { Count: > 0 }) return pagina;
+        if ((cursor.Antes == null && cursor.Ordem == null) || conhecidas is not { Count: > 0 }) return pagina;
 
         // Um lote cronológico inteiro pode já estar na seção de não lidas. Nesse
         // caso a altura da lista não muda e não haverá nova descida do usuário.
-        // Conferir exige UIDs estritamente menores a cada lote, logo o avanço
-        // fica limitado às chaves conhecidas. Preserve também as marcas atualizadas.
+        // O cursor avança na ordem de datas ou reduz o intervalo de UIDs.
+        // Preserve também as marcas atualizadas.
         List<Resumo>? repetidas = null;
         while (pagina.Proxima is { } proxima && pagina.Itens.All(m => conhecidas.Contains(m.Chave)))
         {
@@ -70,9 +93,16 @@ internal sealed record PaginaDaLista(IReadOnlyList<Resumo> Itens, uint UidValidi
     static async Task<PaginaDaLista> CarregarLoteAsync(ICorreioRemoto sessao, string pasta,
         CursorDaLista cursor, CancellationToken ct)
     {
-        // O FETCH da página funciona mesmo quando o servidor recusa SEARCH.
-        // Jamais pedir todos os UIDs lidos para preencher a tela.
         ct.ThrowIfCancellationRequested();
+        // Mensagens importadas recebem UIDs novos mesmo se forem antigas. A lista usa
+        // a data do cabeçalho, sem alterar a fronteira de sincronização e de pesquisa.
+        var ordem = cursor.Ordem;
+        if (ordem == null && cursor.Antes == null && sessao is IListaPorData porData)
+            ordem = await porData.OrdenarPorDataAsync(pasta, ct).ConfigureAwait(false);
+        if (ordem != null)
+            return await CarregarPorDataAsync(sessao, pasta, ordem, cursor, ct).ConfigureAwait(false);
+
+        // Sem SORT, preserve o FETCH incremental, mesmo quando o servidor recusa SEARCH.
         var lote = await sessao.PaginaAsync(pasta, cursor.Antes, Buscador.PorPagina, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         Conferir(lote, sessao.Conta.Id, pasta, cursor.Antes);
@@ -81,6 +111,32 @@ internal sealed record PaginaDaLista(IReadOnlyList<Resumo> Itens, uint UidValidi
         uint? naoLidas = cursor.Antes == null ? antes :
             cursor.AntesNaoLidas is { } limite ? Math.Min(antes, limite) : null;
         return new(lote.Itens, lote.UidValidity, new(antes, naoLidas));
+    }
+
+    static async Task<PaginaDaLista> CarregarPorDataAsync(ICorreioRemoto sessao, string pasta,
+        OrdemDaLista ordem, CursorDaLista cursor, CancellationToken ct)
+    {
+        if (ordem.Conta != sessao.Conta.Id || ordem.Pasta != pasta || ordem.Validade == 0)
+            throw new InvalidDataException("A origem da lista mudou. Atualize a pasta.");
+        int posicao = cursor.Posicao;
+        while (posicao < ordem.Uids.Length)
+        {
+            ct.ThrowIfCancellationRequested();
+            int quantidade = Math.Min(Buscador.PorPagina, ordem.Uids.Length - posicao);
+            var chaves = new Chave[quantidade];
+            for (int i = 0; i < quantidade; i++)
+                chaves[i] = new(ordem.Conta, pasta, ordem.Validade, ordem.Uids[posicao++]);
+            var itens = await sessao.AtualizarResumosAsync(chaves, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            var recebidas = itens.ToDictionary(m => m.Chave);
+            var lista = chaves.Where(recebidas.ContainsKey).Select(chave => recebidas[chave]).ToArray();
+            if (lista.Length != itens.Count) throw new InvalidDataException("A pasta mudou durante a leitura.");
+            if (lista.Length == 0) continue; // O lote pode ter sido movido após o SORT.
+            CursorDaLista? proxima = posicao == ordem.Uids.Length ? null : new CursorDaLista(null,
+                cursor.Ordem == null ? uint.MaxValue : cursor.AntesNaoLidas) { Ordem = ordem, Posicao = posicao };
+            return new(lista, ordem.Validade, proxima);
+        }
+        return new([], ordem.Validade, null);
     }
 
     internal static async Task<(IReadOnlyList<Resumo> Itens, CursorDaLista Cursor)> NaoLidasAnterioresAsync(

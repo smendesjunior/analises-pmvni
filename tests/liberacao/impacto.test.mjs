@@ -161,12 +161,21 @@ test('a página e a sessão do Gemini verificam a navegação e o WebView do Edi
     }
 });
 
-test('WhatsApp e RX verificam barra e tema e dispensam PDF, CAD, kit e mapa', () => {
-    const p = plano('src/Pmvni.App/Recursos/tema-whatsapp.css','src/Pmvni.App/Recursos/RXAssistente/content.js');
-    assert.deepEqual(p.node,['tests/visor/barra-rx.test.cjs','tests/visor/tema-whatsapp.test.cjs']);
-    assert.deepEqual(projetos(p), ['Revisao']);
-    assert.deepEqual(p.cenarios,['abertura','comandos']);
-    assert.deepEqual(p.python,[]);
+test('o atendimento do WhatsApp verifica os comandos, o motor integrado e o tema sem abrir o perfil', () => {
+    assert.ok(!planejar(c,{base,arquivos:[],completa:true}).cenarios.includes('atendimento-whatsapp'));
+    for (const arquivo of ['Recursos/tema-whatsapp.css', 'Recursos/atendimento-whatsapp.js', 'Logica/FotoAvisoWhatsApp.cs',
+        'MainWindow.AtendentesWhatsApp.cs', 'MainWindow.AtendimentoWhatsApp.cs', 'MainWindow.OpcoesAtendimento.cs',
+        'MainWindow.AtendimentoAutoteste.cs', 'Controles/FaixaDeOpcoes.Atendimento.cs']) {
+        const p = plano('src/Pmvni.App/' + arquivo);
+        assert.deepEqual(p.node, ['tests/visor/atendimento-whatsapp.test.cjs', 'tests/visor/foto-whatsapp.test.cjs',
+            'tests/visor/tema-whatsapp.test.cjs'], arquivo);
+        assert.deepEqual(projetos(p), ['Revisao'], arquivo);
+        assert.ok(classes(p).includes('CopiaExtensaoWhatsAppTestes'), arquivo);
+        assert.ok(classes(p).includes('FotoAvisoWhatsAppTestes'), arquivo);
+        const cenarios = arquivo.startsWith('Controles/') ? ['abertura','comandos','baloes'] : ['abertura','comandos'];
+        assert.deepEqual(p.cenarios, cenarios, arquivo);
+        assert.deepEqual(p.python,[], arquivo);
+    }
 });
 
 test('regressões de interface e imóveis exercitam o executável e as pontes', () => {
@@ -179,7 +188,6 @@ test('regressões de interface e imóveis exercitam o executável e as pontes', 
         assert.ok(completo.cenarios.includes(cenario), cenario);
         assert.ok(plano('src/Pmvni.App/' + arquivo).cenarios.includes(cenario), arquivo);
     }
-    assert.ok(plano('src/Pmvni.App/Recursos/barra-rx.js').node.includes('tests/visor/barra-rx.test.cjs'));
 });
 
 test('avisos do Windows e WhatsApp verificam o contador e o trilho', () => {

@@ -105,8 +105,6 @@ public static class DescricoesDeBotoes
         "Excluir do histórico" => "Apaga esta pergunta e sua resposta do histórico da prancha.",
         var s when s.StartsWith("Ver todos os ", StringComparison.Ordinal) && s.EndsWith(" registros", StringComparison.Ordinal)
             => "Expande a lista para mostrar todas as evidências do filtro atual.",
-        var s when s.StartsWith("Reinstalar RX Assistente ", StringComparison.Ordinal)
-            => "Instala novamente a extensão RX Assistente no WhatsApp do Editor.",
         var s when s.StartsWith("Fechar sem salvar (", StringComparison.Ordinal)
             => "Fecha o documento e preserva as alterações na pasta de recuperação.",
         var s when s.StartsWith("Fonte ", StringComparison.Ordinal) && s.Contains(" · pág. ", StringComparison.Ordinal)

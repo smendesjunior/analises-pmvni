@@ -32,7 +32,7 @@ public sealed partial class PaginaCorreio
             bool destaques = atual == Prioridades.Items[1];
             novas.RemoveAll(l => l.Destaque != destaques);
         }
-        // O grupo segue o mesmo indicador da linha: conversa na pasta, mensagem na busca.
+        // O grupo segue o mesmo indicador da linha: mensagem na busca e em Enviados, conversa nas demais pastas.
         // Na fila de espera, não lidas e fixadas não podem ultrapassar os
         // envios antigos. Prazos manuais sem espera ficam em um grupo próprio.
         bool porEspera = ordemMensagens == OrdemMensagens.Espera;
@@ -65,7 +65,7 @@ public sealed partial class PaginaCorreio
         }
         RotuloOrdem.Text = ordemMensagens switch
         {
-            OrdemMensagens.Remetente => ListaDeEspera ? "Por contato" : "Por remetente",
+            OrdemMensagens.Remetente => ListaDeEspera ? "Por contato" : ListaDeEnviados ? "Por destinatário" : "Por remetente",
             OrdemMensagens.Assunto => "Por assunto",
             OrdemMensagens.Espera => invertida ? "Menor espera" : "Maior espera",
             _ => "Por data"
@@ -105,7 +105,7 @@ public sealed partial class PaginaCorreio
             var rotulo = tipo switch
             {
                 OrdemMensagens.Data => mesma && !navegacao.AntigasPrimeiro ? "Data · mais antigas primeiro" : "Data · mais recentes primeiro",
-                OrdemMensagens.Remetente => ListaDeEspera ? "Contato" : "Remetente",
+                OrdemMensagens.Remetente => ListaDeEspera ? "Contato" : ListaDeEnviados ? "Destinatário" : "Remetente",
                 OrdemMensagens.Espera => mesma && !ordemInversa ? "Sem resposta · menor espera primeiro" : "Sem resposta · maior espera primeiro",
                 _ => "Assunto"
             };

@@ -4,8 +4,10 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.3.5
 
+- O atendimento do WhatsApp funciona sem extensão. O Editor carrega os analistas do kit, identifica o profissional da estação e oferece troca de atendente, assinatura, atalhos e backup local na própria barra. As notificações do Editor e do Windows mostram a foto do contato quando disponível e com as prévias ativadas.
 - Nos sites, uma única barra de botões com acrílico flutua sobre a continuação da cor do cabeçalho. O contraste dos botões acompanha o site. O site ocupa a largura interna da janela e mantém os controles livres. A ajuda fica nas reticências.
 - As dicas da barra lateral aparecem também quando ela se expande. Os balões de ajuda, as prévias e as pastas do Correio usam o acrílico dos menus, com sombra e desfoque. A aba ativa do Correio fica branca no tema claro, e o filtro selecionado de Legislação ganha texto branco.
+- A Entrada consulta as mensagens mais recentes por data quando o servidor oferece ordenação. Importações de e-mails antigos deixam de esconder correspondência nova. Enviados reúne o histórico das pastas de envio da mesma conta, exibe cada envio e consulta as etiquetas da conversa em segundo plano.
 - As mensagens abrem inteiras por padrão. As recebidas ficam em verde pastel e as enviadas em cinza, com a barra de rolagem ao lado. A caixa de seleção fica centralizada entre a marca de não lida e a prévia. A pílula menor ganhou uma coluna própria entre remetente e assunto. Etiquetas e dias sem resposta ficam mais próximos, com mais espaço para a prévia. Os botões de anexo, resposta e encaminhamento voltam a receber cliques.
 - Responder e Responder a todos abrem o editor em uma bolha cinza à direita da conversa, com destinatários, assunto e formatação. O papel de escrita é branco também no tema escuro.
 - Os menus deixam passar mais cor sobre listas escuras e usam a mesma tinta da revisão com IA. O arraste de janelas com acrílico reduz o trabalho de layout em Relatórios e suspende a sombra externa durante o movimento no Correio.

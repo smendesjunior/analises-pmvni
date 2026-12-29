@@ -91,6 +91,21 @@ public sealed partial class CorreioMailKit
         return candidata == FuncaoPasta.Entrada ? default : (candidata, 1);
     }
 
+    internal static Dictionary<string, (FuncaoPasta Funcao, bool OutrosEnvios)> DistribuirPapeis(
+        IEnumerable<(string Nome, (FuncaoPasta Funcao, int Prioridade) Papel)> candidatas)
+    {
+        var resultado = new Dictionary<string, (FuncaoPasta, bool)>(StringComparer.Ordinal);
+        foreach (var grupo in candidatas.Where(p => p.Papel.Funcao != FuncaoPasta.Comum).GroupBy(p => p.Papel.Funcao))
+        {
+            var principal = grupo.OrderByDescending(p => p.Papel.Prioridade).ThenBy(p => p.Nome.Length).First();
+            resultado[principal.Nome] = (grupo.Key, false);
+            if (grupo.Key == FuncaoPasta.Enviados)
+                foreach (var pasta in grupo)
+                    if (pasta.Nome != principal.Nome) resultado[pasta.Nome] = (FuncaoPasta.Comum, true);
+        }
+        return resultado;
+    }
+
     public Task<IReadOnlyList<PastaRemota>> PastasAsync(CancellationToken ct) =>
         NaFilaAsync<IReadOnlyList<PastaRemota>>(async (cliente, token) =>
         {
@@ -126,20 +141,19 @@ public sealed partial class CorreioMailKit
                 await OcultarCatalogoAsync(cliente, candidata, token).ConfigureAwait(false))
                 pastas.Remove(catalogo);
             var externas = pastas.Keys.Where(n => Compartilhada(cliente, n)).ToHashSet(StringComparer.Ordinal);
-            var escolhidas = pastas.Values.Select(p => (Pasta: p, Papel: Classificar(p, externas.Contains(p.FullName))))
-                .Where(item => item.Papel.Funcao != FuncaoPasta.Comum)
-                .GroupBy(item => item.Papel.Funcao)
-                .Select(g => g.OrderByDescending(x => x.Papel.Prioridade).ThenBy(x => x.Pasta.FullName.Length).First())
-                .ToDictionary(x => x.Pasta.FullName, x => x.Papel.Funcao, StringComparer.Ordinal);
+            var escolhidas = DistribuirPapeis(pastas.Values.Select(p =>
+                (p.FullName, Classificar(p, externas.Contains(p.FullName)))));
             return pastas.Values.Select(p =>
             {
                 bool temStatus = status != StatusItems.None && Selecionavel(p) && p.UidValidity != 0;
-                return new PastaRemota(p.FullName, escolhidas.GetValueOrDefault(p.FullName), p.DirectorySeparator,
+                var papel = escolhidas.GetValueOrDefault(p.FullName);
+                return new PastaRemota(p.FullName, papel.Funcao, p.DirectorySeparator,
                     assinadas.Contains(p.FullName) || Entrada(p.FullName), Selecionavel(p),
                     temStatus || p.IsOpen ? p.Count : null, temStatus ? p.Unread : null,
                     p.UidValidity == 0 ? null : p.UidValidity)
                 {
-                    Gmail = Gmail(cliente), PrefixoRaiz = raiz, Compartilhada = externas.Contains(p.FullName)
+                    Gmail = Gmail(cliente), PrefixoRaiz = raiz, Compartilhada = externas.Contains(p.FullName),
+                    OutrosEnvios = papel.OutrosEnvios && !externas.Contains(p.FullName)
                 };
             }).OrderByDescending(p => p.Funcao == FuncaoPasta.Entrada)
               .ThenBy(p => p.Nome, StringComparer.OrdinalIgnoreCase).ToArray();

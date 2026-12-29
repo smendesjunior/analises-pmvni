@@ -81,15 +81,80 @@ public class ConversasTestes
     }
 
     [Fact]
+    public async Task EnviadosReuneAsDuasOrigensDaMesmaContaPaginandoSeparadamente()
+    {
+        const string principal = "INBOX.Sent", antiga = "INBOX.Enviados";
+        PastaRemota[] pastas = [
+            new(principal, FuncaoPasta.Enviados), new(antiga) { OutrosEnvios = true },
+            new("INBOX", FuncaoPasta.Entrada), new("INBOX.Drafts", FuncaoPasta.Rascunhos),
+            new("Outra.Sent") { OutrosEnvios = true, Compartilhada = true },
+            new("INBOX.Subpasta.Enviados"), new("Antiga", Selecionavel: false) { OutrosEnvios = true }
+        ];
+        var origens = PaginaDaLista.OrigensDeEnvios(pastas, principal);
+        Assert.Equal([principal, antiga], origens);
+        Assert.Equal([antiga], PaginaDaLista.OrigensDeEnvios(pastas, antiga));
+        Assert.Empty(PaginaDaLista.OrigensDeEnvios(pastas, "INBOX"));
+        Assert.Empty(PaginaDaLista.OrigensDeEnvios(pastas, "INBOX.Drafts"));
+        Assert.Empty(PaginaDaLista.OrigensDeEnvios(pastas, "Outra.Sent"));
+
+        await using var remoto = new ServidorEmMemoria();
+        void Incluir(Resumo m) => remoto.Itens.Add(m.Chave, (m, ""));
+        foreach (string origem in origens)
+            for (uint i = 1; i <= (origem == principal ? 16 : 415); i++)
+                Incluir(Mensagem(i, $"{origem}.{i}", ["raiz"]) with { Chave = new("a", origem, 4, i) });
+        var repetida = remoto.Itens[new("a", principal, 4, 6)].Resumo;
+        Incluir(repetida with { Chave = new("a", antiga, 4, 416) });
+        var recebidas = new List<Resumo>();
+        var cursores = origens.ToDictionary(p => p, _ => new CursorDaLista());
+        while (cursores.Count > 0)
+        {
+            foreach (var (nome, cursor) in cursores.ToArray())
+            {
+                var pagina = await PaginaDaLista.CarregarAsync(remoto, nome, cursor, default);
+                PaginaDaLista.IncluirAusentes(recebidas, pagina.Itens);
+                if (pagina.Proxima is { } proxima) cursores[nome] = proxima;
+                else cursores.Remove(nome);
+            }
+        }
+        Assert.Equal(432, recebidas.Count);
+        var chaves = recebidas.Select(m => m.Chave).ToHashSet();
+        var c = Assert.Single(Conversas.Agrupar(recebidas, [], repetida.Chave, chaves));
+        var linhas = c.Linhas(chaves, new(), null, enviados: true).ToArray();
+        Assert.Equal(431, linhas.Length);
+        var selecionada = Assert.Single(linhas, m => m.Mensagem.Chave == repetida.Chave);
+        Assert.Equal(2, selecionada.Ocorrencias.Count);
+        Assert.Equal(0, remoto.Movimentos);
+    }
+
+    [Fact]
+    public void EnviadosMostraCadaRespostaComOsPropriosIndicadoresSemIncluirOContextoDaEntrada()
+    {
+        var a = Resposta with { Chave = new("a", "Sent", 10, 5), Lida = true, Anexos = [new("1", "a.pdf", "application/pdf")] };
+        var b = Nova with { Chave = new("a", "Sent", 10, 6), Estrela = true };
+        var copia = a with { Chave = new("a", "Todos", 11, 4) };
+        var visiveis = new HashSet<Chave> { a.Chave, b.Chave };
+        var c = Assert.Single(Conversas.Agrupar([b, Original, copia, a], Catalogo, visiveis: visiveis));
+        var envios = c.Linhas(visiveis, new(), null, enviados: true).ToArray();
+        Assert.Equal([a, b], envios.Select(l => l.Mensagem));
+        Assert.Equal((0, true), c.Indicadores(envios[0], porMensagem: true));
+        Assert.Equal((1, false), c.Indicadores(envios[1], porMensagem: true));
+        Assert.Contains(envios[0].Marcas, m => m.Herdada && m.Etiqueta.Chave == "urgente");
+        Assert.Equal(a, Assert.Single(c.Linhas(visiveis, new(ComAnexos: true), null, enviados: true)).Mensagem);
+        Assert.Equal(b, Assert.Single(c.Linhas(visiveis, new(Estrela: true), null, enviados: true)).Mensagem);
+        Assert.Equal(b, Assert.Single(c.Linhas(visiveis, new(), null, enviados: false)).Mensagem);
+        Assert.Equal(2, c.Linhas(visiveis, new(), Pesquisa.Interpretar("teste"), enviados: false).Count());
+    }
+
+    [Fact]
     public void ResultadoDePesquisaNaoAssumeLeituraOuAnexosDeOutraResposta()
     {
         var original = Original with { Lida = true };
         var resposta = Resposta with { Estrela = true, Rascunho = true, Anexos = [new("2", "parecer.pdf", "application/pdf")] };
         var c = Assert.Single(Conversas.Agrupar([original, resposta, Nova], Catalogo));
-        Assert.Equal((0, false), c.Indicadores(c.Cartoes[0], resultadoPesquisa: true));
-        Assert.Equal((1, true), c.Indicadores(c.Cartoes[1], resultadoPesquisa: true));
-        Assert.Equal((1, false), c.Indicadores(c.Cartoes[2], resultadoPesquisa: true));
-        Assert.Equal((2, true), c.Indicadores(c.Ultima, resultadoPesquisa: false));
+        Assert.Equal((0, false), c.Indicadores(c.Cartoes[0], porMensagem: true));
+        Assert.Equal((1, true), c.Indicadores(c.Cartoes[1], porMensagem: true));
+        Assert.Equal((1, false), c.Indicadores(c.Cartoes[2], porMensagem: true));
+        Assert.Equal((2, true), c.Indicadores(c.Ultima, porMensagem: false));
         var filtro = Pesquisa.Interpretar("tem:anexo é:estrela é:não-lido");
         Assert.Equal(resposta.Chave, Assert.Single(c.Cartoes, filtro.Aceita).Mensagem.Chave);
     }

@@ -278,7 +278,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("Uma localização antiga substituiu a pesquisa mais recente.");
             Medir("Pesquisa da conta");
             var destaConta = Parecer(false);
-            if (destaConta.Unificada || !destaConta.ResultadoPesquisa ||
+            if (destaConta.Unificada || !destaConta.PorMensagem ||
                 painel.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conta.Id != principal))
                 throw new InvalidOperationException("A primeira pesquisa deveria consultar apenas a conta ativa.");
             await reaberta.AbrirAlvoAsync(destaConta.Mensagem.Chave);

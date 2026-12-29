@@ -103,7 +103,7 @@ try {
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
     if (!$runtime) { throw 'WebView2 não localizado na Sandbox.' }
     Copy-Item -LiteralPath $runtime.FullName -Destination $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER -Recurse
-    $cenarios = 'abertura,correio-instalacao,comandos,imoveis,cad,pdf,pdfjs,despacho,rx,sites,correio,correio-integracao'
+    $cenarios = 'abertura,correio-instalacao,comandos,imoveis,cad,pdf,pdfjs,despacho,atendimento-whatsapp,sites,correio,correio-integracao'
     foreach ($estado in 'presente','ausente') {
         foreach ($tipo in 'limpa','atualizada') {
             $caso = "$tipo-$estado"

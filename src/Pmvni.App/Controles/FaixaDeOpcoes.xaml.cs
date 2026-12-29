@@ -36,7 +36,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         PainelComandos.CornerRadius = GeometriaDoMotor.RaioPainelComandos;
         CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(true);
         SombraFaixa.Margin = GeometriaDoMotor.MargemSombra(CartaoFaixa, SombraFaixa);
-        PrepararRx();
+        PrepararAtendimento();
         SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
         PrepararMaisComandos(Barra, () => AoAbrirPopup?.Invoke(), () => AoFecharPopup?.Invoke());
     }
@@ -173,7 +173,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     void DimensionarTopo(double largura)
     {
-        DimensionarRx(largura);
+        DimensionarAtendimento(largura);
         DimensionarIdentidade(largura);
         // Reserve espaço para o título de 24 DIP mesmo quando as ações passam à linha de baixo.
         Identidade.MaxWidth = Math.Clamp(largura * .42, 115, 315);
@@ -606,7 +606,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         // A CommandBar pode reter o botão durante a transição. Solte o alvo antes de remover os comandos.
         Baloes.Fechar(this);
-        ExibirRx();
+        ExibirAtendimento();
         var aba = definicao != null && AbaAtual is { } nome ? definicao.Abas.First(a => a.Nome == nome) : null;
         var exibir = definicao != null && aba != null &&
             (definicao.Primario != null || aba.Comandos.Count > 0 || definicao.AcoesDaPagina);

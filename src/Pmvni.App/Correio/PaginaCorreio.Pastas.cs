@@ -18,6 +18,7 @@ public sealed partial class PaginaCorreio
         FuncaoPasta.Entrada => "Entrada", FuncaoPasta.Enviados => "Enviados", FuncaoPasta.Rascunhos => "Rascunhos",
         FuncaoPasta.Arquivo => "Arquivo", FuncaoPasta.Spam => "Spam", FuncaoPasta.Lixeira => "Lixeira",
         FuncaoPasta.Modelos => "Modelos", FuncaoPasta.Todas => "Todos os e-mails",
+        _ when pasta?.OutrosEnvios == true => pasta.Nome.Split(pasta.Delimitador).Last() + " · histórico",
         _ => pasta == null ? padrao == "INBOX" ? "Entrada" : padrao :
             pasta.Nome.Split(pasta.Delimitador, StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? pasta.Nome
     };
@@ -271,7 +272,7 @@ public sealed partial class PaginaCorreio
                     o.Favoritos.Where(x => x != f).ToArray() : [.. o.Favoritos, f] }, vida.Token);
                 MontarPastas();
             }));
-            bool comum = p.Funcao == FuncaoPasta.Comum && central.Ativa(id);
+            bool comum = p.Funcao == FuncaoPasta.Comum && !p.OutrosEnvios && central.Ativa(id);
             menu.Items.Add(Item("Nova subpasta", Glifos.Adicionar, () => PastaRemotaAsync(id, p, true), central.Ativa(id)));
             menu.Items.Add(Item("Renomear ou mover", Glifos.Editar, () => PastaRemotaAsync(id, p, false), comum));
             menu.Items.Add(Item(p.Assinada ? "Cancelar assinatura" : "Assinar", Glifos.Sincronizar,

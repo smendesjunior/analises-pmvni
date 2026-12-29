@@ -23,8 +23,8 @@ public sealed partial class PaginaCorreio : UserControl
     readonly Dictionary<string, IReadOnlyList<PastaRemota>> pastas = [];
     readonly Dictionary<string, AvisoCaixa> estados = [];
     readonly List<Resumo> resumos = [];
-    readonly Dictionary<string, CursorDaLista> cursores = [];
-    readonly Dictionary<string, uint> validades = [];
+    readonly Dictionary<(string Conta, string Pasta), CursorDaLista> cursores = [];
+    readonly Dictionary<(string Conta, string Pasta), uint> validades = [];
     readonly List<LinhaMensagemEmail> linhas = [];
     readonly ObservableCollection<CartaoVisual> cartoes = [];
     AbaEmail? aba, abaEmAbertura;
@@ -235,6 +235,8 @@ public sealed partial class PaginaCorreio : UserControl
                 PrepararPaginacao();
                 AgendarRevisao();
                 AgendarPrevias();
+                if (ListaDeEnviados && PainelLista.Visibility == Visibility.Visible && aba == null)
+                    _ = CompletarEtiquetasDosEnviosAsync(ContaId, ct);
                 faixa();
             }
         }
@@ -332,7 +334,7 @@ public sealed partial class PaginaCorreio : UserControl
         if (estado.ContaId == ContaId && !estado.Aviso.Online)
             Informar("Sem conexão com esta conta. O Editor tentará novamente.", InfoBarSeverity.Warning);
         if (estado.Aviso.Online && estado.Aviso.UidValidity != 0 &&
-            (navegacao.Pasta == "INBOX" && validades.TryGetValue(estado.ContaId, out var validade) && estado.Aviso.UidValidity != validade ||
+            (navegacao.Pasta == "INBOX" && validades.TryGetValue((estado.ContaId, "INBOX"), out var validade) && estado.Aviso.UidValidity != validade ||
              anterior is { UidValidity: > 0 } && anterior.UidValidity != estado.Aviso.UidValidity))
         {
             Invalidar(estado.ContaId, "INBOX");
@@ -345,11 +347,8 @@ public sealed partial class PaginaCorreio : UserControl
     void Invalidar(string id, string pasta)
     {
         bool MesmaPasta(Chave chave) => chave.ContaId == id && chave.Pasta == pasta;
-        if (navegacao.Pasta == pasta)
-        {
-            validades.Remove(id);
-            cursores.Remove(id);
-        }
+        validades.Remove((id, pasta));
+        cursores.Remove((id, pasta));
         proximasPesquisas = proximasPesquisas.Where(p => p.ContaId != id || p.Pasta != pasta).ToArray();
         Mais.Visibility = Ver(cursores.Count > 0 || proximasPesquisas.Count > 0);
         var antigas = resumos.Concat(contextoMensagens.Values)
@@ -376,7 +375,7 @@ public sealed partial class PaginaCorreio : UserControl
     internal async Task<Resumo> LocalizarNaEntradaAsync(uint uid)
     {
         var sessao = central.Sessao(ContaId);
-        var validade = validades.TryGetValue(ContaId, out var v) ? v :
+        var validade = validades.TryGetValue((ContaId, "INBOX"), out var v) ? v :
             (await sessao.PaginaAsync("INBOX", null, 1, vida.Token)).UidValidity;
         return await sessao.ResumoAsync(new(ContaId, "INBOX", validade, uid), vida.Token);
     }

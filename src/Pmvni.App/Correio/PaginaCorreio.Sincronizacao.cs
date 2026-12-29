@@ -19,15 +19,70 @@ public sealed partial class PaginaCorreio
 
     void GuardarContexto(IEnumerable<Resumo> lote)
     {
-        foreach (var m in lote.TakeLast(MaxContexto))
+        // Ao paginar Enviados, os ancestrais podem ser mais antigos que todo o
+        // contexto recente. Reserve espaço proporcional à lista, ainda limitado.
+        int limite = ListaDeEnviados ? Math.Clamp(resumos.Count * 4, MaxContexto, 1500) : MaxContexto;
+        foreach (var m in lote.TakeLast(limite))
         {
             if (contextoMensagens.TryGetValue(m.Chave, out var atual) && atual.ModSeq > m.ModSeq) continue;
             contextoMensagens[m.Chave] = m;
         }
-        int excesso = contextoMensagens.Count - MaxContexto;
+        int excesso = contextoMensagens.Count - limite;
         if (excesso > 0)
-            foreach (var r in contextoMensagens.Values.OrderBy(r => r.Data).Take(excesso).ToArray())
+            foreach (var r in contextoMensagens.Values.OrderBy(r => ListaDeEnviados && r.Etiquetas.Length != 0)
+                         .ThenBy(r => r.Data).Take(excesso).ToArray())
                 contextoMensagens.Remove(r.Chave);
+    }
+
+    readonly HashSet<Chave> enviosConferidos = [];
+
+    async Task CompletarEtiquetasDosEnviosAsync(string conta, CancellationToken ct)
+    {
+        bool Vigente() => !ct.IsCancellationRequested && Ativa && conta == ContaId && ListaDeEnviados &&
+            operacao == null && central.Ativa(conta);
+        try
+        {
+            // A primeira página aparece sem depender de SEARCH. Uma troca de pasta cancela
+            // a consulta e a próxima página retoma somente o que ficou por conferir.
+            await Task.Delay(150, ct);
+            if (!Vigente()) return;
+            var pendentes = resumos.Where(m => m.Chave.ContaId == conta &&
+                !enviosConferidos.Contains(m.Chave)).ToArray();
+            if (pendentes.Length == 0) return;
+            var sessao = central.Sessao(conta);
+            var pastas = PastasDe(conta);
+            using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            prazo.CancelAfter(TimeSpan.FromSeconds(25));
+            bool parcial = false, mudou = false;
+            long ultima = 0;
+            foreach (var lote in pendentes.Chunk(Buscador.PorPagina))
+            {
+                await foreach (var etapa in ConsultaDeEtiquetas.ContextoDosEnviosAsync(sessao, pastas, lote, prazo.Token))
+                {
+                    if (!Vigente() || !ReferenceEquals(central.Sessao(conta), sessao)) return;
+                    parcial |= etapa.Avisos.Count > 0;
+                    if (etapa.Itens.Count == 0) continue;
+                    GuardarContexto(etapa.Itens);
+                    mudou = true;
+                    if (Environment.TickCount64 - ultima < 250) continue;
+                    Reagrupar();
+                    ultima = Environment.TickCount64;
+                    mudou = false;
+                }
+                // Uma pasta indisponível não pode impedir que a próxima página
+                // avance. Atualizar limpa a lista e habilita uma nova tentativa.
+                enviosConferidos.UnionWith(lote.Select(m => m.Chave));
+            }
+            if (mudou && Vigente()) Reagrupar();
+            if (parcial && Vigente()) AvisoParcial();
+        }
+        catch (Exception)
+        {
+            if (Vigente()) AvisoParcial();
+        }
+
+        void AvisoParcial() => Informar("Algumas etiquetas herdadas de Enviados não puderam ser conferidas. Use Atualizar.",
+            InfoBarSeverity.Warning);
     }
 
     void EncerrarRevisao()

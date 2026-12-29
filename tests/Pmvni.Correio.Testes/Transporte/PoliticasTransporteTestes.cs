@@ -121,6 +121,25 @@ public sealed class PoliticasTransporteTestes
         Assert.Equal(FuncaoPasta.Comum, CorreioMailKit.NomeConhecido("Sent-arquivo-pessoal"));
     }
 
+    [Theory]
+    [InlineData(1, "INBOX/Sent", "INBOX/Enviados")]
+    [InlineData(3, "INBOX/Enviados", "INBOX/Sent")]
+    public void HistoricoNaoTrocaDestinoNemMisturaOutrasPastas(int prioridade, string principal, string historico)
+    {
+        var papeis = CorreioMailKit.DistribuirPapeis([
+            ("INBOX/Sent", (FuncaoPasta.Enviados, 1)),
+            ("INBOX/Enviados", (FuncaoPasta.Enviados, prioridade)),
+            ("INBOX/Drafts", (FuncaoPasta.Rascunhos, 2)),
+            ("INBOX/Rascunhos", (FuncaoPasta.Rascunhos, 1)),
+            ("Clientes/Sent", (FuncaoPasta.Comum, 0))
+        ]);
+        Assert.Equal((FuncaoPasta.Enviados, false), papeis[principal]);
+        Assert.Equal((FuncaoPasta.Comum, true), papeis[historico]);
+        Assert.Single(papeis.Values, p => p.OutrosEnvios);
+        Assert.DoesNotContain("Clientes/Sent", papeis.Keys);
+        Assert.Equal((FuncaoPasta.Rascunhos, false), papeis["INBOX/Drafts"]);
+    }
+
     [Fact]
     public async Task NaoIniciaConexaoComIdentificadorAlheioOuCertificadoForaDoLaboratorio()
     {

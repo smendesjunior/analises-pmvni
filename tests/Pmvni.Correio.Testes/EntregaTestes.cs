@@ -169,8 +169,10 @@ public class EntregaTestes
     }
 }
 
-internal sealed class ServidorEmMemoria : ICorreioRemoto
+internal sealed class ServidorEmMemoria : ICorreioRemoto, IListaPorData
 {
+    internal OrdemDaLista? Cronologia { get; init; }
+    public Task<OrdemDaLista?> OrdenarPorDataAsync(string pasta, CancellationToken ct) => Task.FromResult(Cronologia);
     public Conta Conta { get; set; } = new("a", "ana@exemplo.invalid", new("imap.invalid", 993, "ana"),
         new("smtp.invalid", 465, "ana")) { Copia = CopiaEnviados.Editor };
     public bool FalharAppend, PerderConfirmacao;

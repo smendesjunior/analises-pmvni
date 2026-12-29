@@ -16,47 +16,27 @@ function navegador() {
     }
 }
 const ler = nome => readFileSync(join(__dirname, "../../src/Pmvni.App/Recursos", nome), "utf8");
-const ponte = ler("barra-rx.js");
-const ausente = { presente: false, ativo: false, nome: "", painel: "" };
-const estado = (painel = "", nome = "Teste A", ativo = true) => ({ presente: true, ativo, nome, painel });
-const executar = (alvo, acao, x = 0.5) => alvo.evaluate("(" + ponte + ")(" + JSON.stringify(acao) + "," + x + ")");
+const atendimento = ler("atendimento-whatsapp.js");
+const executar = (alvo, acao, dados = null) => alvo.evaluate("(" + atendimento + ")(" +
+    JSON.stringify(acao) + "," + JSON.stringify(dados) + ")");
 const quadro = p => p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true)))));
 
-// Somente DOM sintético e memória local. O roteador responde até à navegação inicial sem sair do processo.
-async function montar(p, opcoes={}) {
-    await p.addStyleTag({ content: ler("RXAssistente/content.css") });
-    await p.evaluate(({css,opcoes}) => {
-        const folha = new CSSStyleSheet();
-        folha.replaceSync(css);
-        document.adoptedStyleSheets = [folha];
-        const local = { enabled: true, activeAttendantId: "a", signatureStateSchema: "contact-label-v1" };
-        const sync = {
-            rxSyncInitialized: true, attendants: [{id:"a",name:"Teste A"},{id:"b",name:"Teste B"}],
-            shortcuts: Array.from({length:20},(_,i) => ({label:"Opção "+i,text:"Não inserir"})),
-            ...opcoes
-        };
-        window.avisos = [];
-        window.acoes = [];
-        window.chrome.webview = { postMessage: aviso => avisos.push(aviso) };
-        window.chrome.storage = {
-            local: { get: async () => ({...local}), set: async dados => Object.assign(local, dados) },
-            sync: { get: async () => sync },
-            onChanged: { addListener: fn => window.ativar = value => { local.enabled = value; fn({}, "local"); } }
-        };
-        document.addEventListener("click", e => {
-            if (e.target.closest("#rxwa-shortcut-panel, #rxwa-settings")) acoes.push("indevida");
-            if (e.target.closest("#rxwa-toolbar")) acoes.push(e.target.id);
-        }, true);
-        document.addEventListener("pointerdown", e => {
-            if (e.target.closest("#rxwa-toolbar")) acoes.push("guardar");
-        }, true);
-    },{css:ler("tema-whatsapp.css"),opcoes});
-    // Mesmo código do RX incluído no Editor, sem carregar extensão, serviço em segundo plano ou conta.
-    await p.evaluate(ler("RXAssistente/content.js"));
-    await p.waitForSelector('#rxwa-toolbar[data-active="true"]', {state:"attached"});
-}
+// O documento é o mesmo durante a troca de atendente e nas reaplicações da configuração.
+const montar = (p, opcoes = {}) => executar(p, "configurar", {
+    enabled: true,
+    attendants: [{id:"a",name:"Teste A"}, {id:"b",name:"Teste B"}],
+    activeAttendantId: "a",
+    companyName: "Prefeitura de teste",
+    signatureEnabled: true,
+    signatureTemplate: "Atendimento: {atendente} | {empresa}",
+    signatureCooldownMinutes: 0,
+    signatureEveryMessages: 1,
+    conversationResetMinutes: 30,
+    shortcuts: [{label:"Opção",text:"Não inserir"}],
+    ...opcoes
+});
 
-test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => {
+test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t => {
     const browser = await navegador().chromium.launch({channel:"msedge",headless:true});
     t.after(() => browser.close());
     const contexto = await browser.newContext({ offline:true,serviceWorkers:"block",viewport:{width:1000,height:640} });
@@ -124,144 +104,64 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         assert.equal(await p.locator("#intro button").evaluate(el => getComputedStyle(el).getPropertyValue("--WDS-surface-highlight")), "rgba(194,189,184,.15)");
         await p.close();
     });
-    await t.test("o aviso anima só posição e opacidade e respeita movimento reduzido", async () => {
-        const p = await pagina();
-        await montar(p);
-        const transicao = () => p.evaluate(() => {
-            let aviso = document.getElementById("rxwa-toast");
-            if (!aviso) {
-                aviso = document.createElement("div");
-                aviso.id = "rxwa-toast";
-                document.body.append(aviso);
-            }
-            return getComputedStyle(aviso).transitionProperty;
-        });
-        await p.emulateMedia({ reducedMotion: "no-preference" });
-        assert.equal(await transicao(), "opacity, transform");
-        await p.emulateMedia({ reducedMotion: "reduce" });
-        assert.equal(await transicao(), "none");
-        await p.close();
-    });
-    await t.test("ignora outra origem e quadro secundário mesmo com o RX montado", async () => {
-        const p=await pagina("https://web.whatsapp.com.exemplo.invalid/");
-        await montar(p);
-        const quadroSecundario = p.waitForEvent("framenavigated", { predicate: frame=>frame!==p.mainFrame() });
+    await t.test("ignora outro domínio e quadro secundário mesmo na origem do WhatsApp", async () => {
+        const p = await pagina("https://web.whatsapp.com.exemplo.invalid/");
+        const quadroSecundario = p.waitForEvent("framenavigated", { predicate: frame => frame !== p.mainFrame() });
         await p.evaluate(() => {
-            const f=document.createElement("iframe");
-            f.src="https://web.whatsapp.com/";
+            const f = document.createElement("iframe");
+            f.src = "https://web.whatsapp.com/";
             document.body.append(f);
         });
-        const f=await quadroSecundario;
-        await montar(f);
-        for(const alvo of [p,f]){
-            assert.deepEqual(await executar(alvo,"atendente"),ausente);
-            assert.ok(await alvo.locator("#rxwa-toolbar").isVisible());
-            assert.deepEqual(await alvo.evaluate(()=>acoes),[]);
+        const f = await quadroSecundario;
+        for (const alvo of [p, f]) {
+            assert.equal(await montar(alvo), false);
+            assert.equal(await executar(alvo, "estado"), false);
+            assert.equal(await executar(alvo, "atalho", "Não inserir"), false);
+            assert.equal(await alvo.locator("[contenteditable]").innerText(), "Rascunho");
         }
         await p.close();
     });
-    await t.test("integra somente os controles completos, acompanha a reinjeção e solta sem duplicar", async () => {
-        const p=await pagina();
-        assert.deepEqual(await executar(p,"estado"),ausente);
-        await montar(p);
-        const barra=p.locator("#rxwa-toolbar");
-        assert.ok(await barra.isHidden());
-        assert.deepEqual(await executar(p,"estado"),estado());
-        await p.evaluate(()=>{window.controle=document.querySelector("#rxwa-settings");controle.remove()});
-        assert.deepEqual(await executar(p,"atalhos"),ausente);
-        assert.ok(await barra.isVisible());
-        await barra.evaluate(b=>b.append(controle));
-        assert.ok(await barra.isHidden());
-        await p.evaluate(()=>ativar(false));
-        assert.deepEqual(await executar(p,"atalhos"),estado("","Teste A",false));
-        assert.deepEqual(await p.evaluate(()=>acoes),[]);
-        await barra.evaluate(b=>b.remove());
-        await quadro(p);
-        assert.deepEqual(await executar(p,"atalhos"),estado("","Teste A",false));
-        assert.ok(await barra.isHidden());
-        assert.deepEqual(await p.evaluate(()=>acoes),[]);
-        await p.evaluate(()=>ativar(true));
-        await barra.evaluate(b=>b.remove());
-        await quadro(p);
-        assert.deepEqual(await executar(p,"atendente"),estado("atendente"));
-        assert.deepEqual(await executar(p,"fechar"),estado());
-        assert.ok(await barra.isHidden());
-        for(let i=0;i<3;i++){
-            assert.deepEqual(await executar(p,"estado"),estado());
-            assert.deepEqual(await executar(p,"soltar"),ausente);
-            assert.ok(await barra.isVisible());
+    await t.test("reaplicar as opções mantém a seleção e apenas um manipulador de envio", async () => {
+        const p = await prepararConversa("Rascunho");
+        await p.locator("[contenteditable]").evaluate(el => {
+            el.focus();
+            getSelection().setBaseAndExtent(el.firstChild, 1, el.firstChild, 5);
+        });
+        for (let i = 0; i < 3; i++) {
+            await montar(p, { activeAttendantId: "b" });
+            assert.equal(await executar(p, "estado"), true);
         }
-        await p.locator("#rxwa-attendant").click();
-        await quadro(p);
-        assert.ok((await p.locator("#rxwa-attendant-panel").boundingBox()).y>50);
-        await p.keyboard.press("Escape");
-        assert.ok(await p.locator("#rxwa-attendant-panel").isVisible());
-        assert.deepEqual(await executar(p,"estado"),estado("atendente"));
-        await executar(p,"soltar");
-        assert.ok(await barra.isVisible());
-        assert.equal(await p.locator("#rxwa-attendant-panel").count(),0);
+        assert.deepEqual(await p.evaluate(() => [document.activeElement.innerText, getSelection().toString()]), ["Rascunho", "ascu"]);
+        await p.locator("footer button").click();
+        await p.waitForFunction(() => cliques.length > 0);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa","Rascunho\nAtendimento: Teste B | Prefeitura de teste"]]);
         await p.close();
     });
-    await t.test("usa os comandos originais, mantém seleção, alinha e limita os dois menus ao redimensionar", async () => {
-        const p=await pagina();
-        await montar(p);
-        await p.locator("[contenteditable]").focus();
-        await p.evaluate(()=>getSelection().collapse(document.activeElement.firstChild,4));
-        const executarRx = (acao,x)=>executar(p,acao,x);
-        assert.deepEqual(await executarRx("estado"),estado());
-        for(const [nome,id,x] of [["atendente","attendant",0.35],["atalhos","shortcut",0.75]]){
-            const menu=p.locator("#rxwa-"+id+"-panel");
-            assert.deepEqual(await executarRx(nome,x),estado(nome));
-            assert.deepEqual(await executarRx("estado"),estado(nome));
-            await quadro(p);
-            const caixa=await menu.boundingBox();
-            assert.equal(caixa.y,6);
-            assert.ok(Math.abs(caixa.x+caixa.width/2-x*1000)<1);
-            assert.equal(await p.locator("#rxwa-attendant-panel,#rxwa-shortcut-panel").count(),1);
-            assert.deepEqual(await p.evaluate(()=>[document.activeElement.textContent,getSelection().anchorOffset]),["Rascunho",4]);
+    await t.test("não escolhe o primeiro atendente sem um perfil ativo", async () => {
+        for (const activeAttendantId of ["", "ausente"]) {
+            const p = await prepararConversa("Atenção", { activeAttendantId });
+            await p.locator("[contenteditable]").press("Enter");
+            await p.waitForSelector("#pmvni-atendimento-aviso[data-kind=error]");
+            assert.equal(await p.locator("[contenteditable]").innerText(), "Atenção");
+            assert.deepEqual(await p.evaluate(() => cliques), []);
+            await p.close();
         }
-        assert.deepEqual(await p.evaluate(()=>acoes),["guardar","rxwa-attendant","guardar","rxwa-shortcuts"]);
-        await p.setViewportSize({width:210,height:128});
-        await quadro(p);
-        const menu=p.locator("#rxwa-shortcut-panel");
-        const caixa=await menu.boundingBox();
-        assert.ok(caixa.x>=8 && caixa.y===6 && caixa.x+caixa.width<=202 && caixa.y+caixa.height<=122);
-        assert.ok(await menu.evaluate(b=>b.scrollHeight>b.clientHeight));
-        assert.deepEqual(await executarRx("atalhos"),estado());
-        await p.setViewportSize({width:800,height:500});
-        for(const x of [0,1]){
-            await executarRx("atalhos",x);
-            await quadro(p);
-            const caixa=await menu.boundingBox();
-            assert.ok(Math.abs((x ? 800-caixa.x-caixa.width : caixa.x)-8)<1);
-            assert.deepEqual(await executarRx("fechar"),estado());
-        }
-        assert.equal(await p.locator("#outro").textContent(),"Outro painel");
-        assert.equal(await p.locator("[contenteditable]").textContent(),"Rascunho");
-        assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
-        await p.close();
     });
-    await t.test("troca manual de atendente, Escape e clique fora avisam uma vez, as consultas não avisam", async () => {
-        const p=await pagina();
-        await montar(p);
-        const executarRx = acao=>executar(p,acao);
-        await executarRx("estado");
-        await executarRx("atendente");
-        await p.locator("#rxwa-attendant-panel button").last().click();
-        await p.waitForFunction(()=>document.getElementById("rxwa-attendant-name").textContent==="Teste B");
-        assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
-        await executarRx("atalhos");
-        await p.keyboard.press("Escape");
-        assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
-        await executarRx("atendente");
-        await p.locator("#fora").click();
-        for(let i=0;i<5;i++)assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
-        assert.deepEqual(await p.evaluate(()=>avisos),Array(3).fill("pmvni-rx-alterado"));
-        assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
+    await t.test("não intercepta Shift, Ctrl, Alt, Meta ou composição com Enter", async () => {
+        const p = await prepararConversa("Mensagem");
+        const liberadas = await p.locator("[contenteditable]").evaluate(el =>
+            ["shiftKey", "ctrlKey", "altKey", "metaKey", "isComposing"].map(tecla =>
+                el.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", [tecla]: true, cancelable: true, bubbles: true}))));
+        assert.deepEqual(liberadas, [true,true,true,true,true]);
+        assert.deepEqual(await p.evaluate(() => cliques), []);
+        await p.close();
     });
     async function prepararConversa(texto, opcoes) {
         const p=await pagina();
-        await montar(p,opcoes);
+        await p.evaluate(() => localStorage.removeItem("pmvni.atendimento.estado"));
+        assert.equal(await executar(p, "estado"), false);
+        assert.equal(await montar(p, opcoes), true);
+        assert.equal(await executar(p, "estado"), true);
         await p.evaluate(texto=>{
             const rodape=document.querySelector("footer");
             const principal=document.createElement("div");
@@ -279,11 +179,11 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         },texto);
         return p;
     }
-    await t.test("o RX ignora atualizações da conversa e não consulta o editor quando desligado", async () => {
+    await t.test("o atendimento ignora atualizações da conversa e não consulta o editor quando desligado", async () => {
         const p = await prepararConversa("Texto em edição");
         await p.locator("[contenteditable]").focus();
         for (const ligado of [true, false]) {
-            await p.evaluate(valor => ativar(valor), ligado);
+            await montar(p, {enabled: ligado});
             await quadro(p);
             const leituras = await p.evaluate(async ligado => {
                 const campo = document.querySelector("[contenteditable]");
@@ -307,7 +207,7 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Texto em edição"]]);
         await p.close();
     });
-    await t.test("ao substituir a conversa o RX só consulta o novo editor no próximo comando", async () => {
+    await t.test("ao substituir a conversa o atendimento só consulta o novo editor no próximo comando", async () => {
         const p = await prepararConversa("Rascunho antigo");
         await p.evaluate(() => {
             const antigo = document.querySelector("[contenteditable]");
@@ -323,7 +223,7 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         });
         await p.locator("footer button").click();
         await p.waitForFunction(() => cliques.length > 0);
-        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Novo texto\nAtendimento: Teste A |"]]);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa", "Novo texto\nAtendimento: Teste A | Prefeitura de teste"]]);
         assert.equal(await p.evaluate(() => consultasAntigas), 0);
         await p.close();
     });
@@ -372,17 +272,17 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
             const p=await conversaControlada("aceitar");
             if(usarBotao) await p.locator("footer button").click();
             else await p.locator("[contenteditable]").press("Enter");
-            await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
-            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\nAtendimento: Teste A |"]]);
-            assert.deepEqual(await p.evaluate(()=>colagens),["\nAtendimento: Teste A |"]);
-            assert.equal(await p.locator("#rxwa-toast").count(),0);
+            await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\nAtendimento: Teste A | Prefeitura de teste"]]);
+            assert.deepEqual(await p.evaluate(()=>colagens),["\nAtendimento: Teste A | Prefeitura de teste"]);
+            assert.equal(await p.locator("#pmvni-atendimento-aviso").count(),0);
             await p.close();
         }
     });
     await t.test("reconhece a assinatura de várias linhas quando a colagem cria parágrafos",async()=>{
         const p=await conversaControlada("paragrafos");
         await p.locator("[contenteditable]").press("Enter");
-        await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
+        await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
         assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\n\nTeste A\n\nSetor de teste"]]);
         assert.deepEqual(await p.evaluate(()=>colagens),["\nTeste A\nSetor de teste"]);
         await p.close();
@@ -391,9 +291,9 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         for(const modo of ["recusar","editar","trocar"]){
             const p=await conversaControlada(modo);
             await p.locator("[contenteditable]").press("Enter");
-            await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
+            await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
             assert.deepEqual(await p.evaluate(()=>cliques),[]);
-            assert.match(await p.locator("#rxwa-toast").innerText(),
+            assert.match(await p.locator("#pmvni-atendimento-aviso").innerText(),
                 modo==="recusar" ? /inserir a assinatura/ : /conversa ou a mensagem mudou/);
             assert.equal(await p.locator("[contenteditable] span").innerText(),modo==="editar"?"boa noite":"boa tarde");
             assert.equal(await p.evaluate(()=>colagens.length),1);
@@ -401,11 +301,11 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         }
     });
     await t.test("conserva a citação da assinatura no corpo da mensagem e assina só no fim",async()=>{
-        const texto="Digite Atendimento: Teste A | Prefeitura para buscar.";
+        const texto="Digite Atendimento: Teste A | Prefeitura de teste para buscar.";
         const p=await prepararConversa(texto);
         await p.locator("[contenteditable]").press("Enter");
         await p.waitForFunction(()=>cliques.length>0);
-        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto+"\nAtendimento: Teste A |"]]);
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto+"\nAtendimento: Teste A | Prefeitura de teste"]]);
         await p.close();
     });
     await t.test("preserva parágrafos e evita o envio duplicado enquanto prepara a assinatura",async()=>{
@@ -419,12 +319,12 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         await p.waitForFunction(()=>cliques.length>0);
         const cliques=await p.evaluate(()=>window.cliques);
         assert.equal(cliques.length,1);
-        assert.match(cliques[0][1],/^Proposta\n{1,2}Atendimento: Teste A \|$/);
+        assert.match(cliques[0][1],/^Proposta\n{1,2}Atendimento: Teste A \| Prefeitura de teste$/);
         assert.equal(await p.locator("[contenteditable] strong").first().innerText(),"Proposta");
         await p.close();
     });
     await t.test("mantém um atalho exato e não duplica o sufixo em uma nova tentativa",async()=>{
-        for(const texto of ["Não inserir","Resposta\nAtendimento: Teste A |"]){
+        for(const texto of ["Não inserir","Resposta\nAtendimento: Teste A | Prefeitura de teste"]){
             const p=await prepararConversa(texto);
             await p.locator("[contenteditable]").press("Enter");
             await p.waitForFunction(()=>cliques.length>0);
@@ -444,7 +344,7 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
             document.querySelector("footer").append(audio);
         });
         await p.locator("[contenteditable]").press("Enter");
-        await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#rxwa-toast[data-kind=error]"));
+        await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
         assert.deepEqual(await p.evaluate(()=>cliques),[]);
         await p.close();
     });
@@ -464,11 +364,65 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
                 campo.innerText=esperado;
             });
         },{momento,trocar,esperado});
-        await executar(p,"atalhos");
-        await p.locator("#rxwa-shortcut-panel button").first().click();
-        await p.waitForSelector("#rxwa-toast.show");
+        await executar(p, "atalho", "Atalho");
+        await p.waitForSelector("#pmvni-atendimento-aviso");
         assert.equal(await p.locator("[contenteditable]").innerText(),esperado);
         assert.deepEqual(await p.evaluate(()=>cliques),[]);
+        await p.close();
+    });
+    await t.test("recusa atalhos inválidos, com atendimento desligado ou sem conversa aberta", async () => {
+        const p = await prepararConversa("Rascunho", {enabled:false});
+        assert.equal(await executar(p, "atalho", "Teste"), false);
+        await montar(p);
+        for (const valor of [null, "   ", {text:"Teste"}])
+            assert.equal(await executar(p, "atalho", valor), false);
+        assert.equal(await p.locator("[contenteditable]").innerText(), "Rascunho");
+        await p.locator("footer").evaluate(el => el.remove());
+        assert.equal(await executar(p, "atalho", "Teste"), false);
+        assert.deepEqual(await p.evaluate(() => cliques), []);
+        await p.close();
+    });
+    await t.test("o atalho preserva as linhas e só envia após confirmação manual", async () => {
+        const texto = "Bom dia\n\nDocumentos do processo\n• Projeto\n• Memorial";
+        const p = await prepararConversa("", {shortcuts:[{label:"Documentos",text:texto}]});
+        assert.equal(await executar(p, "atalho", texto), true);
+        assert.equal(await executar(p, "atalho", texto), false);
+        await p.waitForSelector("#pmvni-atendimento-aviso");
+        assert.equal(await p.locator("[contenteditable]").innerText(), texto);
+        assert.deepEqual(await p.evaluate(() => cliques), []);
+        await p.locator("[contenteditable]").press("Enter");
+        await p.waitForFunction(() => cliques.length > 0);
+        assert.deepEqual(await p.evaluate(() => cliques), [["Alfa",texto]]);
+        await p.close();
+    });
+    await t.test("guarda apenas os contadores por conversa, respeita a frequência e reinicia ao trocar de atendente", async () => {
+        const p = await prepararConversa("");
+        const clicar = async (pessoa, texto, assinatura) => {
+            const anterior = await p.evaluate(({pessoa,texto}) => {
+                const titulo = document.querySelector("header span");
+                titulo.textContent = titulo.title = pessoa;
+                document.querySelector("[contenteditable]").innerText = texto;
+                const btn = document.querySelector("footer button");
+                btn.textContent = pessoa;
+                const anterior = localStorage.getItem("pmvni.atendimento.estado");
+                btn.click();
+                return anterior;
+            }, {pessoa, texto});
+            await p.waitForFunction(antes => localStorage.getItem("pmvni.atendimento.estado") !== antes, anterior);
+            const estado = await p.evaluate(() => localStorage.getItem("pmvni.atendimento.estado"));
+            assert.ok(!estado.includes(texto), "O histórico não deve guardar o corpo da mensagem");
+            assert.ok(!estado.toLowerCase().includes(pessoa.toLowerCase()), "O histórico não deve guardar o nome do contato");
+            const esperado = assinatura ? texto + "\nAtendimento: " + assinatura + " | Prefeitura de teste" : texto;
+            assert.deepEqual(await p.evaluate(() => cliques.at(-1)), [pessoa, esperado]);
+        };
+        await clicar("Alfa", "Mensagem simulada 1", "Teste A");
+        await clicar("Beta", "Mensagem simulada 2", "Teste A");
+        await montar(p);
+        await clicar("Alfa", "Mensagem simulada 3", "");
+        await clicar("Alfa", "Mensagem simulada 4", "Teste A");
+        await montar(p, {activeAttendantId:"b"});
+        await clicar("Alfa", "Mensagem simulada 5", "Teste B");
+        assert.equal(await p.evaluate(() => cliques.length), 5);
         await p.close();
     });
     await t.test("interrompe o envio se a conversa mudar durante o preparo da assinatura",async()=>{
@@ -486,7 +440,7 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
                 },{once:true});
             },trocarCaixa);
             await p.locator("[contenteditable]").press("Enter");
-            await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#rxwa-toast[data-kind=error]"));
+            await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
             assert.deepEqual(await p.evaluate(()=>cliques),[]);
             assert.equal(await p.locator("[contenteditable]").innerText(),"Rascunho de Beta");
             await p.close();
@@ -495,7 +449,7 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
     assert.deepEqual(erros,[]);
 });
 
-test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", async t => {
+test("Avisos de mensagens no WhatsApp do Editor, sem rede", async t => {
     const script=ler("avisos-whatsapp.js");
     const browser=await navegador().chromium.launch({channel:"msedge",headless:true});
     t.after(()=>browser.close());

@@ -72,13 +72,16 @@ public sealed partial class PaginaCorreio
     {
         // Um único ponto de mudança para cabeçalho e linhas, inclusive nas
         // escalas fracionárias. Atualize só os contêineres já materializados.
-        bool espera = ListaDeEspera;
-        if (ColunasMensagens.Visibility == Ver(exibir) && ColunaContato.Text == (espera ? "Contato" : "De")) return;
+        bool espera = ListaDeEspera, enviados = ListaDeEnviados;
+        var contato = espera ? "Contato" : enviados ? "Para" : "De";
+        if (ColunasMensagens.Visibility == Ver(exibir) && ColunaContato.Text == contato) return;
         ColunasMensagens.Visibility = Ver(exibir);
-        ColunaContato.Text = espera ? "Contato" : "De";
-        ColunaData.Text = espera ? "Data" : "Recebido";
-        AutomationProperties.SetName(OrdenarContato, espera ? "Ordenar por contato" : "Ordenar por remetente");
-        AutomationProperties.SetName(OrdenarData, espera ? "Ordenar por data da mensagem" : "Ordenar por data de recebimento");
+        ColunaContato.Text = contato;
+        ColunaData.Text = espera ? "Data" : enviados ? "Enviado" : "Recebido";
+        AutomationProperties.SetName(OrdenarContato, espera ? "Ordenar por contato" :
+            enviados ? "Ordenar por destinatário" : "Ordenar por remetente");
+        AutomationProperties.SetName(OrdenarData, espera ? "Ordenar por data da mensagem" :
+            enviados ? "Ordenar por data de envio" : "Ordenar por data de recebimento");
         LargurasDaLista(TitulosMensagens, true);
         if (Lista.ItemsPanelRoot is not Panel painel) return;
         foreach (var item in painel.Children.OfType<ListViewItem>())

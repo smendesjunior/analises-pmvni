@@ -266,7 +266,7 @@ public sealed partial class PaginaCorreio
         if (paginaAuxiliar == 0 && pesquisa?.EtiquetaExata is { } etiqueta && mensagem.Chave.ContaId == etiqueta.ContaId)
             ReceberNaEtiqueta(mensagem);
         if (paginaAuxiliar == 0 && pesquisa == null && (navegacao.ListaUnificada || mensagem.Chave.ContaId == ContaId) &&
-            mensagem.Chave.Pasta == navegacao.Pasta)
+            (mensagem.Chave.Pasta == navegacao.Pasta || origensDeEnvios.Contains(mensagem.Chave.Pasta)))
         {
             Incorporar(mensagem);
             Reagrupar();

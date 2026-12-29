@@ -90,7 +90,8 @@ const regras = [
     [/\/(?:.*Ajustes|.*ModelosIa|.*ModeloIaAjuste)/i, 'agentes', {Revisao:/Ajustes|ModelosIa|ModeloIa|PaginaIa|PreDefinicoesModelos/}],
     [/^src\/Pmvni\.App\/MainWindow\.(?:PaginaGemini|GeminiWeb)\.cs$/i, 'comandos sites',
         {Revisao:/Trilho|Faixas|DicasComandos|PesquisaGeral|AjustesOpcoes|Atalhos/}],
-    [/WhatsApp|barra-rx|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente|barra-rx/i],
+    // O autoteste de atendimento exige perfil novo e roda no laboratório de instalação.
+    [/WhatsApp|Atendimento|NotificacoesWindows/i, 'comandos', {Revisao:/Trilho|Faixas|WhatsApp/}, /whatsapp/i],
     [/Correio|NotificacoesWindows|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/i, 'correio correio-integracao',
         {Correio:/.*/, Revisao:/Correio|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/}, /correio|liberacao\/impacto\.test/i],
     [/\/Sites\/|PaginaSites|ConfigSites|CofreSites|MainWindow\.(?:Sites|Bci|Ged)|\/Logica\/(?:Bci|EsperaGed)/i,

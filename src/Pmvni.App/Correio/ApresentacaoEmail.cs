@@ -77,12 +77,12 @@ internal readonly record struct TempoSemResposta(DateTimeOffset Desde, int Dias,
 
 internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta conta, bool compacta,
     bool unificada, PreferenciaConversa opcoes, AcaoRapida? acao, bool meusProcessos = false,
-    IReadOnlyDictionary<Chave, string>? previas = null, bool resultadoPesquisa = false,
+    IReadOnlyDictionary<Chave, string>? previas = null, bool porMensagem = false,
     FuncaoPasta funcaoPasta = FuncaoPasta.Comum, string? pastaEnviados = null,
     DateTimeOffset? instanteDaLista = null, bool listaDeEspera = false) : INotifyPropertyChanged
 {
-    readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, resultadoPesquisa);
-    public bool ResultadoPesquisa { get; } = resultadoPesquisa;
+    readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, porMensagem);
+    internal bool PorMensagem { get; } = porMensagem;
     internal static EdicaoMensagemEmail? ClassificarEdicao(Resumo mensagem, FuncaoPasta pasta) =>
         EdicaoMensagemEmail.Obter(mensagem.Rascunho, pastaRascunhos: pasta == FuncaoPasta.Rascunhos,
             pastaModelos: pasta == FuncaoPasta.Modelos);
@@ -134,7 +134,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     {
         get
         {
-            bool enviada = Alvo.Saida(Conta, PastaEnviados);
+            bool enviada = funcaoPasta == FuncaoPasta.Enviados || Alvo.Saida(Conta, PastaEnviados);
             var autor = Nome(enviada ? Mensagem.Para : Mensagem.De);
             return !string.IsNullOrWhiteSpace(autor) ? autor : enviada ? "(Sem destinatário)" : "(Sem remetente)";
         }

@@ -35,6 +35,9 @@ public sealed partial class PaginaCorreio
             {
                 navegacao.Filtro = new();
                 navegacao.Selecionada = null;
+                // Uma nova Entrada começa em Todas. A retomada explícita de uma aba
+                // restaura a categoria dela em AplicarEstadoLista.
+                if (pasta == "INBOX") Prioridades.SelectedItem = Prioridades.Items[0];
             }
             navegacao.ContaId = conta;
             navegacao.Pasta = pasta;
@@ -59,7 +62,7 @@ public sealed partial class PaginaCorreio
             // antes de atualizar as árvores, inclusive a das outras contas.
             bool entrada = pasta == "INBOX";
             foreach (var id in (unificada ? Opcoes.Contas.Where(c => central.Ativa(c.Id)).Select(c => c.Id) : [conta]))
-                if (central.Ativa(id)) cursores[id] = default;
+                if (central.Ativa(id)) cursores[(id, pasta)] = default;
             if (entrada && cursores.Count > 0)
             {
                 await Task.WhenAll(ProximaAsync(ct), CarregarPastasAsync(ct, false, aguardarRede: false));
@@ -76,7 +79,15 @@ public sealed partial class PaginaCorreio
                     return;
                 }
             }
-            if (!entrada) await ProximaAsync(ct);
+            if (!entrada)
+            {
+                if (!unificada)
+                {
+                    origensDeEnvios = PaginaDaLista.OrigensDeEnvios(PastasDe(conta), pasta);
+                    foreach (var origem in origensDeEnvios) cursores[(conta, origem)] = default;
+                }
+                await ProximaAsync(ct);
+            }
             ct.ThrowIfCancellationRequested();
             if (selecionada is { } chave && resumos.All(r => r.Chave != chave))
             {
@@ -105,7 +116,9 @@ public sealed partial class PaginaCorreio
         Mais.Content = "Carregar mais";
         atualizandoLista = false;
         resumos.Clear();
+        enviosConferidos.Clear();
         cursores.Clear();
+        origensDeEnvios = [];
         proximasPesquisas = [];
         retomarEspera = false;
         situacaoEtiqueta = null;
@@ -130,12 +143,16 @@ public sealed partial class PaginaCorreio
                 atual != transicao || !ReferenceEquals(aba, origem) || Lista.XamlRoot == null) return;
             Lista.UpdateLayout();
             if (focar && Lista.IsLoaded && Ativa && atual == transicao) Lista.Focus(FocusState.Programmatic);
-            if (selecionada is { } c && linhas.FirstOrDefault(l => l.Conversa.Contem(c)) is { } linha)
+            if (selecionada is { } c && LinhaSelecionada(c) is { } linha)
                 Lista.ScrollIntoView(linha);
             else if (navegacao.Posicoes.TryGetValue(endereco, out var posicao))
                 Rolagem(Lista)?.ChangeView(null, posicao, null, true);
         });
     }
+
+    LinhaMensagemEmail? LinhaSelecionada(Chave chave) =>
+        linhas.FirstOrDefault(l => l.Mensagem.Chave == chave) ??
+        linhas.FirstOrDefault(l => l.PorMensagem ? l.Alvo.Ocorrencias.Any(m => m.Chave == chave) : l.Conversa.Contem(chave));
 
     void ProximaPagina(object sender, RoutedEventArgs e) => CarregarMais();
 
@@ -149,11 +166,10 @@ public sealed partial class PaginaCorreio
 
     async Task ProximaAsync(CancellationToken ct)
     {
-        var pasta = navegacao.Pasta;
         var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
         var trabalhos = cursores.ToArray().Select(async par =>
         {
-            try { return (par.Key, Pagina: await PaginaDaLista.CarregarAsync(central.Sessao(par.Key), pasta, par.Value, ct, conhecidas)); }
+            try { return (par.Key, Pagina: await PaginaDaLista.CarregarAsync(central.Sessao(par.Key.Conta), par.Key.Pasta, par.Value, ct, conhecidas)); }
             catch (Exception) when (!ct.IsCancellationRequested && !Autoteste.Ativo) { return (par.Key, Pagina: (PaginaDaLista?)null); }
         }).ToArray();
         List<string> problemas = [];
@@ -162,28 +178,28 @@ public sealed partial class PaginaCorreio
         // caixa unificada aguarda as demais. Não reconstruir para cada conta.
         await foreach (var tarefa in Task.WhenEach(trabalhos))
         {
-            var (conta, pagina) = await tarefa;
+            var ((conta, pasta), pagina) = await tarefa;
             ct.ThrowIfCancellationRequested();
             if (pagina == null)
             {
-                problemas.Add(Opcoes.Contas.FirstOrDefault(c => c.Id == conta)?.Endereco ?? "Conta");
+                problemas.Add((Opcoes.Contas.FirstOrDefault(c => c.Id == conta)?.Endereco ?? "Conta") + " · " + pasta);
                 continue;
             }
-            if (validades.TryGetValue(conta, out uint v) && v != pagina.UidValidity)
+            if (validades.TryGetValue((conta, pasta), out uint v) && v != pagina.UidValidity)
             {
                 Invalidar(conta, pasta);
                 problemas.Add("A pasta mudou no servidor");
                 continue;
             }
-            validades[conta] = pagina.UidValidity;
+            validades[(conta, pasta)] = pagina.UidValidity;
             IncorporarLote(pagina.Itens);
             if (pagina.Proxima is { } proxima)
             {
-                cursores[conta] = proxima;
+                cursores[(conta, pasta)] = proxima;
                 if (proxima.AntesNaoLidas > 1)
                     _ = CompletarNaoLidasAsync(conta, pasta, proxima, pagina.UidValidity, ct);
             }
-            else cursores.Remove(conta);
+            else cursores.Remove((conta, pasta));
             if (pendente && pagina.Itens.Count > 0 && trabalhos.Any(t => !t.IsCompleted))
             {
                 pendente = false;
@@ -203,8 +219,8 @@ public sealed partial class PaginaCorreio
 
     async Task CompletarNaoLidasAsync(string conta, string pasta, CursorDaLista cursor, uint validade, CancellationToken ct)
     {
-        bool Vigente() => Ativa && !ct.IsCancellationRequested && pesquisa == null && navegacao.Pasta == pasta &&
-            cursores.TryGetValue(conta, out var atual) && atual == cursor && validades.GetValueOrDefault(conta) == validade;
+        bool Vigente() => Ativa && !ct.IsCancellationRequested && pesquisa == null &&
+            cursores.TryGetValue((conta, pasta), out var atual) && atual == cursor && validades.GetValueOrDefault((conta, pasta)) == validade;
         try
         {
             // A primeira página já pode ser lida. A pesquisa não prende a abertura nem
@@ -216,7 +232,7 @@ public sealed partial class PaginaCorreio
             prazo.CancelAfter(TimeSpan.FromSeconds(12));
             var (itens, proxima) = await PaginaDaLista.NaoLidasAnterioresAsync(sessao, pasta, cursor, validade, prazo.Token);
             if (!Vigente() || !central.Ativa(conta) || !ReferenceEquals(central.Sessao(conta), sessao)) return;
-            cursores[conta] = proxima;
+            cursores[(conta, pasta)] = proxima;
             if (itens.Count == 0) return;
             // Não sobrescrever uma leitura ou marca atualizada enquanto o lote estava em trânsito.
             PaginaDaLista.IncluirAusentes(resumos, itens);
@@ -256,6 +272,9 @@ public sealed partial class PaginaCorreio
         if (Ativa && !carregando && Paineis.Visibility == Visibility.Visible)
             Reagrupar();
     }
+
+    string[] origensDeEnvios = [];
+    bool ListaDeEnviados => pesquisa == null && origensDeEnvios.Length > 0;
 
     bool ListaDeEspera => pesquisa?.Estado is "prazo" or "aguardando";
 
@@ -308,6 +327,7 @@ public sealed partial class PaginaCorreio
         var novas = new List<LinhaMensagemEmail>();
         var funcoes = new Dictionary<(string Conta, string Pasta), FuncaoPasta>();
         var enviados = opcoes.Contas.ToDictionary(c => c.Id, c => PastaEnviados(c.Id));
+        bool emEnviados = ListaDeEnviados;
         var exibidas = resumos.Select(m => m.Chave).ToHashSet();
         // A etiqueta confere a conversa no servidor. Um resumo de uma aba antiga
         // não pode reintroduzir uma marca que já foi removida em outro aparelho.
@@ -321,13 +341,12 @@ public sealed partial class PaginaCorreio
             if (pesquisa?.EtiquetaExata == null && !opcoes.Exibir(c, pesquisa?.Estado, agora)) continue;
             var conta = opcoes.Contas.FirstOrDefault(t => t.Id == c.Ultima.Mensagem.Chave.ContaId);
             if (conta == null) continue;
-            var aceitaveis = c.Cartoes.Where(m => exibidas.Contains(m.Mensagem.Chave) && navegacao.Filtro.Aceita(m) && (pesquisa?.Aceita(m) ?? true));
+            var aceitaveis = c.Linhas(exibidas, navegacao.Filtro, pesquisa, emEnviados);
             var acao = opcoes.Acoes.FirstOrDefault(a => a.ContaId == conta.Id);
             var preferencia = opcoes.DaConversa(c);
-            if (pesquisa == null) aceitaveis = aceitaveis.TakeLast(1);
             // Um novo envio substitui o prazo da mesma conversa. Preserve os demais
             // cartões como contexto de leitura, sem repetir a pendência na lista.
-            else if (ListaDeEspera)
+            if (ListaDeEspera)
             {
                 if (preferencia.Referencia is { } envio && exibidas.Contains(envio))
                     aceitaveis = aceitaveis.Where(m => m.Ocorrencias.Any(o => o.Chave == envio));
@@ -340,7 +359,8 @@ public sealed partial class PaginaCorreio
                 if (!funcoes.TryGetValue(pasta, out var funcao)) funcoes[pasta] = funcao = Funcao(origem);
                 novas.Add(new(c, item, conta, opcoes.Compacta, navegacao.ListaUnificada ||
                     pesquisa != null && navegacao.Alcance == AlcancePesquisa.Todas, preferencia, acao,
-                    pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao,
+                    pesquisa?.Analistas != null, previas, porMensagem: pesquisa != null || emEnviados,
+                    funcaoPasta: emEnviados ? FuncaoPasta.Enviados : funcao,
                     pastaEnviados: enviados[conta.Id], instanteDaLista: agora, listaDeEspera: ListaDeEspera));
             }
         }
@@ -356,7 +376,7 @@ public sealed partial class PaginaCorreio
             {
                 if (!existentes.TryGetValue(nova.Mensagem.Chave, out var atual) ||
                     atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
-                    atual.ResultadoPesquisa != nova.ResultadoPesquisa || atual.Edicao != nova.Edicao ||
+                    atual.PorMensagem != nova.PorMensagem || atual.Edicao != nova.Edicao ||
                     atual.PrazoVencido != nova.PrazoVencido || atual.Espera != nova.Espera ||
                     atual.Opcoes with { Vinculos = null } != nova.Opcoes with { Vinculos = null } ||
                     atual.Unificada != nova.Unificada || atual.Acao != nova.Acao || atual.Conta != nova.Conta ||
@@ -378,8 +398,7 @@ public sealed partial class PaginaCorreio
                 Lista.SelectedItems.Clear();
                 foreach (var l in linhas.Where(l => selecionadas.Contains(l.Mensagem.Chave))) Lista.SelectedItems.Add(l);
             }
-            else Lista.SelectedItem = linhas.FirstOrDefault(l => l.Mensagem.Chave == navegacao.Selecionada) ??
-                (navegacao.Selecionada is { } chave ? linhas.FirstOrDefault(l => l.Conversa.Contem(chave)) : null);
+            else Lista.SelectedItem = navegacao.Selecionada is { } chave ? LinhaSelecionada(chave) : null;
         }
         finally { atualizandoLista = false; }
         AtualizarMarcacao();
@@ -435,7 +454,8 @@ public sealed partial class PaginaCorreio
         var avisos = central.NaoLidas switch { 1 => "  ·  1 não lida nas entradas",
             { } total => $"  ·  {total} não lidas nas entradas", null => "" };
         TotalPesquisa.Text = linhas.Count.ToString("N0");
-        var rotulo = pesquisa == null ? linhas.Count == 1 ? "conversa" : "conversas" : linhas.Count == 1 ? "resultado" : "resultados";
+        var rotulo = pesquisa != null ? linhas.Count == 1 ? "resultado" : "resultados" :
+            ListaDeEnviados ? linhas.Count == 1 ? "envio" : "envios" : linhas.Count == 1 ? "conversa" : "conversas";
         situacao = $"{linhas.Count} {rotulo}  ·  " + (resumos.Count == 1 ? "1 mensagem carregada" : $"{resumos.Count} mensagens carregadas") + avisos;
         if (ListaDeEspera)
         {

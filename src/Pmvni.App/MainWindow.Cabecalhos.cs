@@ -131,8 +131,8 @@ public sealed partial class MainWindow
                 var origem = DestinoAtual();
                 if (m == Modulo.Ajustes) await IrParaCategoriaAsync(CategoriasAjustes.Modelos);
                 else await MudarModuloAsync(m);
-                if (m == Modulo.WhatsApp) Faixa.EstadoRx(true, true, "Atendimento · Equipe de teste");
-                else Faixa.EstadoRx(false);
+                if (m == Modulo.WhatsApp) Faixa.EstadoAtendimento(true, true, "Atendimento · Equipe de teste");
+                else Faixa.EstadoAtendimento(false);
                 await Task.Delay(350);
                 var medida = MedirCabecalhoDoModulo();
                 // A mensagem precisa pertencer a uma vista ativa, inclusive quando há um mapa ou um navegador aberto.
@@ -184,15 +184,15 @@ public sealed partial class MainWindow
                 }
                 if (m == Modulo.WhatsApp)
                 {
-                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não apareceu na faixa do WhatsApp.");
-                    var botoesRx = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
-                    if (botoesRx.Length != 3 || botoesRx.Take(2).Any(b => b.AllowFocusOnInteraction))
-                        throw new InvalidOperationException("Os menus do RX devem preservar o foco da conversa.");
-                    foreach (var botao in botoesRx)
+                    if (!Faixa.AtendimentoVisivel) throw new InvalidOperationException("O atendimento não apareceu na faixa do WhatsApp.");
+                    var botoesAtendimento = Faixa.ControlesAtendimento.Children.OfType<Button>().ToArray();
+                    if (botoesAtendimento.Length != 3 || botoesAtendimento.Take(2).Any(b => b.AllowFocusOnInteraction))
+                        throw new InvalidOperationException("Os menus do atendimento devem preservar o foco da conversa.");
+                    foreach (var botao in botoesAtendimento)
                     {
                         var x = botao.TransformToVisual(Faixa).TransformPoint(new Windows.Foundation.Point()).X;
                         if (botao.ActualWidth <= 0 || x < -1 || x + botao.ActualWidth > Faixa.ActualWidth + 1)
-                            throw new InvalidOperationException("Um botão do RX ficou fora da faixa do WhatsApp.");
+                            throw new InvalidOperationException("Um botão do atendimento ficou fora da faixa do WhatsApp.");
                     }
                 }
                 if (m == Modulo.Imoveis)

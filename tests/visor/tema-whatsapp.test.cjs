@@ -4,13 +4,11 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { Script } = require("node:vm");
 
-// Executa só o adaptador do Editor. Não carrega a extensão nem acessa uma conta.
+// Executa o adaptador do Editor em um documento simulado, sem acesso a uma conta.
 const ler = nome => readFileSync(join(__dirname, "../../src/Pmvni.App", nome), "utf8");
 const fonte = ler("MainWindow.WhatsApp.cs");
-const id = fonte.match(/const string IdRxAssistente = "([a-z]+)"/)[1];
 const css = ler("Recursos/tema-whatsapp.css");
 const tema = new Script(fonte.match(/static string ScriptTemaWhatsApp\(\)[\s\S]*?return \$\$"""([\s\S]*?)""";/)[1]
-    .replace("{{IdRxAssistente}}", id)
     .replace("{{JsonSerializer.Serialize(leitor.ReadToEnd())}}", () => JSON.stringify(css)));
 const whatsapp = "https://web.whatsapp.com/";
 
@@ -48,6 +46,8 @@ function pagina(endereco, iframe = false) {
 test("O visual do Editor pode ser ligado e desligado sem recarregar ou interferir com a configuração de avisos", () => {
     const { doc, raiz, mudar, configurar } = pagina(whatsapp);
     const folha = doc.adoptedStyleSheets[1];
+    assert.equal(folha.css, css);
+    assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)/);
     const ativo = () => raiz.classList.contains("pmvni-wa-fluent");
     assert.equal(ativo(), false);
     configurar({tipo: "pmvni-whatsapp-config", previa: true});
@@ -71,10 +71,10 @@ test("O WhatsApp acompanha claro, escuro e claro com o mesmo documento e sem per
     const { doc, raiz, mudar } = pagina(whatsapp);
     for (const escuro of [false, true, false]) {
         mudar(escuro);
+        assert.equal(raiz.style.colorScheme, escuro ? "dark" : "light");
         for (const el of [raiz, doc.body]) {
             assert.equal(el.classList.contains("dark"), escuro);
             assert.equal(el.classList.contains("web"), true);
-            assert.equal(el.classList.contains("pmvni-rx"), false);
             assert.equal(el.dataset.theme, escuro ? "dark" : "light");
         }
         assert.equal(doc.adoptedStyleSheets.length, 2);
@@ -93,21 +93,8 @@ test("Uma troca tardia de tema pela página não desfaz a escolha do Editor", ()
     assert.equal(raiz.dataset.theme, "dark");
 });
 
-test("A página de opções do RX recebe sua folha própria com os dois temas", () => {
-    const { doc, raiz, mudar, configurar } = pagina("chrome-extension://" + id + "/options.html");
-    configurar({ tipo: "pmvni-whatsapp-visual", integrado: true });
-    assert.equal(raiz.classList.contains("pmvni-wa-fluent"), false);
-    assert.equal(doc.adoptedStyleSheets[1].css, css);
-    assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)/);
-    assert.ok(raiz.classList.contains("pmvni-rx"));
-    mudar(true);
-    assert.equal(raiz.style.colorScheme, "dark");
-    mudar(false);
-    assert.equal(raiz.style.colorScheme, "light");
-});
-
-test("Outras extensões, links externos e quadros secundários mantêm os próprios estilos", () => {
-    for (const { doc, raiz, mudar, configurar } of [pagina("chrome-extension://outro/"), pagina("https://web.whatsapp.com.exemplo.invalid/"), pagina(whatsapp, true)]) {
+test("Outras origens e quadros secundários mantêm os próprios estilos", () => {
+    for (const { doc, raiz, mudar, configurar } of [pagina("http://web.whatsapp.com/"), pagina("https://web.whatsapp.com.exemplo.invalid/"), pagina(whatsapp, true)]) {
         mudar(true);
         configurar({ tipo: "pmvni-whatsapp-visual", integrado: true });
         assert.equal(raiz.classList.contains("pmvni-wa-fluent"), false);

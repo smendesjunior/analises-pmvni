@@ -28,7 +28,7 @@ public class PendenciasWhatsAppTestes
     [InlineData("null")]
     [InlineData("[]")]
     [InlineData("{")]
-    [InlineData("""{"tipo":"pmvni-rx-alterado"}""")]
+    [InlineData("""{"tipo":"pmvni-mensagem-desconhecida"}""")]
     [InlineData("""{"tipo":"pmvni-whatsapp-aviso"}""")]
     [InlineData("""{"tipo":"pmvni-whatsapp-aviso","id":true}""")]
     [InlineData("""{"tipo":"pmvni-whatsapp-aviso","id":"","nome":"Lia"}""")]

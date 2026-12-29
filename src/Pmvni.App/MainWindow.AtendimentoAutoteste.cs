@@ -7,12 +7,11 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     // O navegador isolado recebe uma página local, sem conta ou mensagens.
-    static void PaginaDeTesteRx(CoreWebView2 core)
+    static void PaginaDeTesteAtendimento(CoreWebView2 core)
     {
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (sender, e) =>
         {
-            if (e.Request.Uri.StartsWith("chrome-extension://", StringComparison.Ordinal)) return;
             const string html = """
                 <!doctype html><body><div id="app"><div><div id="pane-side"></div></div></div>
                 <footer><div contenteditable="true" role="textbox">Rascunho</div></footer></body>
@@ -24,7 +23,7 @@ public sealed partial class MainWindow
         };
     }
 
-    async Task ConferirRxAsync()
+    async Task ConferirAtendimentoAsync()
     {
         var raiz = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
         if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(raiz) || Directory.Exists(PastaWhatsApp) ||
@@ -43,13 +42,13 @@ public sealed partial class MainWindow
             !toast.Descendants("text").Any(t => t.Value.Contains("Equipe de teste")) ||
             !toast.Descendants("text").Any(t => t.Value == "Pedido recebido"))
             throw new InvalidOperationException("O aviso perdeu o nome, a mensagem ou a imagem da conversa.");
-        for (int n = 0; n < 100 && !Faixa.RxVisivel; n++)
-        {
-            await Task.Delay(100);
-            await AtualizarRxAsync();
-        }
-        if (!Faixa.RxVisivel || await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
-            throw new InvalidOperationException("O RX incluído não se integrou à faixa no perfil novo.");
+        for (int n = 0; n < 100 && !Faixa.AtendimentoVisivel; n++) await Task.Delay(100);
+        if ((await core.Profile.GetBrowserExtensionsAsync()).Any(x => EhAtendimentoAntigo(x.Id)) || LerExtensoesWhatsApp().Count != 0)
+            throw new InvalidOperationException("O perfil de teste recebeu uma extensão.");
+        if (!await ExecutarAtendimentoAsync(core, "estado"))
+            throw new InvalidOperationException("O compositor de atendimento não iniciou.");
+        if (!Faixa.AtendimentoVisivel || await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
+            throw new InvalidOperationException("O atendimento não se integrou à faixa no perfil novo.");
         await core.ExecuteScriptAsync("chrome.webview.postMessage({tipo:'pmvni-whatsapp-pronto'})");
         for (int i = 0; i < 50 && !pendenciasWhatsApp.RecebeAvisosDaPagina; i++) await Task.Delay(50);
         await MudarModuloAsync(Modulo.Relatorios);
@@ -58,14 +57,14 @@ public sealed partial class MainWindow
             !NotificacoesWindows.Montar(exemplo, false, "ensaio", null, somenteCentral: true).SuppressDisplay ||
             NotificacoesWindows.Montar(exemplo, false, "ensaio", null).SuppressDisplay)
             throw new InvalidOperationException("O aviso do WhatsApp não alternou entre o Editor e o Windows.");
-        MostrarAvisoInternoWhatsApp(exemplo, "ensaio");
+        MostrarAvisoInternoWhatsApp(exemplo, "ensaio", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAACKSURBVHhe7dAhAQBADIDA9Tcr9N32ngogziCZfXtmw2DTAAabBjDYNIDBpgEMNg1gsGkAg00DGGwawGDTAAabBjDYNIDBpgEMNg1gsGkAg00DGGwawGDTAAabBjDYNIDBpgEMNg1gsGkAg00DGGwawGDTAAabBjDYNIDBpgEMNg1gsGkAg00DGGw+8CKSpGT3AicAAAAASUVORK5CYII=");
         Raiz.UpdateLayout();
-        if (!AvisoInternoWhatsApp.IsOpen || AvisoInternoWhatsApp.ActualWidth <= 0 || AvisoInternoWhatsApp.ActualHeight <= 0 ||
+        if (AvisoInternoWhatsApp.IconSource is not ImageIconSource || !AvisoInternoWhatsApp.IsOpen || AvisoInternoWhatsApp.ActualWidth <= 0 || AvisoInternoWhatsApp.ActualHeight <= 0 ||
             AvisoInternoWhatsApp.Title != exemplo.Titulo || AvisoInternoWhatsApp.Message != exemplo.Mensagem)
             throw new InvalidOperationException("O aviso do WhatsApp não apareceu sobre os relatórios.");
         var privado = AvisoDoSistema.WhatsApp("Equipe de teste", "Pedido recebido", 2, false);
         MostrarAvisoInternoWhatsApp(privado, null);
-        if (AvisoInternoWhatsApp.Title != "WhatsApp" || !AvisoInternoWhatsApp.Message.StartsWith("2 não lidas") ||
+        if (AvisoInternoWhatsApp.IconSource != null || AvisoInternoWhatsApp.Title != "WhatsApp" || !AvisoInternoWhatsApp.Message.StartsWith("2 não lidas") ||
             chaveInternaWhatsApp != null)
             throw new InvalidOperationException("O alerta sem prévia reteve dados da conversa anterior.");
         if (core.IsSuspended || core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Low ||
@@ -110,14 +109,37 @@ public sealed partial class MainWindow
             }
         }
         finally { chave.IsOn = inicial; }
-        var botoes = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
-        if (botoes[0].IsEnabled)
+        var botoes = Faixa.ControlesAtendimento.Children.OfType<Button>().ToArray();
+        if (!botoes[0].IsEnabled || atendimento == null) throw new InvalidOperationException("Atendimento inativo no perfil novo.");
+        var simulado = atendimento with
         {
-            await ComandoRxAsync("atendente", botoes[0]);
-            if (!painelRxAberto) throw new InvalidOperationException("O menu de atendimento não abriu.");
-            await ComandoRxAsync("fechar", null);
-        }
-        var opcoes = ComandoRxAsync("opcoes", botoes[2]);
+            Atendentes = [new("um", "Analista A"), new("dois", "Analista B")], IdAtivo = "dois",
+            Atalhos = [new("Local", "Exemplo de atalho")]
+        };
+        var migrado = MesclarAtendimento(simulado, new AtendimentoAnterior(true, "antigo", "",
+            [new("antigo", "*Atendimento: Arq. Analista A | Equipe*")], "", true, "{atendente}",
+            1, 2, 15, [new("Endereço", "Exemplo")]));
+        if (migrado is not { IdAtivo: "dois", Atendentes.Count: 2, Setor: "Equipe", Frequencia: 2 } ||
+            migrado.Modelo != simulado.Modelo || migrado.Atalhos.Single().Texto != "Exemplo")
+            throw new InvalidOperationException("A migração alterou o perfil ou duplicou a equipe.");
+        var arquivo = Path.Combine(raiz, "backup-atendimento.json");
+        GravarBackupAtendimento(arquivo, migrado);
+        if (LerBackupAtendimento(arquivo).Atalhos.Single() != migrado.Atalhos.Single())
+            throw new InvalidOperationException("O backup perdeu um atalho.");
+        await SalvarAtendimentoAsync(core, simulado);
+        if (LerAtendimento() is not { IdAtivo: "dois", Atendentes.Count: 2, Atalhos.Count: 1 })
+            throw new InvalidOperationException("As opções não persistiram.");
+        await ComandoAtendimentoAsync("atendente", botoes[0]);
+        if (menuAtendimento == null || menuAtendimento.Items.OfType<ToggleMenuFlyoutItem>().Single(i => i.IsChecked).Text != "Analista B")
+            throw new InvalidOperationException("O menu perdeu a seleção do atendente.");
+        await ComandoAtendimentoAsync("fechar", null);
+        await Task.Delay(250);
+        await ComandoAtendimentoAsync("atalhos", botoes[1]);
+        if (menuAtendimento?.Items.FirstOrDefault() is not MenuFlyoutItem { Text: "Local" })
+            throw new InvalidOperationException("Os atalhos não abriram na faixa.");
+        await ComandoAtendimentoAsync("fechar", null);
+        await Task.Delay(250);
+        var opcoes = ComandoAtendimentoAsync("opcoes", botoes[2]);
         ContentDialog? janela = null;
         try
         {
@@ -125,11 +147,10 @@ public sealed partial class MainWindow
             {
                 await Task.Delay(100);
                 janela ??= VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(p => p.Child)
-                    .OfType<ContentDialog>().FirstOrDefault(d => d.Title?.ToString() == "RX Assistente");
-                if (janela?.Content is Grid grade && grade.Children.OfType<WebView2>().FirstOrDefault()?.CoreWebView2 is { } navegador &&
-                    await navegador.ExecuteScriptAsync("!!document.querySelector('#settingsArea,#loginView')") == "true") return;
+                    .OfType<ContentDialog>().FirstOrDefault(d => d.Title?.ToString() == "Atendimento do WhatsApp");
+                if (janela?.Content is StackPanel painel && painel.Children.OfType<SelectorBar>().Single().Items.Count == 4) return;
             }
-            throw new InvalidOperationException("A página local de opções do RX não abriu no diálogo.");
+            throw new InvalidOperationException("O diálogo nativo de atendimento não abriu.");
         }
         finally
         {

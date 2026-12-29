@@ -32,6 +32,8 @@ public sealed record PastaRemota(string Nome, FuncaoPasta Funcao = FuncaoPasta.C
     // Prefixo do espaço pessoal padrão de CREATE e RENAME, já com o delimitador.
     public string PrefixoRaiz { get; init; } = "";
     public bool Compartilhada { get; init; }
+    // Uma pasta histórica pode contribuir com a lista sem virar destino de novas cópias.
+    public bool OutrosEnvios { get; init; }
 }
 public readonly record struct Chave(string ContaId, string Pasta, uint UidValidity, uint Uid);
 public sealed record AnexoRemoto(string Parte, string Nome, string Tipo, long? Bytes = null, string? Cid = null);
@@ -86,6 +88,8 @@ public sealed record ConsultaRemota(string? Texto = null, string? De = null, str
     public const int MaximoChavesEtiquetas = 16;
     // Limite inclusivo da retomada de Enviados, restrito a uma geração da pasta.
     internal uint? UidMinimo { get; init; }
+    // Expansão de uma página de Enviados em uma única busca por lote do Gmail.
+    internal ulong[]? ConversasGmail { get; init; }
     // O dicionário pertence apenas à execução corrente de EtapasHistoricoAsync.
     internal (Chave Alvo, IReadOnlyDictionary<Chave, Resumo> Lidos)? Historico { get; init; }
     // Reserve tag, UID SEARCH, CHARSET, paginação, predicados comuns e parênteses.

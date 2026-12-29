@@ -25,6 +25,38 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
             yield return etapa;
     }
 
+    // Em Enviados o servidor pode guardar as marcas só nas mensagens recebidas.
+    // Use os vínculos da página, sem uma consulta por envio nem busca por assunto.
+    internal static async IAsyncEnumerable<ResultadoPesquisa> ContextoDosEnviosAsync(ICorreioRemoto sessao,
+        IReadOnlyList<PastaRemota> pastas, IReadOnlyList<Resumo> envios, [EnumeratorCancellation] CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var busca = new ConsultaDeEtiquetas(sessao, ct);
+        foreach (var envio in envios)
+        {
+            if (envio.Chave.ContaId != sessao.Conta.Id) throw new InvalidOperationException("Conta inválida.");
+            if (busca.conhecidos.TryAdd(envio.Chave, envio)) busca.Programar(envio);
+        }
+        var alvos = pastas.Where(p => p.Selecionavel && p.Funcao is not
+            (FuncaoPasta.Spam or FuncaoPasta.Lixeira or FuncaoPasta.Modelos or FuncaoPasta.Rascunhos)).ToArray();
+        if (busca.gmail.Count != 0 && busca.referencias.Count == 0 &&
+            alvos.FirstOrDefault(p => p.Gmail && p.Funcao == FuncaoPasta.Todas) is { } todas)
+            alvos = [todas];
+        await foreach (var lote in busca.ExecutarAsync(alvos, null, envios: true).ConfigureAwait(false))
+            yield return lote;
+    }
+
+    void Programar(Resumo m)
+    {
+        if (m.GmailThreadId is { } thread)
+        {
+            if (threads.Add(thread)) gmail.Enqueue(thread);
+        }
+        else
+            foreach (var id in Conversas.Referencias(m))
+                if (ids.Add(id)) referencias.Enqueue(id);
+    }
+
     public static async Task<IReadOnlyDictionary<string, int>> ContarAsync(ICorreioRemoto sessao,
         IReadOnlyList<PastaRemota> pastas, Preferencias opcoes, CancellationToken ct)
     {
@@ -48,7 +80,7 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
         return totais;
     }
 
-    async IAsyncEnumerable<ResultadoPesquisa> ExecutarAsync(IReadOnlyList<PastaRemota> pastas, string? chave)
+    async IAsyncEnumerable<ResultadoPesquisa> ExecutarAsync(IReadOnlyList<PastaRemota> pastas, string? chave, bool envios = false)
     {
         ct.ThrowIfCancellationRequested();
         var ordem = pastas.Where(p => p.Selecionavel && p.Nome.Length != 0)
@@ -60,18 +92,21 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
 
         // A primeira etapa usa a chave literal ou UNSEEN, nunca uma segunda
         // pesquisa em branco. Cada lote pode ser exibido assim que chegar.
-        var inicial = chave == null ? new ConsultaRemota(NaoLidas: true) :
-            new ConsultaRemota { ChavesEtiquetas = [chave] };
-        foreach (var pasta in ordem)
-            await foreach (var lote in PaginasAsync(pasta.Nome, inicial, chave == null).ConfigureAwait(false))
-                yield return lote;
+        if (!envios)
+        {
+            var inicial = chave == null ? new ConsultaRemota(NaoLidas: true) :
+                new ConsultaRemota { ChavesEtiquetas = [chave] };
+            foreach (var pasta in ordem)
+                await foreach (var lote in PaginasAsync(pasta.Nome, inicial, chave == null).ConfigureAwait(false))
+                    yield return lote;
+        }
 
         // Uma única expansão para todas as sementes, por pasta e por lote, inclusive
         // quando a resposta só referencia a anterior. Nunca agendar o mesmo ID duas vezes.
         while (referencias.Count != 0 || gmail.Count != 0)
         {
             ct.ThrowIfCancellationRequested();
-            var consultas = PrepararConsultas();
+            var consultas = PrepararConsultas(envios);
             foreach (var pasta in ordem)
             {
                 foreach (var consulta in consultas)
@@ -85,10 +120,16 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
         ct.ThrowIfCancellationRequested();
     }
 
-    List<ConsultaRemota> PrepararConsultas()
+    List<ConsultaRemota> PrepararConsultas(bool envios)
     {
         var consultas = new List<ConsultaRemota>();
-        while (gmail.TryDequeue(out var thread))
+        if (envios)
+        {
+            foreach (var lote in gmail.Chunk(Buscador.PorPagina))
+                consultas.Add(new() { ConversasGmail = lote, Historico = (default, conhecidos) });
+            gmail.Clear();
+        }
+        else while (gmail.TryDequeue(out var thread))
             consultas.Add(new(GmailThreadId: thread) { Historico = (default, conhecidos) });
         while (referencias.Count != 0)
         {
@@ -141,17 +182,12 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
                     if (consulta.ChavesEtiquetas is [var chave] && !m.Etiquetas.Contains(chave, m.ComparadorEtiquetas) ||
                         consulta.NaoLidas && m.Lida ||
                         consulta.GmailThreadId.HasValue && consulta.GmailThreadId != m.GmailThreadId ||
+                        consulta.ConversasGmail is { } grupo && (m.GmailThreadId is not { } idGmail || !grupo.Contains(idGmail)) ||
                         consulta.Referencias is { } alvos && !Conversas.Referencias(m).Intersect(alvos, StringComparer.Ordinal).Any())
                         continue;
                     conhecidos.Add(m.Chave, m);
                     novos.Add(m);
-                    if (m.GmailThreadId is { } thread)
-                    {
-                        if (threads.Add(thread)) gmail.Enqueue(thread);
-                    }
-                    else
-                        foreach (var id in Conversas.Referencias(m))
-                            if (ids.Add(id)) referencias.Enqueue(id);
+                    Programar(m);
                 }
             }
             catch (Exception) when (!ct.IsCancellationRequested)

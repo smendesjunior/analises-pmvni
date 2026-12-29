@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pmvni.App;
 using Xunit;
 
@@ -22,12 +23,37 @@ public class CopiaExtensaoWhatsAppTestes : IDisposable
     public void Dispose() => Directory.Delete(raiz, recursive: true);
 
     [Fact]
-    public void reconhece_o_rx_pela_copia_importada_quando_o_webview_troca_o_id()
+    public void reconhece_a_extensao_pela_copia_importada_quando_o_webview_troca_o_id()
     {
         Assert.True(CopiaExtensaoWhatsApp.Identificar("outro", Destino, "original", Copias));
+        Assert.True(CopiaExtensaoWhatsApp.Identificar("outro", Destino + Path.DirectorySeparatorChar, "original", Copias));
         Assert.True(CopiaExtensaoWhatsApp.Identificar("original", Origem, "original", Copias));
         Assert.False(CopiaExtensaoWhatsApp.Identificar("outro", Path.Combine(Origem, "original_1.0"), "original", Copias));
         Assert.False(CopiaExtensaoWhatsApp.Identificar("outro", Path.Combine(Copias, "original2_1.0"), "original", Copias));
+    }
+
+    [Fact]
+    public void reconhece_o_id_da_extensao_pela_chave_antes_de_instalar()
+    {
+        using var manifesto = JsonDocument.Parse("""{"key":"YWJj"}""");
+        Assert.True(CopiaExtensaoWhatsApp.EhAtendimentoAntigo(manifesto.RootElement, id => id == "lkhibglpipabmpokebebeanofnkocccd"));
+        Assert.False(CopiaExtensaoWhatsApp.EhAtendimentoAntigo(manifesto.RootElement, id => id == "outra"));
+    }
+
+    [Fact]
+    public void sem_chave_so_reconhece_o_pacote_antigo_completo()
+    {
+        using var pacote = JsonDocument.Parse("""
+            {
+                "description": "Assinatura, atendentes, atalhos e backup Google para o WhatsApp Web.",
+                "options_page": "login.html",
+                "action": { "default_popup": "popup.html" },
+                "background": { "service_worker": "background.js" }
+            }
+            """);
+        using var outro = JsonDocument.Parse("""{"key":"!", "options_page":"login.html", "action":{"default_popup":"popup.html"}}""");
+        Assert.True(CopiaExtensaoWhatsApp.EhAtendimentoAntigo(pacote.RootElement, _ => false));
+        Assert.False(CopiaExtensaoWhatsApp.EhAtendimentoAntigo(outro.RootElement, _ => true));
     }
 
     [Fact]

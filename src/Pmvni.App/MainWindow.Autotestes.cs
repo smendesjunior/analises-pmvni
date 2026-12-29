@@ -37,7 +37,7 @@ public sealed partial class MainWindow
                         await ConferirCartoesIniciaisAsync();
                         break;
                     case "imoveis": await ConferirRelatorioImoveisAsync(); break;
-                    case "rx": await ConferirRxAsync(); break;
+                    case "atendimento-whatsapp": await ConferirAtendimentoAsync(); break;
                     case "avisos": await AreaDeAvisos.ConferirAsync(); break;
                     case "baloes":
                         await ConferirBaloesDoTrilhoAsync();

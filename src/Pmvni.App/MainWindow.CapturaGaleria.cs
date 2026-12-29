@@ -226,7 +226,7 @@ public sealed partial class MainWindow
                 ["Rua de exemplo, 10 · Lote 01", "Rua de exemplo, 12 · Lote 02"]));
             await Foto("43-conflito-planilha", () => PerguntarConflitoPlanilhaAsync(
                 "A situação de 0001/2099 mudou desde a última leitura da planilha.", false));
-            await Foto("44-extensoes", () => filaDialogos.MostrarAsync(DialogoExtensoesWhatsApp(true, false).Dialogo, Glifos.Gerenciar));
+            await Foto("44-extensoes", () => filaDialogos.MostrarAsync(DialogoExtensoesWhatsApp(true).Dialogo, Glifos.Gerenciar));
 
             var perfil = AjustesDoComparativo.Padrao(Provedor.ChatGpt);
             var (escolha, formulario) = MontarFormularioComparativo(Provedor.ChatGpt, perfil, null, [processo]);

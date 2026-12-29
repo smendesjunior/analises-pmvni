@@ -159,10 +159,17 @@ public sealed record Conversa(string Id, IReadOnlyList<Cartao> Cartoes)
     public int NaoLidas => Cartoes.Count(c => !c.Mensagem.Lida);
     public bool Contem(Chave chave) => Cartoes.Any(c => c.Ocorrencias.Any(o => o.Chave == chave));
 
-    // Na pesquisa cada linha atua sobre a mensagem encontrada. Nas pastas,
-    // a situação de leitura e o clipe resumem a conversa inteira.
-    internal (int NaoLidas, bool ComAnexos) Indicadores(Cartao alvo, bool resultadoPesquisa) =>
-        resultadoPesquisa
+    // Enviados conserva o histórico de cada envio, inclusive respostas na mesma conversa.
+    // Os cartões recuperados só para contextualizar as etiquetas não viram linhas.
+    internal IEnumerable<Cartao> Linhas(IReadOnlySet<Chave> exibidas, FiltroRapido filtro, Pesquisa? pesquisa, bool enviados)
+    {
+        var aceitos = Cartoes.Where(m => exibidas.Contains(m.Mensagem.Chave) && filtro.Aceita(m) && (pesquisa?.Aceita(m) ?? true));
+        return enviados || pesquisa != null ? aceitos : aceitos.TakeLast(1);
+    }
+
+    // Na pesquisa e em Enviados a situação de leitura e o clipe são da própria mensagem.
+    internal (int NaoLidas, bool ComAnexos) Indicadores(Cartao alvo, bool porMensagem) =>
+        porMensagem
             ? (alvo.Mensagem.Lida ? 0 : 1, alvo.Mensagem.Anexos.Length != 0)
             : (NaoLidas, Cartoes.Any(c => c.Mensagem.Anexos.Length != 0));
 }

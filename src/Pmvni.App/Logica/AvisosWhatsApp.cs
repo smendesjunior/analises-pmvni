@@ -6,6 +6,7 @@ namespace Pmvni.App;
 internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, string? Foto)
 {
     internal bool Silenciada { get; private init; }
+    internal bool ApenasFoto { get; private init; }
     internal bool Pronta => Id.Length == 0 && !Silenciada;
 
     internal static ChegadaWhatsApp Criar(string id, string? nome, string? mensagem, string? foto, bool previa)
@@ -32,8 +33,14 @@ internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, str
             var tipo = Ler("tipo");
             if (tipo == "pmvni-whatsapp-pronto") return new("", "", "", null);
             if (tipo == "pmvni-whatsapp-silenciado") return new("", "", "", null) { Silenciada = true };
-            if (tipo != "pmvni-whatsapp-aviso" || Ler("id") is not { Length: > 0 and <= 128 } id ||
+            if (Ler("id") is not { Length: > 0 and <= 128 } id ||
                 string.IsNullOrWhiteSpace(id)) return null;
+            if (tipo == "pmvni-whatsapp-foto")
+            {
+                if (!previa || FotoAvisoWhatsApp.Decodificar(Ler("foto")) is null) return null;
+                return new(id, "", "", Ler("foto")) { ApenasFoto = true };
+            }
+            if (tipo != "pmvni-whatsapp-aviso") return null;
             return previa ? Criar(id, Ler("nome"), Ler("mensagem"), Ler("foto"), true) : new(id, "", "", null);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
@@ -46,9 +53,12 @@ internal enum AcaoAvisoWhatsApp { Novo, Repetido, Vincular, Completar }
 // Relacione as duas origens uma única vez, em ordem de chegada, mesmo com duas mensagens iguais.
 internal sealed class AvisosWhatsApp
 {
-    sealed record Marca(long Quando, bool Nativo, int Id, int? Nome, int? Texto, bool Foto)
+    sealed record Marca(long Quando, bool Nativo, int Id, int? Nome, int? Texto)
     {
         internal int? Par { get; set; }
+        internal bool Foto { get; set; }
+        internal string? IdPagina { get; set; }
+        internal string? IdConsulta { get; set; }
         internal bool Combina(Marca outra) =>
             (Nome is null || outra.Nome is null || Nome == outra.Nome) &&
             (Texto is null || outra.Texto is null || Texto == outra.Texto);
@@ -57,10 +67,26 @@ internal sealed class AvisosWhatsApp
     readonly List<Marca> ultimas = [];
     internal void Reiniciar() => ultimas.Clear();
 
+    // Não exponha à página a tag do aviso nativo nem a chave que ativa a janela.
+    internal string? PedirFoto()
+    {
+        if (ultimas.LastOrDefault() is not { Foto: false } aviso) return null;
+        return aviso.IdConsulta = Guid.NewGuid().ToString("N");
+    }
+
+    internal bool AceitarFoto(string id, long agora)
+    {
+        if (ultimas.LastOrDefault() is not { Foto: false } aviso || agora - aviso.Quando >= 5000 ||
+            (id != aviso.IdPagina && id != aviso.IdConsulta)) return false;
+        aviso.Foto = true;
+        return true;
+    }
+
     internal AcaoAvisoWhatsApp Receber(ChegadaWhatsApp aviso, bool nativo, long agora)
     {
         static int? Chave(string s) => s.Length > 0 ? StringComparer.OrdinalIgnoreCase.GetHashCode(s) : null;
-        var atual = new Marca(agora, nativo, aviso.Id.GetHashCode(), Chave(aviso.Nome), Chave(aviso.Texto), aviso.Foto != null);
+        var atual = new Marca(agora, nativo, aviso.Id.GetHashCode(), Chave(aviso.Nome), Chave(aviso.Texto))
+            { Foto = aviso.Foto != null, IdPagina = nativo ? null : aviso.Id };
         ultimas.RemoveAll(m => agora - m.Quando >= 5000);
         if (ultimas.Any(m => (m.Nativo == nativo ? m.Id : m.Par) == atual.Id)) return AcaoAvisoWhatsApp.Repetido;
 
@@ -72,11 +98,16 @@ internal sealed class AvisosWhatsApp
             return AcaoAvisoWhatsApp.Novo;
         }
         anterior.Par = atual.Id;
-        if (anterior != ultimas[^1]) return AcaoAvisoWhatsApp.Repetido;
+        if (!ReferenceEquals(anterior, ultimas[^1])) return AcaoAvisoWhatsApp.Repetido;
+        if (!nativo) anterior.IdPagina = aviso.Id;
         bool maisDetalhes = atual.Nome != null && anterior.Nome == null || atual.Texto != null && anterior.Texto == null ||
             atual.Foto && !anterior.Foto;
-        if (maisDetalhes && (anterior.Nome == null || atual.Nome != null) && (anterior.Texto == null || atual.Texto != null))
+        if (maisDetalhes && (!anterior.Foto || atual.Foto) && (anterior.Nome == null || atual.Nome != null) &&
+            (anterior.Texto == null || atual.Texto != null))
+        {
+            anterior.Foto = atual.Foto;
             return AcaoAvisoWhatsApp.Completar;
+        }
         // Só atribua o clique ao evento nativo se for a mesma conversa.
         return nativo && atual.Nome != null && atual.Nome == anterior.Nome ? AcaoAvisoWhatsApp.Vincular : AcaoAvisoWhatsApp.Repetido;
     }

@@ -2,6 +2,35 @@ namespace Pmvni.Correio.Testes.Transporte;
 
 public sealed class PaginaDaListaTestes
 {
+    [Fact]
+    public async Task DatasAnterioresImportadasComUidMaiorNaoEscondemCorrespondenciaRecente()
+    {
+        var ids = Enumerable.Range(1, 210).Select(i => (uint)i).ToArray();
+        var ordem = new OrdemDaLista("a", "INBOX", 4, ids);
+        await using var servidor = new ServidorEmMemoria { Cronologia = ordem };
+        var data = DateTimeOffset.UtcNow;
+        foreach (var uid in ids)
+        {
+            var chave = new Chave("a", "INBOX", 4, uid);
+            servidor.Itens.Add(chave, (new(chave, "Teste", "", data.AddDays(-uid)), ""));
+        }
+        servidor.Atualizacao = chaves => chaves.Where(servidor.Itens.ContainsKey).Reverse()
+            .Select(chave => servidor.Itens[chave].Resumo).ToArray();
+        var primeira = await PaginaDaLista.CarregarAsync(servidor, "INBOX", default, default);
+        Assert.Equal(ids.Take(Buscador.PorPagina), primeira.Itens.Select(m => m.Chave.Uid));
+        var cursor = Assert.IsType<CursorDaLista>(primeira.Proxima);
+        Assert.Equal(uint.MaxValue, cursor.AntesNaoLidas);
+        var segunda = await PaginaDaLista.CarregarAsync(servidor, "INBOX", cursor, default);
+        var terceira = await PaginaDaLista.CarregarAsync(servidor, "INBOX",
+            Assert.IsType<CursorDaLista>(segunda.Proxima), default);
+        Assert.Null(terceira.Proxima);
+        Assert.Equal(ids, primeira.Itens.Concat(segunda.Itens).Concat(terceira.Itens).Select(m => m.Chave.Uid));
+        foreach (var chave in segunda.Itens.Select(m => m.Chave)) servidor.Itens.Remove(chave);
+        var aposMover = await PaginaDaLista.CarregarAsync(servidor, "INBOX", cursor, default);
+        Assert.Equal(terceira.Itens, aposMover.Itens);
+        await Assert.ThrowsAsync<InvalidDataException>(() => PaginaDaLista.CarregarAsync(servidor, "Sent", cursor, default));
+    }
+
     [Theory]
     [InlineData(2566, 2824)]
     [InlineData(2582, 2786)]

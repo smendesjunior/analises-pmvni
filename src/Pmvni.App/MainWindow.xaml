@@ -393,6 +393,10 @@
     <InfoBar x:Name="AvisoInternoWhatsApp" Grid.Row="2" Grid.Column="2" Canvas.ZIndex="60" Margin="12"
              IsOpen="False" IsClosable="True" Closed="AoFecharAvisoInternoWhatsApp" MaxWidth="440"
              HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.LiveSetting="Polite">
+      <InfoBar.Resources>
+        <x:Double x:Key="InfoBarIconFontSize">38</x:Double>
+        <Thickness x:Key="InfoBarIconMargin">0,12,12,12</Thickness>
+      </InfoBar.Resources>
       <InfoBar.ActionButton>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Avancar}" Content="Abrir WhatsApp" Click="AbrirWhatsAppPeloAviso"
                 local:Dicas.Descricao="Mostra as conversas no WhatsApp do Editor."/>

@@ -6,8 +6,30 @@ using System.Text;
 
 namespace Pmvni.Correio.Transporte;
 
-public sealed partial class CorreioMailKit
+public sealed partial class CorreioMailKit : IListaPorData
 {
+    Task<OrdemDaLista?> IListaPorData.OrdenarPorDataAsync(string pasta, CancellationToken ct) =>
+        NaFilaAsync<OrdemDaLista?>(async (cliente, token) =>
+        {
+            if (!cliente.Capabilities.Contains(ImapCapability.Sort)) return null;
+            var atual = await AbrirAsync(cliente, pasta, false, token).ConfigureAwait(false);
+            if (atual.Count <= Buscador.PorPagina) return null;
+            var validade = atual.UidValidity;
+            try
+            {
+                // A lista ordenada contém apenas os identificadores ativos. Os resumos
+                // chegam em páginas e a próxima atualização reconstrói a ordem.
+                var ordem = await atual.SortAsync(SearchQuery.NotDeleted, [MailKit.Search.OrderBy.ReverseDate], token)
+                    .ConfigureAwait(false);
+                if (atual.UidValidity != validade || ordem.Any(u => !u.IsValid || u.Validity != 0 && u.Validity != validade))
+                    throw MensagemMudou();
+                var uids = ordem.Select(u => u.Id).Distinct().ToArray();
+                return uids.Length == 0 ? null : new(Conta.Id, pasta, validade, uids);
+            }
+            catch (ImapCommandException) { return null; }
+            catch (NotSupportedException) { return null; }
+        }, ct, leitura: true);
+
     static bool Gmail(ImapClient cliente) => cliente.Capabilities.Contains(ImapCapability.GMailExt1);
     static UniqueId Uid(Chave chave) => new(chave.UidValidity, chave.Uid);
 
@@ -139,7 +161,8 @@ public sealed partial class CorreioMailKit
                     // FETCH não solicitado de outro UID pode chegar intercalado ao nosso.
                     if (!procuradas.TryGetValue(item.UniqueId.Id, out var chave)) continue;
                     if (item.Flags?.HasFlag(MessageFlags.Deleted) == true) continue;
-                    confirmadas[chave] = Converter(pasta, item);
+                    var resumo = Converter(pasta, item);
+                    if (!RegistroInterno(resumo)) confirmadas[chave] = resumo;
                 }
                 Registrar(pasta, uids.Where(u => confirmadas.ContainsKey(procuradas[u.Id])));
             }
@@ -310,6 +333,13 @@ public sealed partial class CorreioMailKit
             }
         }
         if (c.MessageId is not null) filtro = filtro.And(SearchQuery.HeaderContains("Message-ID", IdExato(c.MessageId)));
+        if (c.ConversasGmail is { } idsGmail)
+        {
+            if (!gmail || idsGmail.Length is 0 or > Buscador.PorPagina || idsGmail.Contains(0UL))
+                throw new InvalidOperationException("A consulta de conversas do Gmail é inválida.");
+            var termos = idsGmail.Select(id => SearchQuery.GMailThreadId(id)).ToArray();
+            return filtro.And(Ou(termos, 0, termos.Length));
+        }
         if (gmail && c.GmailThreadId is { } thread)
             return filtro.And(SearchQuery.GMailThreadId(thread));
         if (c.Referencias is { Length: > 0 })

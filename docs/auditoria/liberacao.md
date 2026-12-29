@@ -31,7 +31,7 @@ Escolha o comando conforme a necessidade. Para publicar, basta o último. A libe
 | Mudança | O que a rotina confere |
 | --- | --- |
 | Versão, notas e documentação comum | Integridade e abertura do novo executável |
-| Tema do WhatsApp e RX | Tema, comandos, faixa e navegação |
+| Tema e atendimento do WhatsApp | Tema, comandos, faixa e navegação |
 | DWG | CAD nativo, comandos, scripts e seleção no Edge |
 | PDF | Cálculos, seleção, recurso PDF.js, leitura e interação com a lateral |
 | Despachos e relatório | Edição, formatação, prévia, modelos e pontes com o WebView afetados |
