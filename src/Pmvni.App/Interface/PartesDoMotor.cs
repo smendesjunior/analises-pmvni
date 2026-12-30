@@ -270,7 +270,10 @@ public static class PartesDoMotor
             if (raiz.FindName("PaneContentGrid") is Grid lateral)
             {
                 lateral.Style = (Style)Application.Current.Resources["PmvniPlacaNavegacao"];
-                lateral.Margin=new(0,-4,0,0);
+                // Mantenha a borda inteira dentro do recorte nativo. O rodapé já
+                // reserva 2 DIP na pílula e precisa de mais 2 para igualar as laterais.
+                lateral.Margin = new Thickness(0);
+                if (menu.FooterMenuItems.Count > 0) lateral.Padding = new Thickness(0, 0, 0, 2);
                 NavegacaoUI.Vincular(menu,lateral);
             }
             menu.SelectionChanged -= RealcarDestino;

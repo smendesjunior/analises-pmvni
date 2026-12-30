@@ -48,6 +48,18 @@ public sealed partial class MainWindow
         ArmazemDeVereditos.Apagar(raiz);
         ArmazemDeVereditos.DefinirUsarLicoes(raiz, true);
         await MudarModuloAsync(Modulo.Ajustes);
+        p.MostrarCategoria(CategoriasAjustes.Sobre);
+        await Task.Delay(500);
+        if (p.Menu.IsPaneOpen && NosDe(p.Menu).OfType<Grid>().FirstOrDefault(g => g.Name == "PaneContentGrid") is { } barra)
+        {
+            await CapturaXaml.CapturarXamlAsync(barra, Path.Combine(pasta, "ajustes-barra.png"));
+            Conferir(barra.Margin.Top >= 0 && barra.Padding.Bottom >= 2,
+                "Configurações com contorno superior e recuo sob Sistema");
+            var pastas = p.Menu.MenuItems.OfType<NavigationViewItem>().Single(i => (string)i.Tag == CategoriasAjustes.Pastas);
+            var titulo = NosDe(pastas).OfType<TextBlock>().FirstOrDefault(t => t.Text == (string)pastas.Content);
+            if (titulo != null)
+                Conferir(!titulo.IsTextTrimmed, "Pastas e fontes de dados sem corte na barra de Configurações");
+        }
         p.MostrarCategoria(CategoriasAjustes.Geral);
         await Task.Delay(350);
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "ajustes-gerais.png"));

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.1.3
+
+- Em Configurações, a barra lateral mostra o nome completo das categorias. O contorno superior voltou a aparecer e a seleção de Sistema tem o mesmo recuo inferior e lateral.
+
 ## 10.1.2
 
 - Em Projeto aprovado, Conferir pranchas mostra o aviso no topo da janela, abre a folha correspondente e seleciona a data do alvará quando precisa de correção. As marcações ficam preservadas.

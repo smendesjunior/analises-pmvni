@@ -77,7 +77,9 @@ internal static class NavegacaoUI
         void Posicionar(bool animar){
             if(menu.SelectedItem is not NavigationViewItem item||!item.IsLoaded||item.ActualWidth<1||lateral.XamlRoot==null)return;
             var p=item.TransformToVisual(lateral).TransformPoint(default);
-            float x=(float)p.X+4,y=(float)p.Y+2;
+            // O ponto é relativo ao painel. A fita já está dentro da borda dele.
+            float x = (float)(p.X + 4 - lateral.BorderThickness.Left - lateral.Padding.Left);
+            float y = (float)(p.Y + 2 - lateral.BorderThickness.Top - lateral.Padding.Top);
             fita.Width=Math.Max(1,item.ActualWidth-8);fita.Height=Math.Max(1,item.ActualHeight-4);
             fita.Background=Vidro.C("Destaque");
             if(iniciou&&animar&&Vidro.MovimentoAtivo){
