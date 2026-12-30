@@ -79,11 +79,13 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
             FallbackColor = Microsoft.UI.Colors.Transparent, painel = area, fabrica = modelo.fabrica
         };
-        area.Unloaded += AoFechar;
+        // O WinUI descarrega brevemente DialogSpace na transferência para
+        // o popup. Só o fechamento da caixa encerra o vínculo com a placa.
+        dialogo.Closed += AoFechar;
         area.Background = vidro;
-        void AoFechar(object sender, RoutedEventArgs args)
+        void AoFechar(ContentDialog sender, ContentDialogClosedEventArgs args)
         {
-            area.Unloaded -= AoFechar;
+            dialogo.Closed -= AoFechar;
             area.LayoutUpdated -= vidro.Posicionar;
             vidro.painel = null;
             if (ReferenceEquals(area.Background, vidro)) area.ClearValue(Panel.BackgroundProperty);
