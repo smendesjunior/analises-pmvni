@@ -754,27 +754,15 @@
                       IsSettingsVisible="False" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False" IsPaneOpen="True"
                       IsTitleBarAutoPaddingEnabled="False" AutomationProperties.Name="Páginas do monitor">
         <NavigationView.PaneHeader>
-          <!-- Processo e requerente no padrão da marca "Análise de Projetos": barrinhas azul, verde e amarela e o número em verde. -->
-          <StackPanel x:Name="CabecalhoProcesso" Margin="16,2,12,14" AutomationProperties.Name="Processo e requerente">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-              <Grid RowDefinitions="*,*,*" RowSpacing="3" Margin="0,3">
-                <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5" Style="{StaticResource MnFormaAzul}"/>
-                <Rectangle Grid.Row="1" Width="3" RadiusX="1.5" RadiusY="1.5" Style="{StaticResource MnFormaMarca}"/>
-                <Rectangle Grid.Row="2" Width="3" RadiusX="1.5" RadiusY="1.5" Style="{StaticResource MnFormaAmarelo}"/>
-              </Grid>
-              <StackPanel Grid.Column="1">
-                <TextBlock Text="Processo" Style="{StaticResource MnRotuloProcesso}"/>
-                <TextBlock x:Name="NavProcesso" x:FieldModifier="internal" Text="—" Style="{StaticResource MnNumeroProcesso}"
-                           TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-              </StackPanel>
-            </Grid>
-            <Grid Margin="13,10,0,10" Height="2" ColumnDefinitions="*,36,36,36" ColumnSpacing="3">
-              <Rectangle Style="{StaticResource MnFormaDivisoria}"/>
-              <Rectangle Grid.Column="1" Style="{StaticResource MnFormaAzul}"/>
-              <Rectangle Grid.Column="2" Style="{StaticResource MnFormaMarca}"/>
-              <Rectangle Grid.Column="3" Style="{StaticResource MnFormaAmarelo}"/>
-            </Grid>
-            <StackPanel Margin="13,0,0,0" Spacing="1">
+          <StackPanel x:Name="CabecalhoProcesso" Margin="16,16,12,14" AutomationProperties.Name="Processo e requerente">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="{StaticResource PmvniGlifo16}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              <TextBlock Text="Processo" Style="{StaticResource MnRotuloProcesso}"/>
+            </StackPanel>
+            <TextBlock x:Name="NavProcesso" x:FieldModifier="internal" Text="—" Style="{StaticResource MnNumeroProcesso}"
+                       TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+            <Border Style="{StaticResource MnDivisoria}" Margin="0,10,0,10"/>
+            <StackPanel Spacing="1">
               <TextBlock Text="Requerente" Style="{StaticResource MnLegenda}"/>
               <TextBlock x:Name="NavRequerente" x:FieldModifier="internal" Text="Não informado" Style="{StaticResource PmvniTextoForte}" HorizontalAlignment="Left" TextAlignment="Left"
                          TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"/>
@@ -788,7 +776,7 @@
           <NavigationViewItem Content="Log" ToolTipService.ToolTip="Log"><NavigationViewItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}"/></NavigationViewItem.Icon></NavigationViewItem>
         </NavigationView.MenuItems>
         <Grid RowDefinitions="Auto,*">
-          <Border x:Name="CabecalhoFixo" Padding="20,16,20,4"/>
+          <Border x:Name="CabecalhoFixo" Padding="18,14,18,4"/>
           <ScrollViewer Grid.Row="1" x:Name="RolagemConteudo" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto"
                         HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <Grid>

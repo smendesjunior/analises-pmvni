@@ -17,6 +17,20 @@ public sealed partial class MainWindow
         resumo.Text = $"{fundo} · {vidro} · " + (ajustes.Animacoes ? "Com animações" : "Sem animações");
     }
 
+    void AlternarTemaRapido(object sender, RoutedEventArgs args) =>
+        EscolherTema(Raiz.ActualTheme == ElementTheme.Dark ? "claro" : "escuro");
+
+    void AtualizarIconeTema()
+    {
+        var escuro = Raiz.ActualTheme == ElementTheme.Dark;
+        var acao = escuro ? "Usar tema claro" : "Usar tema escuro";
+        AutomationProperties.SetName(BotaoTemaRapido, acao);
+        ToolTipService.SetToolTip(BotaoTemaRapido, acao);
+        var glifo = escuro ? Glifos.TemaClaro : Glifos.TemaEscuro;
+        if (IconeTemaRapido.IsLoaded) Movimento.TrocarGlifo(IconeTemaRapido, glifo);
+        else IconeTemaRapido.Glyph = glifo;
+    }
+
     internal void AbrirAparencia(object sender, RoutedEventArgs args)
     {
         if (sender is FrameworkElement origem) CriarPainelAparencia().ShowAt(origem);

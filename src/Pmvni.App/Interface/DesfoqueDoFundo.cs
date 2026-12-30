@@ -37,13 +37,15 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     CompositionBrush? fundo;
     CompositionColorBrush? tinta;
     CompositionVisualSurface? recorte;
-    Control? painel;
+    FrameworkElement? painel;
     internal bool AmostraDaJanelaAtiva => recorte is { SourceVisual: not null, SourceSize.X: > 0, SourceSize.Y: > 0 };
 
     // Um popup pode estar em outra árvore de composição. O backdrop nativo
     // então devolve alfa zero em toda a área. Use o conteúdo da janela (que
     // exclui os popups) como fonte do mesmo efeito, sem copiar pixels para a CPU.
-    internal static void AplicarNoPopup(Control menu)
+    // Em um ContentDialog a área do controle inclui a máscara da janela inteira.
+    // Recortar somente a placa visível para que o vidro acompanhe o centro da caixa.
+    internal static void AplicarNoPopup(Control menu, FrameworkElement? placa = null)
     {
         if (!Movimento.TransparenciaPermitida ||
             menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
@@ -52,14 +54,14 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         var vidro = new DesfoqueDoFundo
         {
             TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
-            FallbackColor = modelo.FallbackColor, painel = menu, fabrica = modelo.fabrica
+            FallbackColor = modelo.FallbackColor, painel = placa ?? menu, fabrica = modelo.fabrica
         };
         menu.Unloaded += AoFechar;
         menu.Background = vidro;
         void AoFechar(object sender, RoutedEventArgs args)
         {
             menu.Unloaded -= AoFechar;
-            menu.LayoutUpdated -= vidro.Posicionar;
+            if (vidro.painel != null) vidro.painel.LayoutUpdated -= vidro.Posicionar;
             vidro.painel = null;
             if (ReferenceEquals(menu.Background, vidro)) menu.ClearValue(Control.BackgroundProperty);
         }

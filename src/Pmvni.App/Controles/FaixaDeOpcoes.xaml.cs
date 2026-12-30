@@ -180,6 +180,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         DimensionarAtendimento(largura);
         DimensionarIdentidade(largura);
+        DimensionarSite(largura);
         // Reserve espaço para o título de 24 DIP mesmo quando as ações passam à linha de baixo.
         Identidade.MaxWidth = Math.Clamp(largura * .42, 115, 315);
         // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
@@ -187,6 +188,12 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
         Contextos.MaxWidth = topoAtual != null && partes[topoAtual].Modulo == Modulo.Correio
             ? Math.Clamp(largura * .28, 260, 460) : Math.Clamp(largura * .16, 140, 330);
+    }
+
+    void DimensionarSite(double largura)
+    {
+        IdentidadeSite.Visibility = definicao?.SomenteComandos == true && largura >= 800 ? Visibility.Visible : Visibility.Collapsed;
+        NomeSite.Visibility = largura >= 1100 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void DimensionarIdentidade(double largura)
@@ -341,6 +348,12 @@ public sealed partial class FaixaDeOpcoes : UserControl
         {
             Baloes.Fechar(this);
             DefinirFaixa(f);
+            if (f.SomenteComandos)
+            {
+                NomeSite.Text = Modulos.Rotulo(f.Modulo);
+                IconeSite.Modulo = f.Modulo;
+            }
+            DimensionarSite(ActualWidth);
             LinhaTopo.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
             SombraFaixa.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
             CartaoFaixa.Style = (Style)Application.Current.Resources[f.SomenteComandos ? "PmvniFaixaWeb" : "PmvniCartaoFaixa"];

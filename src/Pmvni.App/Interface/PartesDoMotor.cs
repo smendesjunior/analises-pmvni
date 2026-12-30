@@ -229,6 +229,23 @@ public static class PartesDoMotor
             progresso.Padding = VisualDialogos.RecuoJanela;
             return;
         }
+        if (dono is SelectorBar segmentos)
+        {
+            segmentos.SelectionChanged -= AtualizarSegmento;
+            segmentos.SelectionChanged += AtualizarSegmento;
+            PintarSegmentos(segmentos);
+            return;
+        }
+        // A navegação permanece nativa. O mesmo painel e a mesma seleção
+        // atendem ao Monitor e às categorias dos Ajustes, inclusive no modo compacto.
+        if (dono is NavigationView menu && VisualTreeHelper.GetChildrenCount(menu) > 0 &&
+            VisualTreeHelper.GetChild(menu, 0) is FrameworkElement raiz)
+        {
+            if (raiz.FindName("PaneContentGrid") is Grid lateral)
+                lateral.Style = (Style)Application.Current.Resources["PmvniPlacaNavegacao"];
+            menu.SelectionChanged -= RealcarDestino;
+            menu.SelectionChanged += RealcarDestino;
+        }
         Visitar(dono);
         if (dono is ContentDialog dialogo)
         {
@@ -236,6 +253,25 @@ public static class PartesDoMotor
             VisualDialogos.AlinharRodape(dialogo);
             Movimento.AnimarDialogo(dialogo);
         }
+    }
+
+    static void AtualizarSegmento(SelectorBar barra, SelectorBarSelectionChangedEventArgs args) => PintarSegmentos(barra);
+
+    static void PintarSegmentos(SelectorBar barra)
+    {
+        foreach (var item in barra.Items)
+        {
+            item.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioNavegacao"];
+            if (item.IsSelected)
+                item.Background = AparenciaDoMotor.Pincel(barra, "PmvniVidroCartao");
+            else item.ClearValue(Control.BackgroundProperty);
+        }
+    }
+
+    static void RealcarDestino(NavigationView menu, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.SelectedItemContainer is not NavigationViewItem item || !item.IsLoaded) return;
+        if (item.Icon is { } icone) Movimento.Revelar(icone, -4, 0, Ritmo.Aba);
     }
 
     static void Ajustar(Control c, string? raio = null)

@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.0.1
+
+- A barra superior dá acesso ao tema e à aparência em janelas largas. Os módulos de navegação identificam o site ativo. A seleção de categorias em Ajustes e no Monitor usa a mesma pílula, com suporte a alto contraste.
+- O Monitor ajusta o anel à janela, mostra os tempos em relógios e destaca a etapa ativa na trilha. Os cartões de descobertas filtram a lista de evidências. O resumo da análise por grupos também apresenta as contagens em matrizes de pontos.
+- Relatórios, Despachos e E-mail mantêm os ícones coloridos originais. As telas iniciais organizam as ações por seção. As abas internas, as listas de processos e os painéis de leitura receberam o acabamento compartilhado.
+- As caixas de diálogo com ação de fechar ganharam um atalho no título. A abertura dos painéis e a resposta dos controles respeitam as preferências de animação e de transparência.
+
 ## 10.0.0
 
 - Os 16 módulos compartilham as preferências de aparência. Escolha Mica ou Mica Alt, ajuste transparência e desfoque e ligue ou desligue as animações pelo cabeçalho ou em Ajustes. Os padrões são Mica Alt, 100% e 20 px.

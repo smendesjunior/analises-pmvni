@@ -566,6 +566,56 @@ public static partial class Movimento
         visual.StartAnimation(nameof(Visual.Opacity), entrada);
     }
 
+    /// <summary>Microinteração de mola na camada de composição (sem alterar o layout nem o eixo Z da sombra), respeitando Permitido.</summary>
+    internal static void ElevarIndicador(FrameworkElement alvo)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(alvo, true);
+        void Mover(float y)
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(alvo);
+            if (!Permitido)
+            {
+                visual.StopAnimation("Translation.Y");
+                alvo.Translation = new Vector3(0f, 0f, alvo.Translation.Z);
+                return;
+            }
+            var mola = visual.Compositor.CreateSpringScalarAnimation();
+            mola.DampingRatio = Ritmo.AmortecimentoBotao;
+            mola.Period = TimeSpan.FromMilliseconds(Ritmo.PeriodoBotao);
+            mola.FinalValue = y;
+            visual.StartAnimation("Translation.Y", mola);
+        }
+        alvo.PointerEntered += (_, _) => Mover(-2f);
+        alvo.PointerExited += (_, _) => Mover(0f);
+        alvo.PointerCanceled += (_, _) => Mover(0f);
+        alvo.PointerCaptureLost += (_, _) => Mover(0f);
+        alvo.PointerPressed += (_, _) => Mover(0f);
+    }
+
+    internal static void DeslocarSeta(Button botao, FrameworkElement seta)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(seta, true);
+        void Deslocar(float x)
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(seta);
+            if (!Permitido)
+            {
+                visual.StopAnimation("Translation.X");
+                seta.Translation = new Vector3(0f, 0f, seta.Translation.Z);
+                return;
+            }
+            var compositor = visual.Compositor;
+            var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
+            var anim = compositor.CreateScalarKeyFrameAnimation();
+            anim.InsertKeyFrame(1f, x, curva);
+            anim.Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre);
+            visual.StartAnimation("Translation.X", anim);
+        }
+        botao.PointerEntered += (_, _) => Deslocar(2.5f);
+        botao.PointerExited += (_, _) => Deslocar(0f);
+        botao.PointerCanceled += (_, _) => Deslocar(0f);
+    }
+
     internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, Ritmo.DeslocamentoFaixa, Ritmo.Faixa);
     internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * Ritmo.DeslocamentoAba, 0, Ritmo.Aba);
     internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -Ritmo.DeslocamentoLateral : Ritmo.DeslocamentoLateral, 0, Ritmo.Lateral);

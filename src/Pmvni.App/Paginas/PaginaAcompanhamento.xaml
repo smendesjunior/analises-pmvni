@@ -154,13 +154,15 @@
 
     <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
     <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
-      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
+      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Background="{ThemeResource PmvniVidroCartao}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
             <local:LinhaComAcoes x:Name="TituloLista" Margin="16,10">
               <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-              <TextBlock x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
+              <Border Style="{StaticResource PmvniContagemSecao}">
+                <TextBlock x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                          VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              </Border>
             </local:LinhaComAcoes>
           </Border>
           <ScrollViewer Grid.Row="1" x:Name="RolagemTabela" x:FieldModifier="internal" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"

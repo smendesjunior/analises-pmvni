@@ -198,7 +198,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         reajuste.IsRepeating = false;
         reajuste.Tick += async (_, _) => { if (modoZoom != "manual" && sessao?.Atual is not null) await TentarAsync(() => AjustarAsync(modoZoom)); };
         R.AreaCentral.SizeChanged += (_, _) => { if (modoZoom != "manual") reajuste.Start(); };
-        Raiz.ActualThemeChanged += (_, _) => AplicarTemaWeb();
+        AtualizarIconeTema();
+        Raiz.ActualThemeChanged += (_, _) => { AtualizarIconeTema(); AplicarTemaWeb(); };
         AplicarIconeDaJanela(this);
 
         RegistrarManipuladores();

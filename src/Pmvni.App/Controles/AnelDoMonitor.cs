@@ -22,12 +22,33 @@ internal sealed partial class AnelDoMonitor : Button
         fase = compartilhada;
         Style = (Style)Application.Current.Resources["PmvniBaseDiscreto"];
         Padding = BorderThickness = new Thickness(0);
-        CornerRadius = new CornerRadius(64);
+        CornerRadius = new CornerRadius(108);
         VerticalAlignment = VerticalAlignment.Center;
         ToolTipService.SetToolTip(this, "Ampliar progresso da análise");
-        normal = new AnelDeProgresso(124, fase);
+        normal = new AnelDeProgresso(210, fase);
         grande = new AnelDeProgresso(280, fase, true);
-        Content = Montar(normal, out percentual, out detalhe);
+        var desenho = Montar(normal, out percentual, out detalhe);
+        var moldura = new Viewbox { Child = desenho, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
+        Content = moldura;
+        // Reservar espaço para os tempos e a trilha em telas compactas e em alto DPI.
+        XamlRoot? janela = null;
+        void Dimensionar(XamlRoot raiz, XamlRootChangedEventArgs? _)
+        {
+            var area = raiz.Size;
+            moldura.Width = moldura.Height = Math.Clamp(Math.Min((area.Width - 740) * .36, (area.Height - 380) * .45), 112, 210);
+        }
+        Loaded += (_, _) =>
+        {
+            janela = XamlRoot;
+            if (janela is null) return;
+            janela.Changed += Dimensionar;
+            Dimensionar(janela, null);
+        };
+        Unloaded += (_, _) =>
+        {
+            if (janela != null) janela.Changed -= Dimensionar;
+            janela = null;
+        };
         Ampliacao = Montar(grande, out numero, out situacao);
         ampliar = PartesDoMotor.CriarFlyout(Ampliacao, FlyoutPlacementMode.Bottom);
         Loaded += (_, _) => ampliar.XamlRoot = XamlRoot;
@@ -65,7 +86,7 @@ internal sealed partial class AnelDoMonitor : Button
             return t;
         }
         valor = Linha(maior ? 46 : 22);
-        legenda = Linha(maior ? 18 : 11);
+        legenda = Linha(maior ? 18 : 15);
         var g = new Grid { Width = desenho.Width, Height = desenho.Height };
         g.Children.Add(desenho);
         g.Children.Add(centro);
@@ -80,8 +101,8 @@ internal sealed partial class AnelDoMonitor : Button
             estado.StartsWith("Análise ", StringComparison.Ordinal) ? estado.Substring(8) : estado;
         if (curto.Length > 0) curto = char.ToUpperInvariant(curto[0]) + curto[1..];
         if (!valor.HasValue) origem = "";
-        var legenda = !string.IsNullOrEmpty(origem) ? origem : curto.Length <= 10 ? curto : "";
-        percentual.FontSize = texto.Length <= 4 ? 23 : texto.Length <= 6 ? 17 : 14;
+        var legenda = pausa ? "Pausada" : !string.IsNullOrEmpty(origem) ? origem : curto.Length <= 10 ? curto : "";
+        percentual.FontSize = texto.Length <= 4 ? 37 : texto.Length <= 6 ? 28 : 21;
         numero.FontSize = texto.Length <= 4 ? 49 : texto.Length <= 6 ? 36 : 28;
         percentual.Text = numero.Text = texto;
         detalhe.Text = legenda;

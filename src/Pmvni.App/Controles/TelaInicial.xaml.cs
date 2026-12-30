@@ -45,23 +45,36 @@ public sealed partial class TelaInicial : UserControl
         Frase.Visibility = frase.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Acrescenta uma seção: o rótulo (em maiúsculas, discreto) e os cartões numa grade de até <paramref name="maxColunas"/>
+    /// <summary>Acrescenta uma seção: o rótulo e a quantidade de ações e os cartões numa grade de até <paramref name="maxColunas"/>
     /// colunas de pelo menos <paramref name="larguraMinima"/>. <paramref name="vertical"/>: glifo em cima (Relatórios); senão, à esquerda.</summary>
     public void AdicionarSecao(string? rotulo, IEnumerable<CartaoAcao> itens, int maxColunas, double larguraMinima, bool vertical = false)
     {
-        var secao = new StackPanel { Spacing = 8 };
+        var secao = new StackPanel { Spacing = 10 };
+        var acoes = itens.ToArray();
         if (!string.IsNullOrEmpty(rotulo))
         {
-            var r = new TextBlock { Text = rotulo.ToUpper(Formatos.Cultura), Style = Estilo("PmvniTelaInicialRotuloSecao") };
+            var r = new TextBlock { Text = rotulo, Style = Estilo("PmvniTelaInicialRotuloSecao") };
             AutomationProperties.SetHeadingLevel(r, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
             AutomationProperties.SetName(r, rotulo);
-            secao.Children.Add(r);
+            var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+            cabecalho.Children.Add(r);
+            if (acoes.Length > 1)
+            {
+                var quantidade = new Border
+                {
+                    Style = Estilo("PmvniContagemSecao"),
+                    Child = new TextBlock { Text = acoes.Length.ToString(Formatos.Cultura), Style = Estilo("PmvniTextoLegenda") }
+                };
+                AutomationProperties.SetName(quantidade, $"{acoes.Length} opções");
+                cabecalho.Children.Add(quantidade);
+            }
+            secao.Children.Add(cabecalho);
         }
         var grade = new GradeAdaptavel
         {
             MaxColunas = maxColunas, LarguraMinima = larguraMinima, Espaco = (double)Application.Current.Resources["PmvniTelaInicialEspacoCartoes"],
         };
-        foreach (var c in itens) grade.Children.Add(NovoCartao(c, vertical));
+        foreach (var c in acoes) grade.Children.Add(NovoCartao(c, vertical));
         secao.Children.Add(grade);
         Secoes.Children.Add(secao);
     }
@@ -125,6 +138,13 @@ public sealed partial class TelaInicial : UserControl
         {
             if (!glifo.IsLoaded) glifo.Measure(new Windows.Foundation.Size(glifo.Width, glifo.Height));
         });
+        // A área de clique e a posição do texto ficam estáveis. Só a seta acompanha o gesto.
+        Movimento.DeslocarSeta(botao, seta);
+        botao.GotFocus += (_, _) =>
+        {
+            if (botao.FocusState == FocusState.Keyboard) Movimento.Revelar(seta, -5, 0, Ritmo.Aba);
+        };
+        botao.Loaded += (_, _) => Movimento.Revelar(glifo, 0, 5, Ritmo.Abrir);
         return botao;
     }
 

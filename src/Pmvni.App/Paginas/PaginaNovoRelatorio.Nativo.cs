@@ -143,6 +143,7 @@ public sealed partial class PaginaNovoRelatorio
     (string Decorrido, string Previsao) ultimoRelogio;
     string? ultimaDicaPrevisao;
     TextBlock? valorDecorrido, valorPrevisao, legendaTempos;
+    RelogioAnalogico? relogioDecorrido, relogioPrevisao;
     readonly List<Action> atualizarCamposCabecalho = [];
     readonly List<Action> atualizarCamposEtapas = [];
     string? filtroAchados;
@@ -206,7 +207,7 @@ public sealed partial class PaginaNovoRelatorio
 
         var temaMonitor = $"{ActualTheme}:{AltoContraste}";
         var trilha = string.Join(";", etapasMostradas.Select(e => e.Nome + ":" + e.Estado + ":" + FaltaConferirEtapa(e.Nome, e.Estado)));
-        var cabecalho = string.Join("|", temaMonitor, TituloStatus.Text, emCurso, execucaoAtivaNaBarra, TextoEtapaAtual.Text,
+        var cabecalho = string.Join("|", temaMonitor, TituloStatus.Text, emCurso, execucaoAtivaNaBarra, resultadoPlugin, TextoEtapaAtual.Text,
             string.IsNullOrWhiteSpace(TextoTotalEtapas.Text), RotuloEstimado.Visibility, trilha, MonitorChatGpt is not null, ProvedorDoMonitor);
         if (forcar || cabecalho != chaveCabecalho)
         {
@@ -216,14 +217,19 @@ public sealed partial class PaginaNovoRelatorio
         }
         else
         {
+            var progressoGlobal = ProgressoGlobalAtual();
             foreach (var atualizar in atualizarCamposCabecalho) atualizar();
             if (ultimoRelogio.Decorrido != relogio.Decorrido)
             {
                 MostrarTempo(valorDecorrido, relogio.Decorrido, relogio.Decorrido);
+                relogioDecorrido?.Atualizar(relogio.Decorrido, progressoGlobal, false);
                 if (legendaTempos is not null) legendaTempos.Text = TextoTempoAtivo.Text;
             }
             if (ultimoRelogio.Previsao != relogio.Previsao || ultimaDicaPrevisao != dicaPrevisao)
+            {
                 MostrarTempo(valorPrevisao, relogio.Previsao, string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao);
+                relogioPrevisao?.Atualizar(relogio.Previsao, progressoGlobal, true);
+            }
         }
         ultimoRelogio = relogio;
         ultimaDicaPrevisao = dicaPrevisao;
@@ -341,18 +347,26 @@ public sealed partial class PaginaNovoRelatorio
 
     readonly FaseDoAnel faseDoMonitor = new();
 
+    double? ProgressoGlobalAtual() =>
+        BarraResumoEtapas.IsActive && !BarraResumoEtapas.IsIndeterminate ? BarraResumoEtapas.Value
+        : etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita) ? 100d
+        : null;
+
     UIElement CabecalhoDeSituacao((string Decorrido, string Previsao) relogio, string? dicaPrevisao)
     {
         var incompleta = etapasMostradas.Any(e => FaltaConferirEtapa(e.Nome, e.Estado));
-        var cartao = Cartao();
-        cartao.Padding = new Thickness(0);
+        var concluida = etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita);
+        var pausada = resultadoPlugin == "pausada";
+        var rodando = emCurso && execucaoAtivaNaBarra && !pausada;
+
+        var cartao = new Border { Style = Estilo<Style>("MnCartaoSituacao"), Padding = new Thickness(0) };
         Elevar(cartao);
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
-        var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = MotorInterface.TopoCartao };
+        var topo = new Grid { Padding = new Thickness(18, 12, 22, 10), CornerRadius = MotorInterface.TopoCartao };
         // Se os tempos disputarem espaço com a situação, a dupla passa para baixo do anel.
-        var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 350 };
-        var progresso = new Grid { ColumnSpacing = 20 };
+        var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 340 };
+        var progresso = new Grid { ColumnSpacing = 18 };
         progresso.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         progresso.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         linha.Children.Add(progresso);
@@ -373,7 +387,7 @@ public sealed partial class PaginaNovoRelatorio
         atualizarCamposCabecalho.Add(MostrarAnel);
         progresso.Children.Add(anel);
 
-        var info = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var info = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var linhaStatus = new PainelQuebra { Espaco = 12, EspacoLinhas = 4, CentrarNaLinha = true };
         var status = Id(Texto(TituloStatus.Text, "MnStatus"), "status");
         status.TextWrapping = TextWrapping.Wrap;
@@ -381,43 +395,92 @@ public sealed partial class PaginaNovoRelatorio
         linhaStatus.Children.Add(status);
         if (emCurso) linhaStatus.Children.Add(TagAoVivo("Ao vivo"));
         info.Children.Add(linhaStatus);
+
         if (!string.IsNullOrWhiteSpace(TextoEtapaAtual.Text))
         {
             var atual = new Grid { ColumnSpacing = 8 };
             atual.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             atual.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            atual.Children.Add(Glifo(Glifos.Executar, "MnGlifo", 13));
-            var descricao = Texto(TextoEtapaAtual.Text, "MnCorpo");
-            descricao.TextWrapping = TextWrapping.Wrap;
+            var glifoAtual = concluida ? Glifos.Concluido : pausada ? Glifos.Pausado : rodando ? Glifos.Atividade : Glifos.Executar;
+            var estiloGlifoAtual = rodando || concluida ? "MnGlifo" : "MnGlifoNeutro";
+            atual.Children.Add(Glifo(glifoAtual, estiloGlifoAtual, Tipografia.Glifo15));
+            var descricao = Texto(etapaAtual ?? TextoEtapaAtual.Text, "MnEtapaAtualTexto");
             Grid.SetColumn(descricao, 1);
             atual.Children.Add(descricao);
             info.Children.Add(atual);
         }
+
         if (!string.IsNullOrWhiteSpace(TextoTotalEtapas.Text))
         {
-            string ResumoVisivel() => AbaAtual == "Etapas" && emCurso && execucaoAtivaNaBarra
-                && etapasMostradas.Any(e => e.Estado == EstadoEtapa.Agora)
-                ? ResumoDaContagem(incluirExecutor: false) : TextoTotalEtapas.Text;
-            var etapa = Selo(ResumoVisivel(), "MnTag", "MnTagTexto");
+            string ResumoVisivel()
+            {
+                int atual = Array.FindIndex(etapasMostradas, e => e.Estado == EstadoEtapa.Agora);
+                if (atual >= 0 && AbaAtual == "Resumo") return $"Etapa {atual + 1} de {etapasMostradas.Length}";
+                return AbaAtual == "Etapas" && emCurso && execucaoAtivaNaBarra && atual >= 0
+                    ? ResumoDaContagem(incluirExecutor: false) : TextoTotalEtapas.Text;
+            }
+
+            string ComplementoEtapa()
+            {
+                if (concluida) return "";
+                var ativa = etapasMostradas.FirstOrDefault(e => e.Estado == EstadoEtapa.Agora);
+                if (!string.IsNullOrEmpty(ativa.Nome))
+                {
+                    var p = PercentualDaEtapa(ativa.Nome, ativa.Estado);
+                    if (p.Valor.HasValue) return $"{TextoPercentualEtapa(p)} da etapa";
+                }
+                return RotuloEstimado.Visibility == Visibility.Visible ? "Progresso estimado" : "";
+            }
+
+            var contador = new PainelQuebra { Espaco = 10, EspacoLinhas = 4, CentrarNaLinha = true };
+            var etapa = Selo(ResumoVisivel(), "MnChipEtapa", "MnChipEtapaTexto");
+            etapa.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTipService.SetToolTip(etapa, TextoTotalEtapas.Text);
+            contador.Children.Add(etapa);
+
+            var complemento = Texto(ComplementoEtapa(), "MnLegenda");
+            complemento.VerticalAlignment = VerticalAlignment.Center;
+            complemento.Visibility = Visivel(!string.IsNullOrEmpty(complemento.Text));
+            contador.Children.Add(complemento);
+
             atualizarCamposCabecalho.Add(() =>
             {
                 var resumo = ResumoVisivel();
-                if (((TextBlock)etapa.Child).Text == resumo) return;
-                ((TextBlock)etapa.Child).Text = resumo;
-                AutomationProperties.SetName(etapa, resumo);
+                ToolTipService.SetToolTip(etapa, TextoTotalEtapas.Text);
+                if (((TextBlock)etapa.Child).Text != resumo)
+                {
+                    ((TextBlock)etapa.Child).Text = resumo;
+                    AutomationProperties.SetName(etapa, resumo);
+                }
+                var comp = ComplementoEtapa();
+                AtualizarTexto(complemento, comp);
+                var vis = Visivel(!string.IsNullOrEmpty(comp));
+                if (complemento.Visibility != vis) complemento.Visibility = vis;
             });
-            etapa.HorizontalAlignment = HorizontalAlignment.Left;
-            info.Children.Add(etapa);
+            info.Children.Add(contador);
         }
         Grid.SetColumn(info, 1);
         progresso.Children.Add(info);
 
-        var tempos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        tempos.Children.Add(LadrilhoDeTempo(Glifos.Relogio, "Tempo decorrido", relogio.Decorrido, relogio.Decorrido, out valorDecorrido));
+        var progressoInicial = ProgressoGlobalAtual();
+        var tempos = new PainelQuebra { Espaco = 10, EspacoLinhas = 10, VerticalAlignment = VerticalAlignment.Center };
+        tempos.Children.Add(LadrilhoDeTempo("Tempo decorrido", relogio.Decorrido, relogio.Decorrido, progressoInicial, false, out valorDecorrido, out relogioDecorrido));
         Id(valorDecorrido, "elapsed");
-        tempos.Children.Add(LadrilhoDeTempo(Glifos.Ano, MonitorChatGpt is null ? "Previsão de término" : "Tempo restante estimado", relogio.Previsao,
-            string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao, out valorPrevisao));
+        tempos.Children.Add(LadrilhoDeTempo(MonitorChatGpt is null ? "Previsão de término" : "Tempo restante estimado", relogio.Previsao,
+            string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao, progressoInicial, true, out valorPrevisao, out relogioPrevisao));
         Id(valorPrevisao, "eta");
+        double? ultimoProgressoRelogios = progressoInicial;
+        atualizarCamposCabecalho.Add(() =>
+        {
+            var p = ProgressoGlobalAtual();
+            if (p == ultimoProgressoRelogios) return;
+            ultimoProgressoRelogios = p;
+            var concluidoAgora = etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita);
+            var previsaoAgora = concluidoAgora
+                ? MonitorChatGpt is { CoberturaConfirmada: false } ? "Entregue" : "Concluída" : TextoTempoEstimado.Text;
+            relogioDecorrido?.Atualizar(TextoTempoDecorrido.Text, p, false);
+            relogioPrevisao?.Atualizar(previsaoAgora, p, true);
+        });
         linha.Children.Add(tempos);
         raiz.Children.Add(topo);
 
@@ -428,15 +491,19 @@ public sealed partial class PaginaNovoRelatorio
         return cartao;
     }
 
-    Border LadrilhoDeTempo(string glifo, string rotulo, string valor, string dica, out TextBlock campo)
+    Border LadrilhoDeTempo(string rotulo, string valor, string dica, double? progressoGlobal, bool ehRestante, out TextBlock campo, out RelogioAnalogico relogio)
     {
-        var ladrilho = new Border { Style = Estilo<Style>("MnLadrilho"), MinWidth = 190, MaxWidth = 260 };
+        var ladrilho = new Border { Style = Estilo<Style>("MnLadrilhoTempo"), MinWidth = 178, MaxWidth = 250 };
         var grade = new Grid { ColumnSpacing = 12 };
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        grade.Children.Add(IconeEmLadrilho(glifo, "MnIconeTile", 36));
-        var textos = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        textos.Children.Add(Texto(rotulo, "MnLegendaQuebra"));
+        relogio = new RelogioAnalogico(Estilo<Brush>("MnMostradorRelogio"), Estilo<Brush>("MnMostradorTrilho"), ehRestante);
+        relogio.Atualizar(valor, progressoGlobal, ehRestante);
+        grade.Children.Add(relogio.Raiz);
+        var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var titulo = Texto(rotulo, "MnLegendaQuebra");
+        titulo.FontSize = Tipografia.Detalhe;
+        textos.Children.Add(titulo);
         campo = Texto("", "MnValor");
         campo.TextWrapping = TextWrapping.Wrap;
         MostrarTempo(campo, valor, dica);
@@ -447,6 +514,180 @@ public sealed partial class PaginaNovoRelatorio
         AutomationProperties.SetName(ladrilho, rotulo);
         Elevar(ladrilho);
         return ladrilho;
+    }
+
+    /// <summary>Mostrador analógico vetorial (38 DIP) com ponteiros reais dos tempos e arco externo animado pelo compositor.</summary>
+    sealed class RelogioAnalogico
+    {
+        const double Lado = 38.0, Centro = 19.0, RaioArco = 16.8;
+        readonly Line ponteiroMinuto, ponteiroHora;
+        readonly Microsoft.UI.Xaml.Shapes.Path arco;
+        double anguloMinuto, anguloHora, ultimoArco = -1;
+        bool inicializado;
+
+        internal Grid Raiz { get; }
+
+        internal RelogioAnalogico(Brush tinta, Brush trilho, bool tracejado)
+        {
+            Raiz = new Grid { Width = Lado, Height = Lado, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            AutomationProperties.SetAccessibilityView(Raiz, AccessibilityView.Raw);
+
+            Raiz.Children.Add(new Ellipse { Width = RaioArco * 2, Height = RaioArco * 2, Stroke = trilho, StrokeThickness = 1 });
+
+            for (var i = 0; i < 12; i++)
+            {
+                var rad = i * Math.PI / 6.0;
+                var sin = Math.Sin(rad);
+                var cos = Math.Cos(rad);
+                Raiz.Children.Add(new Line
+                {
+                    X1 = Centro + 13.3 * sin, Y1 = Centro - 13.3 * cos,
+                    X2 = Centro + 15.0 * sin, Y2 = Centro - 15.0 * cos,
+                    Stroke = tinta, StrokeThickness = i % 3 == 0 ? 1.45 : 1.15,
+                    StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = i % 3 == 0 ? 0.78 : 0.55
+                });
+            }
+
+            arco = new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Width = Lado, Height = Lado,
+                Stroke = tinta, StrokeThickness = 2.0,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Opacity = tracejado ? 0.45 : 0.92,
+                Visibility = Visibility.Collapsed
+            };
+            if (tracejado) arco.StrokeDashArray = new DoubleCollection { 1.8, 1.4 };
+            Raiz.Children.Add(arco);
+
+            ponteiroMinuto = new Line
+            {
+                Width = Lado, Height = Lado,
+                X1 = Centro, Y1 = Centro + 0.8, X2 = Centro, Y2 = Centro - 10.6,
+                Stroke = tinta, StrokeThickness = 1.55,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            };
+            Raiz.Children.Add(ponteiroMinuto);
+
+            ponteiroHora = new Line
+            {
+                Width = Lado, Height = Lado,
+                X1 = Centro, Y1 = Centro, X2 = Centro, Y2 = Centro - 6.8,
+                Stroke = tinta, StrokeThickness = 2.0,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            };
+            Raiz.Children.Add(ponteiroHora);
+
+            Raiz.Children.Add(new Ellipse { Width = 4.2, Height = 4.2, Fill = tinta, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        internal void Atualizar(string? textoTempo, double? progressoGlobal, bool ehRestante)
+        {
+            var (minuto, hora, fracaoLocal, ativo, concluido) = InterpretarTempo(textoTempo, ehRestante);
+            Raiz.Opacity = ativo ? 1.0 : 0.52;
+
+            var fracaoArco = concluido ? 1.0
+                : !ativo ? 0.0
+                : progressoGlobal.HasValue ? Math.Clamp((ehRestante ? 100.0 - progressoGlobal.Value : progressoGlobal.Value) / 100.0, 0.0, 1.0)
+                : Math.Clamp(fracaoLocal ?? 0.0, 0.0, 1.0);
+
+            AtualizarArco(fracaoArco);
+            AnimarPonteiro(ponteiroMinuto, ref anguloMinuto, minuto, !inicializado);
+            AnimarPonteiro(ponteiroHora, ref anguloHora, hora, !inicializado);
+            inicializado = true;
+        }
+
+        void AtualizarArco(double fracao)
+        {
+            if (Math.Abs(fracao - ultimoArco) < 0.002) return;
+            ultimoArco = fracao;
+            if (fracao <= 0.002)
+            {
+                arco.Data = null;
+                arco.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var figura = new PathFigure { StartPoint = new Point(Centro, Centro - RaioArco), IsClosed = false };
+            if (fracao >= 0.998)
+            {
+                figura.Segments.Add(new ArcSegment { Point = new Point(Centro, Centro + RaioArco), Size = new Size(RaioArco, RaioArco), SweepDirection = SweepDirection.Clockwise });
+                figura.Segments.Add(new ArcSegment { Point = new Point(Centro, Centro - RaioArco), Size = new Size(RaioArco, RaioArco), SweepDirection = SweepDirection.Clockwise });
+            }
+            else
+            {
+                var angulo = fracao * 2 * Math.PI;
+                var fim = new Point(Centro + RaioArco * Math.Sin(angulo), Centro - RaioArco * Math.Cos(angulo));
+                figura.Segments.Add(new ArcSegment { Point = fim, Size = new Size(RaioArco, RaioArco), IsLargeArc = fracao > 0.5, SweepDirection = SweepDirection.Clockwise });
+            }
+            arco.Data = new PathGeometry { Figures = { figura } };
+            arco.Visibility = Visibility.Visible;
+        }
+
+        static void AnimarPonteiro(Line ponteiro, ref double atual, double alvo, bool imediato)
+        {
+            var normalizado = ((alvo % 360.0) + 360.0) % 360.0;
+            var visual = ElementCompositionPreview.GetElementVisual(ponteiro);
+            visual.CenterPoint = new Vector3((float)Centro, (float)Centro, 0f);
+            if (imediato || !Movimento.Permitido)
+            {
+                visual.StopAnimation("RotationAngleInDegrees");
+                visual.RotationAngleInDegrees = (float)normalizado;
+                atual = normalizado;
+                return;
+            }
+            var delta = ((normalizado - atual + 540.0) % 360.0) - 180.0;
+            if (Math.Abs(delta) < 0.05) return;
+            var compositor = visual.Compositor;
+            var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
+            var anim = compositor.CreateScalarKeyFrameAnimation();
+            anim.InsertKeyFrame(0f, (float)atual);
+            anim.InsertKeyFrame(1f, (float)(atual + delta), curva);
+            anim.Duration = TimeSpan.FromMilliseconds(480);
+            visual.StartAnimation("RotationAngleInDegrees", anim);
+            atual = normalizado;
+        }
+
+        static (double Minuto, double Hora, double? FracaoLocal, bool Ativo, bool Concluido) InterpretarTempo(string? texto, bool ehRestante)
+        {
+            if (string.IsNullOrWhiteSpace(texto)) return (0, 0, null, false, false);
+            var limpo = texto.Trim();
+            if (limpo is "—" or "-" or "–") return (0, 0, null, false, false);
+            if (limpo.Equals("Concluída", StringComparison.OrdinalIgnoreCase) || limpo.Equals("Entregue", StringComparison.OrdinalIgnoreCase))
+                return (0, 0, 1.0, true, true);
+
+            var hms = System.Text.RegularExpressions.Regex.Match(limpo, @"(?<!\d)(\d{1,2}):(\d{2}):(\d{2})(?!\d)");
+            if (hms.Success)
+            {
+                var seg = int.Parse(hms.Groups[1].Value, CultureInfo.InvariantCulture) * 3600
+                    + int.Parse(hms.Groups[2].Value, CultureInfo.InvariantCulture) * 60
+                    + int.Parse(hms.Groups[3].Value, CultureInfo.InvariantCulture);
+                return (((seg % 3600) / 3600.0) * 360.0, ((seg % 43200) / 43200.0) * 360.0, (seg % 3600) / 3600.0, true, false);
+            }
+
+            var hm = System.Text.RegularExpressions.Regex.Match(limpo, @"(?<!\d)(\d{1,2}):(\d{2})(?!\d)");
+            if (hm.Success)
+            {
+                var a = int.Parse(hm.Groups[1].Value, CultureInfo.InvariantCulture);
+                var b = int.Parse(hm.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (ehRestante)
+                    return (b * 6.0, ((a % 12) + b / 60.0) * 30.0, null, true, false);
+                var seg = a * 60 + b;
+                return (((seg % 3600) / 3600.0) * 360.0, ((seg % 43200) / 43200.0) * 360.0, (seg % 3600) / 3600.0, true, false);
+            }
+
+            var mh = System.Text.RegularExpressions.Regex.Match(limpo, @"(\d+)\s*h\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var mm = System.Text.RegularExpressions.Regex.Match(limpo, @"(\d+)\s*min\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var ms = System.Text.RegularExpressions.Regex.Match(limpo, @"(\d+)\s*s\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mh.Success || mm.Success || ms.Success)
+            {
+                var seg = (mh.Success ? int.Parse(mh.Groups[1].Value, CultureInfo.InvariantCulture) * 3600 : 0)
+                    + (mm.Success ? int.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture) * 60 : 0)
+                    + (ms.Success ? int.Parse(ms.Groups[1].Value, CultureInfo.InvariantCulture) : 0);
+                return (((seg % 3600) / 3600.0) * 360.0, ((seg % 43200) / 43200.0) * 360.0, (seg % 3600) / 3600.0, true, false);
+            }
+
+            return (0, 0, null, false, false);
+        }
     }
 
     /// <summary>"12 min 05 s": os segundos em tamanho menor, como no monitor aprovado.</summary>
@@ -477,59 +718,125 @@ public sealed partial class PaginaNovoRelatorio
 
     Grid TrilhaDasEtapas()
     {
-        var trilha = new Grid { Padding = new Thickness(12, 10, 12, 12), BorderThickness = MotorInterface.BordaSuperior };
-        trilha.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
+        var raioInferior = new CornerRadius(0, 0, MotorInterface.RaioCartao.BottomRight, MotorInterface.RaioCartao.BottomLeft);
+        var trilha = new Grid
+        {
+            Padding = new Thickness(12, 13, 12, 12),
+            Background = Estilo<Brush>("PmvniVidroCartao"),
+            BorderThickness = MotorInterface.BordaSuperior,
+            BorderBrush = Estilo<Brush>("PmvniLinhaVidro"),
+            CornerRadius = raioInferior
+        };
         AutomationProperties.SetName(trilha, "Progresso das etapas");
         var n = etapasMostradas.Length;
         for (var coluna = 0; coluna < 2 * n; coluna++)
             trilha.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         if (n > 1)
         {
-            var feitas = etapasMostradas.TakeWhile(e => e.Estado == EstadoEtapa.Feita).Count();
-            var ponto = Math.Min(feitas, n - 1) / (double)(n - 1);
-            var verde = Estilo<SolidColorBrush>("MnVerde").Color;
-            var restante = Estilo<SolidColorBrush>("MnTrilho").Color;
+            var baseLinha = new Rectangle
+            {
+                Height = 2, RadiusX = 1, RadiusY = 1,
+                Margin = new Thickness(0, 12, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+                Fill = Estilo<Brush>("MnTrilhaLinha")
+            };
+            Grid.SetColumn(baseLinha, 1);
+            Grid.SetColumnSpan(baseLinha, 2 * n - 2);
+            trilha.Children.Add(baseLinha);
+
             var faixa = new Rectangle
             {
-                Height = 3, Margin = new Thickness(0, 9.5, 0, 0), VerticalAlignment = VerticalAlignment.Top,
-                Fill = new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5),
-                    GradientStops = { new() { Color = verde, Offset = 0 }, new() { Color = verde, Offset = ponto },
-                        new() { Color = restante, Offset = ponto }, new() { Color = restante, Offset = 1 } }
-                }
+                Height = 2, RadiusX = 1, RadiusY = 1,
+                Margin = new Thickness(0, 12, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+                Fill = Estilo<Brush>("MnVerde")
             };
             AutomationProperties.SetAutomationId(faixa, "trilhaContinua");
             Grid.SetColumn(faixa, 1);
             Grid.SetColumnSpan(faixa, 2 * n - 2);
             trilha.Children.Add(faixa);
+
+            double ProgressoContinuo()
+            {
+                var feitas = etapasMostradas.TakeWhile(e => e.Estado == EstadoEtapa.Feita).Count();
+                if (feitas >= n) return 1.0;
+                double avanco = feitas;
+                if (feitas < n && etapasMostradas[feitas].Estado == EstadoEtapa.Agora)
+                {
+                    var p = PercentualDaEtapa(etapasMostradas[feitas].Nome, etapasMostradas[feitas].Estado);
+                    if (p.Valor.HasValue) avanco += Math.Clamp(p.Valor.Value / 100.0, 0, 1);
+                }
+                return Math.Clamp(avanco / (n - 1.0), 0, 1);
+            }
+
+            var visualFaixa = ElementCompositionPreview.GetElementVisual(faixa);
+            faixa.SizeChanged += (_, _) => visualFaixa.CenterPoint = new Vector3(0f, (float)(faixa.ActualHeight / 2), 0f);
+            double escalaAnterior = -1;
+            void AtualizarFaixa(bool imediato)
+            {
+                var alvo = ProgressoContinuo();
+                if (Math.Abs(alvo - escalaAnterior) < 0.002) return;
+                if (imediato || !Movimento.Permitido)
+                {
+                    visualFaixa.StopAnimation("Scale.X");
+                    visualFaixa.Scale = new Vector3((float)alvo, 1f, 1f);
+                }
+                else
+                {
+                    var compositor = visualFaixa.Compositor;
+                    var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
+                    var anim = compositor.CreateScalarKeyFrameAnimation();
+                    anim.InsertKeyFrame(0f, (float)Math.Max(0, escalaAnterior));
+                    anim.InsertKeyFrame(1f, (float)alvo, curva);
+                    anim.Duration = TimeSpan.FromMilliseconds(420);
+                    visualFaixa.StartAnimation("Scale.X", anim);
+                }
+                escalaAnterior = alvo;
+            }
+            AtualizarFaixa(true);
+            atualizarCamposCabecalho.Add(() => AtualizarFaixa(false));
         }
+
         for (var i = 0; i < n; i++)
         {
             var (nome, estado) = etapasMostradas[i];
-            var celula = new Grid { RowDefinitions = { new() { Height = new GridLength(22) }, new() { Height = GridLength.Auto } } };
+            var celula = new Grid { RowDefinitions = { new() { Height = new GridLength(26) }, new() { Height = GridLength.Auto } } };
             var conferir = FaltaConferirEtapa(nome, estado);
             celula.Children.Add(Marcador(estado, conferir));
             var prefixo = $"{i + 1:00} {nome}" + (conferir ? " · Conferir" : "");
-            var legenda = Texto(prefixo, conferir ? "MnTagTextoAtencao" : estado is EstadoEtapa.Feita or EstadoEtapa.Agora ? "MnTagTextoSucesso" : "MnLegenda");
-            if (estado == EstadoEtapa.Agora)
+
+            if (estado == EstadoEtapa.Agora && !conferir)
             {
-                void AtualizarRotulo()
+                var seloAtivo = new Border
+                {
+                    Style = Estilo<Style>("MnEtapaAtivaSelo"),
+                    Margin = new Thickness(4, 3, 4, 0),
+                    Child = Texto(prefixo, "MnEtapaAtivaTexto")
+                };
+                Grid.SetRow(seloAtivo, 1);
+                celula.Children.Add(seloAtivo);
+                void AtualizarRotuloAtivo()
                 {
                     var p = PercentualDaEtapa(nome, estado);
-                    AtualizarTexto(legenda, p.Valor is null ? prefixo : prefixo + " · " + TextoPercentualEtapa(p));
+                    var detalhe = p.Valor is null ? SituacaoDaEtapa(estado, execucaoAtivaNaBarra) : TextoPercentualEtapa(p);
+                    AutomationProperties.SetName(celula, $"{nome} · {detalhe}");
+                    ToolTipService.SetToolTip(celula, $"{prefixo} · {detalhe}\n{DescricaoDaEtapa(nome)}");
                 }
-                AtualizarRotulo();
-                atualizarCamposCabecalho.Add(AtualizarRotulo);
+                AtualizarRotuloAtivo();
+                atualizarCamposCabecalho.Add(AtualizarRotuloAtivo);
             }
-            legenda.FontWeight = Tipografia.PesoNormal;
-            legenda.FontSize = Tipografia.Legenda;
-            legenda.HorizontalAlignment = HorizontalAlignment.Center;
-            legenda.TextTrimming = TextTrimming.CharacterEllipsis;
-            legenda.Margin = new Thickness(4, 4, 4, 0);
-            Grid.SetRow(legenda, 1);
-            celula.Children.Add(legenda);
-            AutomationProperties.SetName(celula, conferir ? prefixo : $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}");
+            else
+            {
+                var legenda = Texto(prefixo, conferir ? "MnTagTextoAtencao" : "MnLegenda");
+                legenda.FontWeight = conferir ? Tipografia.PesoForte : Tipografia.PesoNormal;
+                legenda.FontSize = Tipografia.Legenda;
+                legenda.HorizontalAlignment = HorizontalAlignment.Center;
+                legenda.TextTrimming = TextTrimming.CharacterEllipsis;
+                legenda.Margin = new Thickness(4, 5, 4, 0);
+                Grid.SetRow(legenda, 1);
+                celula.Children.Add(legenda);
+                var nomeAcessivel = conferir ? prefixo : $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}";
+                AutomationProperties.SetName(celula, nomeAcessivel);
+                ToolTipService.SetToolTip(celula, $"{nomeAcessivel}\n{DescricaoDaEtapa(nome)}");
+            }
             Grid.SetColumn(celula, 2 * i);
             Grid.SetColumnSpan(celula, 2);
             trilha.Children.Add(celula);
@@ -539,29 +846,30 @@ public sealed partial class PaginaNovoRelatorio
 
     FrameworkElement Marcador(EstadoEtapa estado, bool conferir)
     {
-        var caixa = new Grid { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var fundo = Estilo<Brush>("CardBackgroundFillColorDefaultBrush");
+        var caixa = new Grid { Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var fundo = Estilo<Brush>("MnFundoNo");
         switch (estado)
         {
             case EstadoEtapa.Feita when conferir:
-                caixa.Children.Add(new Ellipse { Fill = fundo });
+                caixa.Children.Add(new Ellipse { Width = 22, Height = 22, Fill = fundo });
                 var aviso = Glifo(Glifos.Avisos, "MnGlifo", 16);
                 aviso.Foreground = Estilo<Brush>("SystemFillColorCautionBrush");
                 caixa.Children.Add(aviso);
                 break;
             case EstadoEtapa.Feita:
-                caixa.Children.Add(new Ellipse { Style = Estilo<Style>("MnPontoVerde") });
-                var ok = Glifo(Glifos.Marca, "MnGlifo", 10);
+                caixa.Children.Add(new Ellipse { Width = 22, Height = 22, Style = Estilo<Style>("MnPontoVerde") });
+                var ok = Glifo(Glifos.Marca, "MnGlifo", 11);
                 ok.Foreground = Estilo<Brush>("TextOnAccentFillColorPrimaryBrush");
                 caixa.Children.Add(ok);
                 break;
             case EstadoEtapa.Agora:
-                if (emCurso && Movimento.Permitido) caixa.Children.Add(Radar(new Ellipse { Style = Estilo<Style>("MnPontoVerde") }, 2.1));
-                caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("MnVerde"), StrokeThickness = 2 });
-                caixa.Children.Add(new Ellipse { Width = 8, Height = 8, Style = Estilo<Style>("MnPontoVerde") });
+                if (emCurso && Movimento.Permitido) caixa.Children.Add(Radar(new Ellipse { Width = 22, Height = 22, Style = Estilo<Style>("MnPontoVerde") }, 1.9));
+                caixa.Children.Add(new Ellipse { Width = 26, Height = 26, Fill = Estilo<Brush>("MnHaloNoAtivo") });
+                caixa.Children.Add(new Ellipse { Width = 22, Height = 22, Fill = fundo, Stroke = Estilo<Brush>("MnVerde"), StrokeThickness = 2 });
+                caixa.Children.Add(new Ellipse { Width = 9, Height = 9, Style = Estilo<Style>("MnPontoVerde") });
                 break;
             default:
-                caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("MnCinzaMedio"), StrokeThickness = 1.5 });
+                caixa.Children.Add(new Ellipse { Width = 22, Height = 22, Fill = fundo, Stroke = Estilo<Brush>("MnBordaNoPendente"), StrokeThickness = 1.5 });
                 break;
         }
         return caixa;
@@ -578,47 +886,76 @@ public sealed partial class PaginaNovoRelatorio
         }
         Adicionar(TituloDePagina(Glifos.Painel, "Principais descobertas", "Constatações preliminares até a auditoria cruzada."), 0);
 
-        var contagens = new GradeAdaptavel { MaxColunas = 4, LarguraMinima = 196, Espaco = 12 };
-        (string Estilo, string EstiloTexto, string Glifo, string Rotulo, string Valor, string Legenda, string Id)[] ladrilhos =
+        static int ContagemReal(string texto) =>
+            int.TryParse(texto.Trim(), NumberStyles.Integer, CultureInfo.GetCultureInfo("pt-BR"), out var n) ? Math.Max(0, n) : 0;
+
+        var contagens = new GradeAdaptavel { MaxColunas = 4, LarguraMinima = 196, Espaco = 10 };
+        (string Glifo, string Rotulo, string Filtro, string Valor, string Singular, string Plural, string Id)[] ladrilhos =
         [
-            ("MnContagemAtende", "MnTagTextoSucesso", Glifos.Marca, "Atende", TotalAtende.Text, "conformidades", "ok"),
-            ("MnContagemNaoAtende", "MnTagTextoErro", Glifos.NaoConfigurado, "Não atende", TotalNaoAtende.Text, "não conformidades", "fail"),
-            ("MnContagemFalta", "MnTagTextoAtencao", Glifos.Avisos, "Falta comprovar", TotalComprovar.Text, "sem evidência", "unknown"),
-            ("MnContagemDivergencia", "MnTagTextoIa", Glifos.Original, "Divergências", TotalDivergentes.Text, "inconsistências", "conflicts"),
+            (Glifos.Marca, "Atende", "Atende", TotalAtende.Text, "conformidade", "conformidades", "ok"),
+            (Glifos.NaoConfigurado, "Não atende", "Não atende", TotalNaoAtende.Text, "não conformidade", "não conformidades", "fail"),
+            (Glifos.Avisos, "Falta comprovar", "Falta comprovar", TotalComprovar.Text, "sem evidência", "sem evidência", "unknown"),
+            (Glifos.Original, "Divergências", "Informações divergentes", TotalDivergentes.Text, "inconsistência", "inconsistências", "conflicts"),
         ];
+        var quantidades = ladrilhos.Select(l => ContagemReal(l.Valor)).ToArray();
+        var totalDescobertas = quantidades.Sum();
+
         for (var i = 0; i < ladrilhos.Length; i++)
         {
             var l = ladrilhos[i];
-            var cartao = new Border { Style = Estilo<Style>(l.Estilo) };
-            var pilha = new StackPanel { Spacing = 4 };
-            var topo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var g = Texto(l.Glifo, l.EstiloTexto);
-            g.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-            g.FontWeight = Tipografia.PesoNormal;
-            AutomationProperties.SetAccessibilityView(g, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            topo.Children.Add(g);
-            var rotulo = Texto(l.Rotulo, l.EstiloTexto);
+            var quantidade = quantidades[i];
+            var selecionado = filtroAchados == l.Filtro;
+            var legendaTexto = quantidade == 1 ? l.Singular : l.Plural;
+            var valorTexto = string.IsNullOrWhiteSpace(l.Valor) ? "0" : l.Valor.Trim();
+
+            var cartao = new Button { Style = Estilo<Style>(selecionado ? "MnBotaoIndicadorAtivo" : "PmvniIndicadorInterativo") };
+            var pilha = new StackPanel { Spacing = 8 };
+
+            var topo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+            var icone = Glifo(l.Glifo, selecionado ? "MnGlifo" : "MnGlifoNeutro", Tipografia.Glifo15);
+            if (selecionado) icone.Foreground = Estilo<Brush>("MnVerdeTexto");
+            topo.Children.Add(icone);
+            var rotulo = Texto(l.Rotulo, selecionado ? "MnVerdeForte" : "MnRotuloIndicador");
             rotulo.HorizontalAlignment = HorizontalAlignment.Left;
+            rotulo.VerticalAlignment = VerticalAlignment.Center;
             topo.Children.Add(rotulo);
             pilha.Children.Add(topo);
+
             var base_ = new Grid { ColumnSpacing = 8 };
             base_.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             base_.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            var valor = Id(Texto(string.IsNullOrEmpty(l.Valor) ? "0" : l.Valor, l.EstiloTexto), l.Id);
-            valor.FontSize = Tipografia.Metrica;
+            base_.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var valor = Id(Texto(valorTexto, "MnValorIndicador"), l.Id);
+            if (selecionado) valor.Foreground = Estilo<Brush>("MnVerdeTexto");
             valor.HorizontalAlignment = HorizontalAlignment.Left;
+            valor.VerticalAlignment = VerticalAlignment.Bottom;
             base_.Children.Add(valor);
-            var leg = Texto(l.Legenda, "MnLegendaQuebra");
+
+            var leg = Texto(legendaTexto, "MnLegenda");
+            if (selecionado) leg.Foreground = Estilo<Brush>("MnVerdeTexto");
             leg.VerticalAlignment = VerticalAlignment.Center;
+            leg.Margin = new Thickness(0, 4, 0, 0);
             Grid.SetColumn(leg, 1);
             base_.Children.Add(leg);
+
+            var matriz = MatrizDePontos(quantidade, totalDescobertas, selecionado);
+            Grid.SetColumn(matriz, 2);
+            base_.Children.Add(matriz);
             pilha.Children.Add(base_);
-            cartao.Child = pilha;
-            AutomationProperties.SetName(cartao, $"{l.Rotulo}: {l.Valor} {l.Legenda}");
+
+            cartao.Content = pilha;
+            var filtroDestino = l.Filtro;
+            cartao.Click += (_, _) => FiltrarAchados(selecionado ? null : filtroDestino);
+            AutomationProperties.SetName(cartao, $"{l.Rotulo}: {valorTexto} {legendaTexto}");
+            AutomationProperties.SetItemStatus(cartao, selecionado ? "Selecionado" : "");
+            Dicas.Aplicar(cartao, l.Rotulo, selecionado
+                ? "Remove o filtro e exibe todas as descobertas."
+                : "Filtra a lista de evidências por esta classificação.");
             Elevar(cartao);
+            Movimento.ElevarIndicador(cartao);
             contagens.Children.Add(cartao);
         }
-        Adicionar(contagens, 14);
+        Adicionar(contagens, 12);
         if (ConferenciaNumericaExibida is { } numeros)
         {
             if (numeros.TemInventario)
@@ -710,45 +1047,120 @@ public sealed partial class PaginaNovoRelatorio
         _ => "Informações divergentes",
     };
 
+    Grid MatrizDePontos(int quantidade, int total, bool selecionado)
+    {
+        const int colunas = 6, linhas = 3, slots = colunas * linhas;
+        var grade = new Grid { ColumnSpacing = 3, RowSpacing = 3, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        for (var c = 0; c < colunas; c++) grade.ColumnDefinitions.Add(new() { Width = new GridLength(5) });
+        for (var r = 0; r < linhas; r++) grade.RowDefinitions.Add(new() { Height = new GridLength(5) });
+        AutomationProperties.SetAccessibilityView(grade, AccessibilityView.Raw);
+
+        int preenchidos, presentes;
+        if (total <= 0)
+        {
+            preenchidos = 0;
+            presentes = 0;
+        }
+        else if (total <= slots)
+        {
+            preenchidos = Math.Clamp(quantidade, 0, total);
+            presentes = total;
+        }
+        else
+        {
+            preenchidos = quantidade <= 0 ? 0 : Math.Clamp((int)Math.Round((double)slots * quantidade / total), 1, slots);
+            presentes = slots;
+        }
+
+        var cheio = Estilo<Brush>(selecionado ? "MnVerde" : "MnPontoMatrizCheio");
+        var baseTraco = Estilo<Brush>("MnPontoMatrizBase");
+
+        for (var idx = 0; idx < slots; idx++)
+        {
+            Ellipse ponto;
+            if (idx < preenchidos)
+                ponto = new Ellipse { Width = 5, Height = 5, Fill = cheio };
+            else if (idx < presentes)
+                ponto = new Ellipse { Width = 5, Height = 5, Fill = baseTraco };
+            else
+                ponto = new Ellipse { Width = 5, Height = 5, Stroke = baseTraco, StrokeThickness = 1 };
+
+            Grid.SetColumn(ponto, idx / linhas);
+            Grid.SetRow(ponto, idx % linhas);
+            grade.Children.Add(ponto);
+        }
+        return grade;
+    }
+
     Button LinhaDeEvidencia(AchadoExecucao a, bool divisoria)
     {
         var cor = Situacoes[a.Situacao].Cor;
-        var (faixa, estiloTexto) = cor switch
+        var glifoClasse = cor switch
         {
-            "g" => ("MnFormaVerde", "MnTagTextoSucesso"),
-            "r" => ("MnFormaErro", "MnTagTextoErro"),
-            "a" => ("MnFormaAtencao", "MnTagTextoAtencao"),
-            _ => ("MnFormaInfo", "MnTagTextoIa"),
+            "g" => Glifos.Marca,
+            "r" => Glifos.NaoConfigurado,
+            "a" => Glifos.Avisos,
+            _ => Glifos.Original,
         };
-        var grade = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, 12, 16, 12) };
-        grade.ColumnDefinitions.Add(new() { Width = new GridLength(3) });
-        grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 250 });
+        var nomeClasse = Classificacao(a);
+        var rotuloClasse = nomeClasse == "Informações divergentes" ? "Divergência" : nomeClasse;
+
+        var grade = new Grid { ColumnSpacing = 14, Padding = new Thickness(16, 11, 16, 11), MinHeight = 56 };
+        grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto, MinWidth = 142 });
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        grade.Children.Add(new Rectangle { Style = Estilo<Style>(faixa), Margin = new Thickness(0, -12, 0, -12) });
-        var meta = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, VerticalAlignment = VerticalAlignment.Center };
-        var classe = Texto(Classificacao(a), estiloTexto);
-        classe.HorizontalAlignment = HorizontalAlignment.Left;
-        classe.TextWrapping = TextWrapping.Wrap;
-        meta.Children.Add(cor == "conferir" ? Selo(classe.Text, "MnTagConferir", "MnTagTextoConferir") : classe);
-        meta.Children.Add(Id(a.Verificado ? Selo("Verificada", "MnTagSucesso", "MnTagTextoSucesso") : Selo("Preliminar", "MnTagAtencao", "MnTagTextoAtencao"), "verification"));
-        Grid.SetColumn(meta, 1);
-        grade.Children.Add(meta);
-        var texto = new Grid { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        texto.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        texto.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        texto.Children.Add(Texto(a.Id, "MnCorpoForte"));
-        var titulo = Texto(a.Titulo, "MnCorpo");
+        grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+
+        FrameworkElement seloClasse;
+        if (cor == "conferir")
+        {
+            seloClasse = Selo(rotuloClasse, "MnTagConferir", "MnTagTextoConferir");
+            seloClasse.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        else
+        {
+            var pilhaSelo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            pilhaSelo.Children.Add(Glifo(glifoClasse, "MnGlifoNeutro", Tipografia.Glifo13));
+            pilhaSelo.Children.Add(Texto(rotuloClasse, "MnSeloEvidenciaTexto"));
+            var bordaSelo = new Border { Style = Estilo<Style>("MnSeloEvidencia"), Child = pilhaSelo };
+            AutomationProperties.SetName(bordaSelo, nomeClasse);
+            seloClasse = bordaSelo;
+        }
+        grade.Children.Add(seloClasse);
+
+        var texto = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var titulo = Texto(a.Titulo, "MnCorpoForte");
         titulo.TextWrapping = TextWrapping.Wrap;
-        Grid.SetColumn(titulo, 1);
         texto.Children.Add(titulo);
-        Grid.SetColumn(texto, 2);
+        if (!string.IsNullOrWhiteSpace(a.Id))
+        {
+            var sub = Texto(a.Id, "MnLegenda");
+            sub.TextWrapping = TextWrapping.Wrap;
+            texto.Children.Add(sub);
+        }
+        Grid.SetColumn(texto, 1);
         grade.Children.Add(texto);
-        var seta = Glifo(Glifos.ExpandirLinha, "MnGlifoNeutro", 12);
+
+        var textoVerif = a.Verificado ? "Verificada" : "Preliminar";
+        var pilhaVerif = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        var iconeVerif = Glifo(a.Verificado ? Glifos.Concluido : Glifos.Relogio, a.Verificado ? "MnGlifo" : "MnGlifoNeutro", Tipografia.Glifo12);
+        if (a.Verificado) iconeVerif.Foreground = Estilo<Brush>("MnVerdeTexto");
+        pilhaVerif.Children.Add(iconeVerif);
+        var rotuloVerif = Texto(textoVerif, "MnLegenda");
+        if (a.Verificado) rotuloVerif.Foreground = Estilo<Brush>("MnVerdeTexto");
+        pilhaVerif.Children.Add(rotuloVerif);
+        var seloVerif = Id(new Border { Padding = new Thickness(6, 2, 2, 2), VerticalAlignment = VerticalAlignment.Center, Child = pilhaVerif }, "verification");
+        AutomationProperties.SetName(seloVerif, textoVerif);
+        Grid.SetColumn(seloVerif, 2);
+        grade.Children.Add(seloVerif);
+
+        var seta = Glifo(Glifos.ExpandirLinha, "MnGlifoNeutro", Tipografia.Glifo12);
         Grid.SetColumn(seta, 3);
         grade.Children.Add(seta);
+
         var botao = LinhaClicavel(grade, a.Titulo, divisoria, "Mostra a situação desta evidência e se ela já foi verificada.", () => Mostrar(a.Id + " · " + a.Titulo,
             Situacoes[a.Situacao].Texto + " · " + (a.Verificado ? "Verificada" : "Preliminar")));
+        Movimento.DeslocarSeta(botao, seta);
         return botao;
     }
 
@@ -1635,6 +2047,10 @@ public sealed partial class PaginaNovoRelatorio
 
     static object? NoTema(ResourceDictionary d, string tema, string chave)
     {
+        // O dicionário do monitor usa Default para o escuro. A paleta global
+        // declara Dark explicitamente, inclusive para as placas e divisórias.
+        if (tema == "Default" && d.ThemeDictionaries.TryGetValue("Dark", out var escuro) &&
+            escuro is ResourceDictionary paleta && paleta.TryGetValue(chave, out var cor)) return cor;
         if (d.ThemeDictionaries.TryGetValue(tema, out var td) && td is ResourceDictionary rd && rd.TryGetValue(chave, out var v)) return v;
         foreach (var m in d.MergedDictionaries)
             if (NoTema(m, tema, chave) is { } achado) return achado;
@@ -1724,7 +2140,9 @@ public sealed partial class PaginaNovoRelatorio
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var icone = IconeEmLadrilho(glifo, "MnIconeTile", 34);
+        var icone = Glifo(glifo, "MnGlifoSecao", Tipografia.Glifo22);
+        icone.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRowSpan(icone, 2);
         grade.Children.Add(icone);
         var t = Texto(titulo, "MnTituloPagina");
         t.VerticalAlignment = VerticalAlignment.Center;
@@ -1733,6 +2151,7 @@ public sealed partial class PaginaNovoRelatorio
         grade.Children.Add(t);
         var sub = Texto(subtitulo, "MnSecundario");
         sub.FontSize = Tipografia.Detalhe;
+        sub.TextWrapping = TextWrapping.Wrap;
         Grid.SetColumn(sub, 1);
         Grid.SetRow(sub, 1);
         grade.Children.Add(sub);
@@ -1753,18 +2172,35 @@ public sealed partial class PaginaNovoRelatorio
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+
         var t = Texto(titulo, "MnTituloSecao");
         t.VerticalAlignment = VerticalAlignment.Center;
         if (idTitulo is not null) Id(t, idTitulo);
-        grade.Children.Add(t);
-        if (!string.IsNullOrWhiteSpace(legenda))
+
+        if (!dentroDoCartao && !string.IsNullOrWhiteSpace(legenda))
         {
+            var tituloELegenda = new PainelQuebra { Espaco = 10, EspacoLinhas = 2, CentrarNaLinha = true, VerticalAlignment = VerticalAlignment.Center };
+            tituloELegenda.Children.Add(t);
             var l = Texto(legenda, "MnSecundario");
             if (idLegenda is not null) Id(l, idLegenda);
             l.FontSize = Tipografia.Detalhe;
             l.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(l, 1);
-            grade.Children.Add(l);
+            l.Margin = new Thickness(0, 1, 0, 0);
+            tituloELegenda.Children.Add(l);
+            grade.Children.Add(tituloELegenda);
+        }
+        else
+        {
+            grade.Children.Add(t);
+            if (!string.IsNullOrWhiteSpace(legenda))
+            {
+                var l = Texto(legenda, "MnSecundario");
+                if (idLegenda is not null) Id(l, idLegenda);
+                l.FontSize = Tipografia.Detalhe;
+                l.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(l, 1);
+                grade.Children.Add(l);
+            }
         }
         if (acao is not null)
         {
@@ -1797,7 +2233,7 @@ public sealed partial class PaginaNovoRelatorio
         if (divisoria)
         {
             b.BorderThickness = MotorInterface.BordaSuperior;
-            b.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
+            b.BorderBrush = Estilo<Brush>("PmvniLinhaVidro");
             // O modelo da linha não desenha borda: a divisória vai no conteúdo.
             if (conteudo is Grid grade) { grade.BorderThickness = MotorInterface.BordaSuperior; grade.BorderBrush = b.BorderBrush; }
             else if (conteudo is StackPanel pilha) { pilha.BorderThickness = MotorInterface.BordaSuperior; pilha.BorderBrush = b.BorderBrush; }
@@ -1888,7 +2324,7 @@ public sealed partial class PaginaNovoRelatorio
 
     internal static ContentDialog DialogoDoMonitor(string titulo, string texto)
     {
-        var corpo = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var corpo = new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         return new ContentDialog
         {
             Title = titulo, CloseButtonText = "Fechar", DefaultButton = ContentDialogButton.Close,

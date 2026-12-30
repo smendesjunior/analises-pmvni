@@ -136,7 +136,7 @@
         <ColumnDefinition x:Name="ColLeitura" Width="0"/>
       </Grid.ColumnDefinitions>
       <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
-            Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource PmvniLinhaVidro}"
             BorderThickness="{StaticResource PmvniBorda}" Style="{StaticResource PmvniSuperficieElevada}">
         <Button x:Name="VoltarDasPastas" MinHeight="{StaticResource AlturaBotaoPasta}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
             Style="{StaticResource BotaoCantoCorreio}" Click="TrocarPastas" Visibility="Collapsed" Margin="3,0,3,2"
@@ -209,9 +209,9 @@
       <Grid x:Name="DivPastas" Grid.Column="1" Background="{StaticResource PmvniFundoTransparente}"/>
       <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroCorreio}"
               CornerRadius="{StaticResource PmvniRaioAreaBusca}">
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,*,Auto" Background="{ThemeResource PmvniVidroCartao}">
           <Grid RowDefinitions="Auto,Auto,Auto" BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-          <Grid x:Name="CabecalhoLista" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="3" ColumnSpacing="2">
+          <Grid x:Name="CabecalhoLista" Background="{ThemeResource PmvniVidroPainel}" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="3" ColumnSpacing="2">
             <Button Grid.Column="1" x:Name="MostrarPastas" Click="TrocarPastas" Style="{StaticResource BotaoCantoCorreio}"
                     ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
@@ -221,7 +221,7 @@
                           ToolTipService.ToolTip="Selecionar mensagens carregadas"
                           AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
             </Grid>
-            <SelectorBar Grid.Column="2" x:Name="Prioridades" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
+            <SelectorBar Grid.Column="2" x:Name="Prioridades" Style="{StaticResource PmvniSegmentos}" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
                          SelectionChanged="MudarPrioridade" AutomationProperties.Name="Exibir mensagens">
               <SelectorBarItem Text="Todas" IsSelected="True"/>
               <SelectorBarItem Text="Destaques" ToolTipService.ToolTip="Mensagens com estrela, etiqueta, processo ou conversa fixada"/>
@@ -290,7 +290,7 @@
           </Grid>
           <local:EstiloEmailFaixa Grid.Row="1" x:Name="FiltrosAtivos" Visibility="Collapsed" Margin="9,0,6,5"
                                  AutomationProperties.Name="Filtros aplicados"/>
-            <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource SubtleFillColorSecondaryBrush}" MinHeight="34"
+            <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource PmvniPlanoDeTrabalho}" MinHeight="34"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
               <Grid x:Name="TitulosMensagens" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6" Margin="84,0,6,0">
                 <Button x:Name="OrdenarContato" Click="OrdenarPorRemetente" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por remetente">
@@ -369,7 +369,7 @@
                 </GroupStyle.HeaderContainerStyle>
                 <GroupStyle.HeaderTemplate>
                   <DataTemplate x:DataType="local:GrupoMensagensEmail">
-                    <Border Padding="{x:Bind Recuo}" Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{x:Bind MostrarTitulo}"
+                    <Border Padding="{x:Bind Recuo}" Background="{ThemeResource PmvniVidroPainel}" Visibility="{x:Bind MostrarTitulo}"
                             BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                       <TextBlock x:Name="TituloPeriodo" Text="{x:Bind Titulo}" Style="{StaticResource PmvniTextoForte}" TextAlignment="Left"/>
                     </Border>
@@ -491,7 +491,7 @@
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="{StaticResource PmvniFundoTransparente}"/>
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
         <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
-              Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
+              Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}">
           <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoCantoCorreio}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
             <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>

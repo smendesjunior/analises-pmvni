@@ -30,6 +30,37 @@ public sealed partial class EmblemaDialogo : Grid
     };
 }
 
+// Repete a ação de fechar do rodapé, inclusive validações e pedidos de confirmação.
+// Nunca oferece uma saída implícita quando o fluxo exige uma decisão do usuário.
+public sealed partial class FecharDialogo : Button
+{
+    public FecharDialogo()
+    {
+        Loaded += (_, _) =>
+        {
+            if (Content is FontIcon icone) icone.Glyph = Glifos.Fechar;
+            var fechar = BotaoNativo();
+            Visibility = fechar != null ? Visibility.Visible : Visibility.Collapsed;
+        };
+        Click += (_, _) =>
+        {
+            if (BotaoNativo() is not { IsEnabled: true } fechar) return;
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(fechar);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is
+                Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider acao) acao.Invoke();
+        };
+    }
+
+    Button? BotaoNativo()
+    {
+        DependencyObject? pai = this;
+        while (pai != null && pai is not ContentDialog) pai = VisualTreeHelper.GetParent(pai);
+        if (pai is not ContentDialog caixa || string.IsNullOrWhiteSpace(caixa.CloseButtonText) ||
+            VisualTreeHelper.GetChildrenCount(caixa) == 0) return null;
+        return (VisualTreeHelper.GetChild(caixa, 0) as FrameworkElement)?.FindName("CloseButton") as Button;
+    }
+}
+
 /// <summary>O modelo nativo conserva os comandos, foco, teclado, leitura do título e limites do XamlRoot.</summary>
 internal static class VisualDialogos
 {
@@ -49,6 +80,22 @@ internal static class VisualDialogos
             raiz.FindName("BackgroundElement") is not Border fundo ||
             raiz.FindName("CommandSpace") is not Grid rodape) return;
 
+        if (raiz.FindName("Title") is ContentControl titulo && dialogo.Title is string)
+        {
+            titulo.HorizontalAlignment = HorizontalAlignment.Stretch;
+            titulo.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        }
+        DesfoqueDoFundo.AplicarNoPopup(dialogo, fundo);
+        rodape.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniVidroPainel");
+        // Um único comando termina na borda direita. Para formulários com várias
+        // ações, manter as colunas adaptáveis definidas pelo WinUI.
+        if (!string.IsNullOrEmpty(dialogo.CloseButtonText) &&
+            string.IsNullOrEmpty(dialogo.PrimaryButtonText) && string.IsNullOrEmpty(dialogo.SecondaryButtonText) &&
+            raiz.FindName("CloseButton") is Button fechar)
+        {
+            fechar.HorizontalAlignment = HorizontalAlignment.Right;
+            fechar.MinWidth = 96;
+        }
         var externo = fundo.CornerRadius;
         var interno = RaioAcao;
         var borda = fundo.BorderThickness;
@@ -66,8 +113,6 @@ internal static class VisualDialogos
         // O WinUI recorta o corpo e o rodapé separadamente. O painel superior opaco escondia o acrílico.
         recursos["OverlayCornerRadius"] = Application.Current.Resources["PmvniRaioJanelaFlutuante"];
         recursos["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
-            recursos["ContentDialogSmokeFill"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         if (dialogo.Title is string && dialogo.TitleTemplate is null)
         {
             // O título permanece uma string para que o WinUI anuncie o nome completo.

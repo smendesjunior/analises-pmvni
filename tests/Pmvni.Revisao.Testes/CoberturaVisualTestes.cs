@@ -14,6 +14,40 @@ public class CoberturaVisualTestes
         estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade).Attribute("Value")!.Value;
 
     [Fact]
+    public void paineis_e_selecao_usam_o_mesmo_material_nos_tres_temas()
+    {
+        var motor = Ler("Interface/Motor.xaml");
+        Assert.Equal("{ThemeResource PmvniVidroPainel}", Valor(Recurso(motor, "PmvniSuperficiePainel"), "Background"));
+        Assert.Equal("{ThemeResource PmvniVidroCartao}", Valor(Recurso(motor, "PmvniSuperficieCartaoElevado"), "Background"));
+        Assert.Equal("{StaticResource PmvniRaioNavegacao}", Valor(Recurso(motor, "PmvniBaseNavigationViewItem"), "CornerRadius"));
+        var paletas = Ler("Recursos/IconesModulos.xaml").Elements().Single(e => e.Name.LocalName.EndsWith(".ThemeDictionaries"));
+        foreach (var nome in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var paleta = Recurso(paletas, nome);
+            Assert.Equal("PmvniNavegacaoAtiva", (string?)Recurso(paleta, "NavigationViewItemBackgroundSelected").Attribute("ResourceKey"));
+            Assert.Equal("PmvniTextoNavegacaoAtiva", (string?)Recurso(paleta, "NavigationViewItemForegroundSelected").Attribute("ResourceKey"));
+            foreach (var chave in new[] { "PmvniVidroCartao", "PmvniVidroPainel" })
+            {
+                var tinta = Recurso(paleta, chave);
+                if (nome == "HighContrast") Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)tinta.Attribute("Color"));
+                else Assert.True(tinta.Elements().Count(p => p.Name.LocalName == "GradientStop") >= 2);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Paginas/PaginaRelatorios.xaml", "AbasPainel")]
+    [InlineData("Paginas/PaginaLegislacao.xaml", "AbasPainel")]
+    [InlineData("Paginas/PaginaLegislacao.xaml", "ModoLeitura")]
+    [InlineData("Correio/PaginaCorreio.xaml", "Prioridades")]
+    public void seletores_locais_preservam_o_componente_compartilhado(string arquivo, string nome)
+    {
+        var seletor = Ler(arquivo).Descendants().Single(e => (string?)e.Attribute(X + "Name") == nome);
+        Assert.Equal("SelectorBar", seletor.Name.LocalName);
+        Assert.Equal("{StaticResource PmvniSegmentos}", (string?)seletor.Attribute("Style"));
+    }
+
+    [Fact]
     public void conversa_seleciona_com_um_clique_e_abre_com_duplo_clique_ou_teclado()
     {
         var lista = Ler("Correio/PaginaCorreio.xaml").Descendants()

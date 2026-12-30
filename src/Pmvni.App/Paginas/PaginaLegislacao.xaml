@@ -53,7 +53,7 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <local:AlcaDeLargura Borda="Right" Chave="legislacao.painel" Minimo="240"/>
-        <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Margin="8,0,8,2">
+        <SelectorBar x:Name="AbasPainel" Style="{StaticResource PmvniSegmentos}" x:FieldModifier="internal" Margin="8,0,8,2">
           <SelectorBarItem x:Name="AbaLeis" x:FieldModifier="internal" Text="Leis" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaMarcadores" x:FieldModifier="internal" Text="Marcadores" IsEnabled="False" AutomationProperties.Name="Marcadores" local:Dicas.Descricao="Abra um PDF que tenha marcadores para habilitar esta aba."/>
           <SelectorBarItem x:Name="AbaResultados" x:FieldModifier="internal" Text="Resultados" IsEnabled="False" AutomationProperties.Name="Resultados" local:Dicas.Descricao="Pesquise em todas as leis para mostrar os resultados."/>
@@ -116,10 +116,10 @@
         </Grid>
       </Grid>
 
-      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Grid.Row="1" Grid.Column="1" Style="{StaticResource PmvniPlacaNavegacao}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
-        <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
+        <SelectorBar x:Name="ModoLeitura" Style="{StaticResource PmvniSegmentos}" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
           <SelectorBarItem x:Name="ModoPadronizado" x:FieldModifier="internal" Text="Leitura padronizada" IsSelected="True">
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="{StaticResource PmvniGlifo16}"/></SelectorBarItem.Icon>
           </SelectorBarItem>

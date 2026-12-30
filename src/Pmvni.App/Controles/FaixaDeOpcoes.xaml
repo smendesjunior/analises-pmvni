@@ -3,6 +3,8 @@
   xmlns:local="using:Pmvni.App"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid>
+    <Border Background="{StaticResource PmvniDesfoqueDoFundo}" IsHitTestVisible="False"
+            Margin="{Binding Margin, ElementName=CartaoFaixa}" CornerRadius="{Binding CornerRadius, ElementName=CartaoFaixa}"/>
     <Border x:Name="SombraFaixa" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="16,4,16,0"/>
   <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
   <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoFaixa}"
@@ -20,7 +22,15 @@
         <Grid x:Name="FerramentasPagina" VerticalAlignment="Center"/>
       </local:LinhaComAcoes>
       <Border x:Name="PainelComandos" Grid.Row="1" Style="{StaticResource PmvniPainelComandosFaixa}">
-        <Grid>
+        <Grid ColumnDefinitions="Auto,*">
+          <Grid x:Name="IdentidadeSite" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="10" Margin="9,0,10,0"
+                VerticalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False">
+            <local:IconeDeModulo x:Name="IconeSite" Width="20" Height="20"/>
+            <TextBlock x:Name="NomeSite" Grid.Column="1" Style="{StaticResource PmvniTituloSecao}" VerticalAlignment="Center"
+                       AutomationProperties.HeadingLevel="Level1"/>
+            <Border Grid.Column="2" Width="1" Height="20" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+          </Grid>
+          <Grid Grid.Column="1">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
@@ -69,6 +79,7 @@
             </Grid>
           </StackPanel>
           <Grid x:Name="Contextos" Grid.Column="5" VerticalAlignment="Center" Margin="8,0,4,0" MaxWidth="225"/>
+        </Grid>
         </Grid>
       </Border>
     </Grid>

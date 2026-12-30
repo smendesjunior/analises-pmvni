@@ -104,6 +104,73 @@ public sealed partial class MainWindow
         }
     }
 
+    // Somente no modo --captura com perfil isolado. Os dados entram pelos métodos
+    // normais do monitor, sem iniciar uma análise ou abrir arquivos do usuário.
+    async Task CapturarMonitorPausadoAsync(string pasta, int largura)
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")))
+            throw new InvalidOperationException("A captura do monitor requer um perfil de teste.");
+        string[] titulos = ["Área construída", "Identificação do imóvel", "Cotas de implantação", "Afastamento frontal",
+            "Taxa de ocupação", "Área permeável", "Quadro de áreas", "Planta de cobertura", "Vagas de garagem",
+            "Corte transversal", "Acessibilidade", "Fachada frontal", "Afastamento lateral", "Altura do muro",
+            "Cota da soleira", "Alinhamento", "Acesso de veículos", "Registro de responsabilidade técnica"];
+        var dados = titulos.Select((titulo, i) => new AchadoExecucao($"Item {i + 1:00}", i + 1, titulo,
+            i switch { 0 => "DIVERGENCIA_INTERNA", 2 or 17 => "NAO_COMPROVADO", 3 or 12 => "NAO_ATENDE", _ => "ATENDE" }, true)).ToArray();
+        NR.MostrarIdentificacao("3210/2026", "Marina Duarte");
+        var agora = DateTimeOffset.Now;
+        NR.MostrarEstimativa(new("auditar_relatorio", 75, 88, agora.AddSeconds(150), PeloEditor: true));
+        NR.MostrarResumo(false, null, [("Preparo", EstadoEtapa.Feita), ("Análise", EstadoEtapa.Feita),
+            ("Conferência", EstadoEtapa.Feita), ("Relatório", EstadoEtapa.Feita),
+            (FluxoNovoRelatorio.NomeDaEtapa("auditar_relatorio"), EstadoEtapa.Agora), ("Revisão final", EstadoEtapa.Pendente)],
+            "Editor", "Auditoria cruzada", resultado: "pausada");
+        NR.MostrarAchados(dados);
+        NR.MostrarRelogios(TimeSpan.FromSeconds(1100), agora);
+        await Task.Delay(800);
+        if (NR.SituacaoExibida != "Análise pausada" || NR.PercentualExibido != "88%")
+            throw new InvalidOperationException($"Monitor fora do estado de teste: {NR.SituacaoExibida} {NR.PercentualExibido}");
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Pausa.png"));
+        var cartoes = NosDe(NR.MonitorNativo).OfType<Button>()
+            .Where(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b).StartsWith("Não atende: 2", StringComparison.Ordinal)).ToArray();
+        if (cartoes.Length != 1) throw new InvalidOperationException("O indicador não corresponde às duas pendências da amostra.");
+        static void Acionar(Button botao)
+        {
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao);
+            if (peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is not
+                Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider comando)
+                throw new InvalidOperationException("O botão não expõe o comando de acionamento.");
+            comando.Invoke();
+        }
+        Acionar(cartoes[0]);
+        await Task.Delay(420);
+        if (!NosDe(NR.MonitorNativo).OfType<TextBlock>().Any(t => t.Text == "2 registros"))
+            throw new InvalidOperationException("O filtro de descobertas não atualizou a lista.");
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Filtrado.png"));
+        Acionar(NosDe(NR.MonitorNativo).OfType<Button>().Single(b =>
+            Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b).StartsWith("Não atende: 2", StringComparison.Ordinal)));
+        await Task.Delay(400);
+        if (!NosDe(NR.MonitorNativo).OfType<TextBlock>().Any(t => t.Text == "18 registros"))
+            throw new InvalidOperationException("A segunda seleção não removeu o filtro de descobertas.");
+        var caixa = PaginaNovoRelatorio.DialogoDoMonitor("Auditoria cruzada",
+            "As áreas informadas na planta e no memorial são diferentes. Confira o quadro de áreas e o memorial antes de concluir a revisão.");
+        caixa.XamlRoot = Raiz.XamlRoot;
+        caixa.RequestedTheme = Raiz.ActualTheme;
+        VisualDialogos.Preparar(caixa, Glifos.Grafico);
+        var exibicao = caixa.ShowAsync();
+        try
+        {
+            await Task.Delay(550);
+            await CapturaXaml.CapturarXamlAsync(caixa, Path.Combine(pasta, $"{largura}-Dialogo.png"));
+            var botao = NosDe(caixa).OfType<FecharDialogo>().Single(b => b.Visibility == Visibility.Visible);
+            Acionar(botao);
+            for (var tentativa = 0; tentativa < 50 && exibicao.Status == Windows.Foundation.AsyncStatus.Started; tentativa++)
+                await Task.Delay(20);
+            if (exibicao.Status != Windows.Foundation.AsyncStatus.Completed)
+                throw new InvalidOperationException("O botão no título não fechou a janela.");
+        }
+        finally { if (exibicao.Status == Windows.Foundation.AsyncStatus.Started) caixa.Hide(); }
+        await exibicao;
+    }
+
     async Task CapturarFaixasAsync(string pasta)
     {
         if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_TEMA") is "escuro")
@@ -230,6 +297,8 @@ public sealed partial class MainWindow
                     foreach (var monitor in new[] { false, true })
                     {
                         NR.MostrarExecucao(monitor);
+                        if (monitor && Environment.GetEnvironmentVariable("PMVNI_CAPTURA_MONITOR") == "1")
+                            await CapturarMonitorPausadoAsync(pasta, largura);
                         await Task.Delay(300);
                         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{(monitor ? "Monitor" : "Formulario")}.png"));
                     }

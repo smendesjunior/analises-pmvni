@@ -253,13 +253,25 @@
             </Button>
           </StackPanel>
         </Border>
-        <Border x:Name="GrupoAparencia" Style="{StaticResource PmvniGrupoCabecalho}">
-          <Button x:Name="BotaoAparencia" Style="{StaticResource PmvniBotaoAparencia}"
-                  AutomationProperties.Name="Aparência e movimento" AutomationProperties.AutomationId="AparenciaRapida"
-                  ToolTipService.ToolTip="Aparência e movimento" Click="AbrirAparencia">
-            <FontIcon Glyph="{x:Bind local:Glifos.Tema}" Style="{StaticResource PmvniIconeAcao}"/>
-          </Button>
-        </Border>
+        <StackPanel x:Name="GrupoAparencia" Orientation="Horizontal" Spacing="8">
+          <Border x:Name="GrupoTemaRapido" Style="{StaticResource PmvniGrupoCabecalho}" Visibility="Collapsed">
+            <Button x:Name="BotaoTemaRapido" Style="{StaticResource PmvniBotaoAparencia}" Click="AlternarTemaRapido"
+                    AutomationProperties.Name="Alternar tema" ToolTipService.ToolTip="Alternar tema">
+              <FontIcon x:Name="IconeTemaRapido" Glyph="{x:Bind local:Glifos.TemaEscuro}" Style="{StaticResource PmvniIconeAcao}"/>
+            </Button>
+          </Border>
+          <Border Style="{StaticResource PmvniGrupoCabecalho}">
+            <Button x:Name="BotaoAparencia" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}"
+                    AutomationProperties.Name="Aparência e movimento" AutomationProperties.AutomationId="AparenciaRapida"
+                    ToolTipService.ToolTip="Aparência e movimento" Click="AbrirAparencia">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.15" Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                      Data="M1,3 H5 M9,3 H15 M1,8 H9 M13,8 H15 M1,13 H4 M8,13 H15 M6.8,1.3 A1.7,1.7 0 1 1 6.79,1.3 M11,6.3 A1.7,1.7 0 1 1 10.99,6.3 M6,11.3 A1.7,1.7 0 1 1 5.99,11.3"/>
+                <TextBlock x:Name="TextoAparencia" Text="Aparência" Visibility="Collapsed"/>
+              </StackPanel>
+            </Button>
+          </Border>
+        </StackPanel>
         </StackPanel>
         </Grid>
       </StackPanel>
@@ -307,7 +319,9 @@
           <Grid x:Name="AreaPdf">
             <StackPanel x:Name="VazioPdf" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
               <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo48}"/>
-              <TextBlock Text="Análise de projetos" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
+              <TextBlock Text="Abrir um documento" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
+              <TextBlock Text="Selecione um PDF para ler, medir ou consultar." TextAlignment="Center"
+                         HorizontalAlignment="Center" Margin="0,-10,0,6" Style="{StaticResource PmvniSecondaryTextStyle}"/>
               <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBaseDestaque}" local:Dicas.Atalho="Ctrl+O"
                       local:Dicas.Descricao="Abre um PDF para analisar regiões, medir e consultar a IA."/>
               <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Stretch"

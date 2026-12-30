@@ -157,12 +157,27 @@ internal static class MotorInterface
                 css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;
             case "cad.html":
-                css.Append("#openAside{--pmvni-forma:100vmax}");
+                css.Append("""
+                    #openAside{--pmvni-forma:100vmax}
+                    #empty{gap:12px}
+                    #empty h1{font-size:var(--pmvni-titulo,24px);font-weight:600;letter-spacing:-.02em}
+                    #openEmpty{padding-inline:22px}
+                    @media(forced-colors:none){
+                      #empty{background:linear-gradient(135deg,#ffffff0d,transparent 65%),var(--canvas)}
+                      aside>details[open]>summary{background:var(--pmvni-vidro);border-radius:var(--pmvni-raio-item-menu)}
+                    }
+                    @media(max-height:430px){#empty{gap:4px}#empty h1{font-size:17px}}
+                    """);
                 break;
             case "pdf.html":
             case "LerPdfEmail.html":
                 css.Append(":root{--accent:light-dark(#1e7544,#80d9a2)}");
-                if (arquivo == "pdf.html") css.Append("aside button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
+                if (arquivo == "pdf.html") css.Append("""
+                    aside button{--pmvni-forma:var(--pmvni-raio-item-menu)}
+                    @media(forced-colors:none){
+                      aside button[aria-current=page]{background:color-mix(in srgb,var(--pmvni-acao) 12%,var(--pmvni-vidro));box-shadow:inset 3px 0 var(--pmvni-acao)}
+                    }
+                    """);
                 break;
             case "visor.html":
                 css.Append("#listaLugares button,#sugestoes button{--pmvni-forma:var(--pmvni-raio-item-menu)}");

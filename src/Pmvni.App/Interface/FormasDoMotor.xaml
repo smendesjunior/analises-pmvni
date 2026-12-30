@@ -13,7 +13,7 @@
   <CornerRadius x:Key="PmvniRaioBotaoComandoCartao">13</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoRemoverAnexo">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCartao">16</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioBotaoDialogo">11</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoDialogo">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCalendario">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoMais">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoHyperlink">0</CornerRadius>

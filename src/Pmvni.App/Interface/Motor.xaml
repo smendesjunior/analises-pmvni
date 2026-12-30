@@ -23,7 +23,7 @@
   <StaticResource x:Key="PmvniElevacaoCampoSobre" ResourceKey="PmvniElevacaoCartao"/>
   <x:Double x:Key="PmvniElevacaoCampoFoco">14</x:Double>
   <StaticResource x:Key="PmvniElevacaoEscrita" ResourceKey="PmvniElevacaoCampoFoco"/>
-  <x:Double x:Key="PmvniElevacaoMonitor">16</x:Double>
+  <x:Double x:Key="PmvniElevacaoMonitor">7</x:Double>
   <x:Double x:Key="PmvniElevacaoCartaoSobre">18</x:Double>
   <x:Double x:Key="PmvniElevacaoFlutuante">24</x:Double>
   <x:Double x:Key="PmvniElevacaoPainel">32</x:Double>
@@ -60,6 +60,10 @@
   <Thickness x:Key="PmvniPaddingPesquisa">36,5,10,6</Thickness>
   <CornerRadius x:Key="PmvniRaioCartao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPilula">16</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioNavegacao">20</CornerRadius>
+  <CornerRadius x:Key="NavigationViewContentGridCornerRadius">17</CornerRadius>
+  <Thickness x:Key="NavigationViewContentMargin">6,0,0,0</Thickness>
+  <Thickness x:Key="NavigationViewContentGridBorderThickness">1</Thickness>
   <StaticResource x:Key="PmvniRaioBotao" ResourceKey="PmvniRaioBotaoPadrao"/>
   <StaticResource x:Key="PmvniRaioFaixa" ResourceKey="PmvniRaioBotao"/>
   <CornerRadius x:Key="PmvniRaioItemMenu">14</CornerRadius>
@@ -189,12 +193,14 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
   </Style>
   <Style x:Key="PmvniSuperficieCartaoElevado" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroCartao}"/>
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoCartao}"/>
   </Style>
   <Style x:Key="PmvniSuperficiePainel" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroPainel}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
   </Style>
@@ -214,8 +220,8 @@
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoFlutuante}"/>
   </Style>
   <Style x:Key="PmvniPainelFlutuante" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}">
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoPainel}"/>
@@ -477,6 +483,14 @@
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="SelectorBar" BasedOn="{StaticResource PmvniBaseSelectorBar}"/>
+  <!-- O sublinhado do WinUI continua na faixa principal. As escolhas locais
+       dos painéis têm uma superfície de seleção própria, sem mudar de largura. -->
+  <Style x:Key="PmvniSegmentos" TargetType="SelectorBar" BasedOn="{StaticResource PmvniBaseSelectorBar}">
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioNavegacao}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroPainel}"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+  </Style>
   <Style x:Key="PmvniBaseSelectorBarItem" TargetType="SelectorBarItem">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
@@ -495,10 +509,11 @@
   </Style>
   <Style TargetType="NavigationView" BasedOn="{StaticResource PmvniBaseNavigationView}"/>
   <Style x:Key="PmvniBaseNavigationViewItem" TargetType="NavigationViewItem">
+    <Setter Property="MinHeight" Value="40"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioNavegacao}"/>
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="NavigationViewItem" BasedOn="{StaticResource PmvniBaseNavigationViewItem}"/>
@@ -590,8 +605,8 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
   </Style>
   <Style x:Key="PmvniBaseFlyoutPresenter" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">

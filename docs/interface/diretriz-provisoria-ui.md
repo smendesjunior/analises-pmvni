@@ -1,8 +1,12 @@
 # Diretriz provisória de interface do Editor de Relatórios PMVNI
 
-**Uso interno · 29/12/2026 · referência de código 10.0.0**
+**Uso interno · 30/12/2026 · referência de código 10.0.1**
 
 Use esta diretriz nos próximos ajustes de interface do Editor, até nova orientação. Ela complementa `docs/interface/prompt-interface.md` e `docs/interface/manual-elementos.md`. Aplique apenas o que ajuda a tarefa solicitada e preserve o funcionamento dos relatórios.
+
+## Como conferir o resultado
+
+Use o esboço aprovado do Monitor como referência de composição. Compare a mesma tarefa em execução, com conteúdo e nos dois temas. Confira os painéis de navegação, a hierarquia de títulos, as pílulas, os indicadores e a resposta a clique e teclado. Preserve os ícones coloridos originais. Descarte molduras repetidas e ornamentos que não descrevem uma ação ou um dado. A conferência abrange todos os módulos e separa as barras nativas das páginas externas.
 
 ## Acabamento aprovado
 

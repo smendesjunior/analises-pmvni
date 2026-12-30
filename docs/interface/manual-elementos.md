@@ -2,6 +2,23 @@
 
 Este manual acompanha o [prompt de manutenção](prompt-interface.md). O Editor preserva as posições e as funções existentes. O catálogo serve para escolher um comportamento de cada vez. Os números de referência seguem as quatro colunas do vídeo, de cima para baixo. As fichas estão agrupadas por uso.
 
+## Composição de referência da versão 10.0.1
+
+A faixa principal conserva título, abas sublinhadas e comandos do módulo. A seleção preenchida de 40 DIP identifica a categoria no Monitor e em Ajustes. Nos painéis de Relatórios, Legislação e E-mail, use `PmvniSegmentos` para escolhas locais. As imagens coloridas de `Recursos/Acoes48` continuam nas ações. Evite acrescentar um segundo fundo ao ícone ou à seta.
+
+| Elemento | Implementação |
+| --- | --- |
+| Mica, Mica Alt e acrílico | `AparenciaDoMotor` aplica o perfil de vidro aos painéis e cartões. A configuração inicial é 100% de transparência e 20 px de desfoque. O máximo preserva a tinta mínima de leitura. O Windows pode reduzir os efeitos. |
+| Área de trabalho e laterais | `PmvniPlanoDeTrabalho`, `PmvniVidroPainel` e `PmvniLinhaVidro`. Uma camada difusa por área, sem repetir o filtro em cada item virtualizado. |
+| Cartões e contagens | `PmvniSuperficieCartaoElevado`, `PmvniContagemSecao` e `PmvniIndicadorInterativo`. Cada ponto representa uma ocorrência até 18. Acima desse número, a área preenchida mostra a proporção. O texto conserva o valor exato. |
+| Monitor | `AnelDoMonitor` usa o tamanho disponível na janela. A trilha, os tempos e as classificações vêm da análise. O atalho no indicador e o menu de classificação usam o mesmo filtro. |
+| Diálogos | `VisualDialogos` preserva a ação nativa de fechamento, as validações, o teclado e a área dos comandos. O fundo usa o recorte do conteúdo da janela. |
+| Movimento | `Movimento` controla a entrada, a elevação e a seta. O cartão de início mantém a área de clique e o texto imóveis. A redução de movimento do sistema prevalece. |
+
+### Conferência por tela
+
+No modo `--captura`, use perfil de teste, `PMVNI_CAPTURA_APENAS=faixas` e `PMVNI_CAPTURA_MONITOR=1` para observar pausa, classificação e diálogo em 980 e 1600 DIP. Repita em claro e escuro. A captura XAML exclui o conteúdo de sites incorporados e as superfícies externas de composição. Confira também o E-mail com a caixa de testes preenchida. Uma preferência propagada pelo motor não basta para verificar a aparência.
+
 ## Onde mudar uma vez
 
 Na versão 9.0.7, o trilho marca o módulo com fundo verde. Os títulos de página, seção e bloco usam `PmvniTituloLivre` sobre a superfície, sem cápsula ou tarja. Preserve as pílulas de processo, os indicadores de estado e a forma dos botões. Ações principais usam #187246 no tema claro com rótulo branco. As áreas de clique, o tamanho da linha e a posição dos painéis permanecem estáveis.

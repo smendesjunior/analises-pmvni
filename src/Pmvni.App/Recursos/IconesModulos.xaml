@@ -8,7 +8,33 @@
        O tamanho vem de quem usa (Viewbox sem tamanho): 28 x 28 no trilho, 48 x 48 nas telas vazias. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <SolidColorBrush x:Key="PmvniBaseDaFaixa" Color="#1AFFFFFF"/>
+      <LinearGradientBrush x:Key="PmvniVidroPainel" StartPoint="0,0" EndPoint="1,0.82">
+        <GradientStop Color="#92FFFFFF" Offset="0"/>
+        <GradientStop Color="#41F6F6F8" Offset="0.28"/>
+        <GradientStop Color="#48EBEBED" Offset="0.55"/>
+        <GradientStop Color="#69F9F9FB" Offset="1"/>
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniVidroCartao" StartPoint="0,0" EndPoint="1,0.82">
+        <GradientStop Color="#D4FFFFFF" Offset="0"/>
+        <GradientStop Color="#8AFEFEFF" Offset="0.28"/>
+        <GradientStop Color="#71FAFAFC" Offset="0.55"/>
+        <GradientStop Color="#A8FEFEFF" Offset="1"/>
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#1B191A22"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#236444"/>
+      <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#80F4F4F6"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="PmvniPlanoDeTrabalho"/>
+      <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="PmvniLinhaVidro"/>
+      <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="Transparent"/>
+      <SolidColorBrush x:Key="PmvniBaseDaFaixa" Color="#4FDBDBDF"/>
       <SolidColorBrush x:Key="PmvniRealceNeutro" Color="#150F1115"/>
       <!-- O véu do popup é resolvido na raiz, fora dos recursos locais do diálogo.
            A camada de 30% do tema também entrava na amostra sob o acrílico. -->
@@ -267,6 +293,32 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <LinearGradientBrush x:Key="PmvniVidroPainel" StartPoint="0,0" EndPoint="1,0.82">
+        <GradientStop Color="#803B3B40" Offset="0"/>
+        <GradientStop Color="#6625252A" Offset="0.28"/>
+        <GradientStop Color="#681D1D20" Offset="0.55"/>
+        <GradientStop Color="#802B2B2F" Offset="1"/>
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniVidroCartao" StartPoint="0,0" EndPoint="1,0.82">
+        <GradientStop Color="#A23F3F43" Offset="0"/>
+        <GradientStop Color="#8A343438" Offset="0.28"/>
+        <GradientStop Color="#8C303033" Offset="0.55"/>
+        <GradientStop Color="#A038383D" Offset="1"/>
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#18FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#99D1B2"/>
+      <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#11281B"/>
+      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#6128282C"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="PmvniPlanoDeTrabalho"/>
+      <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="PmvniLinhaVidro"/>
+      <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniBaseDaFaixa" Color="#57232323"/>
       <SolidColorBrush x:Key="PmvniRealceNeutro" Color="#1BFFFFFF"/>
       <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#2E000000"/>
@@ -523,6 +575,22 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="PmvniVidroPainel" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniVidroCartao" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="{ThemeResource SystemColorWindowColor}"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="PmvniNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="PmvniTextoNavegacaoAtiva"/>
+      <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="PmvniPlanoDeTrabalho"/>
+      <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="PmvniLinhaVidro"/>
+      <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniBaseDaFaixa" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniRealceNeutro" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="{ThemeResource SystemColorWindowColor}" Opacity="0.8"/>

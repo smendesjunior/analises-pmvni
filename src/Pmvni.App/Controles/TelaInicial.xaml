@@ -9,9 +9,13 @@
   <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsTabStop="False">
     <Grid Padding="24,28,24,24">
       <StackPanel x:Name="Coluna" MaxWidth="{StaticResource PmvniTelaInicialLarguraMaxima}" HorizontalAlignment="Stretch">
-        <TextBlock x:Name="Titulo" x:FieldModifier="internal" Style="{StaticResource PmvniTelaInicialTitulo}" AutomationProperties.HeadingLevel="Level1"/>
-        <TextBlock x:Name="Frase" Style="{StaticResource PmvniTelaInicialFrase}" Margin="0,4,0,0"/>
-        <StackPanel x:Name="Secoes" x:FieldModifier="internal" Spacing="24" Margin="0,24,0,0"/>
+        <Grid Padding="0,0,0,16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaInferior}">
+          <StackPanel>
+            <TextBlock x:Name="Titulo" x:FieldModifier="internal" Style="{StaticResource PmvniTelaInicialTitulo}" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="Frase" Style="{StaticResource PmvniTelaInicialFrase}" Margin="0,4,0,0"/>
+          </StackPanel>
+        </Grid>
+        <StackPanel x:Name="Secoes" x:FieldModifier="internal" Spacing="18" Margin="0,16,0,0"/>
         <!-- Recentes (só em Relatórios): só o título, até três linhas com o nome do arquivo e a pasta do processo; a área de três linhas
              (3 × 60 + 2 × 8) fica reservada para nada se deslocar quando a lista muda. -->
         <StackPanel x:Name="PainelRecentes" x:FieldModifier="internal" Spacing="12" Margin="0,32,0,0" Visibility="Collapsed">

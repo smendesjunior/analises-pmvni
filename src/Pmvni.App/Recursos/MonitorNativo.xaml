@@ -6,9 +6,20 @@
        institucional (SystemAccentColor do App.xaml). -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <SolidColorBrush x:Key="MnVerde" Color="#1E7A46"/>
+      <SolidColorBrush x:Key="MnVerde" Color="#236444"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="#DFF1E6"/>
-      <SolidColorBrush x:Key="MnVerdeTexto" Color="#155B39"/>
+      <SolidColorBrush x:Key="MnVerdeTexto" Color="#1B573A"/>
+      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#1F236444"/>
+      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#22236444"/>
+      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#12236444"/>
+      <SolidColorBrush x:Key="MnFundoNo" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="MnBordaNoPendente" Color="#2B202332"/>
+      <SolidColorBrush x:Key="MnTrilhaLinha" Color="#26202332"/>
+      <SolidColorBrush x:Key="MnMostradorRelogio" Color="#4E555A"/>
+      <SolidColorBrush x:Key="MnMostradorTrilho" Color="#3B4E555A"/>
+      <SolidColorBrush x:Key="MnPontoMatrizCheio" Color="#373941"/>
+      <SolidColorBrush x:Key="MnPontoMatrizBase" Color="#29202126"/>
+      <SolidColorBrush x:Key="MnSeloNeutroFundo" Color="#52FFFFFF"/>
       <SolidColorBrush x:Key="MnAzul" Color="#159FD3"/>
       <SolidColorBrush x:Key="MnVerdeMarca" Color="#159259"/>
       <SolidColorBrush x:Key="MnAmarelo" Color="#F0CA3E"/>
@@ -46,7 +57,18 @@
     <ResourceDictionary x:Key="Default">
       <SolidColorBrush x:Key="MnVerde" Color="#3FAE6F"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="#1F3A2A"/>
-      <SolidColorBrush x:Key="MnVerdeTexto" Color="#8FD3AB"/>
+      <SolidColorBrush x:Key="MnVerdeTexto" Color="#92C7A8"/>
+      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#2E52B87F"/>
+      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#3352B87F"/>
+      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#1F52B87F"/>
+      <SolidColorBrush x:Key="MnFundoNo" Color="#26272E"/>
+      <SolidColorBrush x:Key="MnBordaNoPendente" Color="#38FFFFFF"/>
+      <SolidColorBrush x:Key="MnTrilhaLinha" Color="#33FFFFFF"/>
+      <SolidColorBrush x:Key="MnMostradorRelogio" Color="#C7C9D0"/>
+      <SolidColorBrush x:Key="MnMostradorTrilho" Color="#3DC7C9D0"/>
+      <SolidColorBrush x:Key="MnPontoMatrizCheio" Color="#E5E6EA"/>
+      <SolidColorBrush x:Key="MnPontoMatrizBase" Color="#2BFFFFFF"/>
+      <SolidColorBrush x:Key="MnSeloNeutroFundo" Color="#14FFFFFF"/>
       <SolidColorBrush x:Key="MnAzul" Color="#3DB5E3"/>
       <SolidColorBrush x:Key="MnVerdeMarca" Color="#3FAE6F"/>
       <SolidColorBrush x:Key="MnAmarelo" Color="#F0CA3E"/>
@@ -85,6 +107,17 @@
       <SolidColorBrush x:Key="MnVerde" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="MnVerdeTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="MnFundoNo" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="MnBordaNoPendente" Color="{ThemeResource SystemColorGrayTextColor}"/>
+      <SolidColorBrush x:Key="MnTrilhaLinha" Color="{ThemeResource SystemColorGrayTextColor}"/>
+      <SolidColorBrush x:Key="MnMostradorRelogio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="MnMostradorTrilho" Color="{ThemeResource SystemColorGrayTextColor}"/>
+      <SolidColorBrush x:Key="MnPontoMatrizCheio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="MnPontoMatrizBase" Color="{ThemeResource SystemColorGrayTextColor}"/>
+      <SolidColorBrush x:Key="MnSeloNeutroFundo" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="MnAzul" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="MnVerdeMarca" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="MnAmarelo" Color="{ThemeResource SystemColorWindowTextColor}"/>
@@ -121,12 +154,12 @@
 </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
-  <!-- Textos -->
+  <!-- Textos (aproveitando Tipografia.xaml) -->
   <Style x:Key="MnTituloPagina" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoSecao}">
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="MnTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLeitura}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoGrupo}"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
   <Style x:Key="MnCorpo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
@@ -136,6 +169,11 @@
   <Style x:Key="MnCorpoForte" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="MnEtapaAtualTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLeitura}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="MnLegenda" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -151,19 +189,26 @@
     <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
-  <Style x:Key="MnValor" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+  <Style x:Key="MnValor" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoSecao}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+  </Style>
+  <Style x:Key="MnValorIndicador" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMetricaMedia}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+  </Style>
+  <Style x:Key="MnRotuloIndicador" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="MnStatus" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoSecao}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMetrica}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
   </Style>
-  <Style x:Key="MnStatus" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+  <Style x:Key="MnPercentual" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoResumo}"/>
-    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
-    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
-  </Style>
-  <Style x:Key="MnPercentual" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoResumo}"/>
-    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource MnVerdeTexto}"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
   </Style>
@@ -177,6 +222,10 @@
     <Setter Property="FontSize" Value="{StaticResource PmvniGlifo14}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
+  <Style x:Key="MnGlifoSecao" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo22}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+  </Style>
 
   <Style x:Key="MnSubtituloMonitor" TargetType="TextBlock" BasedOn="{StaticResource MnLegendaQuebra}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
@@ -185,40 +234,49 @@
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
   </Style>
   <Style x:Key="MnNumeroProcesso" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoResumo}"/>
-    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
-    <Setter Property="Foreground" Value="{ThemeResource MnVerdeTexto}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMetrica}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
     <Setter Property="TextAlignment" Value="Left"/>
   </Style>
 
-  <!-- Superfícies -->
+  <!-- Superfícies (vidro mineral neutro com ThemeResource do motor) -->
   <Style x:Key="MnCartao" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroCartao}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+  <Style x:Key="MnCartaoSituacao" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroPainel}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
   </Style>
   <Style x:Key="MnLadrilho" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniVidroCartao}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-    <Setter Property="Padding" Value="14,12"/>
+    <Setter Property="Padding" Value="16,13"/>
+  </Style>
+  <Style x:Key="MnLadrilhoTempo" TargetType="Border" BasedOn="{StaticResource MnLadrilho}">
+    <Setter Property="Padding" Value="15,12"/>
   </Style>
   <Style x:Key="MnPainel" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource MnFundoSuave}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniPlanoDeTrabalho}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="12,10"/>
   </Style>
   <Style x:Key="MnDivisoria" TargetType="Border">
     <Setter Property="Height" Value="1"/>
-    <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniLinhaVidro}"/>
   </Style>
   <Style x:Key="MnCabecalhoTabela" TargetType="Grid">
-    <Setter Property="Background" Value="{ThemeResource MnFundoCabecalho}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniPlanoDeTrabalho}"/>
     <Setter Property="Padding" Value="20,8"/>
   </Style>
   <Style x:Key="MnIconeTile" TargetType="Border">
@@ -245,6 +303,45 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
   </Style>
+  <Style x:Key="MnChipEtapa" TargetType="Border" BasedOn="{StaticResource MnTag}">
+    <Setter Property="Background" Value="{ThemeResource MnSeloNeutroFundo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="MinHeight" Value="24"/>
+  </Style>
+  <Style x:Key="MnChipEtapaTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="MnEtapaAtivaSelo" TargetType="Border">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBloco}"/>
+    <Setter Property="Padding" Value="9,2"/>
+    <Setter Property="Background" Value="{ThemeResource MnEtapaAtivaFundo}"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="MnEtapaAtivaTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+    <Setter Property="Foreground" Value="{ThemeResource MnVerdeTexto}"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="MnSeloEvidencia" TargetType="Border">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBloco}"/>
+    <Setter Property="Padding" Value="10,4"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="Background" Value="{ThemeResource MnSeloNeutroFundo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="MnSeloEvidenciaTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
   <Style x:Key="MnTagSucesso" TargetType="Border" BasedOn="{StaticResource MnTag}">
     <Setter Property="Background" Value="{ThemeResource MnVerdeClaro}"/>
   </Style>
@@ -257,8 +354,7 @@
   <Style x:Key="MnTagAtencao" TargetType="Border" BasedOn="{StaticResource MnTag}">
     <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}"/>
   </Style>
-  <Style x:Key="MnTagTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+  <Style x:Key="MnTagTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -289,18 +385,18 @@
     <Setter Property="Foreground" Value="{ThemeResource MnIaTexto}"/>
   </Style>
 
-  <!-- Ladrilhos de contagem (Resumo) -->
-  <Style x:Key="MnContagemAtende" TargetType="Border" BasedOn="{StaticResource MnLadrilho}">
-    <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}"/>
-  </Style>
-  <Style x:Key="MnContagemNaoAtende" TargetType="Border" BasedOn="{StaticResource MnLadrilho}">
-    <Setter Property="Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}"/>
-  </Style>
-  <Style x:Key="MnContagemFalta" TargetType="Border" BasedOn="{StaticResource MnLadrilho}">
-    <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}"/>
-  </Style>
-  <Style x:Key="MnContagemDivergencia" TargetType="Border" BasedOn="{StaticResource MnLadrilho}">
-    <Setter Property="Background" Value="{ThemeResource MnIaFundo}"/>
+  <!-- Ladrilhos de contagem (Resumo): mantidos neutros sobre vidro para compatibilidade -->
+  <Style x:Key="MnContagemAtende" TargetType="Border" BasedOn="{StaticResource MnLadrilho}"/>
+  <Style x:Key="MnContagemNaoAtende" TargetType="Border" BasedOn="{StaticResource MnLadrilho}"/>
+  <Style x:Key="MnContagemFalta" TargetType="Border" BasedOn="{StaticResource MnLadrilho}"/>
+  <Style x:Key="MnContagemDivergencia" TargetType="Border" BasedOn="{StaticResource MnLadrilho}"/>
+
+  <!-- Cartões clicáveis dos indicadores neutros (verde apenas na seleção) -->
+  <Style x:Key="MnBotaoIndicadorAtivo" TargetType="Button" BasedOn="{StaticResource PmvniIndicadorInterativo}">
+    <Setter Property="Background" Value="{ThemeResource MnSelecaoIndicadorFundo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource MnVerde}"/>
+    <Setter Property="BorderThickness" Value="1.5"/>
+    <Setter Property="Foreground" Value="{ThemeResource MnVerdeTexto}"/>
   </Style>
 
   <!-- Formas: arcos dos anéis (Path), barras e faixas (Rectangle) e pontos de legenda (Ellipse). -->

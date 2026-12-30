@@ -67,12 +67,12 @@ public sealed partial class PaginaNovoRelatorio
         var corpo = new StackPanel { Margin = new Thickness(16, 12, 16, 12), Spacing = 6 };
         corpo.Children.Add(Texto(titulo, "MnCorpoForte"));
         var formato = total > 0 ? $"{valor} / {total}" : "—";
-        var texto = Texto(formato, "MnCorpoForte");
-        texto.FontSize = Tipografia.Pagina;
-        corpo.Children.Add(texto);
-        var barra = new ProgressBar { Maximum = Math.Max(1, total), Value = valor, IsIndeterminate = false };
-        AutomationProperties.SetName(barra, $"{titulo}. {formato}. {legenda}");
-        corpo.Children.Add(barra);
+        var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 94 };
+        var texto = Texto(formato, "MnValorIndicador");
+        linha.Children.Add(texto);
+        linha.Children.Add(MatrizDePontos(valor, total, false));
+        AutomationProperties.SetName(texto, $"{titulo}. {formato}. {legenda}");
+        corpo.Children.Add(linha);
         corpo.Children.Add(Texto(legenda, "MnLegendaQuebra"));
         cartao.Child = corpo;
         return cartao;

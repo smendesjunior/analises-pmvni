@@ -93,9 +93,9 @@
       <StackPanel Grid.Row="1" Spacing="6">
         <!-- Quadro "trabalhando" no padrão da pílula da análise (2026-11-17): cantos circulares, barra e texto centralizados. -->
         <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="{StaticResource PmvniRaioPainel}" Padding="24,10"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                Background="{ThemeResource PmvniVidroCartao}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" HorizontalAlignment="Center">
-            <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
+            <ProgressRing IsActive="True" Width="32" Height="32" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
             <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoProgresso" x:FieldModifier="internal" Text="Pesquisando…" TextAlignment="Center" VerticalAlignment="Center"
                        Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
           </Grid>

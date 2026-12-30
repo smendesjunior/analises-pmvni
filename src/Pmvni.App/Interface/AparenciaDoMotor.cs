@@ -19,6 +19,22 @@ internal static class AparenciaDoMotor
     static readonly UISettings sistema = new();
     static FrameworkElement? origem;
     static bool agendado;
+    static readonly AccessibilitySettings acessibilidade = new();
+
+    // A janela pode estar em tema diferente do processo. Nos elementos criados
+    // em C# usar a paleta da própria janela, assim como faz ThemeResource.
+    internal static Brush Pincel(FrameworkElement elemento, string chave)
+    {
+        var nome = acessibilidade.HighContrast ? "HighContrast" :
+            elemento.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        foreach (var d in Application.Current.Resources.MergedDictionaries)
+            if (d.ThemeDictionaries.TryGetValue(nome, out var td) && td is ResourceDictionary paleta &&
+                paleta.TryGetValue(chave, out var valor) && valor is Brush tinta) return tinta;
+        return (Brush)Application.Current.Resources[chave];
+    }
+
+    // A cada troca do controle de transparência, partir da paleta original.
+    static readonly Dictionary<(string Tema, string Recurso), byte[]> intensidades = [];
 
     // A escala atua somente na tinta. Mesmo no máximo o vidro conserva a difusão.
     internal static double Tinta(double minima) =>
@@ -73,7 +89,21 @@ internal static class AparenciaDoMotor
                 Superficie("PmvniCartaoSobreVidro", escuro ? .38 : .31);
                 Superficie("PmvniSuperficieSuave", escuro ? .44 : .25);
                 Superficie("PmvniFundoPesquisa", escuro ? .75 : .61);
-                Superficie("PmvniBaseDaFaixa", escuro ? .34 : .10);
+                Superficie("PmvniBaseDaFaixa", escuro ? .34 : .31);
+                Superficie("PmvniPlanoDeTrabalho", escuro ? .38 : .50);
+                foreach (var recurso in new[] { "PmvniVidroPainel", "PmvniVidroCartao" })
+                {
+                    if (tema[recurso] is not LinearGradientBrush faixa) continue;
+                    var pontos = faixa.GradientStops;
+                    if (!intensidades.TryGetValue((nome, recurso), out var baseAlfa))
+                        intensidades[(nome, recurso)] = baseAlfa = pontos.Select(p => p.Color.A).ToArray();
+                    for (int i = 0; i < pontos.Count; i++)
+                    {
+                        var cor = pontos[i].Color;
+                        cor.A = (byte)Math.Round(255 * Tinta(baseAlfa[i] / 255d));
+                        if (cor != pontos[i].Color) pontos[i].Color = cor;
+                    }
+                }
             }
         }
         Mudou?.Invoke();
