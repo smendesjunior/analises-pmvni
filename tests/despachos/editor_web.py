@@ -537,16 +537,33 @@ class DespachoWeb(unittest.TestCase):
     def test_menu_ia_desfoca_a_margem_da_folha_na_webview_transparente(self):
         # Usar os mesmos fragmentos do hospedeiro. Capturar com fundo branco faria
         # este teste passar mesmo se o alfa vazasse no limite do papel.
-        motor = (Path(__file__).parents[2] / "src/Pmvni.App/Interface/MotorInterface.cs").read_text("utf-8")
-        material = (Path(__file__).parents[2] / "src/Pmvni.App/Interface/DesfoqueDoFundo.cs").read_text("utf-8")
-        valores = dict(re.findall(r'const (?:int|string) (\w+) = "?([a-f0-9]+)"?;', material))
+        app = Path(__file__).parents[2] / "src/Pmvni.App"
+        motor = (app / "Interface/MotorInterface.cs").read_text("utf-8")
+        material = (app / "Interface/DesfoqueDoFundo.cs").read_text("utf-8")
+        ajustes = (app / "Logica/Ajustes.cs").read_text("utf-8")
+        # O CSS agora é uma propriedade do perfil. Exercitar o vidro de fábrica
+        # com o mesmo arredondamento dos canais de cor do hospedeiro.
+        def inteiro(fonte, nome):
+            return int(re.search(rf'\b{nome}\s*=\s*(\d+)\b', fonte)[1])
+        vidro = inteiro(ajustes, "VidroPadrao")
+        raio = inteiro(ajustes, "DesfoquePadrao")
+        self.assertEqual((100, 20), (vidro, raio))
+        def alfa(m):
+            tinta = 1 - (1 - float(m[1])) * vidro / 100
+            return f'{round(255 * tinta):02x}'
         def trecho(nome):
-            bloco = motor.split(f'string {nome} = ', 1)[1].split('"""', 2)[1]
-            return re.sub(r'{{DesfoqueDoFundo\.(\w+)}}', lambda m: valores[m[1]], bloco)
+            bloco = re.search(rf'string {nome}\s*(?:=>|=)\s*\$*"""(.*?)"""', motor, re.S)[1]
+            bloco = bloco.replace("{{DesfoqueDoFundo.RaioMenu}}", str(raio))
+            bloco = bloco.replace("{{DesfoqueDoFundo.SaturacaoMenu}}", str(inteiro(material, "SaturacaoMenu")))
+            bloco = re.sub(r'{{Alfa\(([.\d]+)\)}}', alfa, bloco)
+            self.assertNotIn("{{", bloco)
+            return bloco
         self.page.emulate_media(color_scheme="dark", reduced_motion="reduce", forced_colors="none")
         self.js("svg => document.body.insertAdjacentHTML('afterbegin',svg)", trecho("BaseDaAmostra"))
         self.page.add_style_tag(content=trecho("VidroWeb"))
         self.page.locator("#revisarComIa").click()
+        filtro = self.page.locator("#popRevisaoIa").evaluate("e => getComputedStyle(e).backdropFilter")
+        self.assertIn(f"blur({raio}px)", filtro)
         x = round(self.js("document.querySelector('.folha').getBoundingClientRect().right"))
         y = round(self.js("document.querySelector('#popRevisaoIa button').getBoundingClientRect().bottom"))
         menu = self.page.locator("#popRevisaoIa").bounding_box()
