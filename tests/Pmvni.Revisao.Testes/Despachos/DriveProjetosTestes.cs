@@ -13,8 +13,10 @@ public class DriveProjetosTestes
     const string Id = "projetoTeste123";
     static string Hash(byte[] pdf) => Convert.ToHexStringLower(SHA256.HashData(pdf));
 
-    [Fact]
-    public async Task EmissaoDoEditorMantemQrEEnviaSomenteOsBytesAssinadosAoDrive()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EmissaoDoEditorMantemQrEEnviaSomenteOsBytesAssinadosAoDrive(bool comEtag)
     {
         using var pasta = Ambiente.PastaDeTeste("drive-qr");
         using var certificado = CertificadoDigital.AbrirArquivo(
@@ -36,7 +38,7 @@ public class DriveProjetosTestes
         var item = lote.PrepararEmissao(pasta, new Dictionary<PranchaAprovacao, byte[]> { [a] = [] }).Itens.Single();
         var primeira = item.Assinar(certificado, agora, true, null);
         var segunda = CoassinaturaFicticia.Acrescentar(primeira);
-        using var servidor = new Transporte(primeira, segunda, chave);
+        using var servidor = new Transporte(primeira, segunda, chave, comEtag);
         using var http = new HttpClient(servidor);
         var drive = new DriveProjetos(http, "acesso-teste", Pasta);
         servidor.Compartilhada = true;
@@ -48,6 +50,13 @@ public class DriveProjetosTestes
         Assert.Empty(servidor.Registros);
         servidor.HashIncorreto = false;
         await drive.PublicarAsync(primeira, chave);
+        if (!comEtag)
+        {
+            servidor.VersaoInstavel = true;
+            await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(segunda, chave));
+            Assert.Equal(1, servidor.Envios);
+            servidor.VersaoInstavel = false;
+        }
         await drive.PublicarAsync(segunda, chave);
         await drive.PublicarAsync(segunda, chave);
         await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave));
@@ -55,16 +64,16 @@ public class DriveProjetosTestes
         Assert.Equal([Hash(primeira), Hash(segunda), Hash(segunda)], servidor.Registros);
     }
 
-    sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave) : HttpMessageHandler
+    sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave, bool comEtag) : HttpMessageHandler
     {
-        public bool Compartilhada, HashIncorreto;
+        public bool Compartilhada, HashIncorreto, VersaoInstavel;
         public int Envios;
         public List<string> Registros { get; } = [];
 
-        static HttpResponseMessage Dados(object valor) => new(HttpStatusCode.OK)
+        HttpResponseMessage Dados(object valor) => new(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(valor),
-            Headers = { ETag = new("\"versao\"") }
+            Headers = { ETag = comEtag ? new("\"versao\"") : null }
         };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage pedido, CancellationToken ct)
@@ -104,13 +113,14 @@ public class DriveProjetosTestes
                 Assert.EndsWith("/"+Id, uri.AbsolutePath);
                 if (pedido.Method == HttpMethod.Patch)
                 {
-                    Assert.Equal("\"versao\"", pedido.Headers.IfMatch.Single().Tag);
+                    if (comEtag) Assert.Equal("\"versao\"", pedido.Headers.IfMatch.Single().Tag);
+                    else Assert.Empty(pedido.Headers.IfMatch);
                     Assert.Equal(segunda, await pedido.Content!.ReadAsByteArrayAsync(ct));
                     Envios++;
                 }
                 else if (Envios == 0) return new(HttpStatusCode.NotFound);
             }
-            return Dados(new { id = Id, parents = new[] { Pasta }, ownedByMe = true, shared = false, trashed = false,
+            return Dados(new { id = Id, version = VersaoInstavel ? Guid.NewGuid().ToString() : "123", parents = new[] { Pasta }, ownedByMe = true, shared = false, trashed = false,
                 mimeType = "application/pdf", appProperties = new { primeiraVia = Hash(primeira) },
                 sha256Checksum = HashIncorreto ? "incorreto" : Hash(Envios == 1 ? primeira : segunda) });
         }

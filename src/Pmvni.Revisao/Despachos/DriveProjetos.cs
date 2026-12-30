@@ -12,7 +12,7 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
     public const string Conta = "arquiteturavni@gmail.com";
     const string Api = "https://www.googleapis.com/drive/v3/";
     const string Upload = "https://www.googleapis.com/upload/drive/v3/files";
-    const string Campos = "id,mimeType,ownedByMe,shared,trashed,parents,sha256Checksum,appProperties";
+    const string Campos = "id,version,mimeType,ownedByMe,shared,trashed,parents,sha256Checksum,appProperties";
     static readonly Regex Id = new(@"\A[A-Za-z0-9_-]{10,100}\z");
 
     async Task<(JsonElement Dados, string? Etag)> Google(HttpMethod metodo, string destino, HttpContent? corpo = null,
@@ -138,13 +138,29 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
                 throw new InvalidDataException("A primeira assinatura não corresponde à via reservada.");
             if (atual.GetProperty("sha256Checksum").GetString() != via.Hash)
             {
-                if (via.Assinaturas != 2 || string.IsNullOrWhiteSpace(etag))
+                if (via.Assinaturas != 2)
                     throw new InvalidDataException("A via atual não pode ser substituída por esta revisão.");
                 ConferirHash(atual, via.PrimeiroHash);
+                // A API v3 nem sempre fornece ETag. Nesse caso releia a versão imediatamente
+                // antes do envio. Essa verificação não é um bloqueio entre estações.
+                if (etag is null || etag.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (recente, _) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos);
+                    ConferirArquivo(recente, via.Id);
+                    ConferirHash(recente, via.PrimeiroHash);
+                    var versao = atual.GetProperty("version").GetString();
+                    if (string.IsNullOrWhiteSpace(versao) || recente.GetProperty("version").GetString() != versao ||
+                        recente.GetProperty("appProperties").GetProperty("primeiraVia").GetString() != via.PrimeiroHash)
+                        throw new InvalidDataException("O arquivo mudou no Drive. Confira a versão antes de repetir.");
+                    etag = null;
+                }
                 var (novo, _) = await Google(HttpMethod.Patch, Upload+"/"+via.Id+"?uploadType=media&fields="+Campos,
                     Conteudo(pdf, "application/pdf"), etag);
                 ConferirArquivo(novo, via.Id);
                 ConferirHash(novo, via.Hash);
+                var (gravado, _) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos);
+                ConferirArquivo(gravado, via.Id);
+                ConferirHash(gravado, via.Hash);
             }
         }
         // Este pedido não recebe o token Google, o PDF, o fileId, nem o nome do processo.
