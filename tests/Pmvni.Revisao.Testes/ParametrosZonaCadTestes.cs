@@ -105,6 +105,29 @@ public class ParametrosZonaCadTestes : IDisposable
     }
 
     [Fact]
+    public async Task preserva_as_zonas_quando_outro_leitor_bloqueia_a_troca_por_um_instante()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        ParametrosZonaCad.Guardar(Confirmacao("Z-1", 1));
+        Task gravar;
+        using (var leitor = new FileStream(Arquivo, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var iniciou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            gravar = Task.Run(() =>
+            {
+                iniciou.SetResult();
+                ParametrosZonaCad.Guardar(Confirmacao("Z-2", 2));
+            });
+            await iniciou.Task;
+            await Task.Delay(55);
+        }
+        await gravar;
+        Assert.NotNull(ParametrosZonaCad.Confirmados("Z-1"));
+        Assert.NotNull(ParametrosZonaCad.Confirmados("Z-2"));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Arquivo)!, Path.GetFileName(Arquivo) + ".*.tmp"));
+    }
+
+    [Fact]
     public void manter_zonas_e_temporarios_de_terceiros_ao_confirmar()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Arquivo)!);

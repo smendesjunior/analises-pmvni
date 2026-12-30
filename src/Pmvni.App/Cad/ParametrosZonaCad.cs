@@ -203,7 +203,21 @@ internal static class ParametrosZonaCad
                     JsonSerializer.Serialize(saida, todos, Json);
                     saida.Flush(flushToDisk: true);
                 }
-                File.Move(temporario, arquivo, overwrite: true);
+                // Um leitor sem FileShare.Delete pode reter a versão anterior por alguns milissegundos.
+                // Mantenha a trava e o mesmo arquivo pronto. Repita só a troca atômica, por até 225 ms.
+                for (var tentativa = 0; ; tentativa++)
+                {
+                    try
+                    {
+                        File.Move(temporario, arquivo, overwrite: true);
+                        break;
+                    }
+                    catch (Exception e) when (tentativa < 4 && e is IOException or UnauthorizedAccessException &&
+                        (e.HResult & 0xffff) is 5 or 32 or 33)
+                    {
+                        Thread.Sleep(15 << tentativa);
+                    }
+                }
             }
             finally
             {
