@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
 
@@ -12,7 +11,6 @@ namespace Pmvni.App;
 public sealed partial class HaloAnalise : Grid
 {
     readonly Visual onda;
-    readonly UISettings preferencias = new();
     bool ativo;
     bool pulsando;
 
@@ -29,17 +27,13 @@ public sealed partial class HaloAnalise : Grid
         onda.Opacity = 0;
         Loaded += (_, _) =>
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-            {
-                preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
-                preferencias.AnimationsEnabledChanged += PreferenciaMudou;
-            }
+            AparenciaDoMotor.MovimentoMudou -= Atualizar;
+            AparenciaDoMotor.MovimentoMudou += Atualizar;
             Atualizar();
         };
         Unloaded += (_, _) =>
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-                preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
+            AparenciaDoMotor.MovimentoMudou -= Atualizar;
             Parar();
         };
         SizeChanged += (_, _) => Atualizar();
@@ -49,8 +43,6 @@ public sealed partial class HaloAnalise : Grid
     {
         set { ativo = value; Atualizar(); }
     }
-
-    void PreferenciaMudou(UISettings sender, object args) => DispatcherQueue.TryEnqueue(Atualizar);
 
     void Parar()
     {

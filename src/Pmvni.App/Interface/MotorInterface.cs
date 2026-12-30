@@ -197,6 +197,16 @@ internal static class MotorInterface
     {
         var css = FormattableString.Invariant(
             $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-curva-mola:cubic-bezier({Ritmo.SaltoX1},{Ritmo.SaltoY1},{Ritmo.SaltoX2},{Ritmo.SaltoY2});--pmvni-curva-pressao:cubic-bezier({Ritmo.PressaoX1},{Ritmo.PressaoY1},{Ritmo.PressaoX2},{Ritmo.PressaoY2});--pmvni-curva-saida:cubic-bezier({Ritmo.SaidaX1},{Ritmo.SaidaY1},{Ritmo.SaidaX2},{Ritmo.SaidaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
+        css += FormattableString.Invariant($$"""
+            :root {
+              --pmvni-fundo:{{Ritmo.Fundo}}ms;
+              --pmvni-salto:{{Ritmo.SaltoBotao}}ms;
+              --pmvni-revelar:{{Ritmo.Revelar}}ms;
+              --pmvni-menu:{{Ritmo.Menu}}ms;
+              --pmvni-entrada-menu:translateY({{Ritmo.DeslocamentoMenu}}px) scale({{Ritmo.EscalaMenu}});
+              --pmvni-entrada-dialogo:translateY({{Ritmo.DeslocamentoFlutuante}}px) scale({{Ritmo.EscalaFlutuanteAbrir}})
+            }
+            """);
         css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
         css += ControlesHtml(arquivo);
         var inicio = html.IndexOf("</style>", StringComparison.OrdinalIgnoreCase);
@@ -212,36 +222,39 @@ internal static class MotorInterface
         var css = Movimento.TransparenciaPermitida ? VidroWeb :
             ":root,.popup,[role=tooltip]{--pmvni-vidro:Canvas;--pmvni-desfoque:none}";
         if (Movimento.Permitido)
-            css += FormattableString.Invariant($$"""
+            css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  /* Escala e opacidade rodam no compositor da GPU sem refazer layout. */
+                  /* O alvo de clique permanece imóvel inclusive durante o recuo do glifo. */
                   button:enabled:not(:where(#mesa *,[contenteditable=true] *)) {
+                    transition:background-color var(--pmvni-fundo) var(--pmvni-curva),border-color var(--pmvni-fundo) var(--pmvni-curva),color var(--pmvni-fundo) var(--pmvni-curva)
+                  }
+                  button:enabled:not(:where(#mesa *,[contenteditable=true] *)) > :is(svg,.icone,.icon) {
                     transform-origin:center;
-                    transition:scale {{Ritmo.SaltoBotao}}ms var(--pmvni-curva-mola),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),color {{Ritmo.Fundo}}ms var(--pmvni-curva)
+                    scale:1;
+                    transition:scale var(--pmvni-salto,var(--pmvni-soltar)) var(--pmvni-curva-mola,var(--pmvni-curva))
                   }
                   @media (hover:hover) {
-                    button:enabled:hover:not(:active):not(:where(#mesa *,[contenteditable=true] *)) {
-                      scale:{{1 + Ritmo.AmpliacaoMaxima}};
-                      transition:scale {{Ritmo.SaltoBotao}}ms var(--pmvni-curva-mola),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),color {{Ritmo.Fundo}}ms var(--pmvni-curva)
+                    button:enabled:hover:not(:active):not(:where(#mesa *,[contenteditable=true] *)) > :is(svg,.icone,.icon) {
+                      scale:1.04
                     }
                   }
-                  button:enabled:active:not(:where(#mesa *,[contenteditable=true] *)) {
-                    scale:{{1 - Ritmo.RecuoMaximo}};
-                    transition:scale var(--pmvni-pressionar) var(--pmvni-curva-pressao)
+                  button:enabled:active:not(:where(#mesa *,[contenteditable=true] *)) > :is(svg,.icone,.icon) {
+                    scale:.94;
+                    transition:scale var(--pmvni-pressionar) var(--pmvni-curva-pressao,var(--pmvni-curva))
                   }
                   :is(input,select,textarea):not(:where(#mesa *,[contenteditable=true] *)) {
-                    transition:border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),box-shadow {{Ritmo.Sobre}}ms var(--pmvni-curva)
+                    transition:border-color var(--pmvni-fundo) var(--pmvni-curva),background-color var(--pmvni-fundo) var(--pmvni-curva),box-shadow var(--pmvni-sobre) var(--pmvni-curva)
                   }
                   .popup,[role=tooltip],dialog[open] {
                     transform-origin:top center;
-                    transition:opacity {{Ritmo.Revelar}}ms var(--pmvni-curva),transform {{Ritmo.Menu}}ms var(--pmvni-curva);
+                    transition:opacity var(--pmvni-revelar) var(--pmvni-curva),transform var(--pmvni-menu) var(--pmvni-curva);
                   }
                   @starting-style {
-                    .popup,[role=tooltip] { opacity:0; transform:translateY({{Ritmo.DeslocamentoMenu}}px) scale({{Ritmo.EscalaMenu}}) }
-                    dialog[open] { opacity:0; transform:translateY({{Ritmo.DeslocamentoFlutuante}}px) scale({{Ritmo.EscalaFlutuanteAbrir}}) }
+                    .popup,[role=tooltip] { opacity:0; transform:var(--pmvni-entrada-menu) }
+                    dialog[open] { opacity:0; transform:var(--pmvni-entrada-dialogo) }
                   }
                 }
-                """);
+                """;
         else
             css += """
                 @media screen {
@@ -259,10 +272,10 @@ internal static class MotorInterface
     {
         async void Atualizar()
         {
-            if (!web.IsLoaded || web.CoreWebView2 is not { } core || !core.Settings.IsScriptEnabled) return;
-            string css = System.Text.Json.JsonSerializer.Serialize(PerfilWeb());
             try
             {
+                if (!web.IsLoaded || web.CoreWebView2 is not { } core || !core.Settings.IsScriptEnabled) return;
+                string css = System.Text.Json.JsonSerializer.Serialize(PerfilWeb());
                 await core.ExecuteScriptAsync("(()=>{const e=document.querySelector('style#pmvni-perfil');if(e)e.textContent=" + css + "})()");
             }
             catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)

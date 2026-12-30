@@ -14,6 +14,8 @@ internal static class AparenciaDoMotor
     internal static int Vidro { get; private set; } = Ajustes.VidroPadrao;
     internal static int Raio { get; private set; } = Ajustes.DesfoquePadrao;
     internal static event Action? Mudou;
+    internal static event Action? MovimentoMudou;
+    static bool? ultimaPermissao;
     static readonly UISettings sistema = new();
     static FrameworkElement? origem;
     static bool agendado;
@@ -75,6 +77,9 @@ internal static class AparenciaDoMotor
             }
         }
         Mudou?.Invoke();
+        if (ultimaPermissao == Movimento.Permitido) return;
+        ultimaPermissao = Movimento.Permitido;
+        MovimentoMudou?.Invoke();
     }
 
     internal static void Acompanhar(Window janela, FrameworkElement raiz, bool principal = false)

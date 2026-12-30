@@ -58,24 +58,19 @@ public sealed partial class Trilho : UserControl
         Raiz.PointerExited += (_, _) => FecharPrevia();
         Raiz.PointerCanceled += (_, _) => FecharPrevia();
         Raiz.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => espera.Stop()), true);
-        var preferencias = new Windows.UI.ViewManagement.UISettings();
-        var fila = DispatcherQueue;
-        void AoMudarMovimento(Windows.UI.ViewManagement.UISettings sender, object args) =>
-            fila.TryEnqueue(() =>
-            {
-                if (IsLoaded && transicao.EmCurso && !Movimento.Permitido)
-                    ConcluirTransicao(Expandido || EmPrevia);
-            });
+        void AoMudarMovimento()
+        {
+            if (IsLoaded && transicao.EmCurso && !Movimento.Permitido)
+                ConcluirTransicao(Expandido || EmPrevia);
+        }
         Loaded += (_, _) =>
         {
-            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) return;
-            preferencias.AnimationsEnabledChanged -= AoMudarMovimento;
-            preferencias.AnimationsEnabledChanged += AoMudarMovimento;
+            AparenciaDoMotor.MovimentoMudou -= AoMudarMovimento;
+            AparenciaDoMotor.MovimentoMudou += AoMudarMovimento;
         };
         Unloaded += (_, _) =>
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-                preferencias.AnimationsEnabledChanged -= AoMudarMovimento;
+            AparenciaDoMotor.MovimentoMudou -= AoMudarMovimento;
             espera.Stop();
             EmPrevia = false;
             ConcluirTransicao(Expandido);

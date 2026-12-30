@@ -5,14 +5,12 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
 
 public sealed partial class RadarAoVivo : Grid
 {
     readonly Ellipse onda;
-    readonly UISettings preferencias = new();
     bool ativo;
     bool animando;
 
@@ -28,18 +26,13 @@ public sealed partial class RadarAoVivo : Grid
         Children.Add(new Ellipse { Width = 7, Height = 7, Fill = verde });
         Loaded += (_, _) =>
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-            {
-                // O Loaded pode vir duas vezes sem Unloaded no meio (troca de pai): sem o -= a inscrição dobraria e uma ficaria para sempre.
-                preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
-                preferencias.AnimationsEnabledChanged += PreferenciaMudou;
-            }
+            AparenciaDoMotor.MovimentoMudou -= Atualizar;
+            AparenciaDoMotor.MovimentoMudou += Atualizar;
             Atualizar();
         };
         Unloaded += (_, _) =>
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-                preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
+            AparenciaDoMotor.MovimentoMudou -= Atualizar;
             Parar();
         };
     }
@@ -48,8 +41,6 @@ public sealed partial class RadarAoVivo : Grid
     {
         set { if (ativo != value) { ativo = value; Atualizar(); } }
     }
-
-    void PreferenciaMudou(UISettings sender, object args) => DispatcherQueue.TryEnqueue(Atualizar);
 
     void Atualizar()
     {

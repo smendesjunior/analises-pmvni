@@ -89,7 +89,7 @@ internal sealed partial class AnelDeProgresso : Grid
     {
         raiz = XamlRoot;
         raiz.Changed += MudouRaiz;
-        AparenciaDoMotor.Mudou += Atualizar;
+        AparenciaDoMotor.MovimentoMudou += Atualizar;
         tela = new CanvasControl();
         tela.Draw += Desenhar;
         Children.Add(tela);
@@ -101,7 +101,7 @@ internal sealed partial class AnelDeProgresso : Grid
         Parar();
         if (raiz != null) raiz.Changed -= MudouRaiz;
         raiz = null;
-        AparenciaDoMotor.Mudou -= Atualizar;
+        AparenciaDoMotor.MovimentoMudou -= Atualizar;
         if (tela == null) return;
         tela.Draw -= Desenhar;
         tela.RemoveFromVisualTree();

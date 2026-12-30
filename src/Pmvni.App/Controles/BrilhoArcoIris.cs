@@ -223,7 +223,7 @@ sealed class BrilhoArcoIris
     {
         if (!preso) return;
         preso = false;
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) Ui.AnimationsEnabledChanged -= AoMudarAnimacoes;
+        AparenciaDoMotor.MovimentoMudou -= AoMudarAnimacoes;
         if (raizObservada is not null) raizObservada.Changed -= AoMudarRaiz;
         raizObservada = null;
         Desvigiar();
@@ -244,8 +244,7 @@ sealed class BrilhoArcoIris
         if (rodando && mascaraFeita.Escala != (float)sender.RasterizationScale) Atualizar(true);
     }
 
-    void AoMudarAnimacoes(Windows.UI.ViewManagement.UISettings sender, object args) =>
-        elemento.DispatcherQueue.TryEnqueue(() => Atualizar(true));
+    void AoMudarAnimacoes() => Atualizar(true);
 
     static CompositionGraphicsDevice? grafico;
 
@@ -355,7 +354,7 @@ sealed class BrilhoArcoIris
             hospede.Children.Add(hospedeHalo);
             ElementCompositionPreview.SetElementChildVisual(hospedeHalo, raizHalo);
         }
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) Ui.AnimationsEnabledChanged += AoMudarAnimacoes;
+        AparenciaDoMotor.MovimentoMudou += AoMudarAnimacoes;
         raizObservada = elemento.XamlRoot;
         if (raizObservada is not null) raizObservada.Changed += AoMudarRaiz;
         Vigiar();
@@ -431,8 +430,6 @@ sealed class BrilhoArcoIris
     float RaioDoContorno(Vector2 tamanho) =>
         Math.Max(0, Math.Min(canto, Math.Min(tamanho.X, tamanho.Y) / 2) - 0.5f);
 
-    static readonly Windows.UI.ViewManagement.UISettings Ui = new();
-    static bool AnimacoesLigadas { get { try { return Ui.AnimationsEnabled; } catch (Exception) { return true; } } }
 
     void Atualizar(bool refazer)
     {
@@ -469,7 +466,7 @@ sealed class BrilhoArcoIris
         raizHalo.IsVisible = hospedeHalo is not null;
         raiz.IsVisible = true;
         rodando = true;
-        if (AnimacoesLigadas) RelogioQuadros.Adicionar(quadro ??= AoQuadro);
+        if (Movimento.Permitido) RelogioQuadros.Adicionar(quadro ??= AoQuadro);
         else
         {
             if (quadro is not null) RelogioQuadros.Remover(quadro);

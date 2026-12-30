@@ -2,6 +2,8 @@
 
 Use este texto ao implementar um ajuste visual. Substitua os três campos iniciais conforme o pedido.
 
+Consulte também a [diretriz provisória de interface](diretriz-provisoria-ui.md) para escolher referências, localizar exemplos no código e definir como verificar o resultado.
+
 > Ajuste solicitado — [o que deve mudar]
 
 > Família e variante — [por exemplo, todos os ToggleSwitch ou apenas botões primários]

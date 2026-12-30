@@ -51,7 +51,7 @@ public sealed partial class ArcoDoMotor : Grid
             escutas.Add((dp, dono.RegisterPropertyChangedCallback(dp, (_, _) => Atualizar())));
         raiz = XamlRoot;
         raiz.Changed += MudouRaiz;
-        AparenciaDoMotor.Mudou += Atualizar;
+        AparenciaDoMotor.MovimentoMudou += Atualizar;
         Atualizar();
     }
 
@@ -60,7 +60,7 @@ public sealed partial class ArcoDoMotor : Grid
     void Desligar(object sender, RoutedEventArgs e)
     {
         if (dono == null) return;
-        AparenciaDoMotor.Mudou -= Atualizar;
+        AparenciaDoMotor.MovimentoMudou -= Atualizar;
         if (raiz != null) raiz.Changed -= MudouRaiz;
         raiz = null;
         foreach (var (dp, token) in escutas) dono.UnregisterPropertyChangedCallback(dp, token);
