@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.1
+
+- A pesquisa geral usa um menu nativo sobre a página. Ao passar o mouse, a linha ganha destaque cinza. Um clique abre o destino.
+- O botão Aparência acompanha a borda da página. Os controles de zoom têm mais espaço e rótulos centralizados.
+
 ## 10.2.0
 
 - A pesquisa geral abre resultados com o mouse e com o teclado. Os ajustes de transparência e desfoque também controlam as dicas.

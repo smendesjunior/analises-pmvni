@@ -21,6 +21,12 @@
     <Setter Property="Width" Value="{StaticResource PmvniLarguraComandoFaixa}"/>
   </Style>
 
+  <!-- O ícone e o rótulo usam toda a altura da linha de zoom. -->
+  <Style x:Key="PmvniVarAjusteZoom" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoComandoFaixa}"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+
   <!-- PainelAgenda -->
   <Style x:Key="PmvniVarItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

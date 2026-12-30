@@ -96,14 +96,15 @@ public sealed partial class MainWindow
                 Math.Abs(menu.X - Math.Min(campo.X, Raiz.ActualWidth - molduraGeral.ActualWidth)) > 1 ||
                 menu.Y < campo.Y + MolduraPesquisa.ActualHeight - 1)
                 throw new InvalidOperationException("Resultados ausentes ou desalinhados na busca do cabeçalho.");
-            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Pesquisa.png"));
+            await CapturaXaml.CapturarXamlAsync(molduraGeral, Path.Combine(pasta, $"{largura}-Pesquisa.png"));
             // O menu inicial deve aceitar as setas e a ação nativa da linha, mesmo sem termo.
             CaixaPesquisa.Text = "";
             Sugerir();
             Raiz.UpdateLayout();
             MoverSelecaoGeral(+1);
-            if (selecionadoGeral != 1 || linhasGeral[0].Item.Modulo != Modulo.Relatorios ||
-                listaGeral.Children[0] is not Button botao || botao.AllowFocusOnInteraction)
+            var indiceRelatorios = linhasGeral.FindIndex(l => l.Item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo.Relatorios });
+            if (selecionadoGeral != 1 || indiceRelatorios < 0 ||
+                listaGeral.Children.OfType<Button>().ElementAtOrDefault(indiceRelatorios) is not { } botao || botao.AllowFocusOnInteraction)
                 throw new InvalidOperationException("Os atalhos da pesquisa perderam a navegação por teclado ou o botão de abertura.");
             new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
             await Task.Delay(150);
@@ -237,8 +238,10 @@ public sealed partial class MainWindow
                 {
                     var recuo = MolduraBarras.CornerRadius.TopLeft - Faixa.CartaoFaixa.CornerRadius.TopLeft;
                     var direitaFaixa = MolduraBarras.ActualWidth - posicao.X - Faixa.CartaoFaixa.ActualWidth;
-                    if (Math.Abs(posicao.X - recuo) > 1 || Math.Abs(posicao.Y - recuo) > 1 || Math.Abs(direitaFaixa - recuo) > 1)
-                        throw new InvalidOperationException($"A faixa do módulo {m} perdeu o alinhamento com a moldura.");
+                    // TransformToVisual usa float. A 150%, 1 DIP pode voltar como 1,000078.
+                    static bool ForaDoRecuo(double valor, double esperado) => Math.Round(Math.Abs(valor - esperado), 3) > 1;
+                    if (ForaDoRecuo(posicao.X, recuo) || ForaDoRecuo(posicao.Y, recuo) || ForaDoRecuo(direitaFaixa, recuo))
+                        throw new InvalidOperationException($"A faixa do módulo {m} perdeu o alinhamento com a moldura. Esperado {recuo}, recuos {posicao.X}, {posicao.Y}, {direitaFaixa}.");
                 }
                 if (m == Modulo.Ajustes)
                 {

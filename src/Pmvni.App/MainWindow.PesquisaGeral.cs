@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     DispatcherQueueTimer esperaGeral = null!;
     CancellationTokenSource? pesquisaGeralCts;
     Border molduraGeral = null!;
+    Popup resultadosGeral = null!;
     StackPanel listaGeral = null!;
     ScrollViewer rolagemGeral = null!;
     TextBlock rodapeGeral = null!;
@@ -49,7 +50,7 @@ public sealed partial class MainWindow
     Task leituraDasLeisGeral = Task.CompletedTask;
 
     // ---------- acessores ----------
-    internal bool ListaGeralAberta => molduraGeral?.Visibility == Visibility.Visible;
+    internal bool ListaGeralAberta => resultadosGeral?.IsOpen == true;
 
     void IniciarPesquisaGeral()
     {
@@ -96,13 +97,12 @@ public sealed partial class MainWindow
         rolagemGeral = (ScrollViewer)molduraGeral.FindName("Rolagem");
         listaGeral = (StackPanel)molduraGeral.FindName("Lista");
         rodapeGeral = (TextBlock)molduraGeral.FindName("Rodape");
-        molduraGeral.Visibility = Visibility.Collapsed;
         molduraGeral.HorizontalAlignment = HorizontalAlignment.Left;
         molduraGeral.VerticalAlignment = VerticalAlignment.Top;
-        Grid.SetColumnSpan(molduraGeral, Raiz.ColumnDefinitions.Count);
-        Grid.SetRowSpan(molduraGeral, Raiz.RowDefinitions.Count);
-        Canvas.SetZIndex(molduraGeral, 100);
-        Raiz.Children.Add(molduraGeral);
+        // O Popup recebe o ponteiro acima da página. O campo continua editável e
+        // o clique externo é tratado na raiz, sem consumir o próximo comando.
+        resultadosGeral = new Popup { Child = molduraGeral, IsLightDismissEnabled = false };
+        Closed += (_, _) => resultadosGeral.IsOpen = false;
     }
 
     // ---------- digitação e teclado ----------
@@ -208,7 +208,7 @@ public sealed partial class MainWindow
         esperaGeral.Stop();
         pesquisaGeralCts?.Cancel();
         if (!ListaGeralAberta) return;
-        molduraGeral.Visibility = Visibility.Collapsed;
+        resultadosGeral.IsOpen = false;
         selecionadoGeral = -1;
     }
 
@@ -378,7 +378,7 @@ public sealed partial class MainWindow
         linhasGeral.Clear();
         foreach (var g in grupos)
         {
-            if (termo.Length > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome));
+            if (g.Itens.Count > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome));
             foreach (var item in g.Itens)
             {
                 var botao = LinhaGeral(item, linhasGeral.Count);
@@ -409,7 +409,8 @@ public sealed partial class MainWindow
         PosicionarListaGeral();
         if (!ListaGeralAberta)
         {
-            molduraGeral.Visibility = Visibility.Visible;
+            resultadosGeral.XamlRoot = Raiz.XamlRoot;
+            resultadosGeral.IsOpen = true;
             AnimarMenu();
         }
         FormatarLinhas();
@@ -468,18 +469,14 @@ public sealed partial class MainWindow
         }
         var categoria = (TextBlock)linha.FindName("Categoria");
         var onde = (TextBlock)linha.FindName("Onde");
-        categoria.Text = item.Categoria;
+        categoria.Text = termoGeralMostrado.Length == 0 ? item.Atalhos.FirstOrDefault() ?? "›" : item.Categoria;
         onde.Text = item.Onde;
         AutomationProperties.SetName(botao, item.NomeAcessivel);
         ToolTipService.SetToolTip(botao, item.NomeAcessivel);
         // O Button decide entre clique, toque e rolagem. O foco continua na caixa para as setas e Enter.
         var realce = (Border)linha.FindName("Realce");
-        const double RealceDoMouse = .6;
-        botao.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) AplicarRealceGeral(realce, RealceDoMouse); };
-        botao.PointerExited += (_, _) =>
-        {
-            if (realce.Opacity == RealceDoMouse) AplicarRealceGeral(realce, 0);
-        };
+        botao.PointerEntered += (_, _) => AplicarRealceGeral(realce, 1);
+        botao.PointerExited += (_, _) => AplicarRealceGeral(realce, indice == selecionadoGeral ? 1 : 0);
         botao.Click += async (_, _) =>
         {
             if (!ListaGeralAberta || CaixaPesquisa.Text.Trim() != termoGeralMostrado ||

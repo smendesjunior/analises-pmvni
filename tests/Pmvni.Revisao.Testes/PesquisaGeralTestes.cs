@@ -242,6 +242,27 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void acoes_rapidas_e_modulos_tem_destino_titulo_e_icone_no_catalogo()
+    {
+        var catalogo = PesquisaGeral.Funcoes();
+        foreach (var id in new[] { ComandosApp.ArquivoAbrir, ComandosApp.CorreioNovo,
+            ComandosApp.DespachosNovoGenerico, ComandosApp.ProcessosNovo, ComandosApp.PdfAbrir })
+        {
+            var acao = Assert.Single(catalogo, i => i.Tipo == TipoResultadoGeral.Funcao && i.Dado as string == id);
+            Assert.NotNull(acao.Modulo);
+            Assert.False(string.IsNullOrWhiteSpace(acao.Titulo), id);
+            Assert.False(string.IsNullOrWhiteSpace(acao.Glifo), id);
+        }
+        foreach (var modulo in Faixas.Disponiveis)
+        {
+            var item = Assert.Single(catalogo, i => i.Tipo == TipoResultadoGeral.Modulo && i.Modulo == modulo);
+            Assert.Equal(Modulos.Comando(modulo), item.Dado);
+            Assert.Equal(Modulos.Rotulo(modulo), item.Titulo);
+            Assert.Equal(Modulos.Glifo(modulo), item.Glifo);
+        }
+    }
+
+    [Fact]
     public void funcoes_trazem_os_comandos_das_faixas_e_os_modulos()
     {
         var funcoes = PesquisaGeral.Funcoes();

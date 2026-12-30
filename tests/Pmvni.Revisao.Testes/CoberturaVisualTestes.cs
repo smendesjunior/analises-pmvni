@@ -167,6 +167,41 @@ public class CoberturaVisualTestes
     }
 
     [Fact]
+    public void resultados_da_pesquisa_abrem_em_popup_sem_tirar_o_foco_da_caixa()
+    {
+        var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
+        Assert.DoesNotContain("Raiz.Children.Add(molduraGeral)", pesquisa);
+        Assert.Contains("new Popup", pesquisa);
+        Assert.Contains("Child = molduraGeral", pesquisa);
+        Assert.Contains("resultadosGeral.XamlRoot = Raiz.XamlRoot", pesquisa);
+        Assert.Contains("resultadosGeral.IsOpen = true", pesquisa);
+
+        var botao = Recurso(Ler("Estilos.xaml"), "PmvniAcaoResultadoPesquisa").Elements().Single();
+        Assert.Equal("Button", botao.Name.LocalName);
+        Assert.Equal("False", (string?)botao.Attribute("AllowFocusOnInteraction"));
+        Assert.Equal("False", (string?)botao.Attribute("IsTabStop"));
+    }
+
+    [Fact]
+    public void pesquisa_vazia_separa_acoes_e_modulos_com_titulos_acessiveis()
+    {
+        var sugestoes = File.ReadAllText(Path.Combine(App, "MainWindow.Identidade.cs"));
+        Assert.Contains("\"Ações rápidas\"", sugestoes);
+        Assert.Contains("\"Módulos\"", sugestoes);
+        var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
+        Assert.Contains("if (g.Itens.Count > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome))", pesquisa);
+        Assert.Contains("AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2)", pesquisa);
+    }
+
+    [Fact]
+    public void realce_da_pesquisa_preserva_a_selecao_do_teclado_ao_sair_com_o_ponteiro()
+    {
+        var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
+        Assert.Contains("botao.PointerEntered += (_, _) => AplicarRealceGeral(realce, 1)", pesquisa);
+        Assert.Contains("botao.PointerExited += (_, _) => AplicarRealceGeral(realce, indice == selecionadoGeral ? 1 : 0)", pesquisa);
+    }
+
+    [Fact]
     public void busca_e_trilho_conservam_o_destaque_no_motor()
     {
         var estilos = Ler("Estilos.xaml").Elements().Where(e => e.Attribute(X + "Key") != null)

@@ -50,7 +50,7 @@ public sealed partial class MainWindow
     }
     void TamanhoAparenciaUI(double w){
         var curta=w<=850;
-        double recuo=curta?6:MedidaUI("RecuoAparencia");
+        var recuo = MolduraBarras.Margin.Right;
         CapaAparencia.Width=w>1110?109:curta?31:34;
         GrupoTemaRapido.Width=curta?30:34;
         CapaAparencia.Height=GrupoTemaRapido.Height=curta?32:34;

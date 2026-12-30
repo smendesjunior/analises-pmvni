@@ -70,7 +70,6 @@ public sealed partial class MainWindow
         "Malha" => 1.0,
         "IntensidadeSombra" => 0.58,
         "Luz" => 1,
-        "RecuoAparencia" => 15,
         "AlturaEtapa" => 49,
         "EsperaEtapaMs" => 360,
         "TrocaEtapaMs" => 55,
@@ -219,26 +218,58 @@ public sealed partial class MainWindow
     }
     void Sugerir()
     {
-        funcoesGeral ??= PesquisaGeral.Funcoes();
-        var modulos = funcoesGeral.Where(x => x.Tipo == TipoResultadoGeral.Modulo)
-            .OrderByDescending(x => x.Modulo == Modulo.Relatorios).ToArray();
-        MostrarResultadosGerais("", [new("Atalhos", modulos)], false, true);
+        var catalogo = funcoesGeral ??= PesquisaGeral.Funcoes();
+        var acoes = new List<ItemPesquisaGeral>();
+        Acao(ComandosApp.ArquivoAbrir, "Escolher um arquivo .rpmvni ou .pmvrel", "Abrir relatório");
+        Acao(ComandosApp.CorreioNovo, "Escrever uma mensagem");
+        if (novo is not { Gravando: true } && (modelos is null ||
+            FluxoNovoDespacho.MotivoDesabilitado(Pmvni.Revisao.TipoDespacho.Generico, modelos, false) is null))
+            Acao(ComandosApp.DespachosNovoGenerico, "Definir título e texto livres", "Novo despacho de uso geral");
+        Acao(ComandosApp.ProcessosNovo, "Criar a pasta do processo");
+        Acao(ComandosApp.PdfAbrir, "Escolher um PDF para análise");
+
+        var modulos = catalogo.Where(x => x.Tipo == TipoResultadoGeral.Modulo && x.Modulo.HasValue)
+            .OrderByDescending(x => x.Modulo == Modulo.Relatorios)
+            .Select(x => Sugestao(x, x.Titulo, x.Modulo switch
+            {
+                Modulo.Relatorios => "Abrir relatórios e acompanhar análises",
+                Modulo.Despachos => "Escolher um modelo de despacho",
+                Modulo.Processos => "Consultar processos e documentos",
+                Modulo.Legislacao => "Pesquisar nas leis anexadas",
+                Modulo.Ajustes => "Configurar o Editor",
+                _ => Modulos.Descricao(x.Modulo!.Value)
+            })).ToArray();
+        MostrarResultadosGerais("", [new("Ações rápidas", acoes), new("Módulos", modulos)], false, true);
+
+        void Acao(string id, string descricao, string? titulo = null)
+        {
+            var item = catalogo.FirstOrDefault(x => x.Tipo == TipoResultadoGeral.Funcao && x.Dado is string comando && comando == id);
+            if (item is not null) acoes.Add(Sugestao(item, titulo ?? item.Titulo, descricao));
+        }
+
+        static ItemPesquisaGeral Sugestao(ItemPesquisaGeral item, string titulo, string descricao) =>
+            new(item.Tipo, titulo, descricao, item.Glifo, item.Chave, dado: item.Dado, modulo: item.Modulo)
+            { Atalhos = item.Atalhos };
     }
     void PosicionarSugestoes(double x,double y)
     {
-        var topo=y+MedidaUI("DistanciaMenu")-Raiz.Padding.Top;
-        var w=Math.Min(Math.Max(300,MolduraPesquisa.ActualWidth-2),Raiz.ActualWidth);
-        molduraGeral.Width=w;molduraGeral.MaxHeight=Math.Max(0,Math.Min(Math.Min(405,Raiz.ActualHeight*.65),Raiz.ActualHeight-Raiz.Padding.Top-topo));
-        molduraGeral.Margin=new(Math.Clamp(x+MolduraPesquisa.ActualWidth-w-1,0,Math.Max(0,Raiz.ActualWidth-w)),topo,0,0);
+        var topo=y+MedidaUI("DistanciaMenu");
+        var w=Math.Min(Math.Max(300,MolduraPesquisa.ActualWidth),Raiz.ActualWidth);
+        molduraGeral.Width=w;molduraGeral.MaxHeight=Math.Max(0,Math.Min(Math.Min(405,Raiz.ActualHeight*.65),Raiz.ActualHeight-topo));
+        resultadosGeral.HorizontalOffset=Math.Clamp(x+MolduraPesquisa.ActualWidth-w,0,Math.Max(0,Raiz.ActualWidth-w));
+        resultadosGeral.VerticalOffset=topo;
     }
     void FormatarLinhas()
     {
         foreach(var (_,l) in linhasGeral)
         {
             l.Margin=new(0);l.MinHeight=MedidaUI("AlturaLinha");
-            if (termoGeralMostrado.Length == 0) ((TextBlock)l.FindName("Onde")).Visibility=Visibility.Collapsed;
-            var painel=(Grid)l.Children[2];painel.Padding=new(13,5,13,5);painel.ColumnSpacing=8;
-            if (termoGeralMostrado.Length == 0) painel.Children[1].Visibility=Visibility.Collapsed;
+            var descricao=(TextBlock)l.FindName("Onde");
+            descricao.Foreground=Cor("Secundario");
+            descricao.FontSize=12;
+            descricao.Visibility=string.IsNullOrEmpty(descricao.Text)?Visibility.Collapsed:Visibility.Visible;
+            var painel=(Grid)l.Children[2];painel.Padding=new(13,7,13,7);painel.ColumnSpacing=10;
+            ((Grid)l.FindName("Icone")).Width=22;
             var t=(TextBlock)l.FindName("Titulo");t.FontSize=MedidaUI("FonteMenu");t.Foreground=Cor("Texto");
             var realce=(Border)l.FindName("Realce");realce.CornerRadius=new(MedidaUI("RaioLinha"));realce.Background=Cor("Selecao");realce.BorderThickness=new(0);
             var marca=(Border)l.FindName("Marca");marca.CornerRadius=new(MedidaUI("RaioLinha"));marca.BorderThickness=new(0);
@@ -267,9 +298,14 @@ public sealed partial class MainWindow
     }
     void AnimarMenu()
     {
-        EntradaUI(molduraGeral,MedidaUI("EntradaMenuMs"),-5,0,0,true);
-        int[] atrasos=[0,24,43,62,75];
-        for(int i=0;i<linhasGeral.Count;i++)EntradaUI(linhasGeral[i].Linha,MedidaUI("EntradaLinhaMs"),-3,0,atrasos[Math.Min(i,4)]);
+        // Nunca mover ou escalar o visual que recebe o ponteiro.
+        if (!Animar) return;
+        var visual = ElementCompositionPreview.GetElementVisual(molduraGeral);
+        var aparecer = visual.Compositor.CreateScalarKeyFrameAnimation();
+        aparecer.InsertKeyFrame(0, .55f);
+        aparecer.InsertKeyFrame(1, 1);
+        aparecer.Duration = TimeSpan.FromMilliseconds(MedidaUI("EntradaMenuMs"));
+        visual.StartAnimation("Opacity", aparecer);
     }
     void EntradaUI(FrameworkElement el,double ms,float y,float op,int atraso=0,bool menu=false)
     {
