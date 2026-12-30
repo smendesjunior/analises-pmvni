@@ -199,7 +199,7 @@ public sealed partial class PaginaNovoDespacho
         {
             molduraEnviada = l;
             EnviarDocumento(new { tipo = "modelo", l.LarguraPt, l.AlturaPt, l.TopoDoCorpoPt, l.MargemDireitaPt, l.MargemBaixoPt,
-                l.MargemEsquerdaPt, l.Fonte, l.TamanhoPt, l.Linhas, l.Rodape, imagens = l.Imagens.Select(i => new { i.Bytes, i.XPt, i.YPt,
+                l.MargemEsquerdaPt, l.Fonte, l.TamanhoPt, l.Linhas, l.Rodape, l.Inscricoes, imagens = l.Imagens.Select(i => new { i.Bytes, i.XPt, i.YPt,
                     i.LarguraPt, i.AlturaPt, i.CorteEsquerdo, i.CorteDireito, i.CorteTopo, i.CorteBaixo, i.RotacaoGraus,
                     mime = i.Bytes.AsSpan().StartsWith("<svg"u8) || i.Bytes.AsSpan().StartsWith("<?xml"u8) ? "image/svg+xml" :
                         i.Bytes.Length > 1 && i.Bytes[0] == 0xff ? "image/jpeg" : "image/png" }) });

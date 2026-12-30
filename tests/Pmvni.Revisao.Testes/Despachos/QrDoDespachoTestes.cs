@@ -84,15 +84,16 @@ public sealed class QrDoDespachoTestes
             Assert.Equal(l.LarguraPt - (selo.XPt + selo.LarguraPt / 2),
                 folha.Width - caixa.Centroid.X, tolerance: 0.05);
             Assert.Equal(selo.YPt, folha.Height - caixa.Top, tolerance: 0.05);
-            var lateral = Assert.Single(l.Imagens, i => i.LarguraPt < 100 && !i.SeloLateral);
-            Assert.True(folha.Height - caixa.Top > lateral.YPt + lateral.AlturaPt);
+            Assert.Equal(2, l.Inscricoes.Count);
+            Assert.All(l.Inscricoes, lateral => Assert.True(folha.Height - caixa.Top > lateral.YPt + lateral.AlturaPt));
 
             var baseDocx = File.ReadAllBytes(modelo.Caminho);
             var personalizado = QrDoDespacho.PreencherModelo(baseDocx, Url);
             var modeloComQr = LayoutDespacho.Ler(personalizado);
             Assert.Equal(CarimboAprovado.GerarQr(Url), Assert.Single(modeloComQr.Imagens, i => i.SeloLateral).Bytes);
             var semSelo = LayoutDespacho.Ler(QrDoDespacho.ParaConversao(personalizado));
-            Assert.Equal(2, semSelo.Imagens.Count);
+            Assert.Single(semSelo.Imagens);
+            Assert.Equal(l.Inscricoes.SelectMany(i => i.Linhas), semSelo.Inscricoes.SelectMany(i => i.Linhas));
             Assert.DoesNotContain(semSelo.Imagens, i => i.SeloLateral);
             foreach (var imagem in l.Imagens.Where(i => !i.SeloLateral))
                 Assert.Contains(semSelo.Imagens, i => i.XPt == imagem.XPt && i.YPt == imagem.YPt &&
@@ -106,18 +107,17 @@ public sealed class QrDoDespachoTestes
         var kit = Ambiente.ExigirKit();
         var modelo = RegistroModelos.Ler(kit).Modelos.First();
         var layout = LayoutDespacho.Ler(File.ReadAllBytes(modelo.Caminho));
-        var legenda = layout.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
         var selo = layout.Imagens.Single(i => i.SeloLateral);
         // Geometria do desenho girado nos modelos legados, deslocado 58.000 EMU para a esquerda.
         var antigo = selo with
         {
-            XPt = legenda.XPt + (5696756 - 5612765) / 12700d,
+            XPt = layout.MargemEsquerdaPt + 5696756 / 12700d,
             YPt = selo.YPt - (570742 - 504000) / (2 * 12700d),
             LarguraPt = 695958 / 12700d,
             AlturaPt = 570742 / 12700d,
             RotacaoGraus = 270
         };
-        var legado = layout with { Imagens = layout.Imagens.Select(i => i.SeloLateral ? antigo : i).ToArray() };
+        var legado = layout with { Inscricoes = [], Imagens = layout.Imagens.Select(i => i.SeloLateral ? antigo : i).ToArray() };
         var pdf = QrDoDespacho.Aplicar(AssinaturaFicticia.Pdf(1).Bytes, Url, modelo: legado);
         using var leitura = UglyToad.PdfPig.PdfDocument.Open(pdf);
         var folha = leitura.GetPage(1);

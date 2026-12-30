@@ -1064,6 +1064,18 @@
     .decor img {
       position: absolute;
     }
+    .decor.inscricao {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      white-space: pre;
+      transform-origin: top left;
+      transform: rotate(-90deg);
+    }
+    /* Compensa a diferença da linha de base entre o Word e o WebView na faixa vertical. */
+    .decor.inscricao > div {
+      transform: translateY(0.14em);
+    }
     #fluxo td {
       border: 0.5pt solid #000;
       padding: 0 min(4pt, 1%);
@@ -2365,7 +2377,7 @@ SOFTWARE.
       pag.append(el);
       return el;
     }
-    // A moldura de uma folha: papel, imagens, linhas e rodapé do modelo. O texto fica no fluxo, por cima.
+    // A moldura recebe os elementos fixos do modelo. Só o corpo editável participa do fluxo.
     function novaFolha(i) {
       const m = modelo,
         pag = node('article', 'folha');
@@ -2392,6 +2404,27 @@ SOFTWARE.
         faixa(img, { width: pt(w), height: pt(h), left: pt(-w * i.corteEsquerdo), top: pt(-h * i.corteTopo) });
         img.src = 'data:' + i.mime + ';base64,' + i.bytes;
         frame.append(img);
+      }
+      for (const bloco of m.inscricoes ?? []) {
+        // A origem da leitura é o canto inferior esquerdo da caixa vertical do Word.
+        const caixa = decor(pag, {
+          left: pt(bloco.xPt),
+          top: pt(bloco.yPt + bloco.alturaPt),
+          width: pt(bloco.alturaPt),
+          height: pt(bloco.larguraPt),
+        });
+        caixa.classList.add('inscricao');
+        for (const linha of bloco.linhas) {
+          const el = faixa(node('div'), {
+            fontFamily: linha.fonte,
+            fontSize: pt(linha.tamanhoPt),
+            fontWeight: linha.negrito ? 'bold' : 'normal',
+            lineHeight: pt(linha.alturaPt),
+            paddingLeft: pt(linha.recuoPt),
+          });
+          el.textContent = linha.texto;
+          caixa.append(el);
+        }
       }
       for (const l of m.linhas)
         decor(pag, {

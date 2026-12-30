@@ -46,18 +46,20 @@ public sealed class LayoutDespachoTestes
         Assert.True(titulo.Negrito);
         Assert.Equal(15, titulo.TamanhoPt);
 
-        // A faixa do alto e o texto da tarja continuam sem giro.
-        Assert.Equal(3, l.Imagens.Count);
+        // Só a faixa do alto e o QR ainda são imagens. A inscrição usa texto nativo no cabeçalho.
+        Assert.Equal(2, l.Imagens.Count);
         var faixa = l.Imagens.Single(i => i.LarguraPt > 500);
         Assert.Equal(0, faixa.RotacaoGraus);
         Assert.InRange(faixa.YPt, 0, 40);
         Assert.InRange(faixa.XPt, -1, 1);
         Assert.True(faixa.AtrasDoTexto);
-        var tarja = l.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
-        Assert.True(tarja.XPt > l.LarguraPt - l.MargemDireitaPt, "a tarja fica fora da coluna de texto, à direita");
-        Assert.True(tarja.XPt + tarja.LarguraPt <= l.LarguraPt + 1);
-        Assert.Equal(0.79903, tarja.CorteEsquerdo, 5);
-        Assert.Equal(0.41918, tarja.CorteBaixo, 5);
+        Assert.Equal(2, l.Inscricoes.Count);
+        Assert.All(l.Inscricoes, caixa =>
+        {
+            Assert.True(caixa.XPt > l.LarguraPt - l.MargemDireitaPt);
+            Assert.True(caixa.XPt + caixa.LarguraPt < l.LarguraPt);
+            Assert.True(caixa.Linhas.Sum(linha => linha.AlturaPt) <= caixa.LarguraPt);
+        });
         Assert.All(l.Imagens, i => Assert.Equal(0x89, i.Bytes[0])); // PNG
 
         // Rodapé: a linha vermelha e o endereço, telefone, CNPJ e site, acima da distância do rodapé.
@@ -84,7 +86,22 @@ public sealed class LayoutDespachoTestes
         foreach (var modelo in registro.Modelos)
         {
             var pagina = LayoutDespacho.Ler(File.ReadAllBytes(modelo.Caminho));
-            var texto = pagina.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
+            Assert.Equal(2, pagina.Imagens.Count);
+            Assert.Equal(2, pagina.Inscricoes.Count);
+            var texto = pagina.Inscricoes.Single(i => i.Linhas.Count == 4);
+            var setor = pagina.Inscricoes.Single(i => i.Linhas.Count == 2);
+            Assert.Equal("Documento registrado no âmbito da Prefeitura Municipal de Venda Nova do Imigrante, vinculado ao processo administrativo correspondente.",
+                string.Join(" ", texto.Linhas.Select(i => i.Texto)));
+            Assert.Equal("Prefeitura Municipal de Venda Nova do Imigrante – ES", setor.Linhas[0].Texto);
+            Assert.Equal("Setor de Análise e Aprovação de Projetos", setor.Linhas[1].Texto);
+            Assert.True(setor.Linhas[0].Negrito);
+            Assert.False(setor.Linhas[1].Negrito);
+            Assert.True(setor.YPt + setor.AlturaPt < texto.YPt);
+            Assert.All(pagina.Inscricoes.SelectMany(i => i.Linhas), i =>
+            {
+                Assert.Equal("Arial Narrow", i.Fonte);
+                Assert.InRange(i.TamanhoPt, 7, 7.5);
+            });
             var selo = Assert.Single(pagina.Imagens, i => i.SeloLateral);
             Assert.Equal(0, selo.RotacaoGraus);
             Assert.Equal(0, selo.CorteEsquerdo + selo.CorteTopo + selo.CorteDireito + selo.CorteBaixo);
@@ -93,11 +110,9 @@ public sealed class LayoutDespachoTestes
             Assert.Equal(selo.LarguraPt, selo.AlturaPt);
             Assert.InRange(selo.XPt, pagina.LarguraPt - pagina.MargemDireitaPt, pagina.LarguraPt - selo.LarguraPt);
             // Eixo da tinta na inscrição vertical, medido a 1200 dpi na folha A4 do Word.
-            // A caixa da imagem inclui uma margem vazia maior à esquerda.
             const double pontosPorMm = 72 / 25.4;
             Assert.Equal(199.53 * pontosPorMm, selo.XPt + selo.LarguraPt / 2, tolerance: 0.05 * pontosPorMm);
-            Assert.Equal(texto.YPt + (6416420 + 570742 / 2d - 2839720) / 12700,
-                selo.YPt + selo.AlturaPt / 2, 3);
+            Assert.Equal(196.365 * pontosPorMm, selo.YPt, tolerance: 0.05 * pontosPorMm);
             Assert.True(selo.YPt > texto.YPt + texto.AlturaPt);
             Assert.True(selo.YPt + selo.AlturaPt < pagina.AlturaPt - pagina.MargemBaixoPt);
         }

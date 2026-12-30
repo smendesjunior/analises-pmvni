@@ -19,6 +19,12 @@ public sealed record TrechoFixo(string Texto, bool Negrito, double TamanhoPt);
 public sealed record ParagrafoRodape(IReadOnlyList<TrechoFixo> Trechos, string Alinhamento, double RecuoEsquerdoPt, double TopoPt, double AlturaPt,
     double RecuoDireitoPt = 0);
 
+/// <summary>Linha horizontal antes do giro de leitura da inscrição lateral.</summary>
+public sealed record LinhaInscricao(string Texto, string Fonte, double TamanhoPt, bool Negrito, double AlturaPt, double RecuoPt);
+
+/// <summary>Caixa de texto nativa que se lê de baixo para cima. Coordenadas finais da página em pontos.</summary>
+public sealed record InscricaoLateral(double XPt, double YPt, double LarguraPt, double AlturaPt, IReadOnlyList<LinhaInscricao> Linhas);
+
 /// <summary>Uma imagem ancorada do cabeçalho (faixas e brasão, tarja lateral), em pontos a partir do canto da página, com o recorte do modelo
 /// (<c>a:srcRect</c>, frações de 0 a 1). Os bytes são lidos do DOCX do kit em tempo de execução; nunca vão para o repositório.</summary>
 public sealed record ImagemPagina(byte[] Bytes, double XPt, double YPt, double LarguraPt, double AlturaPt,
@@ -45,6 +51,9 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
     static readonly XNamespace WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     static readonly XNamespace V = "urn:schemas-microsoft-com:vml";
+    static readonly XNamespace Wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+
+    public IReadOnlyList<InscricaoLateral> Inscricoes { get; init; } = [];
 
     /// <summary>Altura da linha simples em relação ao tamanho da fonte (Verdana: ascendente 2059 + descendente 430 sobre 2048).</summary>
     public const double LinhaSimples = 1.2153;
@@ -145,6 +154,7 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             }
 
             var imagens = new List<ImagemPagina>();
+            var inscricoes = new List<InscricaoLateral>();
             if (Parte("header") is { } cab && Xml(zip, cab) is { } hdr)
             {
                 var relsCab = Relacoes(zip, Path.GetDirectoryName(cab)!.Replace('\\', '/') + "/_rels/" + Path.GetFileName(cab) + ".rels");
@@ -153,7 +163,11 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
                 foreach (var p in hdr.Root!.Elements(W + "p"))
                 {
                     foreach (var ancora in p.Descendants(WP + "anchor"))
-                        if (Imagem(zip, ancora, relsCab, esquerda, topo, y, preferirPng) is { } img) imagens.Add(img);
+                    {
+                        var quadro = Quadro(ancora, esquerda, topo, y);
+                        if (Inscricao(ancora, quadro, fonte, tamanho) is { } texto) inscricoes.Add(texto);
+                        else if (Imagem(zip, ancora, relsCab, quadro, preferirPng) is { } img) imagens.Add(img);
+                    }
                     y += AlturaLinha(p, estiloCab, tamanho);
                 }
             }
@@ -189,6 +203,7 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             }
             return new LayoutDespacho(largura, altura, topo, direita, baixo, esquerda, fonte, tamanho, formatos, imagens, linhas, rodape)
             {
+                Inscricoes = inscricoes,
                 PrimeiroParagrafoVazio = corpo.Elements(W + "p").FirstOrDefault() is { } primeiro && PreenchimentoDocx.Texto(primeiro).Trim().Length == 0,
             };
         }
@@ -277,16 +292,10 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             Twips((string?)ppr?.Element(W + "ind")?.Attribute(W + "left")));
     }
 
-    static ImagemPagina? Imagem(ZipArchive zip, XElement ancora, Dictionary<string, string> rels, double margemEsq, double margemTopo, double yParagrafo, bool preferirPng)
+    readonly record struct QuadroAncorado(double X, double Y, double Largura, double Altura);
+
+    static QuadroAncorado Quadro(XElement ancora, double margemEsq, double margemTopo, double yParagrafo)
     {
-        var blip = ancora.Descendants(A + "blip").FirstOrDefault();
-        var id = (string?)blip?.Attribute(R + "embed");
-        if (id is null || !rels.TryGetValue(id, out var alvo)) return null;
-        var caminho = "word/" + alvo.TrimStart('/');
-        var bytes = preferirPng && caminho.EndsWith(".svg")
-            ? Bytes(zip, Path.ChangeExtension(caminho, ".png")) ?? Bytes(zip, caminho)
-            : Bytes(zip, caminho);
-        if (bytes is null) return null;
         var ext = ancora.Element(WP + "extent");
         var (w, h) = (Emu((string?)ext?.Attribute("cx")), Emu((string?)ext?.Attribute("cy")));
         var ph = ancora.Element(WP + "positionH");
@@ -301,7 +310,41 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             "margin" => margemTopo + offY,
             _ => yParagrafo + offY,
         };
+        return new(x, y, w, h);
+    }
 
+    // As duas caixas da faixa municipal são gravadas em WordprocessingShape. Os parágrafos
+    // guardam a tipografia e a entrelinha exata, sem recorrer ao bitmap de versões anteriores.
+    static InscricaoLateral? Inscricao(XElement ancora, QuadroAncorado quadro, string fonte, double tamanho)
+    {
+        var forma = ancora.Descendants(Wps + "wsp").FirstOrDefault();
+        if ((string?)forma?.Element(Wps + "bodyPr")?.Attribute("vert") != "vert270" ||
+            forma.Element(Wps + "txbx")?.Element(W + "txbxContent") is not { } caixa) return null;
+        var linhas = new List<LinhaInscricao>();
+        foreach (var p in caixa.Elements(W + "p"))
+        {
+            var estilo = p.Elements(W + "r").FirstOrDefault(r => r.Element(W + "t") != null)?.Element(W + "rPr");
+            var nome = (string?)estilo?.Element(W + "rFonts")?.Attribute(W + "ascii") ?? fonte;
+            var pt = TamanhoRun(estilo, p, tamanho);
+            var altura = Espaco(p, null, "lineRule") == "exact"
+                ? Twips(Espaco(p, null, "line")) : AlturaLinha(p, null, pt);
+            var recuo = Twips((string?)p.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left"));
+            linhas.Add(new(PreenchimentoDocx.Texto(p), nome, pt, Ligado(estilo?.Element(W + "b")), altura, recuo));
+        }
+        return linhas.Count == 0 ? null : new(quadro.X, quadro.Y, quadro.Largura, quadro.Altura, linhas);
+    }
+
+    static ImagemPagina? Imagem(ZipArchive zip, XElement ancora, Dictionary<string, string> rels, QuadroAncorado quadro, bool preferirPng)
+    {
+        var blip = ancora.Descendants(A + "blip").FirstOrDefault();
+        var id = (string?)blip?.Attribute(R + "embed");
+        if (id is null || !rels.TryGetValue(id, out var alvo)) return null;
+        var caminho = "word/" + alvo.TrimStart('/');
+        var bytes = preferirPng && caminho.EndsWith(".svg")
+            ? Bytes(zip, Path.ChangeExtension(caminho, ".png")) ?? Bytes(zip, caminho)
+            : Bytes(zip, caminho);
+        if (bytes is null) return null;
+        var (x, y, w, h) = quadro;
         var corte = ancora.Descendants(A + "srcRect").FirstOrDefault();
         double C(string n) => corte?.Attribute(n) is { } a && double.TryParse(a.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v / 100000.0 : 0;
         // DrawingML expressa o giro em 1/60.000 de grau. A tarja e o brasão podem usar recortes

@@ -19,7 +19,7 @@ public static class QrDoDespacho
     static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 
     // O kit tem um QR neutro para a página de consulta. Só a cópia da emissão recebe o código
-    // individual. O texto vertical e o brasão do cabeçalho usam suas próprias imagens.
+    // individual. A inscrição vertical e o brasão do cabeçalho ficam intactos.
     internal static byte[] PreencherModelo(byte[] modelo, string url)
     {
         if (!UrlValida(url)) throw new InvalidDataException("A URL de consulta do despacho é inválida.");
@@ -61,7 +61,7 @@ public static class QrDoDespacho
 
     internal static bool EhSelo(string? nome) => nome is "QR de autenticidade" or "Brasão lateral";
 
-    // Na faixa institucional a imagem inclui espaço em branco assimétrico. O centro das letras
+    // Na antiga faixa a imagem incluía espaço em branco assimétrico. O centro das letras
     // visíveis fica a 10,48 mm da borda direita. Em DOCX antigos o brasão girado usava outro eixo.
     // Para os modelos com QR, acompanhar a posição definida no próprio Word.
     static (double Recuo, double Topo) Posicao(LayoutDespacho? modelo)
@@ -73,6 +73,8 @@ public static class QrDoDespacho
         if (eixo < Lado / 2 || topo < 0 || modelo != null &&
             (eixo + Lado / 2 > modelo.MargemDireitaPt || topo < modelo.FimDoCabecalhoPt ||
                 topo + Lado > modelo.AlturaPt - modelo.MargemBaixoPt ||
+                modelo.Inscricoes.Any(i => i.XPt + i.LarguraPt > modelo.LarguraPt - eixo - Lado / 2 &&
+                    i.XPt < modelo.LarguraPt - eixo + Lado / 2 && i.YPt + i.AlturaPt > topo && i.YPt < topo + Lado) ||
                 modelo.Imagens.Any(i => !i.SeloLateral && i.XPt + i.LarguraPt > modelo.LarguraPt - eixo - Lado / 2 &&
                     i.XPt < modelo.LarguraPt - eixo + Lado / 2 && i.YPt + i.AlturaPt > topo && i.YPt < topo + Lado)))
             throw new InvalidDataException("A margem do modelo não tem espaço livre para o QR lateral.");

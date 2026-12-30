@@ -411,6 +411,36 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual(["none", "rotate(270deg)"],
                          self.js("[...document.querySelectorAll('.folha:first-child .decor img')].map(e=>e.parentElement.style.transform)"))
 
+    def test_inscricao_vertical_do_modelo_mantem_eixo_do_qr_em_todas_as_folhas(self):
+        resultados = self.js("""() => {
+          const linha = (texto, negrito=false, recuoPt=0) =>
+            ({texto, fonte:'Arial', tamanhoPt:7, alturaPt:9, negrito, recuoPt});
+          const caixa = {xPt:547, larguraPt:36, alturaPt:126};
+          const qr = {mime:'image/svg+xml', bytes:btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>'),
+            xPt:545, yPt:556, larguraPt:40, alturaPt:40, corteEsquerdo:0, corteDireito:0, corteTopo:0, corteBaixo:0};
+          receber({...modelo, imagens:[qr], inscricoes:[
+            {...caixa, yPt:420, linhas:['Documento','registrado','neste','processo'].map(t => linha(t))},
+            {...caixa, yPt:280, linhas:[linha('Prefeitura',true),linha('Projetos',false,3)]}]});
+          receber({tipo:'documento',versao:2,grupos:[],paragrafos:Array.from({length:55}, () =>
+            ({trechos:[{texto:'Corpo do despacho'}], formato:{antesPt:0,depoisPt:6,recuoEsquerdoPt:0,entrelinha:1,tamanhoPt:11}}))});
+          return [1,1.5].map(z => {
+            definirZoom(z);
+            paginar();
+            return [...folhas.children].map(f => {
+              const blocos = f.querySelectorAll('.inscricao');
+              const r = blocos[0].getBoundingClientRect(), codigo = f.querySelector('img').getBoundingClientRect();
+              return [blocos.length, blocos[0].children.length, blocos[1].textContent,
+                getComputedStyle(blocos[1].firstChild).fontWeight, getComputedStyle(blocos[1].lastChild).paddingLeft,
+                r.height > r.width && r.bottom < codigo.top, (r.left+r.right-codigo.left-codigo.right)/2];
+            });
+          });
+        }""")
+        for paginas in resultados:
+            self.assertEqual(len(paginas), 2)
+            for pagina in paginas:
+                self.assertEqual(pagina[:-1], [2, 4, 'PrefeituraProjetos', '700', '4px', True])
+                self.assertAlmostEqual(pagina[-1], 0, delta=0.1)
+
     def test_revisao_usa_o_despacho_inteiro_sem_perder_a_instrucao_livre(self):
         self.js("""() => {
             $('#instrucaoDocumento').value = 'Instrução guardada';
