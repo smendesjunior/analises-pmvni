@@ -92,9 +92,10 @@ public sealed class LayoutDespachoTestes
             Assert.Equal(14 * 72 / 25.4, selo.LarguraPt, 4);
             Assert.Equal(selo.LarguraPt, selo.AlturaPt);
             Assert.InRange(selo.XPt, pagina.LarguraPt - pagina.MargemDireitaPt, pagina.LarguraPt - selo.LarguraPt);
-            // Centro original do brasão, em EMU, relativo à inscrição vertical.
-            Assert.Equal(texto.XPt + (5696756 + 695958 / 2d - 5612765) / 12700,
-                selo.XPt + selo.LarguraPt / 2, 3);
+            // Eixo da tinta na inscrição vertical, medido a 1200 dpi na folha A4 do Word.
+            // A caixa da imagem inclui uma margem vazia maior à esquerda.
+            const double pontosPorMm = 72 / 25.4;
+            Assert.Equal(199.53 * pontosPorMm, selo.XPt + selo.LarguraPt / 2, tolerance: 0.05 * pontosPorMm);
             Assert.Equal(texto.YPt + (6416420 + 570742 / 2d - 2839720) / 12700,
                 selo.YPt + selo.AlturaPt / 2, 3);
             Assert.True(selo.YPt > texto.YPt + texto.AlturaPt);

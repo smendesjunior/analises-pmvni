@@ -76,7 +76,9 @@ public sealed class QrDoDespachoTestes
             Assert.Equal(14 * 72 / 25.4, caixa.Width, tolerance: 0.05);
             Assert.Equal(caixa.Width, caixa.Height, tolerance: 0.01);
             Assert.True(caixa.Left > l.LarguraPt - l.MargemDireitaPt);
-            Assert.True(caixa.Right < l.LarguraPt - 5 * 72 / 25.4);
+            // A caixa inclui a zona de silêncio. Medir o eixo dos módulos pelo centro do quadrado.
+            Assert.Equal(10.48 * 72 / 25.4, folha.Width - caixa.Centroid.X, tolerance: 0.05 * 72 / 25.4);
+            Assert.True(caixa.Right < folha.Width - 3.4 * 72 / 25.4);
             Assert.True(folha.Height - caixa.Top > l.FimDoCabecalhoPt);
             var selo = Assert.Single(l.Imagens, i => i.SeloLateral);
             Assert.Equal(l.LarguraPt - (selo.XPt + selo.LarguraPt / 2),
@@ -96,6 +98,32 @@ public sealed class QrDoDespachoTestes
                 Assert.Contains(semSelo.Imagens, i => i.XPt == imagem.XPt && i.YPt == imagem.YPt &&
                     i.Bytes.SequenceEqual(imagem.Bytes));
         }
+    }
+
+    [Fact]
+    public void Docx_antigo_com_brasao_girado_tambem_alinha_o_qr_com_a_inscricao()
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelo = RegistroModelos.Ler(kit).Modelos.First();
+        var layout = LayoutDespacho.Ler(File.ReadAllBytes(modelo.Caminho));
+        var legenda = layout.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
+        var selo = layout.Imagens.Single(i => i.SeloLateral);
+        // Geometria do desenho girado nos modelos legados, deslocado 58.000 EMU para a esquerda.
+        var antigo = selo with
+        {
+            XPt = legenda.XPt + (5696756 - 5612765) / 12700d,
+            YPt = selo.YPt - (570742 - 504000) / (2 * 12700d),
+            LarguraPt = 695958 / 12700d,
+            AlturaPt = 570742 / 12700d,
+            RotacaoGraus = 270
+        };
+        var legado = layout with { Imagens = layout.Imagens.Select(i => i.SeloLateral ? antigo : i).ToArray() };
+        var pdf = QrDoDespacho.Aplicar(AssinaturaFicticia.Pdf(1).Bytes, Url, modelo: legado);
+        using var leitura = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var folha = leitura.GetPage(1);
+        var caixa = Assert.Single(folha.GetImages()).BoundingBox;
+        Assert.Equal(10.48 * 72 / 25.4, folha.Width - caixa.Centroid.X, tolerance: 0.05 * 72 / 25.4);
+        Assert.Equal(selo.YPt, folha.Height - caixa.Top, tolerance: 0.05);
     }
 
     [Fact]

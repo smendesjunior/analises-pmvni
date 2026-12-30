@@ -61,12 +61,14 @@ public static class QrDoDespacho
 
     internal static bool EhSelo(string? nome) => nome is "QR de autenticidade" or "Brasão lateral";
 
-    // Centro do quadro de 14 mm do kit. O centro também é preservado para o brasão girado em
-    // DOCX de versões anteriores. Sem arte lateral, usar a posição institucional na folha A4.
+    // Na faixa institucional a imagem inclui espaço em branco assimétrico. O centro das letras
+    // visíveis fica a 10,48 mm da borda direita. Em DOCX antigos o brasão girado usava outro eixo.
+    // Para os modelos com QR, acompanhar a posição definida no próprio Word.
     static (double Recuo, double Topo) Posicao(LayoutDespacho? modelo)
     {
         var selo = modelo?.Imagens.SingleOrDefault(i => i.SeloLateral);
-        var eixo = selo is null ? 12.15 * Mm : modelo!.LarguraPt - (selo.XPt + selo.LarguraPt / 2);
+        var eixo = selo is null or { RotacaoGraus: 270 } ? 10.48 * Mm
+            : modelo!.LarguraPt - (selo.XPt + selo.LarguraPt / 2);
         var topo = selo is null ? 196.35 * Mm : selo.YPt + (selo.AlturaPt - Lado) / 2;
         if (eixo < Lado / 2 || topo < 0 || modelo != null &&
             (eixo + Lado / 2 > modelo.MargemDireitaPt || topo < modelo.FimDoCabecalhoPt ||
