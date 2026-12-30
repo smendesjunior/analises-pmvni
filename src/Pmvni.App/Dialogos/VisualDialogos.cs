@@ -85,7 +85,7 @@ internal static class VisualDialogos
             titulo.HorizontalAlignment = HorizontalAlignment.Stretch;
             titulo.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
-        DesfoqueDoFundo.AplicarNoPopup(dialogo, fundo);
+        DesfoqueDoFundo.AplicarNoDialogo(dialogo, fundo);
         rodape.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniVidroPainel");
         // Um único comando termina na borda direita. Para formulários com várias
         // ações, manter as colunas adaptáveis definidas pelo WinUI.

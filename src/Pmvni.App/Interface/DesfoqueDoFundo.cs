@@ -43,9 +43,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     // Um popup pode estar em outra árvore de composição. O backdrop nativo
     // então devolve alfa zero em toda a área. Use o conteúdo da janela (que
     // exclui os popups) como fonte do mesmo efeito, sem copiar pixels para a CPU.
-    // Em um ContentDialog a área do controle inclui a máscara da janela inteira.
-    // Recortar somente a placa visível para que o vidro acompanhe o centro da caixa.
-    internal static void AplicarNoPopup(Control menu, FrameworkElement? placa = null)
+    internal static void AplicarNoPopup(Control menu)
     {
         if (!Movimento.TransparenciaPermitida ||
             menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
@@ -54,7 +52,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         var vidro = new DesfoqueDoFundo
         {
             TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
-            FallbackColor = modelo.FallbackColor, painel = placa ?? menu, fabrica = modelo.fabrica
+            FallbackColor = modelo.FallbackColor, painel = menu, fabrica = modelo.fabrica
         };
         menu.Unloaded += AoFechar;
         menu.Background = vidro;
@@ -64,6 +62,31 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             if (vidro.painel != null) vidro.painel.LayoutUpdated -= vidro.Posicionar;
             vidro.painel = null;
             if (ReferenceEquals(menu.Background, vidro)) menu.ClearValue(Control.BackgroundProperty);
+        }
+    }
+
+    // A placa conserva o AcrylicBrush do Windows. O filtro ajustável usa só a
+    // área interna, sem alcançar a máscara, os controles ou os cantos externos.
+    // Se o compositor recusar a amostra, o acrílico da placa permanece visível.
+    internal static void AplicarNoDialogo(ContentDialog dialogo, Border placa)
+    {
+        if (!Movimento.TransparenciaPermitida || placa.Background is not AcrylicBrush ||
+            placa.Child is not Grid { Name: "DialogSpace", Background: null } area ||
+            dialogo.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
+            AparenciaDoMotor.Pincel(dialogo, "PmvniAcrilicoMenu") is not DesfoqueDoFundo modelo) return;
+        var vidro = new DesfoqueDoFundo
+        {
+            TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
+            FallbackColor = Microsoft.UI.Colors.Transparent, painel = area, fabrica = modelo.fabrica
+        };
+        area.Unloaded += AoFechar;
+        area.Background = vidro;
+        void AoFechar(object sender, RoutedEventArgs args)
+        {
+            area.Unloaded -= AoFechar;
+            area.LayoutUpdated -= vidro.Posicionar;
+            vidro.painel = null;
+            if (ReferenceEquals(area.Background, vidro)) area.ClearValue(Panel.BackgroundProperty);
         }
     }
 

@@ -14,6 +14,20 @@ public class CoberturaVisualTestes
         estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade).Attribute("Value")!.Value;
 
     [Fact]
+    public void mapa_miniaturas_e_dialogos_preservam_o_acrilico_nativo_sob_o_conteudo()
+    {
+        var motor = Ler("Interface/Motor.xaml");
+        var mapa = Recurso(Ler("Estilos.xaml"), "PmvniPainelMapa");
+        Assert.Equal("{StaticResource PmvniPainelFlutuante}", (string?)mapa.Attribute("BasedOn"));
+        foreach (var chave in new[] { "PmvniPainelFlutuante", "PmvniSuperficieFlutuante", "PmvniBaseContentDialog" })
+        {
+            var estilo = Recurso(motor, chave);
+            Assert.Equal("{ThemeResource PmvniAcrilicoFlutuante}", Valor(estilo, "Background"));
+            Assert.Equal("{StaticResource PmvniRaioJanelaFlutuante}", Valor(estilo, "CornerRadius"));
+        }
+    }
+
+    [Fact]
     public void paineis_e_selecao_usam_o_mesmo_material_nos_tres_temas()
     {
         var motor = Ler("Interface/Motor.xaml");

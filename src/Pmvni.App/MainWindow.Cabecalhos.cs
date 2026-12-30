@@ -159,6 +159,10 @@ public sealed partial class MainWindow
         try
         {
             await Task.Delay(550);
+            if (Movimento.TransparenciaPermitida &&
+                !NosDe(caixa).OfType<Border>().Any(b => b.Name == "BackgroundElement" &&
+                    b.Background is AcrylicBrush && b.Child is Grid { Background: DesfoqueDoFundo { AmostraDaJanelaAtiva: true } }))
+                throw new InvalidOperationException("O diálogo do Monitor perdeu a placa acrílica ou a amostra do fundo.");
             await CapturaXaml.CapturarXamlAsync(caixa, Path.Combine(pasta, $"{largura}-Dialogo.png"));
             var botao = NosDe(caixa).OfType<FecharDialogo>().Single(b => b.Visibility == Visibility.Visible);
             Acionar(botao);

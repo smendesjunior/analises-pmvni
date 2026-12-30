@@ -220,7 +220,7 @@
     <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoFlutuante}"/>
   </Style>
   <Style x:Key="PmvniPainelFlutuante" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}">
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
@@ -605,7 +605,7 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
   </Style>
