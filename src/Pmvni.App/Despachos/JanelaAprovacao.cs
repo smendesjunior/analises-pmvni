@@ -1051,8 +1051,8 @@ internal sealed class JanelaAprovacao : Window
         if (fechada || !ReferenceEquals(conferidas, previas)) return;
         var substituir = emissao.Itens.Where(i => i.Substituir).Select(i => Path.GetFileName(i.Destino)).ToArray();
         var resumo = string.Join("\n\n", lote.Arquivos.Select(a => a.Resumo()));
-        var assinatura = NomeDoAnalista is { Length: > 0 } nome ? $"Primeira assinatura de {nome}." : "Primeira assinatura com o certificado selecionado.";
-        var texto = $"{pasta}\n\n{resumo}\n\n{assinatura} A data e a hora da prévia serão atualizadas no momento da assinatura. Os PDFs ficarão disponíveis para coassinatura.";
+        var assinatura = NomeDoAnalista is { Length: > 0 } nome ? $"Assinatura digital de {nome}." : "Assinatura digital com o certificado selecionado.";
+        var texto = $"{pasta}\n\n{resumo}\n\n{assinatura} A data e a hora da prévia serão atualizadas no momento da assinatura.";
         if (emissao.Itens.Any(i => i.Url != null))
             texto += "\n\nConfira os dados antes de assinar. A consulta pública do QR mostrará a petição e os nomes informados em cada PDF, a data da emissão e o nome do analista signatário. O site consulta o registro sem pedir o PDF e não verifica a integridade da cópia. Para imprimir, use alta resolução e teste a leitura.";
         if (substituir.Length > 0)

@@ -44,6 +44,11 @@ public class CoberturaVisualTestes
             {
                 var tinta = Recurso(paleta, chave);
                 if (nome == "HighContrast") Assert.Equal("{ThemeResource SystemColorWindowColor}", (string?)tinta.Attribute("Color"));
+                else if (nome == "Dark")
+                {
+                    Assert.Equal("SolidColorBrush", tinta.Name.LocalName);
+                    Assert.Matches("^#[0-9A-Fa-f]{6}$", tinta.Attribute("Color")!.Value);
+                }
                 else Assert.True(tinta.Elements().Count(p => p.Name.LocalName == "GradientStop") >= 2);
             }
         }

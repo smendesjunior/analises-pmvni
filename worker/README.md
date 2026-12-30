@@ -7,8 +7,7 @@ Cada PDF recebe um código único. O QR abre diretamente o resultado. Também é
 | Resultado da consulta | Significado |
 | --- | --- |
 | **Código não verificado** | A consulta foi concluída e o código ainda não consta no registro. Se a emissão for recente, aguarde a atualização e consulte novamente. |
-| **Código registrado** | A primeira via foi registrada com uma assinatura. A coassinatura está pendente. |
-| **Código verificado** | A prancha tem as duas assinaturas registradas ou a Secretaria registrou o despacho. Para despachos, confira a data e o emitente. |
+| **Código verificado** | A Secretaria registrou o código da aprovação ou do despacho. Para despachos, confira a data e o emitente. |
 | **Demonstração** | O QR de amostra é sempre identificado como demonstração, sem valor oficial. |
 | **Consulta indisponível** | O serviço falhou ao consultar o registro. A situação do código continua desconhecida. Tente novamente mais tarde. |
 
@@ -28,13 +27,12 @@ O QR de 14 mm ocupa a posição do antigo brasão lateral, abaixo da inscrição
 
 Depois de gravar o despacho na pasta do processo, o Editor arquiva e confere o anexo no IMAP e registra o código. Se o registro ficar pendente, conserve o arquivo original. No mesmo perfil do Windows, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione o PDF exato. A pendência é protegida localmente. Uma cópia modificada ou reimpressa não corresponde à emissão.
 
-## Emissão e coassinatura
+## Emissão de projeto aprovado
 
 1. Clique em **Emitir projeto aprovado** e selecione os PDFs. O Editor abre as pranchas diretamente para edição. Posicione o carimbo em cada PDF. A data do alvará e o número da petição são opcionais.
 2. Clique em **Conferir pranchas** para revisar a prévia antes de assinar. O Editor gera um identificador próprio para cada PDF e inclui o QR automaticamente. Dois PDFs do mesmo processo recebem códigos diferentes. Confira as marcações e os dados públicos, clique em **Escolher pasta…** e confirme a emissão.
 3. Escolha **Arquivar e registrar** para guardar a primeira via assinada na pasta institucional por IMAP. O Editor relê o anexo para conferir a cópia e só então publica o registro do código. Se escolher **Aguardar**, os PDFs ficam salvos localmente. Para concluir o registro depois, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione a primeira via.
-4. Coassine o mesmo PDF de forma incremental, sem reimprimir, otimizar ou recomprimir. Em **Ajustes › Profissional e assinatura › Atualizar QR de PDF…**, selecione a via com as duas assinaturas. O código permanece o mesmo. A checagem local confere a integridade CMS e a continuidade das revisões. Não valida a cadeia de confiança, o cargo nem a habilitação do titular. Confira os signatários e o resultado no ITI.
-5. Se a gravação ou a conferência do anexo falhar, o Editor interrompe a publicação. Se o registro público falhar depois da gravação privada, repita a atualização com o mesmo PDF. O Editor confere a cópia já arquivada antes de tentar registrar o código novamente. O Editor recusa QR ilegível ou incompatível. Em caso de dúvida, recupere a via digital original.
+4. Se a gravação ou a conferência do anexo falhar, o Editor interrompe a publicação. Se o registro público falhar depois da gravação privada, repita a atualização com o mesmo PDF. O Editor confere a cópia já arquivada antes de tentar registrar o código novamente. O Editor recusa QR ilegível ou incompatível. Em caso de dúvida, recupere a via digital original.
 
 **Nome do PDF arquivado.** O Editor usa o número do processo, a data da aprovação e o requerente. Por exemplo, a via do processo `12345/2026` pode ser salva como `12345-2026 - 2026-12-30 - Nome do Requerente.pdf`. Campos ausentes aparecem como `Processo não informado`, `Data não informada` ou `Requerente não informado`. O identificador privado fica fora do nome do arquivo.
 

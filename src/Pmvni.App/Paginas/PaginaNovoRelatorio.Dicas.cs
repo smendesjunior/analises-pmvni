@@ -119,14 +119,8 @@ public sealed partial class PaginaNovoRelatorio
         barra.Children.Add(progressoDicaUI);MoverProgressoUI(valor,true);
         var pilha=new StackPanel{Children={cab,barra,texto},Margin=new(15,13,15,13)};
         var baseDica=new Grid{CornerRadius=new(15),BorderBrush=Vidro.Borda(),BorderThickness=new(1)};
-        var tinta=Vidro.C("FundoDicaEtapa");
-        if(!alta && Movimento.TransparenciaPermitida){
-            baseDica.Children.Add(new Border{Background=new DesfoqueDoFundo{FallbackColor=Vidro.C("Fundo").Color}});
-            baseDica.Children.Add(new Border{Background=Vidro.Fundo("FundoDicaEtapa")});
-        }else{
-            baseDica.Background=alta?(Brush)Application.Current.Resources["SystemColorWindowColorBrush"]:new SolidColorBrush(Color.FromArgb(255,tinta.Color.R,tinta.Color.G,tinta.Color.B));
-            if(alta)titulo.Foreground=taxa.Foreground=texto.Foreground=baseDica.BorderBrush=(Brush)Application.Current.Resources["SystemColorWindowTextColorBrush"];
-        }
+        baseDica.Background=AparenciaDoMotor.Pincel(b,"PmvniAcrilicoMenu");
+        if(alta)titulo.Foreground=taxa.Foreground=texto.Foreground=baseDica.BorderBrush=(Brush)Application.Current.Resources["SystemColorWindowTextColorBrush"];
         baseDica.Children.Add(pilha);
         var capa=Vidro.Moldura(baseDica,3.1,15);
         capa.Width=Math.Clamp(Vidro.N("LarguraDicaEtapa",253),Math.Min(160,Math.Max(0,camadaEtapas.ActualWidth-16)),Math.Max(0,camadaEtapas.ActualWidth-16));

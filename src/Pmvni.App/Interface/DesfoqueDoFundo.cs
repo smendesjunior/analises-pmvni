@@ -49,9 +49,15 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     {
         // A regulagem pode religar o vidro com o próprio menu aberto. Vincule
         // a origem desde a abertura e crie a amostra só quando houver vidro.
-        if (menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
-            menu.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
-            menu.XamlRoot?.Content == null) return;
+        if (menu.Background is not DesfoqueDoFundo modelo || menu.XamlRoot?.Content == null) return;
+        if (ReferenceEquals(modelo.painel, menu))
+        {
+            if (modelo.CompositionBrush != null) modelo.Atualizar();
+            modelo.Posicionar(null, EventArgs.Empty);
+            return;
+        }
+        if (modelo.painel != null ||
+            menu.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue) return;
         var vidro = new DesfoqueDoFundo
         {
             TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,

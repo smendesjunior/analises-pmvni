@@ -12,7 +12,10 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#B8FFFFFF"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
+        <SolidColorBrush x:Key="TextoLidoCorreio" Color="#E4000000"/>
         <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#21242A"/>
+        <SolidColorBrush x:Key="FundoNaoLidoCorreio" Color="Transparent"/>
+        <x:Double x:Key="LarguraIndicadorLeitura">3</x:Double>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#E2E4E8"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#32363D"/>
       </ResourceDictionary>
@@ -23,14 +26,20 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#882D2D31"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
-        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#F5F6F8"/>
+        <SolidColorBrush x:Key="TextoLidoCorreio" Color="#C3C6CD"/>
+        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="FundoNaoLidoCorreio" Color="#14FFFFFF"/>
+        <x:Double x:Key="LarguraIndicadorLeitura">4</x:Double>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#494C54"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="HighContrast">
         <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        <SolidColorBrush x:Key="TextoLidoCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        <SolidColorBrush x:Key="FundoNaoLidoCorreio" Color="Transparent"/>
+        <x:Double x:Key="LarguraIndicadorLeitura">3</x:Double>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="{ThemeResource SystemColorHighlightColor}"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       </ResourceDictionary>
@@ -81,7 +90,7 @@
       <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
     </Style>
     <Style x:Key="MensagemLidaEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
-      <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+      <Setter Property="Foreground" Value="{ThemeResource TextoLidoCorreio}"/>
     </Style>
     <Style x:Key="MensagemNaoLidaEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
       <Setter Property="Foreground" Value="{ThemeResource TextoNaoLidoCorreio}"/>
@@ -392,6 +401,9 @@
               <DataTemplate>
                 <Grid AutomationProperties.Name="{Binding Acessivel}" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                  <Border x:Name="FundoNaoLido" Grid.ColumnSpan="3" IsHitTestVisible="False"
+                          Visibility="{Binding NaoLida}" Margin="{Binding RecuoFundoNaoLido}"
+                          Background="{ThemeResource FundoNaoLidoCorreio}" CornerRadius="{StaticResource PmvniRaioItemMenu}"/>
                   <CheckBox x:Name="SelecionarMensagem" MinWidth="26" Width="26" Height="32" UseLayoutRounding="True"
                               Margin="{StaticResource RecuoSelecaoEmail}" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
                               IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
@@ -401,7 +413,7 @@
                           VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
                   </Border>
-                  <Border x:Name="IndicadorNaoLido" Width="3" Height="24" VerticalAlignment="Center" Margin="-6,0,0,0" HorizontalAlignment="Left"
+                  <Border x:Name="IndicadorNaoLido" Width="{ThemeResource LarguraIndicadorLeitura}" Height="24" VerticalAlignment="Center" Margin="-6,0,0,0" HorizontalAlignment="Left"
                           CornerRadius="{StaticResource PmvniRaioIndicador}" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
                   <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6"

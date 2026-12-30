@@ -110,8 +110,8 @@ public sealed partial class MainWindow
                 throw;
             }
             var total = emissao.Itens.Count;
-            if (!await Perguntas.Atual.ConfirmarAsync("Arquivar a primeira via e registrar o QR?",
-                "Quem tiver o QR poderá ver a petição, o profissional, o requerente, a data e quem aprovou. O PDF será arquivado em PROJETO APROVADO na pasta do processo no e-mail institucional.\n\nO código ficará com coassinatura pendente. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF.",
+            if (!await Perguntas.Atual.ConfirmarAsync("Arquivar o projeto aprovado e registrar o QR?",
+                "Quem tiver o QR poderá ver a petição, o profissional, o requerente, a data e quem aprovou. O PDF será arquivado em PROJETO APROVADO na pasta do processo no e-mail institucional.",
                 "Arquivar e registrar", "Aguardar"))
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "QR ainda sem registro", $"PDFs salvos em {emissao.Pasta}. Para registrar, use Ajustes › Profissional e assinatura › Atualizar QR de PDF.");
@@ -134,11 +134,11 @@ public sealed partial class MainWindow
             catch (Exception erro)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Publicação incompleta",
-                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados com uma assinatura. {erro.Message} Para tentar novamente, use Atualizar QR de PDF nos Ajustes.");
+                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados. {erro.Message} Para tentar novamente, use Atualizar QR de PDF nos Ajustes.");
                 return;
             }
-            MostrarMensagem(InfoBarSeverity.Success, "Registro parcial", $"{total} PDF(s) em {emissao.Pasta}. Coassinatura pendente.");
-            NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
+            MostrarMensagem(InfoBarSeverity.Success, "Registro concluído", $"{total} PDF(s) em {emissao.Pasta}. O QR já pode ser consultado.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Projetos aprovados", total == 1
                 ? "A prancha aprovada foi gravada em PDF."
                 : $"{total} pranchas aprovadas foram gravadas em PDF.");
         }

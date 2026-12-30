@@ -1550,7 +1550,7 @@
       }
     }
   </style>
-<style>:root{--acao-topo-ui:light-dark(#366F54,#A3D5B6);--acao-base-ui:light-dark(#236444,#91C9A6);--acao-borda-ui:light-dark(#21593E,#679F81);--acao-texto-ui:light-dark(#ffffff,#123125);}</style><style id="estiloprevia">
+<style>:root{--acao-topo-ui:#366F54;--acao-base-ui:#236444;--acao-borda-ui:#21593E;--acao-texto-ui:#ffffff;}</style><style id="estiloprevia">
 /* Somente a interface na tela. A diagramação da folha e a impressão usam os estilos originais. */
 @media screen and (forced-colors: none) {
   :root {color-scheme:light dark;--mesa-ui:light-dark(#e5e5e7,#161617);--faixa:light-dark(#f1f1f3,#292a2e);
@@ -1618,7 +1618,7 @@
     box-shadow:inset 0 1px var(--reflexo-ui);padding-inline:11px 9px;font-size:13px}
   #ia{gap:6px}
   #ia :is(input,select,button){height:32px}
-  #ia button:enabled{border-radius:16px;color:light-dark(white,#123125);background:var(--foco-ui);
+  #ia button:enabled{border-radius:16px;color:var(--acao-texto-ui);background:var(--acao-base-ui);
     box-shadow:inset 0 1px #ffffff56,0 2px 4px #0b161a17,0 5px 10px #0b161a0b;padding-inline:14px}
   @media(max-width:1100px){#faixa{font-size:13px}#faixa #abas{padding-inline:5px}#ia{gap:4px}#abas>button{padding-inline:7px}}
   @media(max-width:940px){#faixa .legenda{font-size:11px}#faixa .painel {padding-inline:2px}}

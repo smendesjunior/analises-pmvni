@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         Pmvni.Correio.ProjetoImap Exemplo(uint uid, int n, string processo, string nome, char grupo) =>
             new($"teste{grupo}", $"{processo} - 2026-12-30 - {nome}.pdf", n, new string((char)('a' + uid), 64),
                 new string(grupo, 64), uid, 9, 823_000 + uid, new DateTimeOffset(2026, 12, 30, 10, (int)uid, 0, TimeSpan.FromHours(-3)));
-        MostrarProjetosImap(true, [Exemplo(1,1,"3210-2026","Marina do Vale",'b'),Exemplo(2,2,"3210-2026","Marina do Vale",'b'),
+        MostrarProjetosImap(true, [Exemplo(1,1,"3210-2026","Marina do Vale",'b'),Exemplo(2,1,"3210-2026","Marina do Vale",'c'),
             Exemplo(3,1,"2814-2026","Renata Nunes",'d'), Exemplo(4,1,"1729-2025","José da Silva",'e'),
             Exemplo(5,1,"3210-2026","Marina do Vale",'f') with
             {
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
             (!VisivelImap(despachosImap) || TextoNaLista(despachosImap, "DESPACHO_APROVACAO_3210_2026.pdf")),
             "As linhas visíveis mostram o requerente e os nomes dos PDFs");
         buscaImap.Text = "3210";
-        await Aguardar(() => viasImap.Items.Count == 2, "Primeira via e coassinatura agrupadas por processo");
+        await Aguardar(() => viasImap.Items.Count == 2, "Dois PDFs aprovados agrupados por processo");
         await Aguardar(() => despachosImap.Items.Count == 1, "Despacho do mesmo processo na coluna própria");
         buscaImap.Text = "Renata";
         await Aguardar(() => viasImap.Items.Count == 1 && despachosImap.Items.Count == 0 &&

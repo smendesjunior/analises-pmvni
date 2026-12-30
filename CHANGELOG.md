@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.0
+
+- A pesquisa geral abre resultados com o mouse e com o teclado. Os ajustes de transparência e desfoque também controlam as dicas.
+- Os dois temas usam o mesmo verde nos botões. No tema escuro, os painéis têm fundo uniforme e os e-mails não lidos ganham destaque.
+- A leitura do QR confirma o código da aprovação assim que a via assinada é registrada. A pasta institucional guarda a via emitida pelo analista.
+- O verificador adapta a marca da Prefeitura e o fundo ao tema do dispositivo.
+
 ## 10.1.3
 
 - A marca e o texto do rodapé das pranchas têm fundo transparente para manter visíveis as linhas e as cores do projeto.

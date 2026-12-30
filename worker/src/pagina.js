@@ -1,10 +1,9 @@
-import {marca} from './marca.js';
+import {marca,marcaEscura} from './marca.js';
 
 const estados = {
   inicio:['verde','Consultar documento','Leia o QR Code da prancha ou do despacho para abrir o resultado. Se já tem o código, cole-o abaixo.','qr'],
   despacho:['verde','Código verificado','O código corresponde a um despacho registrado pela Secretaria.','check'],
-  verificado:['verde','Código verificado','O registro desta aprovação foi confirmado com duas assinaturas.','check'],
-  parcial:['ouro','Código registrado','Uma assinatura registrada. A coassinatura está pendente.','clock'],
+  verificado:['verde','Código verificado','O código corresponde a uma aprovação registrada pela Secretaria.','check'],
   ausente:['vermelho','Código não verificado','O código não foi encontrado. Se a emissão é recente, aguarde um minuto e atualize a consulta.','x'],
   invalido:['vermelho','Código não verificado','O endereço está incompleto ou incorreto. Leia o QR Code impresso na prancha.','x'],
   indisponivel:['cinza','Consulta indisponível','Não foi possível consultar o registro agora. Tente novamente em instantes.','clock'],
@@ -49,7 +48,7 @@ export function pagina(headers, status, estado, tag, dados) {
   const inicio = estado === 'inicio';
   const exemplo = estado === 'demonstracao';
   if (exemplo) dados = {peticao:'0000/2026',profissional:'Ana Exemplo',requerente:'João Exemplo',data:'2026-12-30',aprovador:'Equipe de demonstração'};
-  const consultar = tag && (status !== 200 || estado === 'parcial');
+  const consultar = tag && status !== 200;
   const codigo = (tag.startsWith('D-') ? 'D-' : '') + tag.slice(-32).match(/.{8}/g)?.join('<wbr> ');
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -63,7 +62,7 @@ main{max-width:794px;margin:auto;padding:clamp(14px,4.8vh,56px) 18px 24px}
 header,.documento{border-radius:24px;box-shadow:0 1px 2px #1e283212,0 6px 18px #1e283209,inset 0 1px #fff;
   border:1px solid #252d391c}
 header{display:flex;align-items:center;gap:24px;padding:19px 28px;background:linear-gradient(115deg,#fff 41%,#f9fafb)}
-header img{display:block;width:218px;max-width:50%;height:auto;mix-blend-mode:multiply}
+header picture{width:218px;max-width:50%;flex:none}header img{display:block;width:100%;height:auto;mix-blend-mode:multiply}
 .marca{position:relative;display:grid;gap:2px;padding:3px 0 3px 21px;line-height:1.28}
 .marca:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:3px;
  background:linear-gradient(#14a5d5 32%,transparent 32% 34%,#1e9661 34% 66%,transparent 66% 68%,#efbf39 68%)}
@@ -73,7 +72,6 @@ header img{display:block;width:218px;max-width:50%;height:auto;mix-blend-mode:mu
 section,.codigo,.anterior{border:1px solid var(--linha);border-radius:17px;background:linear-gradient(115deg,#fdfdfe,#f8f8fa);
  box-shadow:0 1px 3px #16192509,inset 0 1px #fff;min-width:0}
 .verde{--tinta:var(--verde);--fundo:#e4f2eb}
-.ouro{--tinta:#805415;--fundo:#faf0d8}
 .vermelho{--tinta:#a92b38;--fundo:#fbe8e9}
 .cinza{--tinta:#464e5b;--fundo:#edeff3}
 .azul{--tinta:#2e5b83;--fundo:#e4edf7}
@@ -111,7 +109,7 @@ a:hover{background:#e4e5e7}a:focus-visible{outline:2px solid var(--tinta);outlin
 footer{padding:15px 17px 0;gap:9px;color:var(--apoio);font-size:13px;align-items:flex-start}
 @media(max-width:625px){
  main{padding:12px 10px 18px}header{padding:15px;gap:13px;border-radius:21px}
- header img{width:42%}.marca{padding:1px 0 1px 12px}.marca strong{font-size:16px;letter-spacing:-.3px}
+ header picture{width:42%}.marca{padding:1px 0 1px 12px}.marca strong{font-size:16px;letter-spacing:-.3px}
  .marca span{font-size:11px;line-height:1.3}
  .documento{margin-top:7px;padding:5px;gap:5px;border-radius:22px}
  .situacao{padding:20px 16px;gap:14px}.selo{width:41px;height:41px}.selo svg{width:25px;height:25px}
@@ -122,10 +120,29 @@ footer{padding:15px 17px 0;gap:9px;color:var(--apoio);font-size:13px;align-items
  footer{font-size:12px;padding:12px 8px 0}
 }
 @media(max-width:360px){.marca span{display:none}.campo:nth-child(-n+2) dd{margin-left:0}dt{font-size:11px}.situacao{align-items:flex-start}h1{font-size:21px}}
+@media screen and (prefers-color-scheme:dark){
+ :root{color-scheme:dark;--texto:#f4f4f6;--apoio:#c6c8ce;--linha:#ffffff22}
+ body{background:#19191b}
+ header,.documento,section,.codigo,.anterior{background:#2b2c30;border-color:var(--linha);box-shadow:0 2px 5px #0003}
+ header,.documento{background:#222326}
+ header img{mix-blend-mode:normal}
+ .marca strong{color:#a1dfc0}
+ .verde{--tinta:#a1dfc0;--fundo:#21382e}
+ .vermelho{--tinta:#ffb2b4;--fundo:#43272d}
+ .azul{--tinta:#a9d5ff;--fundo:#213348}
+ .cinza{--tinta:#e0e1e6;--fundo:#33353b}
+ .situacao{background:var(--fundo)}
+ .situacao p,code{color:var(--texto)}
+ .selo{background:var(--tinta);color:#181a1c;box-shadow:0 0 0 5px #ffffff0f}
+ .verde .selo{background:var(--verde);color:white}
+ .campo{border-color:var(--linha)}
+ a,.entrada input{background:#1c1d20;color:var(--texto)}
+ .entrada :focus-visible{outline-color:#a1dfc0}
+}
 @media print{body{background:white}main{padding:0}a{display:none}.selo{color:var(--tinta)}}
 </style></head>
 <body><main class="${cor}">
-<header><img src="${marca}" width="1771" height="578" alt="Prefeitura Municipal de Venda Nova do Imigrante, Espírito Santo">
+<header><picture><source media="screen and (prefers-color-scheme: dark)" srcset="${marcaEscura}"><img src="${marca}" width="1771" height="578" alt="Prefeitura Municipal de Venda Nova do Imigrante, Espírito Santo"></picture>
 <div class="marca"><span>Secretaria de Obras e Serviços Públicos</span><strong>Verificador de autenticidade</strong></div></header>
 <article class="documento">
 <section class="situacao" aria-labelledby="resultado"><div class="selo">${icone(simbolo)}</div><div>

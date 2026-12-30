@@ -48,6 +48,7 @@
       <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#86F7F7FA"/>
+      <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
@@ -318,8 +319,8 @@
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="PmvniFundoGrupoUI" Color="#292A2F"/>
-      <LinearGradientBrush x:Key="PmvniAcaoUI" StartPoint="0.42,0" EndPoint="0.58,1"><GradientStop Color="#A3D5B6" Offset="0"/><GradientStop Color="#91C9A6" Offset="0.77"/></LinearGradientBrush>
-      <LinearGradientBrush x:Key="PmvniBordaAcaoUI" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#69FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="0.58"/><GradientStop Color="#679F81" Offset="1"/></LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniAcaoUI" StartPoint="0.42,0" EndPoint="0.58,1"><GradientStop Color="#366F54" Offset="0"/><GradientStop Color="#236444" Offset="0.77"/></LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniBordaAcaoUI" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#69FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="0.58"/><GradientStop Color="#21593E" Offset="1"/></LinearGradientBrush>
       <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#AEDAC1"/>
       <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="#273B33"/>
       <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#AEDAC1"/>
@@ -341,22 +342,14 @@
       <SolidColorBrush x:Key="PmvniIdentificadorTexto" Color="#E1E1E6"/>
       <SolidColorBrush x:Key="PmvniIdentificadorBorda" Color="#4D4E56"/>
       <SolidColorBrush x:Key="FundoCinzaUI" Color="#161617"/>
-      <LinearGradientBrush x:Key="PmvniVidroPainel" StartPoint="0,0" EndPoint="1,0.82">
-        <GradientStop Color="#A0323338" Offset="0"/>
-        <GradientStop Color="#8228292D" Offset="0.28"/>
-        <GradientStop Color="#78232428" Offset="0.55"/>
-        <GradientStop Color="#902D2E33" Offset="1"/>
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="PmvniVidroCartao" StartPoint="0,0" EndPoint="1,0.82">
-        <GradientStop Color="#AD3A3A3E" Offset="0"/>
-        <GradientStop Color="#96323236" Offset="0.28"/>
-        <GradientStop Color="#922E2E32" Offset="0.55"/>
-        <GradientStop Color="#A636363A" Offset="1"/>
-      </LinearGradientBrush>
+      <!-- Sem faixas diagonais nos grandes planos escuros. O acrílico é independente. -->
+      <SolidColorBrush x:Key="PmvniVidroPainel" Color="#202125"/>
+      <SolidColorBrush x:Key="PmvniVidroCartao" Color="#2A2B30"/>
       <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#24FFFFFF"/>
-      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#92C7A8"/>
-      <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#0E281A"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#236444"/>
+      <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#7626272C"/>
+      <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
@@ -522,9 +515,9 @@
       <SolidColorBrush x:Key="AccentButtonBackground" Color="#236444"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0D4C30"/>
-      <SolidColorBrush x:Key="AccentButtonForeground" Color="#123125"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#123125"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#123125"/>
+      <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#14653D"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#0D4C30"/>
@@ -555,7 +548,7 @@
       <StaticResource x:Key="AppBarToggleButtonBorderBrushChecked" ResourceKey="AccentButtonBorderBrush"/>
       <StaticResource x:Key="AppBarToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentButtonBorderBrushPointerOver"/>
       <StaticResource x:Key="AppBarToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentButtonBorderBrushPressed"/>
-      <SolidColorBrush x:Key="PmvniBrilho" Color="#4CC27F"/>
+      <SolidColorBrush x:Key="PmvniBrilho" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalFundo" Color="#28326E"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalTexto" Color="#DCE3FF"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalBorda" Color="#8B9BFF"/>
@@ -653,6 +646,7 @@
       <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="{ThemeResource SystemColorWindowColor}"/>
+      <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>

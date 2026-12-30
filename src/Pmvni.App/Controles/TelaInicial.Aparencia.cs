@@ -79,7 +79,7 @@ public sealed partial class TelaInicial
             var ativo=sobre||b.FocusState==FocusState.Keyboard;
             if(VisualTreeHelper.GetChildrenCount(b)>0&&VisualTreeHelper.GetChild(b,0) is Grid raiz&&raiz.FindName("RealceAcao") is Border brilho)
                 brilho.Opacity=pressionado?.28:ativo?.93:0;
-            seta.Foreground=Vidro.C(ativo?"Destaque":"Secundario");
+            seta.Foreground=Vidro.C(ativo?"TextoDestaque":"Secundario");
         }
         formatosUI.Add(Aplicar);
         b.Loaded+=(_,_)=>{Aplicar();Realcar();};

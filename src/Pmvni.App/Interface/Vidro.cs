@@ -29,13 +29,14 @@ internal static class Vidro
         foreach(var (o,k) in new[]{(0d,"Topo"),(.12,"Reflexo"),(.86,"Reflexo"),(1d,"Interior")})b.GradientStops.Add(new GradientStop{Offset=o,Color=C(k).Color});
         return b;
     }
-    internal static LinearGradientBrush Fundo(string tom){
+    internal static Brush Fundo(string tom){
+        var tinta=C(tom);
+        if(C("Texto").Color.R>=128)return tinta;
         var b=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(.88,1)};
-        var c=C(tom).Color;var luz=Math.Clamp(N("Luz",1),0,1.2);
-        var claro=C("Texto").Color.R<128;
+        var c=tinta.Color;var luz=Math.Clamp(N("Luz",1),0,1.2);
         foreach(var (o,p) in new[]{(0d,.58),(.19,.18),(.47,0d),(.73,.02),(1d,.23)}){
-            byte Luz(byte v)=>(byte)(v+(255-v)*p*luz*(claro?1:.06));
-            b.GradientStops.Add(new(){Offset=o,Color=Color.FromArgb((byte)(c.A+(255-c.A)*p*luz*(claro?.65:.15)),Luz(c.R),Luz(c.G),Luz(c.B))});
+            byte Luz(byte v)=>(byte)(v+(255-v)*p*luz);
+            b.GradientStops.Add(new(){Offset=o,Color=Color.FromArgb((byte)(c.A+(255-c.A)*p*luz*.65),Luz(c.R),Luz(c.G),Luz(c.B))});
         }
         return b;
     }

@@ -97,6 +97,18 @@ public sealed partial class MainWindow
                 menu.Y < campo.Y + MolduraPesquisa.ActualHeight - 1)
                 throw new InvalidOperationException("Resultados ausentes ou desalinhados na busca do cabeçalho.");
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Pesquisa.png"));
+            // O menu inicial deve aceitar as setas e a ação nativa da linha, mesmo sem termo.
+            CaixaPesquisa.Text = "";
+            Sugerir();
+            Raiz.UpdateLayout();
+            MoverSelecaoGeral(+1);
+            if (selecionadoGeral != 1 || linhasGeral[0].Item.Modulo != Modulo.Relatorios ||
+                listaGeral.Children[0] is not Button botao || botao.AllowFocusOnInteraction)
+                throw new InvalidOperationException("Os atalhos da pesquisa perderam a navegação por teclado ou o botão de abertura.");
+            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
+            await Task.Delay(150);
+            if (ListaGeralAberta || moduloAtual != Modulo.Relatorios)
+                throw new InvalidOperationException("O atalho Relatórios não foi acionado na pesquisa.");
         }
         finally
         {

@@ -133,7 +133,7 @@ export default {
       if (!atual) return exibir(404, 'ausente');
       if (tag === amostra) return exibir(200, 'demonstracao');
       const dados = atual.dados ?? (final ? ler(await env.PMVNI_HASHES.get(tag+':1'))?.dados : null);
-      return exibir(200, final ? 'verificado' : 'parcial', dados);
+      return exibir(200, 'verificado', dados);
     } catch {
       return request.method === 'GET' ? exibir(503, 'indisponivel') : reply(503);
     }

@@ -287,7 +287,7 @@
                     <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Configurar QR…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
                             AutomationProperties.Name="Configurar QR dos projetos aprovados" local:Dicas.Descricao="Configura a chave do QR e o acesso às emissões anteriores no Google Drive."/>
                     <Button x:Name="BotaoAtualizarQr" x:FieldModifier="internal" Content="Atualizar QR de PDF…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}"
-                            local:Dicas.Descricao="Retoma o registro de um despacho pendente ou registra uma prancha assinada ou coassinada no mesmo QR."/>
+                            local:Dicas.Descricao="Retoma o registro de um despacho pendente ou registra uma prancha assinada no mesmo QR."/>
                   </StackPanel>
                 </local:LinhaComAcoes>
                 <TextBlock TextAlignment="Left" x:Name="TextoAssinatura" ToolTipService.ToolTip="{Binding Text, ElementName=TextoAssinatura}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>

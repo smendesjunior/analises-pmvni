@@ -51,9 +51,8 @@ public sealed partial class MainWindow
                 throw new InvalidDataException("O nome deste PDF é inválido. Atualize a pasta.");
             if (acao == AcaoDoProjeto.Lixeira)
             {
-                var via = item.Assinaturas == 2 ? "Via coassinada" : "Primeira via";
-                if (!await Perguntas.Atual.ConfirmarAsync("Mover esta via para a lixeira?",
-                    $"{nome}\n{via}\n\nApenas esta mensagem com o PDF será movida para a lixeira da conta institucional. O QR continuará registrado e as outras vias serão mantidas.",
+                if (!await Perguntas.Atual.ConfirmarAsync("Mover este PDF para a lixeira?",
+                    $"{nome}\n{item.Data.LocalDateTime:dd/MM/yyyy HH:mm} · {ListasPastas.TextoDoTamanho(item.Tamanho)}\n\nApenas esta mensagem com o PDF será movida para a lixeira da conta institucional. O QR continuará registrado.",
                     "Mover para a lixeira", "Cancelar") || !Ativo()) return;
                 pagina.Ocupado("Movendo a via selecionada…");
                 var conta = await AbrirContaProjetosAsync();

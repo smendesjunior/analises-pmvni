@@ -112,7 +112,7 @@ public sealed partial class Trilho : UserControl
         tempoNomes=N("NomesMs",1,1200);atrasoNomes=N("AtrasoNomesMs",0,500);
         espera.Interval=TimeSpan.FromMilliseconds(N("EsperaTrilhoMs",1,1200));
         movimento=Movimento.Permitido;
-        texto=cor("Texto");cinza=cor("Secundario");verde=cor("Destaque");hover=cor("FundoHover");ativo=cor("FundoAtivo");brilho=cor("BrilhoTrilho");
+        texto=cor("Texto");cinza=cor("Secundario");verde=cor("TextoDestaque");hover=cor("FundoHover");ativo=cor("FundoAtivo");brilho=cor("BrilhoTrilho");
         var dark=ActualTheme==ElementTheme.Dark;
         var sistema=new Windows.UI.ViewManagement.UISettings();
         if(acesso.HighContrast)

@@ -58,7 +58,8 @@ public static partial class Movimento
     static void AoAbrirMenu(object sender, RoutedEventArgs args)
     {
         if (sender is not FrameworkElement menu) return;
-        if (menu is MenuFlyoutPresenter or FlyoutPresenter or CommandBarOverflowPresenter)
+        if (menu is MenuFlyoutPresenter or FlyoutPresenter or CommandBarOverflowPresenter
+            or ToolTip or DatePickerFlyoutPresenter or TimePickerFlyoutPresenter)
             DesfoqueDoFundo.AplicarNoPopup((Control)menu);
         if (!Permitido) return;
         // O modelo varia entre Flyout, MenuFlyout e submenus. Um único efeito na raiz
@@ -73,6 +74,9 @@ public static partial class Movimento
     /// <summary>Anima a entrada de um menu, balão ou lista suspensa já montada (ex.: balões reutilizados).</summary>
     internal static void AnimarSuperficieMenu(FrameworkElement menu)
     {
+        // Balões podem mudar de posição sem outro Loaded, mesmo com animações desligadas.
+        if (menu is FlyoutPresenter { IsLoaded: true } balao)
+            DesfoqueDoFundo.AplicarNoPopup(balao);
         if (!Permitido) return;
         var alvo = menu is Control ? RaizDoModelo(menu) ?? menu : menu;
         if (alvo.IsLoaded) AnimarMenu(alvo, null);

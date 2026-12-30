@@ -9,7 +9,7 @@ public sealed record RespostaSenha(string Senha, bool Lembrar);
 /// (compilado também nos testes). Nenhum deles leva senha.</summary>
 public static class TextosAssinatura
 {
-    public const string SemCertificado = "Sem certificado pessoal configurado, o Setor de Análise e Aprovação de Projetos assina os despachos e as pranchas. As pranchas permitem coassinatura.";
+    public const string SemCertificado = "Sem certificado pessoal configurado, o Setor de Análise e Aprovação de Projetos assina os despachos e as pranchas.";
 
     /// <summary>O aviso discreto da conferência quando não há certificado configurado.</summary>
     public const string ConferenciaSemAssinatura = "Sem assinatura digital (escolha o certificado em Ajustes › Profissional e assinatura)";

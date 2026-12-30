@@ -100,7 +100,8 @@ public class MenusDoMotorTestes
         var cores = Ler("Recursos/IconesModulos.xaml");
         var claro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
         var escuro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Dark");
-        // As ações seguem a cor de destaque de cada tema e preservam contraste no texto.
+        foreach (var chave in new[] { "PmvniAcaoUI", "PmvniBordaAcaoUI", "PmvniNavegacaoAtiva", "PmvniTextoNavegacaoAtiva", "PmvniBrilho" })
+            Assert.True(XNode.DeepEquals(Recurso(claro, chave), Recurso(escuro, chave)), chave);
         foreach (var tema in new[] { claro, escuro })
         {
             var tons = Recurso(tema, "PmvniAcaoUI").Elements().Select(e => e.Attribute("Color")!.Value).ToArray();
@@ -108,7 +109,7 @@ public class MenusDoMotorTestes
             foreach (var estado in new[] { "", "PointerOver", "Pressed" })
             {
                 var texto = Recurso(tema, "AccentButtonForeground" + estado).Attribute("Color")!.Value;
-                Assert.Equal(tema == claro ? "#FFFFFF" : "#123125", texto);
+                Assert.Equal("#FFFFFF", texto);
             }
         }
         foreach (var estado in new[] { "", "PointerOver", "Pressed" })

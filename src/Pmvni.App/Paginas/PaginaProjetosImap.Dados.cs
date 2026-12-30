@@ -14,8 +14,8 @@ internal sealed partial class PaginaProjetosImap
     {
         public string Tipo => Item.Despacho
             ? (Item.Assinaturas > 0 ? "Assinado" : "Sem assinatura")
-            : (Item.Assinaturas == 2 ? "Coassinada" : "Primeira via");
-        public string Info => (Item.Despacho ? "" : $"PDF {Documento} · {(Item.Assinaturas == 2 ? "2 assinaturas" : "1 assinatura")} · ") +
+            : "Aprovado";
+        public string Info => (Item.Despacho ? "" : $"PDF {Documento} · ") +
             $"{ListasPastas.TextoDoTamanho(Item.Tamanho)} · {Item.Data.LocalDateTime:dd/MM/yyyy HH:mm}";
         public override string ToString() => (Item.Despacho ? Etapa(Item) + " · " : "") + $"{Tipo} · {Item.Nome} · {Info}";
     }

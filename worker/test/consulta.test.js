@@ -35,7 +35,10 @@ test('A leitura entrega o resultado do código legado sem solicitar arquivo nem 
   assert.equal((await publicar(1,a,null,id,'invalido')).status,403);
   assert.equal(kv.size,0);
   assert.equal((await publicar(1,a)).status,200);
-  assert.match(await (await consulta()).text(),/coassinatura está pendente/);
+  const primeira = await (await consulta()).text();
+  assert.match(primeira,/Código verificado/);
+  assert.doesNotMatch(primeira,/coassinatura|Código registrado|duas assinaturas/i);
+  assert.match(primeira,/prefers-color-scheme: dark.*data:image\/svg\+xml;base64/);
   assert.equal((await publicar(2,b)).status,200);
   assert.equal((await publicar(2,a)).status,409);
   assert.equal((await publicar(1,a)).status,200);
@@ -61,15 +64,15 @@ test('A leitura entrega o resultado do código legado sem solicitar arquivo nem 
 test('Cada PDF mantém os cinco dados e o estado do próprio código ao receber coassinatura',async () => {
   const {consulta,publicar} = ambiente();
   assert.equal(await (await publicar(1,a,dados)).text(),a);
-  assert.equal(await titulo(await consulta()),'Código registrado');
+  assert.equal(await titulo(await consulta()),'Código verificado');
   assert.equal((await publicar(1,b,{...dados,peticao:'999/2026'},segundo)).status,200);
   assert.equal((await publicar(2,b,dados)).status,200);
   assert.equal((await publicar(1,a,dados)).status,200);
   const body = await (await consulta()).text();
-  for (const texto of ['Código verificado','12345/2026','Rios &amp; Costa Ltda','30/12/2026','Luís Santos','Ana Marques','duas assinaturas'])
+  for (const texto of ['Código verificado','12345/2026','Rios &amp; Costa Ltda','30/12/2026','Luís Santos','Ana Marques'])
     assert.ok(body.includes(texto),texto);
   assert.ok(!body.includes('999/2026'));
-  assert.equal(await titulo(await consulta(segundo)),'Código registrado');
+  assert.equal(await titulo(await consulta(segundo)),'Código verificado');
   assert.ok(!(await (await consulta(segundo)).text()).includes('12345/2026'));
   assert.equal((await publicar(2,b,{...dados,profissional:'Rui Nunes'})).status,409);
 });
@@ -115,7 +118,7 @@ test('Despachos têm código, registro e campos próprios, sem fluxo de coassina
     'Código verificado','Dados do despacho','Data do despacho','28/12/2026','Emitido por','João da Silva','D-ABABABAB'])
       assert.ok(html.includes(trecho),trecho);
   assert.doesNotMatch(html,/coassinatura|Dados da aprovação|Profissional responsável|petição|requerente|<input|<form|<script/i);
-  assert.equal(await titulo(await consulta()),'Código registrado');
+  assert.equal(await titulo(await consulta()),'Código verificado');
   assert.equal((await publicar(0,b,emissao,'D-'+segundo)).status,200);
   assert.equal(await titulo(await consulta('D-'+segundo)),'Código verificado');
 });

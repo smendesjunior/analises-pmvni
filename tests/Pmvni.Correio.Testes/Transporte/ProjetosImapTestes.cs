@@ -73,7 +73,7 @@ public sealed class ProjetosImapTestes
         Assert.Empty(mensagem.To);
         Assert.Empty(mensagem.Cc);
         Assert.Empty(mensagem.Bcc);
-        Assert.DoesNotContain(item.Id, mensagem.Subject);
+        Assert.Equal("Projeto aprovado", mensagem.Subject);
         Assert.Equal(item with { Uid = 12, Validade = 30 }, MensagemProjetoImap.Ler(mensagem.Headers, 12, 30, item.Data));
         var anexo = Assert.IsType<MimePart>(Assert.Single(mensagem.Attachments));
         Assert.Equal(nome, anexo.FileName);
@@ -106,13 +106,15 @@ public sealed class ProjetosImapTestes
     }
 
     [Fact]
-    public void Mantem_as_duas_vias_sem_repetir_gravacao_nem_permitir_conflito_ou_rebaixamento()
+    public void Aceita_apenas_a_emissao_original_e_preserva_a_leitura_do_acervo_anterior()
     {
         var primeira = MensagemProjetoImap.Preparar(Via, "Ensaio", Pdf) with { Uid = 1, Validade = 2 };
         byte[] dupla = [.. Pdf, 10, 32];
-        var segunda = MensagemProjetoImap.Preparar(Via with
-            { Assinaturas = 2, Hash = Convert.ToHexStringLower(SHA256.HashData(dupla)) }, "Ensaio final", dupla);
-        Assert.Null(MensagemProjetoImap.Existente([primeira], segunda));
+        var alterada = Via with { Assinaturas = 2, Hash = Convert.ToHexStringLower(SHA256.HashData(dupla)) };
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(alterada, "Ensaio final", dupla));
+        var segunda = primeira with { Hash = alterada.Hash, Assinaturas = 2, Tamanho = dupla.Length, Uid = 2 };
+        using var antiga = MensagemProjetoImap.Criar(segunda, dupla);
+        Assert.Equal(segunda, MensagemProjetoImap.Ler(antiga.Headers, 2, 2, segunda.Data));
         Assert.Equal(primeira, MensagemProjetoImap.Existente([primeira], primeira with { Nome = "renomeado.pdf" }));
         Assert.Equal(segunda, MensagemProjetoImap.Existente([primeira, segunda], segunda));
         Assert.Throws<InvalidOperationException>(() => MensagemProjetoImap.Existente([primeira, segunda], primeira));

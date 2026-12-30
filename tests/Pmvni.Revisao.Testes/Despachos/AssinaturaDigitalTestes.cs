@@ -666,7 +666,7 @@ public sealed class AssinaturaDigitalTestes
         Assert.Equal(id + "/2026", peticao);
         using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
         var visto = CarimboAprovado.Aplicar(File.ReadAllBytes(original), 0, 10, 10, peticao!, c, Quando);
-        var destino = Path.Combine(reaberto.Pasta, "PRANCHA - APROVADO - PARA COASSINATURA.PDF");
+        var destino = Path.Combine(reaberto.Pasta, "PRANCHA - APROVADO.PDF");
         File.WriteAllBytes(destino, visto.Pdf);
         using var estrutura = PdfReader.Open(destino, PdfDocumentOpenMode.Import);
         var catalogo = estrutura.Internals.Catalog;

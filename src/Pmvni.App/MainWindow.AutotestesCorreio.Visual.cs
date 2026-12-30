@@ -113,7 +113,16 @@ public sealed partial class MainWindow
                     // da janela corrente. O acrílico é reservado aos menus e às janelas flutuantes.
                     void ConferirFundo(FrameworkElement parte, Brush atual, string chave)
                     {
-                        if (AparenciaDoMotor.Pincel(parte, chave) is not LinearGradientBrush esperado ||
+                        var tinta = AparenciaDoMotor.Pincel(parte, chave);
+                        if (Raiz.ActualTheme == ElementTheme.Dark)
+                        {
+                            if (parte.ActualTheme != Raiz.ActualTheme || tinta is not SolidColorBrush baseEscura ||
+                                atual is not SolidColorBrush plano || plano.Color != baseEscura.Color ||
+                                plano.Color.R >= 128 || plano.Color.A != 255)
+                                throw new InvalidOperationException($"{parte.Name} perdeu a superfície sólida {chave} em {nome}.");
+                            return;
+                        }
+                        if (tinta is not LinearGradientBrush esperado ||
                             atual is not LinearGradientBrush vidro || vidro.GradientStops.Count < 2 ||
                             parte.ActualTheme != Raiz.ActualTheme || vidro.StartPoint != esperado.StartPoint ||
                             vidro.EndPoint != esperado.EndPoint ||
@@ -345,6 +354,12 @@ public sealed partial class MainWindow
                     var peso = (naoLida ? Tipografia.PesoForte : Tipografia.PesoNormal).Weight;
                     var remetente = (TextBlock)dados.FindName("AutorNaLista");
                     var indicador = (Border)dados.FindName("IndicadorNaoLido");
+                    var fundoNaoLido = (Border)dados.FindName("FundoNaoLido");
+                    if ((fundoNaoLido.Visibility == Visibility.Visible) != naoLida || fundoNaoLido.IsHitTestVisible ||
+                        (naoLida && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast &&
+                         (fundoNaoLido.Background is not SolidColorBrush tintaNaoLida ||
+                          (tintaNaoLida.Color.A > 0) != (Raiz.ActualTheme == ElementTheme.Dark))))
+                        throw new InvalidOperationException("A faixa das mensagens não lidas precisa acompanhar o tema e o estado de leitura.");
                     var caixaSelecao = (CheckBox)dados.FindName("SelecionarMensagem");
                     if (naoLida && caixaSelecao.TransformToVisual(indicador).TransformPoint(default).X - indicador.ActualWidth < 10)
                         throw new InvalidOperationException("Falta espaço entre a marca de não lida e a caixa de seleção.");

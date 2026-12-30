@@ -203,6 +203,8 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public Visibility MostrarPrazo => Visivel(PrazoCurto.Length > 0);
     public FontWeight Peso => TemNaoLidas ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
+    // O fundo fica dois DIPs dentro da linha nas duas densidades, sem deslocar as colunas.
+    public Thickness RecuoFundoNaoLido => new(2 - Margem.Left, 2 - Margem.Top, 2 - Margem.Right, 2 - Margem.Bottom);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
     internal static double RecuoAutor(bool compacta) => 9 + 28 + 10 + (compacta ? 0 : 30 + 7);
     public Thickness RecuoPeriodo => new(RecuoAutor(Compacta), 4, 14, 4);

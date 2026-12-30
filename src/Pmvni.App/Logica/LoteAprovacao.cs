@@ -217,7 +217,7 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
         foreach (var arquivo in Arquivos)
         {
             var nome = Path.GetFileNameWithoutExtension(arquivo.Caminho);
-            var destino = Path.GetFullPath(Path.Combine(pasta, nome.ToUpperInvariant() + " - APROVADO - PARA COASSINATURA.PDF"));
+            var destino = Path.GetFullPath(Path.Combine(pasta, nome.ToUpperInvariant() + " - APROVADO.PDF"));
             if (!destinos.Add(destino))
                 throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
             itens.Add(new CopiaAprovacao(destino, previas[arquivo], CopiaAprovacao.EstadoDoDestino(destino),

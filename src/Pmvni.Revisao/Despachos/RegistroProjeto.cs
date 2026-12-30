@@ -18,6 +18,8 @@ public static class RegistroProjeto
         var via = await Task.Run(() => AutenticidadeProjeto.Conferir(pdf, chave), ct);
         if (!IdComPrefixo(via.Id, PrefixoImap) || via.Dados is not { } dados)
             throw new InvalidDataException("Esta emissão não corresponde ao arquivo institucional de projetos.");
+        if (via.Assinaturas != 1)
+            throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");
         await arquivar(via, NomePdfAprovado.Montar(dados.Peticao, dados.Data, dados.Requerente), pdf, ct);
         await PublicarAsync(http, via, chave, ct);
         return via;

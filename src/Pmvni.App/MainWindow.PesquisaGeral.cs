@@ -34,7 +34,6 @@ public sealed partial class MainWindow
     TextBlock rodapeGeral = null!;
     readonly List<(ItemPesquisaGeral Item, Grid Linha)> linhasGeral = [];
     int selecionadoGeral = -1;
-    bool pressionandoLinhaGeral;
     string termoGeralMostrado = "";
 
     // Fontes (cada uma reaproveita os itens enquanto a lista de origem é a mesma).
@@ -63,10 +62,10 @@ public sealed partial class MainWindow
             _ = PesquisarGeralAsync();
         };
         MontarListaGeral();
-        CaixaPesquisa.PreviewKeyDown += AoTeclarNaPesquisaGeral;
+        CaixaPesquisa.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(AoTeclarNaPesquisaGeral), handledEventsToo: true);
         CaixaPesquisa.LostFocus += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
-            if (pressionandoLinhaGeral || Raiz.XamlRoot is null) return;
+            if (Raiz.XamlRoot is null) return;
             if (FocusManager.GetFocusedElement(Raiz.XamlRoot) is DependencyObject f && (ReferenceEquals(f, CaixaPesquisa) || DentroDe(f, molduraGeral))) return;
             FecharPesquisaGeral();
         });
@@ -170,7 +169,7 @@ public sealed partial class MainWindow
         selecionadoGeral = indice;
         if (indice < 0 || indice >= linhasGeral.Count) return;
         var linha = linhasGeral[indice].Linha;
-        if(!pressionandoLinhaGeral)linha.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        linha.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         if (anunciar)
             Anunciar($"{linhasGeral[indice].Item.NomeAcessivel}. {(indice + 1).ToString(CultureInfo.InvariantCulture)} de {linhasGeral.Count.ToString(CultureInfo.InvariantCulture)}");
     }
@@ -211,7 +210,6 @@ public sealed partial class MainWindow
         if (!ListaGeralAberta) return;
         molduraGeral.Visibility = Visibility.Collapsed;
         selecionadoGeral = -1;
-        pressionandoLinhaGeral = false;
     }
 
     // ---------- a pesquisa ----------
@@ -261,6 +259,11 @@ public sealed partial class MainWindow
             var todos = ItensEmMemoriaGeral().Concat(trechos).ToList();
             grupos = await Task.Run(() => PesquisaGeral.Pesquisar(termo, todos, ct), ct);
             if (ct.IsCancellationRequested || fechada) return;
+            // Não desconectar o botão sob o ponteiro entre pressionar e soltar. Se o clique
+            // concluir a pesquisa, o cancelamento impede que a etapa 2 volte a abrir o menu.
+            while (listaGeral.Children.OfType<Button>().Any(b => b.IsPressed))
+                await Task.Delay(32, ct);
+            ct.ThrowIfCancellationRequested();
             MostrarResultadosGerais(termo, grupos, pendente: false, selecionarPrimeiro);
         }
         catch (OperationCanceledException) { /* uma letra nova assumiu */ }
@@ -378,9 +381,9 @@ public sealed partial class MainWindow
             if (termo.Length > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome));
             foreach (var item in g.Itens)
             {
-                var linha = LinhaGeral(item, linhasGeral.Count);
-                linhasGeral.Add((item, linha));
-                listaGeral.Children.Add(linha);
+                var botao = LinhaGeral(item, linhasGeral.Count);
+                linhasGeral.Add((item, (Grid)botao.Content));
+                listaGeral.Children.Add(botao);
             }
         }
         if (linhasGeral.Count == 0)
@@ -431,9 +434,11 @@ public sealed partial class MainWindow
         return t;
     }
 
-    Grid LinhaGeral(ItemPesquisaGeral item, int indice)
+    Button LinhaGeral(ItemPesquisaGeral item, int indice)
     {
+        var botao = (Button)((DataTemplate)Application.Current.Resources["PmvniAcaoResultadoPesquisa"]).LoadContent();
         var linha = (Grid)((DataTemplate)Application.Current.Resources["PmvniResultadoPesquisa"]).LoadContent();
+        botao.Content = linha;
         var icone = (Grid)linha.FindName("Icone");
         if (item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo marca } && marca is Modulo.WhatsApp or Modulo.Gemini)
             icone.Children.Add(new IconeDeModulo
@@ -465,31 +470,23 @@ public sealed partial class MainWindow
         var onde = (TextBlock)linha.FindName("Onde");
         categoria.Text = item.Categoria;
         onde.Text = item.Onde;
-        AutomationProperties.SetName(linha, item.NomeAcessivel);
-        ToolTipService.SetToolTip(linha, item.NomeAcessivel);
-        // Pressionar não tira o foco da caixa (a linha não é focável); o resultado abre ao soltar sobre a mesma linha.
-        linha.PointerPressed += (_, e) => { pressionandoLinhaGeral = true; SelecionarGeral(indice, anunciar: false); e.Handled = true; };
-        // O teclado também recebe um contorno completo para distinguir a seleção do ponteiro.
+        AutomationProperties.SetName(botao, item.NomeAcessivel);
+        ToolTipService.SetToolTip(botao, item.NomeAcessivel);
+        // O Button decide entre clique, toque e rolagem. O foco continua na caixa para as setas e Enter.
         var realce = (Border)linha.FindName("Realce");
         const double RealceDoMouse = .6;
-        linha.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) AplicarRealceGeral(realce, RealceDoMouse); };
-        void LimparRealceDoMouse(object sender, PointerRoutedEventArgs e)
+        botao.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) AplicarRealceGeral(realce, RealceDoMouse); };
+        botao.PointerExited += (_, _) =>
         {
-            pressionandoLinhaGeral = false;
             if (realce.Opacity == RealceDoMouse) AplicarRealceGeral(realce, 0);
-        }
-        linha.PointerExited += LimparRealceDoMouse;
-        linha.PointerCanceled += LimparRealceDoMouse;
-        linha.PointerCaptureLost += (_, _) => pressionandoLinhaGeral = false;
-        linha.PointerReleased += (_, e) =>
-        {
-            if (!pressionandoLinhaGeral) return;
-            pressionandoLinhaGeral = false;
-            if (CaixaPesquisa.Text.Trim() != termoGeralMostrado || indice >= linhasGeral.Count || !ReferenceEquals(linha, linhasGeral[indice].Linha)) return;
-            e.Handled = true;
-            _ = EscolherResultadoGeralAsync(item);
         };
-        return linha;
+        botao.Click += async (_, _) =>
+        {
+            if (!ListaGeralAberta || CaixaPesquisa.Text.Trim() != termoGeralMostrado ||
+                indice >= linhasGeral.Count || !ReferenceEquals(linha, linhasGeral[indice].Linha)) return;
+            await EscolherResultadoGeralAsync(item);
+        };
+        return botao;
     }
 
     // ---------- escolher um resultado ----------

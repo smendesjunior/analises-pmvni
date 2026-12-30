@@ -141,9 +141,9 @@
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
 
-  <!-- Indicador do item atual na lista de seções: 3 x 16, cantos arredondados, cor de destaque do sistema. -->
+  <!-- Indicador do item atual na lista de seções: 3 x 16, cantos arredondados, cor da navegação ativa. -->
   <Style x:Key="PmvniRailIndicatorStyle" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniNavegacaoAtiva}"/>
     <Setter Property="Width" Value="3"/>
     <Setter Property="Height" Value="16"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioIndicadorSecao}"/>
@@ -1433,23 +1433,34 @@
       </Grid>
     </Border>
   </DataTemplate>
+  <DataTemplate x:Key="PmvniAcaoResultadoPesquisa">
+    <Button Style="{StaticResource PmvniBaseButton}" IsTabStop="False" AllowFocusOnInteraction="False"
+            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" local:Movimento.Pressao="False">
+      <Button.Template>
+        <ControlTemplate TargetType="Button">
+          <ContentPresenter Background="{StaticResource PmvniFundoTransparente}" Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </ControlTemplate>
+      </Button.Template>
+    </Button>
+  </DataTemplate>
   <DataTemplate x:Key="PmvniResultadoPesquisa">
-    <Grid Background="{StaticResource PmvniFundoTransparente}" MinHeight="44" Margin="0,1">
-      <Border x:Name="Realce" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0" Background="{ThemeResource PmvniRealceResultado}"
-              BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniContornoResultado}"/>
-      <Border x:Name="Marca" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0"
-              BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaFoco}"/>
-      <Grid Padding="{StaticResource PmvniPaddingMenu}" ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
-        <Grid x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-        <Border Grid.Column="2" Style="{StaticResource PmvniSeloPesquisa}">
-          <TextBlock x:Name="Categoria" Style="{StaticResource PmvniTextoSeloPesquisa}"/>
-        </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-          <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-          <TextBlock x:Name="Onde" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-        </StackPanel>
+      <Grid Background="{StaticResource PmvniFundoTransparente}" MinHeight="44" Margin="0,1">
+        <Border x:Name="Realce" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0" Background="{ThemeResource PmvniRealceResultado}"
+                BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniContornoResultado}"/>
+        <Border x:Name="Marca" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0"
+                BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaFoco}"/>
+        <Grid Padding="{StaticResource PmvniPaddingMenu}" ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
+          <Grid x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+          <Border Grid.Column="2" Style="{StaticResource PmvniSeloPesquisa}">
+            <TextBlock x:Name="Categoria" Style="{StaticResource PmvniTextoSeloPesquisa}"/>
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+            <TextBlock x:Name="Onde" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+          </StackPanel>
+        </Grid>
       </Grid>
-    </Grid>
   </DataTemplate>
   <Style x:Key="PmvniCartaoStatus" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>

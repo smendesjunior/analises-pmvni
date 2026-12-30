@@ -101,6 +101,9 @@ internal static class MensagemProjetoImap
         if (!nome.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) nome += ".pdf";
         var item = new ProjetoImap(via.Id, nome, via.Assinaturas, via.Hash, via.PrimeiroHash,
             0, 0, pdf.LongLength, DateTimeOffset.Now);
+        // As mensagens antigas continuam legíveis. O arquivo institucional só recebe a emissão original.
+        if (!item.Despacho && item.Assinaturas != 1)
+            throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");
         if (!Valido(item)) throw new InvalidDataException("Confira o nome do PDF e os dados da aprovação.");
         ConferirPdf(item, pdf);
         return item;
@@ -114,7 +117,7 @@ internal static class MensagemProjetoImap
             Date = item.Data,
             MessageId = item.Hash + Dominio,
             Subject = item.Despacho ? (item.Assinaturas == 0 ? "Despacho" : "Despacho assinado") :
-                item.Assinaturas == 1 ? "Projeto aprovado · primeira via" : "Projeto aprovado · via coassinada",
+                "Projeto aprovado",
             Body = new Multipart("mixed")
             {
                 new TextPart("plain") { Text = "Cópia de arquivo do Editor de Relatórios PMVNI." },

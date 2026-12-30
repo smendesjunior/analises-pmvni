@@ -134,10 +134,8 @@ public sealed partial class MainWindow
     async Task MostrarRegistroAsync(ViaConferida via)
     {
         var painel = new StackPanel { Spacing = 10 };
-        painel.Children.Add(VisualDialogos.Texto((via.Assinaturas == 1
-            ? "Registro parcial. Há uma assinatura e a coassinatura está pendente."
-            : "Registro confirmado. O PDF foi registrado com duas assinaturas.") +
-            "\n\nO QR consulta o registro do código sem pedir o PDF. Para verificar a integridade da cópia digital e as assinaturas, use o VALIDAR do ITI."));
+        painel.Children.Add(VisualDialogos.Texto("Registro confirmado. O QR permite consultar o código sem enviar o PDF." +
+            "\n\nPara verificar a integridade da cópia digital e a assinatura, use o VALIDAR do ITI."));
         if (via.Dados is { } dados)
         {
             static string Informado(string valor) => valor.Length == 0 ? "Não informado" : valor;
@@ -171,9 +169,9 @@ public sealed partial class MainWindow
         var bytes = await File.ReadAllBytesAsync(arquivo);
         if (await RetomarRegistroDespachoAsync(bytes, chave)) return;
         var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
-        var resumo = via.Assinaturas == 1
-            ? "O registro ficará parcial até o envio da via coassinada. O QR continuará o mesmo."
-            : "O registro do mesmo QR será confirmado com as duas assinaturas.";
+        if (RegistroProjeto.UsaImap(via.Id) && via.Assinaturas != 1)
+            throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");
+        var resumo = "O código de consulta do QR será mantido.";
         if (via.Dados != null)
             resumo += "\n\nQuem tiver o QR poderá consultar os dados da aprovação e os nomes informados. O PDF ficará privado.";
         var imap = RegistroProjeto.UsaImap(via.Id);

@@ -23,7 +23,7 @@ public class RegistroProjetoTestes
     }
 
     [Fact]
-    public async Task CadaPdfTemQrProprioECoassinaturaPreservaORegistroDaPrimeiraVia()
+    public async Task CadaPdfTemQrProprioESomenteAEmissaoOriginalVaiAoImapEAoRegistro()
     {
         using var pasta = Ambiente.PastaDeTeste("registro-imap");
         using var certificado = AbrirCertificado(pasta);
@@ -45,21 +45,18 @@ public class RegistroProjetoTestes
                 Assert.Equal(id, via.Id);
                 Assert.Equal(AutenticidadeProjeto.Url(chave, id), via.Url);
                 Assert.Equal($"12345-2026 - {dia} - José da Silva.pdf", nome);
-                Assert.Equal(via.Assinaturas == 1 ? primeira : segunda, bytes);
+                Assert.Equal(primeira, bytes);
                 Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), via.Hash);
                 Assert.Equal(campos, via.Dados);
                 await Task.Yield();
                 worker.ConfirmarArquivo(via);
             }
 
-            var parcial = await RegistroProjeto.ArquivarImapAsync(http, primeira, chave, Arquivar);
-            var final = await RegistroProjeto.ArquivarImapAsync(http, segunda, chave, Arquivar);
-            Assert.Equal(1, parcial.Assinaturas);
-            Assert.Equal(2, final.Assinaturas);
-            Assert.Equal(parcial.Id, final.Id);
-            Assert.Equal(parcial.Url, final.Url);
-            Assert.Equal(parcial.Hash, final.PrimeiroHash);
-            Assert.NotEqual(parcial.Hash, final.Hash);
+            var final = await RegistroProjeto.ArquivarImapAsync(http, primeira, chave, Arquivar);
+            Assert.Equal(1, final.Assinaturas);
+            Assert.Equal(final.Hash, final.PrimeiroHash);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                RegistroProjeto.ArquivarImapAsync(http, segunda, chave, Arquivar));
             return final;
         }
 
@@ -68,7 +65,7 @@ public class RegistroProjetoTestes
         var b = await RegistrarPdf(2);
         Assert.NotEqual(a.Id, b.Id);
         Assert.NotEqual(a.Url, b.Url);
-        Assert.Equal(4, worker.Chamadas);
+        Assert.Equal(2, worker.Chamadas);
     }
 
     [Fact]
