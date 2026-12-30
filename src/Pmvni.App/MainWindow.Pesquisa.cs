@@ -242,7 +242,7 @@ public sealed partial class MainWindow
         dicaDoModulo = DicaDaPesquisaDe(novo);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
         if (anterior != novo && (anterior == Modulo.Correio || novo == Modulo.Correio))
-            ExibirAtalhoPesquisa(novo, MolduraPesquisa.Width);
+            ExibirAtalhoPesquisa(novo, MolduraPesquisa.ActualWidth);
         AplicarDicaDaPesquisa(null, novo); // o motivo (Relatórios sem relatório) vem de AtualizarPesquisaHabilitada
         esperaPesquisa?.Stop();
         FecharPesquisaGeral();

@@ -10,8 +10,36 @@ public sealed partial class MainWindow
         var arquivos = await filaDialogos.AbrirArquivosAsync(".pdf");
         if (arquivos.Count == 0) return;
         var agora = AgoraDaAssinatura();
-        var entradas = await Task.Run(() => arquivos.Select(c => PranchaAprovacao.Abrir(c, agora)).ToList());
-        await EditarPranchasComQrAsync(entradas);
+        var aviso = AvisoDoModulo;
+        const string titulo = "Preparando pranchas";
+        MostrarMensagem(InfoBarSeverity.Informational, titulo, "Lendo os PDFs e preparando a edição…");
+        var entradas = new List<PranchaAprovacao>();
+        try
+        {
+            foreach (var arquivo in arquivos)
+            {
+                var prancha = await Task.Run(() => PranchaAprovacao.Abrir(arquivo, agora));
+                if (fechada) return;
+                entradas.Add(prancha);
+            }
+        }
+        catch (Exception erro) when (erro is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("aprovacao.preparar", erro);
+            if (!fechada) await filaDialogos.InformarAsync("Não foi possível abrir a prancha",
+                $"{Path.GetFileName(arquivos[entradas.Count])}\n\n{Erro(erro)}\n\nConfira se o PDF está disponível, sem senha e sem assinatura anterior. O original foi preservado.");
+            return;
+        }
+        finally
+        {
+            if (!fechada && aviso.Title == titulo) aviso.IsOpen = false;
+        }
+        try { await EditarPranchasComQrAsync(entradas); }
+        catch (Exception erro) when (erro is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("aprovacao.editar", erro);
+            if (!fechada) await filaDialogos.InformarAsync("Não foi possível concluir a aprovação", Erro(erro));
+        }
     }
 
     async Task EditarPranchasComQrAsync(List<PranchaAprovacao> entradas)
@@ -58,7 +86,7 @@ public sealed partial class MainWindow
             var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, "",
                 (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
                     signatario!, agora, mostrarCertificado, matricula, arquivo.Alvara, arquivo.Url, arquivo.IdDrive),
-                prepararQr: PrepararQrAsync);
+                prepararQr: PrepararQrAsync, origem: this);
             if (emissao is null) return;
             if (signatario == null || drive == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
                 throw new InvalidOperationException("A emissão exige um QR para cada prancha.");

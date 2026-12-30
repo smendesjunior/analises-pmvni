@@ -139,8 +139,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (AppWindowTitleBar.IsCustomizationSupported())
         {
             ExtendsContentIntoTitleBar = true;
-            Raiz.Padding = new Thickness(0, 32, 0, 0);
-            SetTitleBar(ArrastoPrincipalUI);
+            // A marca é a região de arraste. A dica, a busca e o restante do cabeçalho recebem o ponteiro.
+            SetTitleBar(MarcaPrefeitura);
         }
         AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
@@ -256,7 +256,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange)
             {
                 GuardarRetanguloDaJanela();
-                if (e.DidPresenterChange) filaDeLayout.Solicitar(AjusteDeLayout.Margens | AjusteDeLayout.Regioes);
+                if (e.DidPresenterChange || e.DidSizeChange)
+                    filaDeLayout.Solicitar(AjusteDeLayout.Margens | AjusteDeLayout.Regioes | AjusteDeLayout.Largura);
             }
         };
 

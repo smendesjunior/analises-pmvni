@@ -362,7 +362,7 @@ public sealed class FormularioDespacho
                 }
             }
             foreach (var p in substituidos) PreenchimentoDocx.TrocarParagrafo(p, textos![doModelo.IndexOf(p)], largura);
-            // 2026-12-06 ("assinatura com linha sozinha"): a data, a linha e a assinatura não se separam entre páginas, como na correção.
+            // O intervalo antes da data e o bloco da assinatura seguem a mesma regra dos demais modelos.
             if (data?.Parent is not null) PreenchimentoDocx.ManterFechoJunto(data);
             using var destino = parte.Open();
             destino.SetLength(0);

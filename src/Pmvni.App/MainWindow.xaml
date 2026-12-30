@@ -126,14 +126,12 @@
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <Grid x:Name="ArrastoPrincipalUI" Grid.Row="0" Grid.ColumnSpan="4" Height="32" VerticalAlignment="Top"
-          Margin="0,-32,0,0" Background="Transparent" AutomationProperties.AccessibilityView="Raw"/>
     <Grid x:Name="BarraTitulo" Grid.Row="0" Grid.ColumnSpan="4" Height="92" Background="{StaticResource PmvniFundoTransparente}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="MargemSistemaEsquerda" Width="0"/>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition x:Name="MargemSistemaDireita" Width="0"/>
+        <ColumnDefinition x:Name="MargemSistemaDireita" Width="Auto" MinWidth="148"/>
       </Grid.ColumnDefinitions>
       <!-- Cabeçalho (correções 2026-11-15, image15): brasão | "Análise de Projetos" | o processo aberto em duas linhas ("Proc. NNNN/AAAA"
            maior e em negrito; o requerente embaixo, menor) e o selo do estado de gravação ("Salvo 14:32" com o ✓). -->
@@ -197,12 +195,12 @@
            rotulados (só os ícones em janelas estreitas; o nome fica na dica e no Narrador). -->
       <!-- Redesign do cabeçalho (2026-11-17, referência visual do usuário): identidade | estado da análise | Desfazer, Refazer | pesquisa |
            Anterior | Próxima, todos centrados na altura da barra, com 12 entre os grupos. Os segmentos habilitados ganham brilho ao passar o ponteiro. -->
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left" VerticalAlignment="Center">
+      <Grid Grid.Column="2" ColumnDefinitions="Auto,*" Margin="0,0,10,0">
         <!-- Novo relatório (desenho §12.7): o estado da análise (em andamento, concluída, pausada, com erro; sem análise, some). Clicar abre a
              vista da execução (ou o resultado, quando ela já terminou). Texto principal e secundário (processo · tempo) com reticências. -->
         <!-- 3.3.0: a mesma pílula dos grupos do cabeçalho (raio 16, 32 px, hover recuado por dentro), com anel de 16 px e o texto numa linha
              só ("Analisando com o ChatGPT · 19486/2026 · 37 s"); antes eram duas linhas apertadas em 32 px. -->
-        <Grid x:Name="MolduraAnalise" Visibility="Collapsed" VerticalAlignment="Center">
+        <Grid x:Name="MolduraAnalise" Visibility="Collapsed" Margin="0,0,12,0" VerticalAlignment="Center">
         <local:HaloAnalise x:Name="HaloDoMonitor" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         <Border Style="{StaticResource PmvniGrupoCabecalho}">
         <Button x:Name="BotaoAnalise" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" Visibility="Collapsed"
@@ -226,16 +224,12 @@
         </Button>
         </Border>
         </Grid>
-        <!-- 2026-12-02: a faixa "Você sabia?" ocupa o alto da barra (mesma altura de 92), do início de Anterior ao fim de Refazer, e
-             Navegação, Pesquisa global e Edição descem para perto da faixa de opções. A largura da faixa segue a dos grupos
-             (GruposDoCabecalho.SizeChanged; os grupos ficam à esquerda para não esticarem junto com a faixa); começa em 0 para o texto
-             nunca alargar o bloco. 5.5.1: sem os rótulos dos grupos (o nome fica na dica e no Narrador). 5.5.3: distâncias iguais de 8 px
-             (topo da janela | faixa de 36 | botões de 32 | borda da faixa de opções), somando os 92 da barra; 8 e 36 caem em pixel inteiro
-             em 100, 150 e 200% (9 virava 9,3 e 8 em 150%). Faixa e selo em tons de verde, como o "Projetos" da marca. -->
-        <Grid x:Name="BlocoFerramentas" RowDefinitions="Auto,Auto" VerticalAlignment="Top" Margin="0,0,0,8">
-        <Grid x:Name="ConjuntoDicaUI" Grid.Row="0" HorizontalAlignment="Left">
-        <Grid x:Name="AroDicas" Grid.Row="0" Height="36" Margin="0,8,0,8" HorizontalAlignment="Left" Width="{Binding ActualWidth, ElementName=FaixaVoceSabia}" IsHitTestVisible="False"/>
-        <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Width="0" Height="36" Margin="0,8,0,8" HorizontalAlignment="Left" CornerRadius="{StaticResource PmvniRaioTrilho}"
+        <!-- As duas linhas compartilham a coluna flexível. Os controles da janela
+             e de aparência ocupam a última coluna, sem cobrir a pesquisa. -->
+        <Grid x:Name="BlocoFerramentas" Grid.Column="1" RowDefinitions="Auto,Auto" VerticalAlignment="Center" MaxWidth="1023">
+        <Grid x:Name="ConjuntoDicaUI" Grid.Row="0">
+        <Grid x:Name="AroDicas" Grid.Row="0" Height="36" Margin="0,0,0,8" IsHitTestVisible="False"/>
+        <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Height="36" Margin="0,0,0,8" CornerRadius="{StaticResource PmvniRaioTrilho}"
               Background="{ThemeResource VoceSabiaFundo}" BorderBrush="{ThemeResource VoceSabiaBorda}" BorderThickness="{StaticResource PmvniBorda}"
               local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}" ColumnDefinitions="Auto,*,Auto"
               AutomationProperties.Name="Você sabia?" AutomationProperties.HelpText="Curiosidades do Código de Obras e do PDM; mudam a cada 30 segundos.">
@@ -266,7 +260,7 @@
           </Button>
         </Grid>
         </Grid>
-        <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Height="32" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
+        <Grid x:Name="GruposDoCabecalho" Grid.Row="1" Height="32" ColumnDefinitions="Auto,*,Auto">
         <!-- 1.0.0: Desfazer | Refazer numa pílula segmentada só (uma moldura, cantos totalmente redondos, divisória central), como a
              pesquisa; só ícones Fluent, o nome e o atalho ficam na dica e no Narrador. -->
         <Grid VerticalAlignment="Center">
@@ -292,9 +286,9 @@
           </StackPanel>
         </Border>
         </Grid>
-        <Grid VerticalAlignment="Center">
+        <Grid Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
         <Grid x:Name="AroPesquisa" IsHitTestVisible="False"/>
-        <Grid x:Name="MolduraPesquisa" Width="340" Style="{StaticResource PmvniMolduraPesquisa}" VerticalAlignment="Center">
+        <Grid x:Name="MolduraPesquisa" Style="{StaticResource PmvniMolduraPesquisa}" VerticalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBox x:Name="CaixaPesquisa" Style="{StaticResource PmvniEntradaPesquisaGeral}"
                    PlaceholderText="Pesquisar arquivos, funções, leis e configurações…" AutomationProperties.Name="Pesquisar no app"
@@ -316,7 +310,7 @@
                      Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.HelpText="Resultado da pesquisa" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
         </Grid>
-        <Border x:Name="GrupoHistorico" Visibility="Collapsed" Style="{StaticResource PmvniGrupoCabecalho}">
+        <Border x:Name="GrupoHistorico" Grid.Column="2" Margin="9,0,0,0" Visibility="Collapsed" Style="{StaticResource PmvniGrupoCabecalho}">
           <Border.Resources><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent"/></Border.Resources>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="BotaoDesfazer" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" IsEnabled="False"
@@ -330,10 +324,10 @@
             </Button>
           </StackPanel>
         </Border>
-        </StackPanel>
         </Grid>
-      </StackPanel>
-        <StackPanel x:Name="GrupoAparencia" Orientation="Horizontal" Spacing="7" Grid.Column="2" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0">
+        </Grid>
+      </Grid>
+        <StackPanel x:Name="GrupoAparencia" Orientation="Horizontal" Spacing="7" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,15,8">
           <Grid x:Name="CasaTema"><Grid x:Name="AroTema" IsHitTestVisible="False"/><Border x:Name="GrupoTemaRapido" Style="{StaticResource PmvniGrupoCabecalho}" Visibility="Collapsed">
             <Button x:Name="BotaoTemaRapido" Style="{StaticResource PmvniBotaoAparencia}" Click="AlternarTemaRapido"
                     AutomationProperties.Name="Alternar tema" ToolTipService.ToolTip="Alternar tema">

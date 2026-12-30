@@ -22,8 +22,14 @@ public sealed partial class MainWindow
         }
 
         XamlRoot? raizObservada = null;
-        void MudouRaiz(XamlRoot sender, XamlRootChangedEventArgs args) =>
-            filaDeLayout.Solicitar(titulo);
+        double escala = 0;
+        void MudouRaiz(XamlRoot sender, XamlRootChangedEventArgs args)
+        {
+            var mudouEscala = sender.RasterizationScale != escala;
+            escala = sender.RasterizationScale;
+            filaDeLayout.Solicitar(titulo | largura | AjusteDeLayout.Lista |
+                (mudouEscala ? AjusteDeLayout.Escala : AjusteDeLayout.Nenhum));
+        }
         void Desligar()
         {
             if (raizObservada is not null) raizObservada.Changed -= MudouRaiz;
@@ -33,14 +39,20 @@ public sealed partial class MainWindow
         {
             Desligar();
             raizObservada = BarraTitulo.XamlRoot;
-            if (raizObservada is not null) raizObservada.Changed += MudouRaiz;
+            if (raizObservada is not null)
+            {
+                escala = raizObservada.RasterizationScale;
+                raizObservada.Changed += MudouRaiz;
+            }
             filaDeLayout.Solicitar(titulo | largura | AjusteDeLayout.Atalho | AjusteDeLayout.Dica);
         };
         BarraTitulo.Unloaded += (_, _) => Desligar();
         Closed += (_, _) => Desligar();
 
         Raiz.SizeChanged += (_, _) => filaDeLayout.Solicitar(largura | titulo | AjusteDeLayout.Lista);
-        Observar(CabecalhoEsquerdo, pesquisa);
+        Observar(BlocoCad, pesquisa);
+        Observar(BlocoProcesso, pesquisa);
+        Observar(SeloGravacao, pesquisa);
         Observar(GrupoOcorrencias, pesquisa);
         Observar(GrupoHistorico, pesquisa);
         Observar(GrupoAparencia, pesquisa);
@@ -56,7 +68,7 @@ public sealed partial class MainWindow
         Observar(BlocoFerramentas, AjusteDeLayout.Regioes);
         foreach (var controle in ControlesDoTitulo)
             Observar(controle, controle == MolduraPesquisa
-                ? AjusteDeLayout.Atalho | AjusteDeLayout.Regioes : AjusteDeLayout.Regioes);
+                ? AjusteDeLayout.Atalho | AjusteDeLayout.Dica | AjusteDeLayout.Regioes : AjusteDeLayout.Regioes);
     }
 
     void AplicarLayoutPendente()
@@ -64,10 +76,16 @@ public sealed partial class MainWindow
         var ajustesPendentes = filaDeLayout.Retirar();
         if (fechada || BarraTitulo.XamlRoot is null) return;
         bool Precisa(AjusteDeLayout ajuste) => (ajustesPendentes & ajuste) != 0;
+        if (Precisa(AjusteDeLayout.Escala))
+        {
+            AplicarUI();
+            Raiz.InvalidateMeasure();
+        }
         if (Precisa(AjusteDeLayout.Largura))
         {
             MolduraAnalise.Visibility = BotaoAnalise.Visibility;
             AplicarLargura(Raiz.ActualWidth);
+            DimensoesUI();
         }
         else if (Precisa(AjusteDeLayout.Pesquisa)) AjustarPesquisa(Raiz.ActualWidth);
         if (Precisa(AjusteDeLayout.Atalho) && AtalhoPesquisa.ActualHeight > 0 && MolduraPesquisa.ActualHeight > 0)
@@ -76,7 +94,17 @@ public sealed partial class MainWindow
                 AtalhoPesquisa.ActualHeight / 2, MolduraPesquisa.BorderThickness.Right);
             if (AtalhoPesquisa.Margin.Right != recuo) AtalhoPesquisa.Margin = new(0, 0, recuo, 0);
         }
-        if (Precisa(AjusteDeLayout.Dica)) AjustarLarguraDaDica();
+        if (Precisa(AjusteDeLayout.Dica | AjusteDeLayout.Largura | AjusteDeLayout.Atalho))
+        {
+            AjustarLarguraDaDica();
+            var medida = MolduraPesquisa.ActualWidth;
+            if (medida > 0)
+            {
+                TextoPesquisa.MaxWidth = LayoutDaJanela.LimiteResultado(medida);
+                CaixaPesquisa.PlaceholderText = medida >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
+                ExibirAtalhoPesquisa(moduloAtual, medida);
+            }
+        }
         if (Precisa(AjusteDeLayout.JanelaGrupo) && JanelaGrupoAberta) PosicionarJanelaGrupo();
         if (Precisa(AjusteDeLayout.Lista | AjusteDeLayout.Regioes) && ListaGeralAberta) PosicionarListaGeral();
     }
@@ -88,14 +116,9 @@ public sealed partial class MainWindow
         Faixa.Compacta = LayoutDaJanela.FaixaCompacta(largura, ajustes.FaixaRotulos, moduloAtual, compactoPdf);
         if (moduloAtual == Modulo.Pdf)
             Faixa.DefinirRotulo(IdRecolherFaixaPdf, Faixa.Compacta ? "Expandir faixa" : "Recolher faixa");
-        TextosAnalise.Visibility = Visibility.Visible;
         BlocoProcesso.MaxWidth = BlocoCad.MaxWidth = largura < 1250 ? 180 : 300;
         TextoRequerente.Visibility = largura < 1300 || string.IsNullOrEmpty(TextoRequerente.Text)
             ? Visibility.Collapsed : Visibility.Visible;
-        // Auditoria de interface (2026-11-17): em 1366 px a 125% os rótulos cortavam ("Próxim", "Pes"); abaixo de 1300 ficam só os
-        // ícones (a dica e o Narrador continuam com o nome).
-        RotuloAnterior.Visibility = RotuloProximo.Visibility = largura < 1300 ? Visibility.Collapsed : Visibility.Visible;
-        // Ainda mais estreita: o selo fica só com o ícone (o texto vai na dica) e o requerente sai do cabeçalho (fica na dica do processo).
         var seloCompacto = largura < 1300;
         TextoGravacao.Visibility = seloCompacto ? Visibility.Collapsed : Visibility.Visible;
         SeloGravacao.Width = seloCompacto ? 32 : double.NaN;
@@ -113,58 +136,50 @@ public sealed partial class MainWindow
     {
         if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
         if (largura <= 0) return;
-        RotuloDesfazer.Visibility = RotuloRefazer.Visibility = largura >= 1240 ? Visibility.Visible : Visibility.Collapsed;
-        double Largura(FrameworkElement e) => e.Visibility == Visibility.Visible ? e.ActualWidth + e.Margin.Left + e.Margin.Right : 0;
-        GrupoAparencia.Visibility = Visibility.Visible;
-        GrupoTemaRapido.Visibility = Visibility.Visible;
-        TextoAparencia.Visibility = largura > 1110 ? Visibility.Visible : Visibility.Collapsed;
         TamanhoAparenciaUI(largura);
-        var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias)
-            + (GrupoAparencia.Visibility == Visibility.Visible ? Largura(GrupoAparencia) : 0);
-        var botoesDaJanelaEFolgas = MargemSistemaEsquerda.Width.Value + MargemSistemaDireita.Width.Value + (largura<=740?19:largura<=850?23:Math.Clamp(largura*.016,15,26)+9);
-        var sobra = largura - ocupado - botoesDaJanelaEFolgas;
-        // Sem espaço para a caixa (2026-11-17: "Próxima" cortado na borda): primeiro os rótulos de Anterior/Próxima saem (ficam os ícones,
-        // com a dica e o nome para o Narrador); depois os textos da pílula da análise (fica o anel, com o texto na dica); a caixa de pesquisa usa o espaço liberado.
-        if (sobra < 220 && RotuloProximo.Visibility == Visibility.Visible)
-        {
-            var rotulos = new FrameworkElement[] { RotuloAnterior, RotuloProximo };
-            sobra += rotulos.Where(r => r.Visibility == Visibility.Visible).Sum(r => r.ActualWidth + 8);
-            foreach (var r in rotulos) r.Visibility = Visibility.Collapsed;
-        }
-        if (sobra < 180 && MolduraAnalise.Visibility == Visibility.Visible && TextosAnalise.Visibility == Visibility.Visible)
-        {
-            sobra += TextosAnalise.ActualWidth + 12;
-            TextosAnalise.Visibility = Visibility.Collapsed;
-        }
+        GrupoAparencia.Visibility = GrupoTemaRapido.Visibility = Visibility.Visible;
+        TextoAparencia.Visibility = largura > 1110 ? Visibility.Visible : Visibility.Collapsed;
+        var escala = Raiz.XamlRoot?.RasterizationScale ?? 1;
+        var botoes = LayoutDaJanela.MargensDoTitulo(AppWindow.TitleBar.LeftInset, AppWindow.TitleBar.RightInset, escala);
+        var direita = Math.Max(148, (botoes?.Direita ?? 0) + 6);
+        MargemSistemaDireita.MinWidth = direita;
+        MargemSistemaEsquerda.Width = new(botoes?.Esquerda ?? 0);
+        // As colunas da grade resolvem as medidas reais. A escolha da variante depende apenas
+        // da janela e dos grupos presentes, nunca da largura anterior da busca ou da marca.
+        bool historico = GrupoHistorico.Visibility == Visibility.Visible;
+        bool analise = MolduraAnalise.Visibility == Visibility.Visible;
+        var reserva = (BlocoProcesso.Visibility == Visibility.Visible || BlocoCad.Visibility == Visibility.Visible
+            ? (largura < 1250 ? 214 : 334) : 0) +
+            (SeloGravacao.Visibility == Visibility.Visible ? (largura < 1300 ? 46 : 196) : 0);
+        var disponivel = largura - MargemSistemaEsquerda.Width.Value - Math.Max(direita, largura > 1110 ? 165 : 0)
+            - (largura <= 850 ? 25 : 44) - reserva - (historico ? 83 : 0) - (analise ? 48 : 0) - 85;
+        var verAnalise = analise && disponivel >= 745;
+        if (verAnalise) disponivel -= 354;
+        var nav = largura >= 1300 && disponivel >= 540;
+        if (nav) disponivel -= 140;
+        var editar = historico && largura >= 1240 && disponivel >= 560;
+        if (editar) disponivel -= 160;
+        RotuloAnterior.Visibility = RotuloProximo.Visibility = nav ? Visibility.Visible : Visibility.Collapsed;
+        RotuloDesfazer.Visibility = RotuloRefazer.Visibility = editar ? Visibility.Visible : Visibility.Collapsed;
+        TextosAnalise.Visibility = verAnalise ? Visibility.Visible : Visibility.Collapsed;
         AjustarBotaoDoCabecalho(BotaoPesquisaAnterior, RotuloAnterior);
         AjustarBotaoDoCabecalho(BotaoPesquisaProxima, RotuloProximo);
         AjustarBotaoDoCabecalho(BotaoDesfazer, RotuloDesfazer);
         AjustarBotaoDoCabecalho(BotaoRefazer, RotuloRefazer);
-        var analiseCompacta = TextosAnalise.Visibility == Visibility.Collapsed;
-        BotaoAnalise.Width = analiseCompacta ? 32 : double.NaN;
-        BotaoAnalise.MinWidth = analiseCompacta ? 32 : 0;
-        BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
-        // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
-        // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
-        var limiteMarca=Math.Clamp(largura*(largura<=960?.275:largura<=1110?.30:.338),175,492);
-        var disponivel = Math.Floor(MarcaPrefeitura.ActualWidth + sobra - 180);
-        const double minimoMarca = 175d;
-        var compacta = disponivel < minimoMarca;
+        BotaoAnalise.Width = verAnalise ? double.NaN : 32;
+        BotaoAnalise.MinWidth = verAnalise ? 0 : 32;
+        BotaoAnalise.Padding = verAnalise ? new Thickness(12, 0, 12, 0) : new Thickness(0);
+        var limiteMarca = Math.Clamp(largura * (largura <= 960 ? .275 : largura <= 1110 ? .30 : .338), 175, 492);
+        var marca = Math.Clamp(disponivel - 180, 175, limiteMarca);
+        var compacta = disponivel < 355;
         MarcaCompacta.Visibility = compacta ? Visibility.Visible : Visibility.Collapsed;
         ArteCabecalho.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
-        var marca = Math.Clamp(disponivel, minimoMarca, limiteMarca);
-        if (!compacta)
-        {
-            var escalaMarca=Raiz.XamlRoot?.RasterizationScale??1;
-            ArteCabecalho.Width = Math.Round(marca*escalaMarca)/escalaMarca;
-            ArteCabecalho.Height = Math.Round(marca*80/492*escalaMarca)/escalaMarca;
-        }
-        var nova = Math.Round(Math.Clamp(sobra, 140, 807));
-        TextoPesquisa.MaxWidth = LayoutDaJanela.LimiteResultado(nova);
-        CaixaPesquisa.PlaceholderText = nova >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
-        // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
-        ExibirAtalhoPesquisa(moduloAtual, nova);
-        if (Math.Abs(MolduraPesquisa.Width - nova) >= 1) MolduraPesquisa.Width = nova;
+        MarcaCompacta.Width = Math.Clamp(disponivel - 112, 55, 160);
+        MarcaCompacta.Height = Math.Min(BarraTitulo.Height - 8, 80);
+        ArteCabecalho.Width = Math.Round(marca * escala) / escala;
+        ArteCabecalho.Height = Math.Round(marca * 80 / 492 * escala) / escala;
+        BlocoFerramentas.MaxWidth = 807 + (nav ? 216 : 83) + (historico ? (editar ? 243 : 83) : 0);
+        BlocoFerramentas.HorizontalAlignment = HorizontalAlignment.Stretch;
     }
 
     static void AjustarBotaoDoCabecalho(Button botao, TextBlock rotulo)

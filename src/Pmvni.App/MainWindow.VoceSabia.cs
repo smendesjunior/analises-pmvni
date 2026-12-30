@@ -75,8 +75,7 @@ public sealed partial class MainWindow
     void AjustarLarguraDaDica()
     {
         var largura = GruposDoCabecalho.ActualWidth;
-        if (Math.Abs(FaixaVoceSabia.Width - largura) < 0.5) return;
-        FaixaVoceSabia.Width = largura;
+        if (largura <= 0) return;
         RotuloVoceSabia.Visibility = largura < 420 ? Visibility.Collapsed : Visibility.Visible;
         SeloVoceSabia.Padding = largura < 420 ? new Thickness(6, 0, 6, 0) : new Thickness(11, 0, 13, 0);
     }
@@ -94,16 +93,50 @@ public sealed partial class MainWindow
     async Task ConferirCabecalhoAsync(string pasta)
     {
         if (AppWindow.Presenter is OverlappedPresenter janela) janela.Restore();
-        var escala = Raiz.XamlRoot.RasterizationScale;
-        foreach (var largura in new[] { 562, 760, 1280, 1600, 600 })
+        var telas = DisplayArea.FindAll();
+        var monitores = Enumerable.Range(0, telas.Count).Select(i => telas[i]).ToArray();
+        AppWindow.MoveInZOrderAtBottom();
+        var medidas = new List<string>();
+        var falhas = new List<string>();
+        var roteiro = monitores.Concat(monitores.Take(1)).ToArray();
+        for (var n = 0; n < roteiro.Length; n++)
         {
-            Raiz.RequestedTheme = largura is 600 or 1280 ? ElementTheme.Dark : ElementTheme.Light;
-            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(largura * escala), (int)(520 * escala)));
-            await Task.Delay(650);
+            var limites = roteiro[n].OuterBounds;
+            // O gerenciador de janelas só troca o DPI quando a janela toca o monitor.
+            // Use dois pixels no extremo inferior, atrás das outras janelas, sem ativá-la.
+            var x = limites.X + 20;
+            AppWindow.MoveAndResize(new(x, limites.Y + limites.Height - 2, 900, 600));
+            await Task.Delay(400);
+            var escala = Raiz.XamlRoot.RasterizationScale;
+            if (n == 1) await MudarModuloAsync(Modulo.Correio);
+            if (n == 2) await MudarModuloAsync(Modulo.Relatorios);
+            foreach (var largura in new[] { 1600, 1048, 850, 760, 600, 562, 850, 1111, 1301, 1280, 1452 })
+            {
+                Raiz.RequestedTheme = largura is 600 or 1280 ? ElementTheme.Dark : ElementTheme.Light;
+                AppWindow.Resize(new((int)(largura * escala), (int)(662 * escala)));
+                await Task.Delay(270);
+                var dpi = Raiz.XamlRoot.RasterizationScale;
+                double X(FrameworkElement c) => c.TransformToVisual(Raiz).TransformPoint(new(0,0)).X;
+                double Y(FrameworkElement c) => c.TransformToVisual(Raiz).TransformPoint(new(0,0)).Y;
+                var erroW = Math.Abs(Raiz.ActualWidth * dpi - AppWindow.ClientSize.Width);
+                var erroH = Math.Abs(Raiz.ActualHeight * dpi - AppWindow.ClientSize.Height);
+                var folga = X(GrupoAparencia) - X(GruposDoCabecalho) - GruposDoCabecalho.ActualWidth;
+                string medida = $"{n} · escala {dpi:F2} · largura {Raiz.ActualWidth:F1} · diferença física {erroW:F1} × {erroH:F1} · topo {Y(BarraTitulo):F1} · folga {folga:F1} · pesquisa {MolduraPesquisa.ActualWidth:F1} · botão {Y(GrupoAparencia):F1}";
+                medidas.Add(medida);
+                File.WriteAllLines(Path.Combine(pasta, "medidas.txt"), medidas);
+                var bordas = BordasDaFaixaVoceSabia;
+                if (erroW > 1.5 || erroH > 1.5 || folga < 3 || Y(BarraTitulo) > 1 || MolduraPesquisa.ActualWidth < 95 ||
+                    (FaixaVoceSabia.Visibility == Visibility.Visible &&
+                        (Math.Abs(bordas.Faixa0 - bordas.Anterior0) > 1 || Math.Abs(bordas.Faixa1 - bordas.Refazer1) > 1)))
+                    falhas.Add(medida);
+                if (largura is 562 or 1048 or 1452 or 1280)
+                    await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, $"cabecalho-{n}-{largura}.png"));
+            }
+        }
+        if (falhas.Count != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, falhas));
+        {
             MostrarDica(DicasDoEditor.Todas.MaxBy(d => d.Texto.Length)!);
             await Task.Delay(250);
-            await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, $"cabecalho-{largura}.png"));
-            if (largura != 562) continue;
             if (RolagemDaDica.ScrollableWidth <= 0) throw new InvalidOperationException("A dica extensa ficou sem rolagem.");
             await Task.Delay(3300);
             await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, "cabecalho-rolagem.png"));

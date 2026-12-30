@@ -62,6 +62,10 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
+        void ExibirSituacao(DependencyObject _, DependencyProperty __) =>
+            BarraSituacao.Visibility = Ver(Cancelar.Visibility == Visibility.Visible || !string.IsNullOrWhiteSpace(Situacao.Text));
+        Situacao.RegisterPropertyChangedCallback(TextBlock.TextProperty, ExibirSituacao);
+        Cancelar.RegisterPropertyChangedCallback(VisibilityProperty, ExibirSituacao);
         EstilizarAbaUI(Entrada);
         Abas.SelectionChanged += (_,_) => {
             foreach (var abaVisual in Abas.TabItems.OfType<TabViewItem>()) PintarAbaUI(abaVisual);

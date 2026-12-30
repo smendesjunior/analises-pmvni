@@ -69,6 +69,33 @@ internal sealed record CartaoInstitucional(string Nome, string Descricao, string
 /// </summary>
 public static partial class CartoesInstitucionais
 {
+    // Deduplicar apenas a lista do seletor. O cofre mantém os PNGs originais para
+    // reabrir rascunhos, padrões de outras contas e cópias anteriores à migração.
+    internal static IEnumerable<CartaoInstitucional> ParaEscolha(IEnumerable<CartaoInstitucional> todos,
+        CartaoInstitucional? emUso)
+    {
+        static string Chave(CartaoInstitucional c) => string.Join(" ", c.Nome.Normalize(NormalizationForm.FormC)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        foreach (var grupo in todos.GroupBy(Chave, StringComparer.OrdinalIgnoreCase))
+        {
+            var atual = emUso?.Imagem is { } id ? grupo.FirstOrDefault(c => c.Imagem == id) : null;
+            yield return atual ?? grupo.LastOrDefault(c => c.Importacao is null) ?? grupo.Last();
+        }
+    }
+
+    internal static string RotuloParaEscolha(CartaoInstitucional? cartao, CartaoInstitucional? identidade, Conta conta)
+    {
+        if (cartao is null) return "Sem assinatura";
+        if (ReferenceEquals(cartao, identidade))
+        {
+            // A conta identifica o provedor da identidade. Cartões PNG locais são
+            // compartilhados por todas as contas, inclusive as que usam Gmail.
+            var google = conta.Imap.Host.TrimEnd('.').ToLowerInvariant() is "imap.gmail.com" or "imap.googlemail.com";
+            return (google ? "Google · " : "") + cartao.Nome + " · identidade";
+        }
+        return cartao.Nome + (cartao.Imagem != null ? " · cartão" : cartao.Pronto ? " · rascunho" : " · institucional");
+    }
+
     const string Indice = "composicao/cartoes/v1";
     const int Maximo = 2 * 1024 * 1024;
     static readonly SemaphoreSlim Fila = new(1, 1);

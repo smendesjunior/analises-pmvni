@@ -105,6 +105,18 @@ public static class CertificacaoPrancha
         using var entrada = new MemoryStream(pdf, writable: false);
         using var doc = PdfReader.Open(entrada, PdfDocumentOpenMode.Modify);
         CarimboAprovado.ValidarPranchaSemAssinatura(doc);
+        // Alguns geradores de pranchas gravam /Producer como referência indireta,
+        // número ou null. O PDFsharp exige texto direto ao preparar a gravação.
+        // Normalize somente os metadados lidos por ele, na cópia em memória.
+        foreach (var chave in new[] { "/Producer", "/Creator" })
+        {
+            var dados = doc.Info.Elements;
+            var item = dados[chave];
+            if (item is null or PdfString) continue;
+            if (item is PdfSharp.Pdf.Advanced.PdfReference referencia) item = referencia.Value;
+            if (item is PdfStringObject texto) dados.SetString(chave, texto.Value);
+            else dados.Remove(chave);
+        }
         var logo = CarregarLogo(doc);
         for (var i = 0; i < doc.PageCount; i++)
             AparenciaNoCanto(doc, doc.Pages[i], quando, logo, alturaFixa: 9 * ptPorMm, recuoInferior: 0.5 * ptPorMm, numeroPagina: i + 1);

@@ -320,17 +320,21 @@ public sealed class GruposEdicaoTestes
         });
     }
 
-    /// <summary>"assinatura com linha sozinha": nos tipos de formulário, da data até o penúltimo parágrafo, "manter com o próximo".</summary>
+    /// <summary>"assinatura com linha sozinha": nos tipos de formulário, depois da data até o penúltimo parágrafo, "manter com o próximo".</summary>
     [Theory]
     [MemberData(nameof(Formularios))]
-    public void o_fecho_do_formulario_nao_se_separa(TipoDespacho tipo)
+    public void a_data_do_formulario_segue_o_texto_e_a_assinatura_fica_inteira(TipoDespacho tipo)
     {
         var (_, docx) = Gerar(Cena(tipo));
         var ps = Paragrafos(docx);
         var data = ps.FindIndex(p => Texto(p).StartsWith("Venda Nova do Imigrante/ES,", StringComparison.Ordinal));
         Assert.True(data >= 0);
         var ultimoComTexto = ps.FindLastIndex(p => Texto(p).Trim().Length > 0);
-        for (var i = data; i < ultimoComTexto; i++)
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "keepNext"));
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "pageBreakBefore"));
+        Assert.Equal("360", (string?)ps[data].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.False(string.IsNullOrWhiteSpace(Texto(ps[data - 1])));
+        for (var i = data + 1; i < ultimoComTexto; i++)
             Assert.True(ps[i].Element(W + "pPr")?.Element(W + "keepNext") is not null, $"{tipo}: o parágrafo {i} (\"{Texto(ps[i])}\") pode separar-se do próximo");
     }
 }

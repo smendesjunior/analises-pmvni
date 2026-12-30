@@ -65,6 +65,25 @@ class DespachoWeb(unittest.TestCase):
           abrir();
         }""")
 
+    def test_data_segue_o_corpo_mesmo_quando_a_assinatura_precisa_de_outra_pagina(self):
+        paginas, espaco, inteira = self.js("""() => {
+          const linha = (texto, estilo = 'Corpo') => ({estilo, trechos:[{texto}],
+            formato:{antesPt:estilo === 'Data' ? 18 : 0, depoisPt:6, recuoEsquerdoPt:0,
+              entrelinha:1, tamanhoPt:11, mantemComProximo:estilo === 'Data'}});
+          receber({tipo:'documento',versao:2,grupos:[],paragrafos:[
+            ...Array.from({length:32}, () => linha('Texto do despacho.')), linha(''),
+            linha('Data por extenso', 'Data'), ...Array.from({length:7}, () => linha('Assinatura'))]});
+          paginar();
+          const data = fluxo.querySelector('[data-estilo=Data]'), bloco = fluxo.querySelector('.fecho');
+          const ultimo = data.previousElementSibling.getBoundingClientRect(), caixa = data.getBoundingClientRect();
+          const pagina = el => paginaDe(el.getBoundingClientRect().top);
+          return [[paginaDe(ultimo.top), pagina(data), pagina(bloco)], (caixa.top - ultimo.bottom) / PX / zoom,
+            bloco.children.length === 7 && !bloco.contains(data) && pagina(bloco.lastElementChild) === pagina(bloco)];
+        }""")
+        self.assertEqual(paginas, [1, 1, 2])
+        self.assertAlmostEqual(espaco, 18, delta=0.25)
+        self.assertTrue(inteira)
+
     def test_foco_sem_fundo_ou_sublinhado_e_marcador_obrigatorio_vermelho(self):
         for chave in ("texto", "simples"):
             campo = self.page.locator(f'[data-chave="{chave}"]')

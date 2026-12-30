@@ -59,6 +59,62 @@ public sealed class RoteiroCodexTestes
     }
 
     [Fact]
+    public void Nova_sessao_preserva_avanco_do_mesmo_grupo_sem_confirmar_o_grupo()
+    {
+        var roteiro = new RoteiroCodex(new());
+        var monitor = new MonitorAnaliseChatGpt([
+            new(new(5, "teste", "medium"), [new(5, "Teste", [1, 2])], false)], null, null) { Roteiro = roteiro };
+        var inicio = Ler(Parcial.Replace("true", "false"))!;
+        roteiro.Atualizar("grupo-05", Ler(Parcial)!);
+        var anterior = roteiro.Percentual(monitor, true);
+        roteiro.Atualizar("grupo-05", inicio);
+        Assert.Equal(0, roteiro.Planos["grupo-05"].Fracao);
+        Assert.Equal(inicio.Passos, roteiro.Planos["grupo-05"].Passos);
+        Assert.Equal(anterior, roteiro.Percentual(monitor, true));
+        Assert.Equal(0, monitor.VerificacoesConcluidas);
+        Assert.Null(roteiro.Percentual(monitor with { Rodadas = [monitor.Rodadas[0] with { Ambigua = true }] }, true));
+        roteiro.Atualizar("grupo-05", Ler(Parcial.Replace("false", "true"))!);
+        Assert.True(roteiro.Percentual(monitor, true) > anterior);
+        roteiro.Atualizar("capa", Ler(Parcial.Replace("false", "true"))!);
+        var comCapa = roteiro.Percentual(monitor, true);
+        roteiro.Atualizar("grafica", inicio);
+        Assert.Equal(comCapa, roteiro.Percentual(monitor, true));
+        var outra = new RoteiroCodex(new());
+        outra.Atualizar("grupo-05", inicio);
+        Assert.Equal(0, outra.FracaoGrupos(monitor));
+    }
+
+    [Fact]
+    public void Um_lote_da_auditoria_nao_recebe_o_peso_de_toda_a_revisao()
+    {
+        var roteiro = new RoteiroCodex(new());
+        var monitor = new MonitorAnaliseChatGpt([
+            new(new(1, "teste", "medium"), [new(1, "Grupo", Enumerable.Range(1, 28).ToArray())], true)],
+            null, null) { Roteiro = roteiro, Auditoria = new(3, 29, false) };
+        roteiro.Atualizar(RoteiroCodex.Auditoria, Ler(Parcial.Replace("false", "true"))!);
+        Assert.Equal(4d / 66, roteiro.FracaoRevisao(monitor), 6);
+        roteiro.Atualizar(RoteiroCodex.Auditoria, Ler(Parcial)!);
+        Assert.Equal(7d / 66, roteiro.FracaoRevisao(monitor with { Auditoria = new(6, 29, false) }), 6);
+        Assert.InRange(roteiro.Percentual(monitor, true)!.Value, 90, 91);
+        Assert.False(monitor.CoberturaConfirmada);
+    }
+
+    [Fact]
+    public void Diario_preserva_a_fracao_ao_trocar_o_plano_sem_reutilizar_os_passos()
+    {
+        using var pasta = Ambiente.PastaDeTeste("roteiro");
+        using (var diario = new DiarioAnaliseChatGpt(pasta.Caminho, "fictício", _ => { }))
+        {
+            diario.Linha(Parcial, false, "sessao", true, "grupo-05");
+            diario.Linha(Parcial.Replace("true", "false"), false, "outra", true, "grupo-05");
+        }
+        var item = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(pasta.Caminho, DiarioAnaliseChatGpt.Pasta)));
+        var plano = item.Consumo.Roteiro!.Planos["grupo-05"];
+        Assert.Equal(.30, plano.FracaoExibida, 6);
+        Assert.Equal(0, plano.Fracao);
+    }
+
+    [Fact]
     public void Diario_recupera_o_ultimo_plano_valido_sem_expor_o_texto_reservado()
     {
         using var pasta = Ambiente.PastaDeTeste("roteiro");

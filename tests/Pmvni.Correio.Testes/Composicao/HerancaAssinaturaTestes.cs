@@ -5,6 +5,30 @@ namespace Pmvni.Correio.Testes.Composicao;
 
 public class HerancaAssinaturaTestes
 {
+    [Fact]
+    public void SeletorMostraUmCartaoPorPessoaPreservandoOAtualSemAlterarOsArquivos()
+    {
+        var a = new CartaoInstitucional("Ana  Souza", "primeiro", "a");
+        var b = new CartaoInstitucional("ANA SOUZA", "revisado", "b");
+        var c = new CartaoInstitucional("Outra pessoa", "terceiro", "c");
+        var itens = new[] { a, b, c };
+        Assert.Equal(new[] { b, c }, CartoesInstitucionais.ParaEscolha(itens, null));
+        Assert.Equal(new[] { a, c }, CartoesInstitucionais.ParaEscolha(itens, a));
+        Assert.Equal(3, itens.Length);
+    }
+
+    [Fact]
+    public void SomenteIdentidadeDeContaGoogleRecebePrefixo()
+    {
+        var identidade = new CartaoInstitucional("Ana", "assinatura", Pronto: true);
+        var servidor = new Servidor("imap.gmail.com", 993, "ana");
+        var conta = new Conta("teste", "ana@example.org", servidor, servidor);
+        Assert.Equal("Google · Ana · identidade", CartoesInstitucionais.RotuloParaEscolha(identidade, identidade, conta));
+        Assert.Equal("Ana · cartão", CartoesInstitucionais.RotuloParaEscolha(new("Ana", "texto", "local"), identidade, conta));
+        Assert.Equal("Ana · identidade", CartoesInstitucionais.RotuloParaEscolha(identidade, identidade,
+            conta with { Imap = servidor with { Host = "imap.exemplo.org" } }));
+    }
+
     [Theory]
     [InlineData(1400, 700, 0, 492, 246)]
     [InlineData(1400, 700, 840, 492, 246)]

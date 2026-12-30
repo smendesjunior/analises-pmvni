@@ -205,7 +205,11 @@ public sealed class PreenchimentoDocxTestes
         Assert.Equal(linha - 1, data + 1);
         // só a linha em branco antes da assinatura (que agora leva "manter com o próximo", para o fecho não se separar)
         Assert.Equal(1, ps.Count(p => Texto(p).Length == 0 && PPr(p).Replace("<w:keepNext />", "", StringComparison.Ordinal) == pprVaga));
-        Assert.All(ps.Skip(data).SkipLast(1), p => Assert.Contains("keepNext", PPr(p), StringComparison.Ordinal));
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "keepNext"));
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "pageBreakBefore"));
+        Assert.Equal("360", (string?)ps[data].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.False(string.IsNullOrWhiteSpace(Texto(ps[data - 1])));
+        Assert.All(ps.Skip(data + 1).SkipLast(1), p => Assert.Contains("keepNext", PPr(p), StringComparison.Ordinal));
     }
 
     [Fact]

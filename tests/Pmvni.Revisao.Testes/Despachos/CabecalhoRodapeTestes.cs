@@ -143,12 +143,16 @@ public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
         Assert.Equal(((int)Math.Round(antes.TopoDoCorpoPt * 20)).ToString(CultureInfo.InvariantCulture), b.Attribute(W + "top")!.Value);
         Assert.Equal(antes.MargemBaixoPt, depois.MargemBaixoPt);
 
-        // O fecho (data, linha, nome, cargo, CAU e matrícula) não se separa entre folhas: "manter com o próximo" da data ao penúltimo.
+        // A assinatura permanece inteira, sem empurrar a data para a página seguinte.
         var ps = PreenchimentoDocxTestes.Paragrafos(PreenchimentoDocxTestes.Documento(docx));
         var data = ps.FindIndex(p => PreenchimentoDocxTestes.Texto(p).Contains(d.DataPorExtenso, StringComparison.Ordinal));
         Assert.True(data > 0);
         Assert.Contains(ps.Skip(data), p => PreenchimentoDocxTestes.Texto(p).StartsWith("MATRÍCULA", StringComparison.Ordinal));
-        Assert.All(ps.Skip(data).SkipLast(1), p => Assert.NotNull(p.Element(W + "pPr")?.Element(W + "keepNext")));
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "keepNext"));
+        Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "pageBreakBefore"));
+        Assert.Equal("360", (string?)ps[data].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.False(string.IsNullOrWhiteSpace(PreenchimentoDocxTestes.Texto(ps[data - 1])));
+        Assert.All(ps.Skip(data + 1).SkipLast(1), p => Assert.NotNull(p.Element(W + "pPr")?.Element(W + "keepNext")));
 
         // A validação do editor aceita esta correção, e só ela.
         Assert.Empty(ValidacaoDespacho.Comparar(modelo, docx));

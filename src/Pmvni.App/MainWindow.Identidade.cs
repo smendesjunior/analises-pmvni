@@ -104,7 +104,7 @@ public sealed partial class MainWindow
             "Selecao" => escuro ? 0x16FFFFFFu : 0x11151725u,
             "FundoHover" => escuro ? 0x16FFFFFFu : 0x0D202130u,
             "FundoAtivo" => escuro ? 0x33B3D8C2u : 0x8AC6D7CFu,
-            "VidroTrilho" => escuro ? 0x64222329u : 0x64F8F8FAu,
+            "VidroTrilho" => escuro ? 0xC427282Du : 0xC5F2F2F5u,
             "BrilhoTrilho" => escuro ? 0x12FFFFFFu : 0xC9FFFFFFu,
             "Topo" => escuro ? 0x24FFFFFFu : 0xC7FFFFFFu,
             "Base" => escuro ? 0x27000000u : 0x15141620u,
@@ -129,8 +129,10 @@ public sealed partial class MainWindow
     {
         ArteCabecalho.SizeChanged+=(_,_)=>RasterizarMarcaUI();
         PrepararFaixa();AplicarUI();
-        Raiz.SizeChanged+=(_,e)=>{
-            if((e.PreviousSize.Width<=850)!=(e.NewSize.Width<=850))AplicarUI();else DimensoesUI();
+        Raiz.SizeChanged += (_, e) =>
+        {
+            if ((e.PreviousSize.Width <= 850) != (e.NewSize.Width <= 850))
+                filaDeLayout.Solicitar(AjusteDeLayout.Escala | AjusteDeLayout.Largura);
         };
         Raiz.ActualThemeChanged+=(_,_)=>AplicarUI();
         FaixaVoceSabia.AddHandler(UIElement.TappedEvent,new TappedEventHandler((_,e)=>{
@@ -198,7 +200,7 @@ public sealed partial class MainWindow
         FaixaVoceSabia.CornerRadius=new(MedidaUI("RaioDica"));SeloVoceSabia.CornerRadius=new(MedidaUI("RaioSelo"));
         TextoVoceSabia.FontSize=RotuloVoceSabia.FontSize=MedidaUI("FonteDica");
         TextoVoceSabia.FontWeight=new Windows.UI.Text.FontWeight{Weight=450};
-        GruposDoCabecalho.Spacing=MedidaUI("EspacoGrupos");
+
         MolduraPesquisa.CornerRadius=FocoPesquisa.CornerRadius=new(MedidaUI("RaioCampo"));
         MolduraPesquisa.Background=Cor("Campo");CaixaPesquisa.FontSize=MedidaUI("FonteCampo");
         FocoPesquisa.BorderBrush=Cor("Destaque");FocoPesquisa.BorderThickness=new(0,0,0,2);

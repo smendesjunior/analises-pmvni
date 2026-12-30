@@ -2671,10 +2671,17 @@ SOFTWARE.
       const blocos = d.paragrafos.map(paragrafo),
         data = d.paragrafos.findIndex((p) => p.estilo === 'Data');
       if (data >= 0) {
-        // A data e a assinatura ficam juntas na mesma folha.
-        let fecho = node('div', 'fecho');
-        fecho.append(...blocos.splice(data));
-        blocos.push(fecho);
+        // Uma linha de intervalo já consta na margem da data. Só a assinatura deve mudar de página inteira.
+        const assinatura = blocos.splice(data + 1), linhaData = blocos.pop();
+        linhaData.classList.remove('manter');
+        while (blocos.length && !blocos.at(-1).textContent.trim() &&
+               !blocos.at(-1).querySelector('[data-chave], [contenteditable], button, img, table')) blocos.pop();
+        blocos.push(linhaData);
+        if (assinatura.length) {
+          const fecho = node('div', 'fecho');
+          fecho.append(...assinatura);
+          blocos.push(fecho);
+        }
       }
       fluxo.replaceChildren(...blocos);
       const aceitaExigencia = typeof d.exigenciasComBolinhas === 'boolean' || d.paragrafos.some(

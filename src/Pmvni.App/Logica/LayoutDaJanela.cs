@@ -4,7 +4,7 @@ namespace Pmvni.App;
 internal enum AjusteDeLayout
 {
     Nenhum = 0, Margens = 1, Largura = 2, Pesquisa = 4, Atalho = 8, Dica = 16,
-    Regioes = 32, Lista = 64, JanelaGrupo = 128,
+    Regioes = 32, Lista = 64, JanelaGrupo = 128, Escala = 256,
 }
 
 /// <summary>Só na thread da interface. Guarde os motivos, nunca medidas intermediárias do arraste.</summary>

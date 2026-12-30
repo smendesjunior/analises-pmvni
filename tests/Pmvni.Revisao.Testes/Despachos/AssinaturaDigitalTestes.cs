@@ -410,6 +410,23 @@ public sealed class AssinaturaDigitalTestes
     }
 
     [Fact]
+    public void Rodape_abre_prancha_com_metadado_de_produtor_fora_do_padrao()
+    {
+        var bytes = AssinaturaFicticia.Pdf(2, comLinha: false).Bytes;
+        var origem = Encoding.Latin1.GetString(bytes);
+        // Troca apenas o tipo de /Producer sem deslocar a tabela xref do PDF.
+        var produtor = Regex.Match(origem, @"/Producer\s*\((?:\\.|[^)])*\)");
+        Assert.True(produtor.Success, "O PDF de teste deve conter /Producer.");
+        var diferente = Encoding.Latin1.GetBytes(origem.Replace(produtor.Value,
+            "/Producer 42".PadRight(produtor.Length), StringComparison.Ordinal));
+        var preparada = CertificacaoPrancha.AplicarRodapeInstitucional(diferente, Quando);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(preparada);
+        Assert.Equal(2, pdf.NumberOfPages);
+        Assert.All(pdf.GetPages(), p => Assert.Contains("PROJETO APROVADO EM", p.Text));
+        Assert.Contains("/Producer 42", Encoding.Latin1.GetString(diferente));
+    }
+
+    [Fact]
     public void Rodape_institucional_cabe_na_margem_de_todas_as_paginas_e_a_assinatura_admite_coassinatura()
     {
         using var pasta = Ambiente.PastaDeTeste("rodape-coassinatura");
@@ -541,6 +558,13 @@ public sealed class AssinaturaDigitalTestes
                     _ => (marca.LarguraCarimbo - y, x)
                 };
             }
+            // A faixa vetorial permanece no mesmo lugar, independentemente do giro da folha ou do carimbo.
+            var aprovado = pagina.Letters.SkipWhile(l => l.Value != "A" || l.FontSize != 54).Take(8).ToList();
+            Assert.Equal("APROVADO", string.Concat(aprovado.Select(l => l.Value)));
+            var inicioFaixa = NaArte(aprovado[0].StartBaseLine.X, aprovado[0].StartBaseLine.Y);
+            var fator = marca.LarguraCarimbo / CarimboAprovado.LarguraArte;
+            Assert.Equal(382 * fator, inicioFaixa.X, tolerance: 0.05);
+            Assert.Equal(289 * fator, inicioFaixa.Y, tolerance: 0.05);
             foreach (var (texto, topo, baseY) in new[] { ("GIRO42", 385, 425), ("ASSINADO", 510, 658) })
             {
                 // GetWords separa letras nas linhas verticais. Leia os glifos na ordem do fluxo do PDF.

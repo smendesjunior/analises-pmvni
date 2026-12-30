@@ -145,9 +145,14 @@ public static class PartesDoMotor
             else if (campo is TextBox or ComboBox or NumberBox or PasswordBox or AutoSuggestBox)
             {
                 var temRotulo = campo is TextBox { Header:not null } or ComboBox { Header:not null }
-                    or PasswordBox { Header:not null } or NumberBox { Header:not null };
+                    or PasswordBox { Header:not null } or NumberBox { Header:not null } or AutoSuggestBox { Header:not null };
                 if(!temRotulo) Pilulas.SetAdaptar(campo,true);
-                else campo.CornerRadius=(CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+                else
+                {
+                    // A altura total inclui o rótulo. Só a caixa de entrada é uma pílula.
+                    if (Pilulas.GetAdaptar(campo)) Pilulas.SetAdaptar(campo, false);
+                    campo.CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+                }
             }
         }
         // Só na composição do modelo. Não atravessar o conteúdo do usuário ou percorrer itens de listas.

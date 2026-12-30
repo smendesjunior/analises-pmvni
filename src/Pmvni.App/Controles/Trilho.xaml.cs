@@ -132,8 +132,15 @@ public sealed partial class Trilho : UserControl
             Gradiente(new(0,0),new(0,1),(0,33,255,255,255),(.08,18,255,255,255),(.92,18,255,255,255),(1,51,0,0,0)):
             Gradiente(new(0,0),new(0,1),(0,184,255,255,255),(.08,201,255,255,255),(.92,201,255,255,255),(1,27,20,22,32));
         var baseCor=acesso.HighContrast?sistema.UIElementColor(Windows.UI.ViewManagement.UIElementType.Window):dark?Windows.UI.Color.FromArgb(255,48,48,51):Microsoft.UI.Colors.White;
-        Plano.Background=new DesfoqueDoFundo {FallbackColor=baseCor};
-        Tinta.Background=Movimento.TransparenciaPermitida?cor("VidroTrilho"):new SolidColorBrush(baseCor);
+        // Complete o alfa antes do desfoque, inclusive sobre uma WebView2. O trilho muda
+        // de largura sem atravessar os comandos do documento com opacidade parcial.
+        var baseTrilho = acesso.HighContrast ? baseCor : cor("Fundo").Color;
+        Plano.Background = new DesfoqueDoFundo
+        {
+            FallbackColor = baseTrilho, BaseAmostra = baseTrilho,
+            TemaMenu = dark ? ElementTheme.Dark : ElementTheme.Light
+        };
+        Tinta.Background = Movimento.TransparenciaPermitida ? cor("VidroTrilho") : new SolidColorBrush(baseTrilho);
         Reflexo.Background=!Movimento.TransparenciaPermitida?vazio:dark?
             Gradiente(new(0,0),new(1,1),(0,18,255,255,255),(.38,0,255,255,255),(.68,2,255,255,255),(1,10,255,255,255)):
             Gradiente(new(0,0),new(1,1),(0,104,255,255,255),(.37,0,255,255,255),(.67,5,255,255,255),(1,82,255,255,255));
@@ -267,7 +274,7 @@ public sealed partial class Trilho : UserControl
     void Dispor()
     {
         Raiz.Width=larguraBase+(aberta-larguraBase)*progresso;
-        Vidro.Opacity=progresso;
+        Vidro.Opacity = Mostrar || progresso > 0 ? 1 : 0;
         foreach(var t in itens.Values)
         {
             t.Rotulo.Opacity=nomes;

@@ -799,9 +799,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             if (estado == EstadoEtapa.Agora && ProvedorDoMonitor == Provedor.ChatGpt &&
                 monitor.Roteiro is { } roteiro && roteiro.Percentual(monitor, true) is not null)
             {
-                if (roteiro.Planos.TryGetValue(RoteiroCodex.Coordenador, out var principal)) return (100 * principal.Fracao, false);
-                if (etapaPlugin == "auditar_relatorio" && roteiro.Planos.TryGetValue(RoteiroCodex.Auditoria, out var revisao))
-                    return (100 * revisao.Fracao, false);
+                if (roteiro.Planos.TryGetValue(RoteiroCodex.Coordenador, out var principal)) return (100 * principal.FracaoExibida, false);
+                if (etapaPlugin == "auditar_relatorio" && roteiro.Planos.ContainsKey(RoteiroCodex.Auditoria))
+                    return (100 * roteiro.FracaoRevisao(monitor), false);
                 if (etapaPlugin == "analisar_grupos" && monitor.TotalVerificacoes > 0)
                     return (100 * roteiro.FracaoGrupos(monitor), false);
             }

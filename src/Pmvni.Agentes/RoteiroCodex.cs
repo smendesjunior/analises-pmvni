@@ -18,6 +18,12 @@ internal sealed record PlanoCodex(PassoCodex[] Passos)
         Use a ferramenta para o roteiro e preserve integralmente o formato solicitado para a resposta final.
         """;
 
+    // Uma sessão de continuação pode enviar um plano novo para a mesma tarefa.
+    // O diário guarda o maior avanço anterior só para a exibição desta execução.
+    // Os passos, a cobertura, a reabertura e o recibo continuam vindo dos registros atuais.
+    public double AvancoAnterior { get; init; }
+    internal double FracaoExibida => Math.Max(Fracao, Math.Clamp(AvancoAnterior, 0, 1));
+
     internal double Fracao
     {
         get
@@ -95,7 +101,7 @@ internal sealed record RoteiroCodex(Dictionary<string, PlanoCodex> Planos)
     internal bool Atualizar(string trabalho, PlanoCodex plano)
     {
         if (Planos.TryGetValue(trabalho, out var anterior) && anterior.Passos.SequenceEqual(plano.Passos)) return false;
-        Planos[trabalho] = plano;
+        Planos[trabalho] = plano with { AvancoAnterior = anterior?.FracaoExibida ?? 0 };
         return true;
     }
 
@@ -104,16 +110,30 @@ internal sealed record RoteiroCodex(Dictionary<string, PlanoCodex> Planos)
     internal double? Percentual(MonitorAnaliseChatGpt monitor, bool preparou)
     {
         if (monitor.RevalidandoVersao || monitor.Rodadas.Any(r => r.Reaberta || r.Ambigua)) return null;
-        if (Planos.TryGetValue(Coordenador, out var principal)) return 98 * principal.Fracao;
+        if (Planos.TryGetValue(Coordenador, out var principal)) return 98 * principal.FracaoExibida;
         if (Planos.Count == 0 || monitor.TotalVerificacoes == 0) return null;
         var inventario = Planos.GetValueOrDefault("inventario");
-        var preparo = 10 * (inventario?.Fracao ?? (preparou ? 1 : 0));
+        var preparo = 10 * (inventario?.FracaoExibida ?? (preparou ? 1 : 0));
         var analise = 70 * FracaoGrupos(monitor);
         var fechouGrupos = monitor.RodadasConcluidas == monitor.Rodadas.Count;
-        var relatorio = new[] { "capa", "grafica" }.Where(Planos.ContainsKey).Select(k => Planos[k].Fracao)
-            .DefaultIfEmpty(fechouGrupos && (monitor.Auditoria.Total > 0 || Planos.ContainsKey(Auditoria)) ? 1 : 0).Average();
-        var revisao = Planos.GetValueOrDefault(Auditoria)?.Fracao ?? monitor.FracaoDaAuditoria;
+        // A primeira atualização da parte gráfica não deve dividir ao meio o avanço já mostrado da capa.
+        var emAuditoria = fechouGrupos && (monitor.Auditoria.Total > 0 || Planos.ContainsKey(Auditoria));
+        var capa = Planos.GetValueOrDefault("capa")?.FracaoExibida;
+        var grafica = Planos.GetValueOrDefault("grafica")?.FracaoExibida;
+        var relatorio = emAuditoria ? 1 : ((capa ?? 0) + (grafica ?? 0)) / 2;
+        var revisao = FracaoRevisao(monitor);
         return Math.Clamp(preparo + analise + 10 * relatorio + 8 * revisao, 0, 98);
+    }
+
+    internal double FracaoRevisao(MonitorAnaliseChatGpt monitor)
+    {
+        // A auditoria final pode ser dividida em muitas sessões. O plano local só antecipa
+        // uma unidade de trabalho. As demais dependem dos itens e controles examinados.
+        var comprovada = monitor.FracaoDaAuditoria;
+        if (monitor.Auditoria.Total == 0 || !Planos.TryGetValue(Auditoria, out var plano) ||
+            monitor.CoberturaConfirmada) return comprovada;
+        var unidades = monitor.Auditoria.Total + (monitor.SomenteItens ? 1 : monitor.SecoesDaAuditoria + 8 + 1);
+        return Math.Min(1 - 1d / unidades, comprovada + plano.FracaoExibida / unidades);
     }
 
     internal double FracaoGrupos(MonitorAnaliseChatGpt monitor)
@@ -124,7 +144,7 @@ internal sealed record RoteiroCodex(Dictionary<string, PlanoCodex> Planos)
             foreach (var grupo in rodada.Grupos)
             {
                 var plano = Planos.GetValueOrDefault($"grupo-{grupo.Id:00}");
-                var parte = rodada.Confirmada ? 1 : plano?.Fracao ?? rodada.Percentual / 100;
+                var parte = rodada.Confirmada ? 1 : plano?.FracaoExibida ?? rodada.Percentual / 100;
                 verificadas += grupo.Secoes.Length * parte;
             }
         }

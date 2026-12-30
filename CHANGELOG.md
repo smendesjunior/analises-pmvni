@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.1.1
+
+- O cabeçalho ocupa o topo da janela. A pesquisa, as dicas e os controles de aparência se ajustam à largura e à escala de cada monitor. A barra lateral ganhou um fundo mais legível.
+- Em Projeto aprovado, o PDF abre para edição da prancha com QR. A leitura aceita arquivos com metadados de produtor fora do padrão. Se o arquivo não puder ser aberto, o Editor identifica o motivo. O texto APROVADO ficou maior e o carimbo preserva as proporções da arte.
+- Nos cinco modelos de despacho, a data segue o texto com um parágrafo de intervalo. A linha e os dados da assinatura continuam juntos quando precisam mudar de página.
+- Os Ajustes de E-mail aproveitam a largura disponível. A lista de assinaturas reúne cartões repetidos e identifica a identidade das contas Google. Os cartões guardados e as escolhas dos rascunhos são preservados.
+- O progresso do Codex conserva o avanço de cada grupo ao atualizar o plano. O monitor distingue os lotes da auditoria e reserva os 100% para o relatório confirmado pelo Editor.
+
 ## 10.1.0
 
 - O Editor ganhou base cinza, cabeçalho integrado, botões em pílula e menus em acrílico. O tema, os contornos e os espaçamentos seguem o mesmo padrão nas páginas e nas janelas flutuantes. Desligar a transparência mantém os painéis opacos.

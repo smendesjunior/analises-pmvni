@@ -29,7 +29,6 @@ public sealed partial class MainWindow
     int tamanhoUI=-1;
     void PrepararFaixa(){
         LigarPaginasUI();
-        FaixaVoceSabia.SizeChanged+=(_,e)=>AroDicas.Width=e.NewSize.Width;
         void AnimarAparencia(Grid casa,Button b,Border capa){
             void Sobre(bool ativo){
                 capa.Background=Vidro.Fundo(ativo?"Vidro":"Superficie");
@@ -48,8 +47,6 @@ public sealed partial class MainWindow
         }
         AnimarAparencia(CasaTema,BotaoTemaRapido,GrupoTemaRapido);
         AnimarAparencia(CasaAparencia,BotaoAparencia,CapaAparencia);
-        var escala=Raiz.XamlRoot.RasterizationScale;
-        Raiz.XamlRoot.Changed+=(r,_)=>{if(r.RasterizationScale!=escala){escala=r.RasterizationScale;AplicarUI();}};
     }
     void TamanhoAparenciaUI(double w){
         var curta=w<=850;
@@ -62,12 +59,15 @@ public sealed partial class MainWindow
         BotaoAparencia.Height=BotaoTemaRapido.Height=CapaAparencia.Height-2;
         BotaoAparencia.Padding=new(w>1110?11:0,0,w>1110?11:0,0);
         GrupoAparencia.Spacing=w>1110?7:w<=740?6:4;
-        GrupoAparencia.Margin=new(0,0,recuo,0);
-        BarraTitulo.Height=w<=630?59:w<=740?65:curta?84:92;
-        FaixaVoceSabia.Visibility=w<=740?Visibility.Collapsed:Visibility.Visible;
-        AroDicas.Visibility=FaixaVoceSabia.Visibility;
-        FaixaVoceSabia.Margin=AroDicas.Margin=curta?new(0,5,0,5):new(0,8,0,8);
-        BlocoFerramentas.Margin=w<=740?new(0,(BarraTitulo.Height-32)/2,0,0):new(0,0,0,curta?5:8);
+        // Ações na segunda linha, fora da área dos botões nativos de legenda.
+        var altura = w <= 740 ? 74 : curta ? 84 : 92;
+        BarraTitulo.Height = altura;
+        GrupoAparencia.Margin = new(0, 0, recuo, w <= 740 ? 5 : curta ? 6 : 7);
+        GrupoAparencia.VerticalAlignment = VerticalAlignment.Bottom;
+        CabecalhoEsquerdo.Margin = w <= 850 ? new(6,0,9,0) : new(9,0,25,0);
+        FaixaVoceSabia.Visibility = w <= 740 ? Visibility.Collapsed : Visibility.Visible;
+        AroDicas.Visibility = FaixaVoceSabia.Visibility;
+        FaixaVoceSabia.Margin = AroDicas.Margin = new(0,0,0,curta ? 6 : 8);
     }
     void AplicarFaixaVisual(){
         Vidro.Aro(AroExterno,25,.3,"AroJanela");
@@ -75,10 +75,6 @@ public sealed partial class MainWindow
         Vidro.Aro(AroDicas,18,.55,"Divisao");Vidro.Aro(AroOcorrencias,16,.55,"Divisao");Vidro.Aro(AroPesquisa,16,.55,"Divisao");
         FaixaVoceSabia.BorderBrush=MolduraPesquisa.BorderBrush=Vidro.Borda();
         FaixaVoceSabia.Background=Vidro.Fundo("Superficie");
-        GrupoAparencia.Margin=new(0,0,MedidaUI("RecuoAparencia"),0);
-        GrupoAparencia.VerticalAlignment=VerticalAlignment.Center;
-        TamanhoAparenciaUI(Raiz.ActualWidth);
-        CabecalhoEsquerdo.Margin=new(9,0,25,0);
         Vidro.Cartao(MolduraBarras,"Painel",25,0);
         Faixa.AcertarFaixa();
         foreach(var b in new[]{CapaAparencia,GrupoTemaRapido,GrupoOcorrencias}){

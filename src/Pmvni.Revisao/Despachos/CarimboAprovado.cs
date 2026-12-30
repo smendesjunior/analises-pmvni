@@ -18,11 +18,11 @@ public sealed class MarcacaoInvalidaException(int pagina, ArgumentException erro
 
 public static class CarimboAprovado
 {
-    // A arte vetorial tem 1024 × 850 unidades.
+    public const int LarguraArte = 1024, AlturaArte = 850;
     public const double LarguraPt = 92 * 0.8 * 72 / 25.4;
-    public const double AlturaPt = LarguraPt * 850 / 1024;
+    public const double AlturaPt = LarguraPt * AlturaArte / LarguraArte;
 
-    public const double QrX = 64.0 / 1024, QrY = 748.0 / 1024, QrLado = 58.0 / 1024;
+    public const double QrX = 64.0 / LarguraArte, QrY = 748.0 / LarguraArte, QrLado = 58.0 / LarguraArte;
     public static byte[] GerarQr(string url) => QRCoder.PngByteQRCodeHelper.GetQRCode(
         url, 10, [0, 0, 0], [255, 255, 255], QRCoder.QRCodeGenerator.ECCLevel.M);
 
@@ -135,7 +135,7 @@ public static class CarimboAprovado
             x + caixa.Largura - geometria.Largura > 1e-8 || y + caixa.Altura - geometria.Altura > 1e-8))
             throw new ArgumentException("O carimbo deve caber por inteiro na prancha.");
         // Coordenadas do viewBox do SVG.
-        var escala = larguraCarimbo / 1024;
+        var escala = larguraCarimbo / LarguraArte;
         XRect Area(double esquerda, double topo, double largura, double altura) =>
             new(x + esquerda * escala, y + topo * escala, largura * escala, altura * escala);
         var camada = doc.AddPage();

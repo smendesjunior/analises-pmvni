@@ -217,10 +217,10 @@ public sealed partial class PaginaNovoDespacho
             chaveAnterior = chaveRenomeada = null;
             return;
         }
-        // TrocarData ajusta somente a data dos modelos de correção e aprovação.
+        // Mesma separação que o DOCX para os cinco modelos.
         FormatoParagrafo FormatoNaFolha(ParagrafoPrevia p) =>
-            p is { Estilo: EstiloPrevia.Data, Chave: "cabecalho:data" }
-                ? l.Formato(p.Modelo) with { AntesPt = PreenchimentoDocx.EspacoAntesDaDataPt }
+            p.Estilo == EstiloPrevia.Data
+                ? l.Formato(p.Modelo) with { AntesPt = PreenchimentoDocx.EspacoAntesDaDataPt, MantemComProximo = false }
                 : l.Formato(p.Modelo);
         var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = FormatoNaFolha(p),
             trechos = p.TrechosOuTexto.Select(t => new { t.Chave, t.Texto, t.Valor, t.Negrito, t.Faltando,

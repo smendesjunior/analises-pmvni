@@ -434,15 +434,22 @@ public sealed partial class PainelDeEscrita
                 "Prefeitura Municipal de Venda Nova do Imigrante", Edicao.Identidade.Endereco };
             cartoes.Add(new(nome, string.Join('\n', dados.Where(d => !string.IsNullOrWhiteSpace(d)))));
         }
-        cartoes.AddRange(await CartoesInstitucionais.ListarAsync(Servicos.Cofre, vida.Token));
+        var locais = await CartoesInstitucionais.ListarAsync(Servicos.Cofre, vida.Token);
+        cartoes.AddRange(CartoesInstitucionais.ParaEscolha(locais, Edicao.Assinatura));
         int indice = Edicao.Assinatura == null ? 0 :
-            cartoes.FindIndex(c => c != null && c.Texto == Edicao.Assinatura.Texto &&
-                (ReferenceEquals(c, assinatura) ? Edicao.AssinaturaHerdada : c.Imagem == Edicao.Assinatura.Imagem));
-        if (indice < 0) { cartoes.Add(Edicao.Assinatura); indice = cartoes.Count - 1; }
+            cartoes.FindIndex(c => c != null && (c.Imagem != null ? c.Imagem == Edicao.Assinatura.Imagem :
+                Edicao.Assinatura.Imagem == null && c.Texto == Edicao.Assinatura.Texto &&
+                (!ReferenceEquals(c, assinatura) || Edicao.AssinaturaHerdada)));
+        if (indice < 0 && Edicao.Assinatura is { } escolhida)
+        {
+            // Um cartão de rascunho pode ter saído da biblioteca. Preserve a imagem em uso.
+            if (escolhida.Imagem != null)
+                cartoes.RemoveAll(c => c?.Imagem != null && string.Equals(c.Nome.Trim(), escolhida.Nome.Trim(), StringComparison.OrdinalIgnoreCase));
+            cartoes.Add(escolhida);
+            indice = cartoes.Count - 1;
+        }
         var escolha = new ComboBox { Header = "Analista ou identidade", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = cartoes.Select(c => c == null ? "Sem assinatura" : c.Nome +
-                (c.Imagem != null ? " · cartão" : ReferenceEquals(c, assinatura) ? " · identidade" :
-                    c.Pronto ? " · rascunho" : " · institucional")).ToArray() };
+            ItemsSource = cartoes.Select(c => CartoesInstitucionais.RotuloParaEscolha(c, assinatura, Edicao.Conta)).ToArray() };
         var descricao = Texto("");
         var padrao = new CheckBox { Content = Texto($"Usar como padrão de {Edicao.Identidade.Endereco} neste computador") };
         var imagem = new Image { MaxHeight = CartaoInstitucional.AlturaCartao, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };

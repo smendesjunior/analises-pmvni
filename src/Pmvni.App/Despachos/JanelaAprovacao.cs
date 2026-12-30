@@ -50,7 +50,7 @@ internal sealed class JanelaAprovacao : Window
     readonly Image pagina = new();
     // O Canvas mede a caixa depois do giro. A arte gira dentro dele sem alterar o cálculo do arraste e das alças.
     readonly Canvas selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
-    readonly Image arteSelo = new() { Stretch = Stretch.Fill };
+    readonly Image arteSelo = new() { Stretch = Stretch.Uniform };
     readonly Image qrSelo = new();
     readonly Canvas conjuntoSelo = new();
     readonly RotateTransform giro = new();
@@ -375,7 +375,6 @@ internal sealed class JanelaAprovacao : Window
             if (ponteiroDaMarca == e.Pointer.PointerId) CancelarArrasteDaMarca();
             if (ponteiroDeArraste == e.Pointer.PointerId) ponteiroDeArraste = null;
         };
-        raiz.Loaded += (_, _) => PainelPrancha.Dimensionar(this);
         Atualizar();
     }
 
@@ -861,7 +860,8 @@ internal sealed class JanelaAprovacao : Window
             indice = nova;
             previas = revisao;
             modo = item.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
-            Title = (EmRevisao ? "Conferir pranchas — " : "Emitir processo aprovado — ") + item.Arquivo.Nome;
+            Title = (EmRevisao ? "Conferir pranchas — " :
+                prepararQr is not null ? "Editar pranchas · Aprovação com QR — " : "Emitir processo aprovado — ") + item.Arquivo.Nome;
             peticao.Text = item.Arquivo.Peticao;
             alvara.Text = item.Arquivo.DataAlvara;
             PreencherNotas();
@@ -987,6 +987,27 @@ internal sealed class JanelaAprovacao : Window
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { relato.Add($"{nome}: {e.Message}"); }
         }
         var prancha = PranchaDaCaptura(duasFolhas: true);
+        var escolhido = Path.Combine(pasta, "entrada-" + Guid.NewGuid().ToString("N") + ".pdf");
+        await File.WriteAllBytesAsync(escolhido, prancha);
+        try
+        {
+            var entrada = await Task.Run(() => PranchaAprovacao.Abrir(escolhido, DateTimeOffset.Now));
+            bool abriu = false;
+            await SelecionarAsync(new LoteAprovacao([entrada]), tema, "",
+                (_, _) => throw new InvalidOperationException("O desenho foi solicitado antes da edição."),
+                async janela =>
+                {
+                    abriu = janela.pagina.Source is not null && janela.lote.Folhas.Length == 2 &&
+                        janela.miniaturas.IndiceSelecionado == 0 && janela.Title.Contains("QR", StringComparison.Ordinal);
+                    await Gravar(janela.raiz, "aprovacao-entrada-qr.png");
+                    janela.fim.TrySetResult(null);
+                }, prepararQr: () => throw new InvalidOperationException("O Drive foi solicitado antes da conferência."));
+            if (!abriu) throw new InvalidOperationException("A edição com QR não mostrou a primeira folha do PDF.");
+            if (!(await File.ReadAllBytesAsync(escolhido)).SequenceEqual(prancha))
+                throw new InvalidOperationException("O fluxo de seleção do PDF não preservou a prancha.");
+            relato.Add("PDF com duas folhas aberto para editar antes da conexão com o Drive. Original preservado.");
+        }
+        finally { File.Delete(escolhido); }
         async Task Roteiro(JanelaAprovacao janela)
         {
             var recursos = Application.Current.Resources;
@@ -1029,6 +1050,13 @@ internal sealed class JanelaAprovacao : Window
             janela.modo = Colocacao.Notas;
             janela.Posicionar(f.Width - janela.selo.Width - MarcasAprovacao.LarguraNotasDip - 100, f.Height - 420, true);
             await Task.Delay(500);
+            // Antes de posicionar a marca, o XAML ainda pode não ter decodificado a imagem.
+            var arte = janela.arteSelo;
+            if (arte.Source is not BitmapImage bitmap || arte.Stretch != Stretch.Uniform ||
+                bitmap.PixelWidth == 0 || Math.Abs(bitmap.PixelHeight - CarimboAprovado.AlturaPara(bitmap.PixelWidth)) > 1 ||
+                Math.Abs(arte.ActualHeight - CarimboAprovado.AlturaPara(arte.ActualWidth)) > 1)
+                throw new InvalidOperationException("A prévia deve preservar as proporções da arte do carimbo.");
+            relato.Add($"Arte {bitmap.PixelWidth} × {bitmap.PixelHeight} px, prévia {arte.ActualWidth:0.0} × {arte.ActualHeight:0.0} DIP.");
             relato.Add($"postas: carimbo ({janela.Atual.X:0},{janela.Atual.Y:0}) observações ({janela.Atual.Nx:0},{janela.Atual.Ny:0}) DIP");
             await Gravar(janela.raiz, "aprovacao-1-postas.png");
 
@@ -1389,10 +1417,12 @@ internal sealed class JanelaAprovacao : Window
     }
 
     public static async Task<EmissaoAprovacao?> SelecionarAsync(LoteAprovacao lote, ElementTheme tema, string titular,
-        Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar, Func<JanelaAprovacao, Task>? aoCarregar = null, Func<Task<string>>? prepararQr = null)
+        Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar, Func<JanelaAprovacao, Task>? aoCarregar = null, Func<Task<string>>? prepararQr = null, Window? origem = null)
     {
         var janela = new JanelaAprovacao(lote, tema, titular, desenhar) { prepararQr = prepararQr };
-        if(prepararQr!=null) janela.Title="Editar pranchas · Aprovação com QR";
+        if (prepararQr is not null) janela.Title = "Editar pranchas · Aprovação com QR";
+        if (origem is null) janela.raiz.Loaded += (_, _) => PainelPrancha.Dimensionar(janela);
+        else PainelPrancha.Dimensionar(janela, origem);
         App.MostrarJanela(janela);
         try
         {
@@ -1402,8 +1432,15 @@ internal sealed class JanelaAprovacao : Window
             var pdfSelo = await PdfDocument.LoadFromStreamAsync(modelo);
             using var pag = pdfSelo.GetPage(0);
             using var imagem = new InMemoryRandomAccessStream();
-            await pag.RenderizarNoEditorAsync(imagem, new PdfPageRenderOptions { DestinationWidth = 700 });
-            imagem.Seek(0); var bmp = new BitmapImage(); await bmp.SetSourceAsync(imagem);
+            // Rasterização na proporção exata da arte. O mesmo fator escala os dois eixos em qualquer DPI.
+            await pag.RenderizarNoEditorAsync(imagem, new PdfPageRenderOptions
+            {
+                DestinationWidth = CarimboAprovado.LarguraArte,
+                DestinationHeight = CarimboAprovado.AlturaArte
+            });
+            imagem.Seek(0);
+            var bmp = new BitmapImage { DecodePixelWidth = CarimboAprovado.LarguraArte };
+            await bmp.SetSourceAsync(imagem);
             if (janela.fechada) return null;
             janela.arteSelo.Source = bmp;
             await janela.NavegarAsync(0);

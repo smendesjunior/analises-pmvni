@@ -115,10 +115,11 @@ internal static class PainelPrancha
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
 
-    internal static void Dimensionar(Window janela)
+    internal static void Dimensionar(Window janela, Window? origem = null)
     {
-        var area = DisplayArea.GetFromWindowId(janela.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var escala = (janela.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
+        var referencia = origem ?? janela;
+        var area = DisplayArea.GetFromWindowId(referencia.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var escala = (referencia.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
         var largura = (int)Math.Min(1536 * escala, area.Width * .94);
         var altura = (int)Math.Min(960 * escala, area.Height * .94);
         // 2026-11-29: centraliza na área de trabalho. Só o Resize mantinha o canto da posição padrão do Windows e, com 94% da tela de

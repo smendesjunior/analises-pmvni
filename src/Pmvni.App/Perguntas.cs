@@ -125,7 +125,18 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         seletor.FileTypeFilter.Add(extensao);
         var arquivos = await Acompanhar("abrir arquivos", () => seletor.PickMultipleFilesAsync().AsTask());
         if (arquivos is null || arquivos.Count == 0) return [];
-        return arquivos.Select(a => a.Path).Where(c => !string.IsNullOrEmpty(c)).ToList();
+        var caminhos = new List<string>(arquivos.Count);
+        for (int i = 0; i < arquivos.Count; i++)
+        {
+            var caminho = arquivos[i].Path;
+            if (string.IsNullOrWhiteSpace(caminho))
+            {
+                await InformarAsync("Arquivo sem caminho local", "Baixe uma cópia para o computador e selecione os arquivos novamente.");
+                return [];
+            }
+            caminhos.Add(caminho);
+        }
+        return caminhos;
     }
 
     public Task<DadosNovoProcesso?> PedirNovoProcessoAsync() => PedirNovoProcessoAsync("");

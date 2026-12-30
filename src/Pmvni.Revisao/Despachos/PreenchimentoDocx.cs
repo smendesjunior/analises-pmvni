@@ -205,7 +205,6 @@ public static class PreenchimentoDocx
         else if (d.Destinatario is { } destinatario) TrocarTexto(paragrafoDestinatario, destinatario);
         TrocarAssunto(mapa.Um(PapelParagrafo.Assunto), d.Assunto, Rico("cabecalho:assunto"));
         TrocarData(mapa.Um(PapelParagrafo.Data), d.DataPorExtenso);
-        ManterFechoJunto(mapa.Um(PapelParagrafo.Data));
         var layout = LayoutDespacho.Ler(modelo);
         AfastarDoCabecalho(doc, layout);
         var larguraTabela = (int)Math.Round(layout.LarguraUtilPt * 20);
@@ -299,6 +298,7 @@ public static class PreenchimentoDocx
             if (i >= 0 && i < mapa.Paragrafos.Count && mapa.Papeis[i] == PapelParagrafo.Fixo && mapa.Paragrafos[i].Parent is not null)
                 TrocarParagrafo(mapa.Paragrafos[i], rico, larguraTabela);
 
+        ManterFechoJunto(mapa.Um(PapelParagrafo.Data));
         return GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
     }
 
@@ -533,12 +533,25 @@ public static class PreenchimentoDocx
         foreach (var r in negritos.Skip(1)) r.Remove();
     }
 
-    /// <summary>Data, linha e assinatura (nome, cargo, CAU, matrícula) não se separam entre páginas: "manter com o próximo" do
-    /// parágrafo da data até o penúltimo do corpo.</summary>
+    /// <summary>O corpo e a data têm uma única separação de um parágrafo. Só a assinatura forma um bloco indivisível.</summary>
     internal static void ManterFechoJunto(XElement data)
     {
-        var seguintes = new List<XElement> { data };
-        seguintes.AddRange(data.ElementsAfterSelf(W + "p"));
+        // Alguns modelos têm parágrafos de espaçamento antes da data. Preserve campos, marcadores, imagens e seções.
+        while (data.ElementsBeforeSelf().LastOrDefault() is { } anterior && anterior.Name == W + "p" &&
+            anterior.Element(W + "pPr")?.Element(W + "sectPr") is null &&
+            anterior.Elements().All(e => e.Name == W + "pPr" ||
+                (e.Name == W + "r" && e.Elements().All(r => r.Name == W + "rPr" ||
+                    (r.Name == W + "t" && string.IsNullOrWhiteSpace(r.Value))))))
+            anterior.Remove();
+        var espaco = Espacamento(data);
+        espaco.SetAttributeValue(W + "before", Twips(EspacoAntesDaDataPt));
+        espaco.SetAttributeValue(W + "beforeLines", null);
+        espaco.SetAttributeValue(W + "beforeAutospacing", "0");
+        var ppr = data.Element(W + "pPr")!;
+        ppr.Element(W + "keepNext")?.Remove();
+        ppr.Element(W + "pageBreakBefore")?.Remove();
+        data.Descendants(W + "br").Where(b => (string?)b.Attribute(W + "type") == "page").Remove();
+        var seguintes = data.ElementsAfterSelf(W + "p").ToList();
         for (var i = 0; i < seguintes.Count - 1; i++) ManterComProximo(seguintes[i]);
     }
 
@@ -614,10 +627,6 @@ public static class PreenchimentoDocx
 
     static void TrocarData(XElement p, string data)
     {
-        var espaco = Espacamento(p);
-        espaco.SetAttributeValue(W + "before", Twips(EspacoAntesDaDataPt));
-        espaco.SetAttributeValue(W + "beforeLines", null);
-        espaco.SetAttributeValue(W + "beforeAutospacing", "0");
         foreach (var t in p.Descendants(W + "t"))
             if (t.Value.Contains(MarcaData, StringComparison.Ordinal))
             {

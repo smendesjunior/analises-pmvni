@@ -577,7 +577,7 @@
       </Grid>
     </Grid>
     <Grid Grid.Row="2" x:Name="Auxiliar" Visibility="Collapsed"/>
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,7,0,0" Padding="15,6,10,6" MinHeight="32"
+    <Grid x:Name="BarraSituacao" Visibility="Collapsed" Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,7,0,0" Padding="15,6,10,6" MinHeight="32"
           Background="{ThemeResource PmvniVidroPainel}" BorderBrush="{ThemeResource PmvniLinhaVidro}"
           BorderThickness="1" CornerRadius="{StaticResource PmvniRaioBotaoPadrao}">
       <TextBlock x:Name="Situacao" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextWrapping="NoWrap" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"

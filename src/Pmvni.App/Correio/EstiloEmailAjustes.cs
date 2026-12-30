@@ -18,7 +18,7 @@ internal sealed class EstiloEmailAjustes
     internal EstiloEmailAjustes(Style estilo, Button adicionar, Button? organizar)
     {
         this.estilo = estilo;
-        var grade = new Grid { MaxWidth = 1160, Padding = new(4, 4, 12, 16), RowSpacing = 8 };
+        var grade = new Grid { Margin = new(8), RowSpacing = 8 };
         grade.ColumnDefinitions.Add(new() { Width = new(1.12, GridUnitType.Star) });
         var coluna = new ColumnDefinition { Width = new(0) };
         grade.ColumnDefinitions.Add(coluna);
@@ -48,7 +48,11 @@ internal sealed class EstiloEmailAjustes
             Grid.SetColumn(preferencias, duas ? 1 : 0);
             Grid.SetRow(preferencias, duas ? linhaContas : linhaContas + 1);
         };
-        Painel = new ScrollViewer { Content = grade, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Painel = new ScrollViewer
+        {
+            Content = grade, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
         if (organizar == null)
         {
             contas.Children.Add(Cabecalho("Conecte seu e-mail"));
