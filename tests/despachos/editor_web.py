@@ -548,6 +548,9 @@ class DespachoWeb(unittest.TestCase):
             bloco = re.search(rf'string {nome}\s*(?:=>|=)\s*\$*"""(.*?)"""', motor, re.S)[1]
             bloco = bloco.replace("{{DesfoqueDoFundo.RaioMenu}}", str(raio))
             bloco = bloco.replace("{{DesfoqueDoFundo.SaturacaoMenu}}", str(inteiro(material, "SaturacaoMenu")))
+            for chave in ("TintaMenuClaro", "TintaMenuEscuro"):
+                minimo = re.search(rf'\b{chave}\s*=\s*(\d*\.\d+)\b', material)[1]
+                bloco = bloco.replace(f"Alfa(DesfoqueDoFundo.{chave})", f"Alfa({minimo})")
             bloco = re.sub(r'{{Alfa\(([.\d]+)\)}}', alfa, bloco)
             self.assertNotIn("{{", bloco)
             return bloco
