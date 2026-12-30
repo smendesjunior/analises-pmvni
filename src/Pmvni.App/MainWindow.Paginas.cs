@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     PaginaNovoRelatorio PaginaDeNovoRelatorio => novoRelatorioCriado ?? CriarPagina(ref novoRelatorioCriado, p =>
     {
         IniciarNovoRelatorio();
+        PrepararMonitor(p);
         Faixa.Integrar(p.TopoDaFaixa, Modulo.Relatorios);
         Faixa.Integrar(p.TopoMonitor, Modulo.Relatorios);
         ObservarCabecalho(p);
@@ -94,6 +95,7 @@ public sealed partial class MainWindow
     {
         IniciarPaginaAcompanhamento();
         Faixa.Integrar(p.TopoDaFaixa, Modulo.Acompanhamento);
+        Faixa.IntegrarBuscaUI(p.TopoDaFaixa,p.BuscaEAvisos,p.BarraBusca);
     });
 
     PaginaAlvaras PaginaDeAlvaras => alvarasCriados ?? CriarPagina(ref alvarasCriados, p =>

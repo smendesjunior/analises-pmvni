@@ -172,6 +172,7 @@ internal sealed class Baloes
 
     void Agendar(FrameworkElement botao, bool teclado)
     {
+        if(botao is AnelDoMonitor || botao.Tag is "DicaDaTrilhaUI")return;
         // Só antecipar a leitura quando é preciso retirar a dica nativa. Nos demais
         // botões, passar pela faixa não percorre rótulos nem monta descrições.
         if (ToolTipService.GetToolTip(botao) is { } nativa)
@@ -229,6 +230,7 @@ internal sealed class Baloes
         // Não criar uma janela nativa sobre os controles vizinhos. Só abrir quando houver um
         // lado livre na própria janela, inclusive em escalas maiores e em menus estreitos.
         var janela = raiz.Size;
+        cartao.MaxWidth=Math.Min(300,Math.Max(1,janela.Width-24));
         cartao.Measure(new Windows.Foundation.Size(janela.Width, double.PositiveInfinity));
         var tam = cartao.DesiredSize;
         var caixa = botao.TransformToVisual(conteudo).TransformBounds(
@@ -256,10 +258,12 @@ internal sealed class Baloes
         if (outro.Child is not null) outro.Child = null;
         if (ativo.XamlRoot != raiz) ativo.XamlRoot = raiz;
         ativo.Child ??= cartao;
-        ativo.DesiredPlacement = (lateral && (direita || esquerda)) || !(abaixo || acima)
-            ? (direita ? PopupPlacementMode.Right : PopupPlacementMode.Left)
-            : (abaixo ? PopupPlacementMode.Bottom : PopupPlacementMode.Top);
-        ativo.PlacementTarget = botao;
+        var deLado=(lateral && (direita || esquerda)) || !(abaixo || acima);
+        var x=deLado ? (direita?caixa.Right:caixa.Left-tam.Width) : caixa.Left+(caixa.Width-tam.Width)/2;
+        var y=deLado ? caixa.Top+(caixa.Height-tam.Height)/2 : (abaixo?caixa.Bottom:caixa.Top-tam.Height);
+        ativo.PlacementTarget=null;
+        ativo.HorizontalOffset=Math.Clamp(x,0,Math.Max(0,janela.Width-tam.Width));
+        ativo.VerticalOffset=Math.Clamp(y,0,Math.Max(0,janela.Height-tam.Height));
         if (flutuante && (hwndFlutuante == 0 || !BalaoWin.IsWindow(hwndFlutuante)))
             visiveisAntesDeAbrir = BalaoWin.VisiveisDaThread(janelaDona);
         ativo.IsOpen = true;
@@ -373,7 +377,7 @@ internal sealed class Baloes
         if (!exibir) return;
         Exibir();
         var ativo = PopupAtivo;
-        if (espera.IsEnabled || !ativo.IsOpen || ativo.Child != cartao || ativo.PlacementTarget != botao)
+        if (espera.IsEnabled || !ativo.IsOpen || ativo.Child != cartao || alvo != botao)
             throw new InvalidOperationException($"Dica ausente ou em outro alvo ({botao.Tag}). Botão carregado: {botao.IsLoaded}, " +
                 $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {ativo.IsOpen}, " +
                 $"visibilidade: {botao.Visibility}, posição: {botao.TransformToVisual(botao.XamlRoot.Content).TransformPoint(default)}, " +

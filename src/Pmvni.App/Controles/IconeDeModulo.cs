@@ -30,6 +30,49 @@ public sealed class IconeDeModulo : UserControl
     };
 
     readonly Microsoft.UI.Xaml.Shapes.Path solido = new();
+    double traco=1.32;
+    internal double EspessuraTrilho { set {traco=value;Nativo();} }
+    readonly Canvas plano=new();
+    string? bruto;
+    internal double TamanhoUI {get;private set;}
+    internal void AjustarVetorUI(double tamanho){
+        var dpi=XamlRoot?.RasterizationScale??1;
+        var lado=Math.Round(tamanho*dpi);
+        if(lado<=0 || double.IsNaN(Width))return;
+        var escala=lado/(24*dpi);
+        var origem=Math.Round((Width*dpi-lado)/2)/dpi;
+        TamanhoUI=lado/dpi;
+        void Aplicar(Geometry? g){
+            if(g==null)return;
+            if(g.Transform is not MatrixTransform mt)g.Transform=mt=new MatrixTransform();
+            mt.Matrix=new Microsoft.UI.Xaml.Media.Matrix(escala,0,0,escala,origem,origem);
+        }
+        desenho.StrokeThickness=Math.Max(1,Math.Round(lado*traco/24*4)/4)/dpi;
+        Aplicar(desenho.Data);Aplicar(solido.Data);
+    }
+    void Nativo(){
+        var escala=XamlRoot?.RasterizationScale??1;
+        var lado=Math.Round((double.IsNaN(Width)?21:Width)*escala);
+        if(lado<1)return;
+        plano.Width=plano.Height=lado/escala;
+        double peso=Math.Max(1,Math.Round(lado*traco/24*4)/4);
+        desenho.StrokeThickness=peso/escala;
+        if(bruto!=null){
+            string caminho=bruto;
+            if(!bruto.Contains('A')&&!bruto.Contains('F')){
+                // Um contorno de um pixel passa pelo centro do pixel. Para dois, pela aresta.
+                var deslocamento=((int)Math.Round(peso)%2)*.5;
+                caminho=System.Text.RegularExpressions.Regex.Replace(bruto,@"\d+(\.\d+)?",m=>{
+                    var x=double.Parse(m.Value,System.Globalization.CultureInfo.InvariantCulture)*lado/24;
+                    var alvo=Math.Round(x-deslocamento)+deslocamento;
+                    return ((x+(alvo-x)*(lado<=27?.8:.45))*24/lado).ToString("0.#####",System.Globalization.CultureInfo.InvariantCulture);
+                });
+            }
+            desenho.Data=(Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry),caminho);
+            desenho.Data.Transform=new ScaleTransform{ScaleX=lado/(24*escala),ScaleY=lado/(24*escala)};
+        }
+        if(solido.Data!=null)solido.Data.Transform=new ScaleTransform{ScaleX=lado/(24*escala),ScaleY=lado/(24*escala)};
+    }
     bool preenchido;
 
     // WhatsApp (Simple Icons v16, icons/whatsapp.svg). Curvas em coordenadas absolutas na grade dos módulos.
@@ -57,7 +100,7 @@ public sealed class IconeDeModulo : UserControl
         Style = (Style)Application.Current.Resources["PmvniGlifoModuloStyle"];
         solido.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.FillProperty,
             new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
-        Content = new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { desenho, solido } } };
+        plano.Children.Add(desenho);plano.Children.Add(solido);Content=plano;Loaded+=(_,_)=>Nativo();SizeChanged+=(_,_)=>Nativo();
     }
 
     internal bool MostrarPreenchido(bool sim, bool animar)
@@ -67,7 +110,7 @@ public sealed class IconeDeModulo : UserControl
         if (sim && solido.Data is null)
         {
             ElementCompositionPreview.GetElementVisual(solido).Opacity = 0;
-            solido.Data = GeometriaPreenchida(Modulo);
+            solido.Data = GeometriaPreenchida(Modulo);Nativo();
         }
         AlterarOpacidade(desenho, sim ? 0 : 1, animar);
         AlterarOpacidade(solido, sim ? 1 : 0, animar);
@@ -131,8 +174,8 @@ public sealed class IconeDeModulo : UserControl
         desenho.ClearValue(marca ? Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty : Microsoft.UI.Xaml.Shapes.Shape.FillProperty);
         desenho.SetBinding(marca ? Microsoft.UI.Xaml.Shapes.Shape.FillProperty : Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty,
             new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
-        desenho.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), caminho);
-        if (solido.Data is not null) solido.Data = GeometriaPreenchida(modulo);
+        bruto=caminho;Nativo();
+        if (solido.Data is not null) {solido.Data=GeometriaPreenchida(modulo);Nativo();}
     }
 
     // As áreas vazadas preservam os detalhes em todos os temas, inclusive em alto contraste.

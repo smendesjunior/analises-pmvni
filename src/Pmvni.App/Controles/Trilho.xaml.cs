@@ -16,348 +16,270 @@ namespace Pmvni.App;
 /// <see cref="ModuloEscolhido"/> e chama <see cref="Marcar"/> para atualizar o destaque.</summary>
 public sealed partial class Trilho : UserControl
 {
-    const double LarguraCompacta = 52, LarguraAberta = 236;
-    readonly DispatcherTimer espera = new() { Interval = TimeSpan.FromMilliseconds(260) };
     sealed record Item(Button Botao, Border Fundo, TextBlock Rotulo, IconeDeModulo Icone,
-        Border Selo, TextBlock SeloTexto);
+        Border Selo, TextBlock SeloTexto, Grid Linha);
 
     readonly Dictionary<Modulo, Item> itens = new();
     readonly HashSet<Modulo> sob = new();
     readonly HashSet<Modulo> pressionados = new();
     /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
     readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
-    readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) };
-    readonly RectangleGeometry recorteDaSelecao = new();
-    InsetClip? recorteDaLista;
-    CompositionScopedBatch? lote;
-    readonly List<(UIElement Alvo, ICompositionAnimationBase Efeito)> efeitosDaBarra = new(24);
-    readonly TransicaoDoTrilho transicao = new();
-    readonly double limiteRaio;
     Modulo? atual;
-
-    public Trilho()
-    {
-        InitializeComponent();
-        limiteRaio = ((CornerRadius)Application.Current.Resources["PmvniRaioItemTrilho"]).TopLeft;
-        Alternar.SizeChanged += (_, e) => AjustarArcos(Alternar, FundoAlternar, e.NewSize);
-        Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
-        AtualizarAlternador();
-        Alternar.GotFocus += (_, _) => PintarAlternador();
-        Alternar.LostFocus += (_, _) => PintarAlternador();
-        Alternar.PointerEntered += (_, _) => PintarAlternador();
-        Alternar.PointerExited += (_, _) => PintarAlternador();
-        Alternar.Click += (_, _) => Expandido = !Expandido;
-        // O ponteiro pode atravessar a barra a caminho da página. Só abra depois de uma breve pausa.
-        Raiz.PointerEntered += (_, e) => AguardarPrevia(e);
-        espera.Tick += (_, _) =>
-        {
-            // Não mover o botão de fixar para longe de quem se prepara para clicar nele.
-            espera.Stop();
-            if (!Alternar.IsPointerOver) AbrirPrevia();
-        };
-        Raiz.PointerExited += (_, _) => FecharPrevia();
-        Raiz.PointerCanceled += (_, _) => FecharPrevia();
-        Raiz.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => espera.Stop()), true);
-        void AoMudarMovimento()
-        {
-            if (IsLoaded && transicao.EmCurso && !Movimento.Permitido)
-                ConcluirTransicao(Expandido || EmPrevia);
-        }
-        Loaded += (_, _) =>
-        {
-            AparenciaDoMotor.MovimentoMudou -= AoMudarMovimento;
-            AparenciaDoMotor.MovimentoMudou += AoMudarMovimento;
-        };
-        Unloaded += (_, _) =>
-        {
-            AparenciaDoMotor.MovimentoMudou -= AoMudarMovimento;
-            espera.Stop();
-            EmPrevia = false;
-            ConcluirTransicao(Expandido);
-        };
-        Rolagem.SizeChanged += (_, _) =>
-        {
-            AjustarBotoes();
-            AgendarDestaque();
-        };
-        DestaqueDaSelecao.Clip = recorteDaSelecao;
-        // Alterações no documento ou nas listas não movem o trilho. Recalcular só
-        // quando o espaço ocupado por um de seus grupos ou botões tiver mudado.
-        CamadaDaSelecao.SizeChanged += (_, _) => AgendarDestaque();
-        Cima.SizeChanged += (_, _) => AgendarDestaque();
-        Baixo.SizeChanged += (_, _) => AgendarDestaque();
-        Rolagem.ViewChanged += (_, _) =>
-        {
-            Baloes.FecharAoRolar(Rolagem);
-            PosicionarDestaque(animar: false);
-        };
-    }
-
+    readonly DispatcherTimer espera=new(){Interval=TimeSpan.FromMilliseconds(220)};
+    readonly Windows.UI.ViewManagement.AccessibilitySettings acesso=new();
+    readonly BrushTransition fundoSuave=new(){Duration=TimeSpan.FromMilliseconds(170)};
+    double aberta=218, compacta=50, glifo=21, traco=1.22, fonte=14, raioItem=20, altura=40, zoom=1.15;
+    double tempoBarra=270, tempoGlifo=280, tempoNomes=160, atrasoNomes=55;
+    bool movimento=true, estreita, ponteiro;
+    bool Animar => movimento && Movimento.Permitido && IsLoaded;
+    SolidColorBrush texto=new(Microsoft.UI.Colors.Black), cinza=new(Microsoft.UI.Colors.Gray), verde=new(Microsoft.UI.Colors.Green);
+    SolidColorBrush hover=new(Microsoft.UI.Colors.Transparent), ativo=new(Microsoft.UI.Colors.Transparent), brilho=new(Microsoft.UI.Colors.Transparent);
+    readonly SolidColorBrush vazio=new(Microsoft.UI.Colors.Transparent);
+    double larguraBase => compacta-(estreita?6:0);
+    internal double LarguraReservada => (Expandido ? aberta : larguraBase) + 2;
     public event Action<bool>? ExpansaoAlterada;
-
-    void AguardarPrevia(PointerRoutedEventArgs e)
-    {
-        if (!Autoteste.Ativo && !Expandido && !EmPrevia && !espera.IsEnabled &&
-            e.Pointer.PointerDeviceType != PointerDeviceType.Touch && !e.Pointer.IsInContact)
-            espera.Start();
-    }
-
-    // Só a posição fixada reserva largura e é gravada nos ajustes.
-    internal double LarguraReservada => Expandido ? LarguraAberta : LarguraCompacta;
-    internal bool EmPrevia { get; private set; }
-
     public bool Expandido
     {
         get;
         set
         {
-            if (field == value) return;
-            espera.Stop();
-            field = value;
-            EmPrevia = false;
+            if(field==value)return;
+            espera.Stop();field=value;EmPrevia=false;
+            var nome = value ? "Desafixar barra lateral" : "Fixar barra lateral";
+            AutomationProperties.SetName(Alternar, nome);
+            Dicas.Aplicar(Alternar, nome, value ? "Recolhe os nomes dos módulos." : "Mantém os nomes visíveis ao lado dos ícones.");
             AtualizarApresentacao();
-            AtualizarAlternador();
             ExpansaoAlterada?.Invoke(value);
         }
     }
-
+    internal bool EmPrevia {get;private set;}
+    public Trilho()
+    {
+        InitializeComponent();
+        Dicas.Aplicar(Alternar, "Fixar barra lateral", "Mantém os nomes visíveis ao lado dos ícones.");
+        PrepararBotao(Alternar);
+        Alternar.Click+=(_,_)=>Expandido=!Expandido;
+        Alternar.PointerEntered+=(_,_)=>FundoAlternar.Background=hover;
+        Alternar.PointerExited+=(_,_)=>FundoAlternar.Background=vazio;
+        Raiz.PointerEntered+=(_,e)=>{ponteiro=true;AguardarPrevia(e);};
+        Raiz.PointerExited+=(_,_)=>{ponteiro=false;if(!FocoInterno())FecharPrevia();};
+        Raiz.PointerCanceled+=(_,_)=>FecharPrevia();
+        espera.Tick+=(_,_)=>{espera.Stop();AbrirPrevia();};
+        Raiz.GotFocus+=(_,_)=>{
+            if(XamlRoot!=null && FocusManager.GetFocusedElement(XamlRoot) is Control {FocusState:FocusState.Keyboard}) AbrirPrevia();
+        };
+        Raiz.LostFocus+=(_,_)=>DispatcherQueue.TryEnqueue(()=>{
+            if(XamlRoot!=null && !ponteiro && !FocoInterno())FecharPrevia();
+        });
+        Loaded+=(_,_)=>{AjustarBotoes();Terminar();};
+        Unloaded+=(_,_)=>{espera.Stop();EmPrevia=false;Terminar();};
+        SizeChanged+=(_,e)=>{if(Math.Abs(e.NewSize.Height-e.PreviousSize.Height)>.1)AjustarBotoes();};
+        Rolagem.ViewChanged+=(_,_)=>Baloes.FecharAoRolar(Rolagem);
+    }
+    bool FocoInterno()=>Alternar.FocusState==FocusState.Keyboard || itens.Values.Any(t=>t.Botao.FocusState==FocusState.Keyboard);
+    void PrepararBotao(Button b)
+    {
+        Movimento.SetPressao(b,false);
+        Movimento.SetAmpliarAoApontar(b,false);
+        b.MinWidth=0;b.MinHeight=0;
+        b.FocusVisualMargin=new(-2);
+    }
+    void AguardarPrevia(PointerRoutedEventArgs e)
+    {
+        if(!Expandido&&!EmPrevia&&!espera.IsEnabled && e.Pointer.PointerDeviceType==PointerDeviceType.Mouse && !e.Pointer.IsInContact)
+            espera.Start();
+    }
     internal void AbrirPrevia()
     {
         espera.Stop();
-        if (!IsLoaded || Expandido || EmPrevia) return;
-        EmPrevia = true;
-        AtualizarApresentacao();
+        if(!IsLoaded||Expandido||EmPrevia)return;
+        EmPrevia=true;AtualizarApresentacao();
     }
-
     internal bool FecharPrevia()
     {
         espera.Stop();
-        if (!EmPrevia) return false;
-        EmPrevia = false;
-        AtualizarApresentacao();
-        return true;
+        if(!EmPrevia)return false;
+        EmPrevia=false;AtualizarApresentacao();return true;
     }
-
-    void AtualizarApresentacao()
+    internal void Configurar(Func<string,double> medida, Func<string,SolidColorBrush> cor,double largura)
     {
-        // A prévia abre antes da dica. Preserve a espera do ícone sob o ponteiro,
-        // pois a expansão só acrescenta o rótulo à direita do mesmo botão.
-        if (!EmPrevia) Baloes.Fechar(this);
-        var aberta = Expandido || EmPrevia;
-        if (transicao.EmCurso && transicao.Abrindo == aberta && Movimento.Permitido) return;
-        // Uma inversão começa na posição atual, mesmo durante uma troca de módulo.
-        if (lote != null) transicao.Avancar(Stopwatch.GetTimestamp());
-        DesvincularLote();
-        transicao.Iniciar(aberta);
-        if (!IsLoaded || !Movimento.Permitido || !transicao.EmCurso)
+        double N(string k,double min,double max)=>Math.Clamp(medida(k),min,max);
+        aberta=N("TrilhoAberto",180,340);compacta=N("TrilhoFechado",48,74);
+        estreita=largura<=850;
+        raioItem=N("ItemRaio",0,40);altura=N("ItemAltura",32,56);
+        glifo=N("Glifo",14,26);traco=N("Traco",.5,3);fonte=N("FonteTrilho",10,20);
+        zoom=N("EscalaHover",1,1.35);tempoGlifo=N("HoverMs",1,1200);tempoBarra=N("AbrirTrilhoMs",1,1200);
+        tempoNomes=N("NomesMs",1,1200);atrasoNomes=N("AtrasoNomesMs",0,500);
+        espera.Interval=TimeSpan.FromMilliseconds(N("EsperaTrilhoMs",1,1200));
+        movimento=Movimento.Permitido;
+        texto=cor("Texto");cinza=cor("Secundario");verde=cor("Destaque");hover=cor("FundoHover");ativo=cor("FundoAtivo");brilho=cor("BrilhoTrilho");
+        var dark=ActualTheme==ElementTheme.Dark;
+        var sistema=new Windows.UI.ViewManagement.UISettings();
+        if(acesso.HighContrast)
         {
-            ConcluirTransicao(aberta);
-            return;
+            texto=cinza=new(sistema.UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText));
+            ativo=hover=new(sistema.UIElementColor(Windows.UI.ViewManagement.UIElementType.Highlight));
+            verde=new(sistema.UIElementColor(Windows.UI.ViewManagement.UIElementType.HighlightText));
+            brilho=vazio;
         }
-        if (Vidro.Visibility != Visibility.Visible) DisporConteudo(true);
-        // Aguarde a primeira medida dos nomes. Não há manipulador por quadro.
-        CompositionTarget.Rendering -= AnimarBarra;
-        CompositionTarget.Rendering += AnimarBarra;
-    }
-
-    void AnimarBarra(object? sender, object args)
-    {
-        CompositionTarget.Rendering -= AnimarBarra;
-        transicao.Avancar(Stopwatch.GetTimestamp());
-        if (!transicao.EmCurso || !Movimento.Permitido || !IsLoaded)
+        static LinearGradientBrush Gradiente(Point de,Point ate,params (double offset,byte a,byte r,byte g,byte b)[] cores)
         {
-            ConcluirTransicao(Expandido || EmPrevia);
-            return;
+            var brush=new LinearGradientBrush{StartPoint=de,EndPoint=ate};
+            foreach(var c in cores)brush.GradientStops.Add(new GradientStop{Offset=c.offset,Color=Windows.UI.Color.FromArgb(c.a,c.r,c.g,c.b)});
+            return brush;
         }
-        var visual = ElementCompositionPreview.GetElementVisual(Lista);
-        var c = visual.Compositor;
-        var tempo = TimeSpan.FromMilliseconds(Math.Max(1, transicao.Duracao));
-        var curva = Movimento.CurvaPadrao(c);
-        var de = (float)transicao.Abertura;
-        var ate = transicao.Abrindo ? 1f : 0f;
-        var curso = (float)(LarguraAberta - 24 - Alternar.Width);
-        var folga = Cima.Margin;
-        recorteDaLista ??= c.CreateInsetClip(-(float)folga.Left, -(float)folga.Top, 0, -(float)folga.Bottom);
-        visual.Clip = recorteDaLista;
-        // Na inversão, os novos efeitos substituem os anteriores na mesma entrega
-        // ao compositor. Não restaure o estado final entre os dois gestos.
-        efeitosDaBarra.Clear();
-        var grupo = lote = c.CreateScopedBatch(CompositionBatchTypes.Animation);
-        grupo.Completed += AoConcluirLote;
-        void Animar(UIElement alvo, ICompositionAnimationBase efeito)
-        {
-            alvo.StartAnimation(efeito);
-            efeitosDaBarra.Add((alvo, efeito));
-        }
-        // A borda, a sombra, os contadores e o recorte têm o mesmo relógio.
-        // A thread de interface fica livre para criar a página de destino.
-        var borda = c.CreateScalarKeyFrameAnimation();
-        borda.Duration = tempo;
-        borda.InsertKeyFrame(0, curso * (1 - de) - (float)folga.Right);
-        borda.InsertKeyFrame(1, curso * (1 - ate) - (float)folga.Right, curva);
-        recorteDaLista.StartAnimation(nameof(InsetClip.RightInset), borda);
-        var opacidade = c.CreateScalarKeyFrameAnimation();
-        opacidade.Duration = tempo;
-        opacidade.Target = nameof(Opacity);
-        opacidade.InsertKeyFrame(0, de);
-        opacidade.InsertKeyFrame(1, ate, curva);
-        Animar(Vidro, opacidade);
-        Vector3KeyFrameAnimation Deslocar(string propriedade, Vector3 baseAberta, Vector3 delta)
-        {
-            var animacao = c.CreateVector3KeyFrameAnimation();
-            animacao.Target = propriedade;
-            animacao.Duration = tempo;
-            animacao.InsertKeyFrame(0, baseAberta + delta * (1 - de));
-            animacao.InsertKeyFrame(1, baseAberta + delta * (1 - ate), curva);
-            return animacao;
-        }
-        Animar(Vidro, Deslocar(nameof(Scale), Vector3.One, new(-curso / (float)Vidro.Width, 0, 0)));
-        Animar(Alternar, Deslocar(nameof(Translation), Vector3.Zero, new(-curso, -37, 0)));
-        var selo = Deslocar(nameof(Translation), Vector3.Zero, new(-curso + 12, -5, 0));
-        var indice = 0;
-        foreach (var i in itens.Values)
-        {
-            var temSelo = i.Selo.Visibility == Visibility.Visible;
-            if (temSelo) Animar(i.Selo, selo);
-            var reservado = temSelo ? 38 : i.Botao.Parent == Baixo ? 40 : 0;
-            var minimo = (36 + i.Rotulo.DesiredSize.Width + reservado - Alternar.Width) / curso;
-            var nome = c.CreateScalarKeyFrameAnimation();
-            nome.Target = nameof(Opacity);
-            nome.Duration = tempo;
-            // Só o nome aparece gradualmente. A coluna dos glifos fica imóvel.
-            for (int k = 0; k <= 12; k++)
-            {
-                var t = k / 12f;
-                nome.InsertKeyFrame(t, (float)TransicaoDoTrilho.ProgressoRotulo(indice, transicao.Amostra(t), minimo));
-            }
-            Animar(i.Rotulo, nome);
-            indice++;
-        }
-        grupo.End();
+        Vidro.BorderBrush=acesso.HighContrast?texto:dark?
+            Gradiente(new(0,0),new(0,1),(0,33,255,255,255),(.08,18,255,255,255),(.92,18,255,255,255),(1,51,0,0,0)):
+            Gradiente(new(0,0),new(0,1),(0,184,255,255,255),(.08,201,255,255,255),(.92,201,255,255,255),(1,27,20,22,32));
+        var baseCor=acesso.HighContrast?sistema.UIElementColor(Windows.UI.ViewManagement.UIElementType.Window):dark?Windows.UI.Color.FromArgb(255,48,48,51):Microsoft.UI.Colors.White;
+        Plano.Background=new DesfoqueDoFundo {FallbackColor=baseCor};
+        Tinta.Background=Movimento.TransparenciaPermitida?cor("VidroTrilho"):new SolidColorBrush(baseCor);
+        Reflexo.Background=!Movimento.TransparenciaPermitida?vazio:dark?
+            Gradiente(new(0,0),new(1,1),(0,18,255,255,255),(.38,0,255,255,255),(.68,2,255,255,255),(1,10,255,255,255)):
+            Gradiente(new(0,0),new(1,1),(0,104,255,255,255),(.37,0,255,255,255),(.67,5,255,255,255),(1,82,255,255,255));
+        PainelIcone.Stroke=texto;
+        CaixaAlternar.Width=larguraBase-12;
+        FundoAlternar.BackgroundTransition=Animar?fundoSuave:null;
+        foreach(var m in itens.Keys)ConfigurarItem(m);
+        AjustarBotoes();Terminar();
     }
-
-    void DesvincularLote()
+    void ConfigurarItem(Modulo m)
     {
-        if (lote is not { } anterior) return;
-        lote = null;
-        anterior.Completed -= AoConcluirLote;
+        var t=itens[m];
+        var linha=t.Linha;
+        linha.ColumnDefinitions[0].Width=new(larguraBase-12);
+        t.Rotulo.TextWrapping=TextWrapping.NoWrap;t.Rotulo.MaxLines=1;t.Rotulo.TextTrimming=TextTrimming.Clip;
+        t.Icone.UseLayoutRounding=true;t.Icone.Width=t.Icone.Height=glifo;
+        t.Icone.EspessuraTrilho=traco;
+        t.Rotulo.FontWeight=new Windows.UI.Text.FontWeight{Weight=450};
+        t.Rotulo.FontSize=fonte;
+        t.Rotulo.FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");
+        t.Fundo.BackgroundTransition=Animar?fundoSuave:null;
+        t.Icone.MostrarPreenchido(m==atual || m is Modulo.Gemini or Modulo.WhatsApp,false);
+        Pintar(m);
     }
-
-    void AoConcluirLote(object? sender, CompositionBatchCompletedEventArgs args)
-    {
-        // Um evento já na fila pode chegar depois da inversão ou do descarregamento.
-        if (lote is null || !ReferenceEquals(sender, lote)) return;
-        efeitosDaBarra.Clear();
-        ConcluirTransicao(Expandido || EmPrevia);
-    }
-
-    void ConcluirTransicao(bool aberta)
-    {
-        CompositionTarget.Rendering -= AnimarBarra;
-        DesvincularLote();
-        // Só há efeitos aqui quando a janela sai da árvore ou o usuário
-        // desliga as animações durante o gesto.
-        foreach (var (alvo, efeito) in efeitosDaBarra) alvo.StopAnimation(efeito);
-        efeitosDaBarra.Clear();
-        transicao.Concluir(aberta);
-        if (recorteDaLista != null)
-        {
-            recorteDaLista.StopAnimation(nameof(InsetClip.RightInset));
-            ElementCompositionPreview.GetElementVisual(Lista).Clip = null;
-        }
-        Alternar.Translation = Vector3.Zero;
-        foreach (var i in itens.Values)
-        {
-            i.Selo.Translation = Vector3.Zero;
-            i.Rotulo.Opacity = 1;
-        }
-        Vidro.Scale = Vector3.One;
-        Vidro.Opacity = aberta ? 1 : 0;
-        // A abertura já mediu todos os rótulos antes do primeiro quadro.
-        // A abertura imediata (movimento reduzido) ainda precisa dispor a lista.
-        if (!aberta || Vidro.Visibility != Visibility.Visible || Raiz.Width != LarguraAberta)
-            DisporConteudo(aberta);
-    }
-
-    void DisporConteudo(bool aberta)
-    {
-        Raiz.Width = aberta ? LarguraAberta : LarguraCompacta;
-        Vidro.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
-        var margem = Vidro.Margin.Left + 4;
-        Lista.Margin = new Thickness(margem, margem, aberta ? margem : 4, margem);
-        Grid.SetRow(Alternar, aberta ? 1 : 0);
-        Grid.SetColumn(Alternar, aberta ? 1 : 0);
-        Alternar.Margin = aberta ? new Thickness(4, 0, 0, 0) : default;
-        foreach (var i in itens.Values) AjustarConteudo(i);
-    }
-
-    void AjustarConteudo(Item i)
-    {
-        var aberta = Expandido || EmPrevia;
-        i.Rotulo.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
-        // Aberto, o selo termina a linha. Recolhido, ocupa o canto do ícone.
-        Grid.SetColumn(i.Selo, aberta ? 2 : 0);
-        i.Selo.HorizontalAlignment = HorizontalAlignment.Right;
-        i.Selo.VerticalAlignment = aberta ? VerticalAlignment.Center : VerticalAlignment.Top;
-        i.Selo.Margin = aberta ? new Thickness(6, 0, 12, 0) : new Thickness(0, -4, 0, 0);
-        var circulo = (Border)i.Selo.Child;
-        circulo.Height = circulo.Width = aberta ? 17.6 : 16;
-        i.SeloTexto.FontSize = aberta ? Tipografia.SeloAberto : Tipografia.SeloFechado;
-    }
-
-    void AtualizarAlternador()
-    {
-        IndicadorFixado.Visibility = Expandido ? Visibility.Visible : Visibility.Collapsed;
-        var nome = Expandido ? "Desafixar barra lateral" : "Fixar barra lateral";
-        AutomationProperties.SetName(Alternar, nome);
-        Dicas.Aplicar(Alternar, nome, Expandido
-            ? "Recolhe a barra e mostra os nomes ao passar o ponteiro."
-            : "Mantém os nomes dos módulos à vista ao lado da página.");
-    }
-
-    void PintarAlternador()
-    {
-        FundoAlternar.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
-        FundoAlternar.Style = Estilo(Alternar.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle" :
-            Alternar.IsPointerOver ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle");
-    }
-
     void AjustarBotoes()
     {
-        if (Cima.Children.Count == 0 || Rolagem.ActualHeight <= 0) return;
-        var alturaUtil = Rolagem.ActualHeight - Cima.Margin.Top - Cima.Margin.Bottom -
-            (Cima.Children.Count - 1) * Cima.Spacing;
-        // Manter as linhas no lugar durante a expansão evita trocar o módulo sob o ponteiro.
-        var altura = Math.Clamp(Math.Floor((alturaUtil - 4) / Cima.Children.Count), 32, 36);
-        foreach (var botao in Cima.Children.OfType<Button>())
-            botao.Height = altura;
+        var h = Math.Clamp(Math.Floor(((ActualHeight > 0 ? ActualHeight : 850) - 55) / 17), 32, altura);
+        Alternar.Height=h;
+        var raio = Math.Min(raioItem, Math.Min(h, Mostrar ? aberta - 12 : larguraBase - 12) / 2);
+        var r = new CornerRadius(raio);
+        Vidro.CornerRadius = new CornerRadius(raio + Lista.Margin.Top - Vidro.Margin.Top);
+        FundoAlternar.CornerRadius=Alternar.CornerRadius=r;
+        foreach(var t in itens.Values){t.Botao.Height=h;t.Botao.CornerRadius=t.Fundo.CornerRadius=r;}
     }
-
-    // O WinUI limita cada eixo em separado. A medida final inclui a compactação
-    // da lista e o arredondamento de pixels da escala do monitor.
-    void AjustarArcos(Button botao, Border fundo, Size tamanho)
+    public void Marcar(Modulo m)
     {
-        if (tamanho.Width <= 0 || tamanho.Height <= 0) return;
-        var raio = MedidasDaPilula.Raio(tamanho.Width, tamanho.Height, limiteRaio);
-        botao.CornerRadius = fundo.CornerRadius = new CornerRadius(raio);
-
-        // As duas margens partem da raiz. A diferença já inclui a borda do vidro.
-        var arcos = Vidro.CornerRadius;
-        if (Cima.Children.FirstOrDefault() == botao)
+        atual=m;
+        foreach(var (id,t) in itens)
         {
-            var topo = GeometriaDoMotor.RaioExterno(raio, Lista.Margin.Top - Vidro.Margin.Top, 0);
-            Vidro.CornerRadius = new(topo, topo, arcos.BottomRight, arcos.BottomLeft);
+            t.Icone.MostrarPreenchido(id==m||id is Modulo.Gemini or Modulo.WhatsApp,false);
+            AutomationProperties.SetItemStatus(t.Botao,id==m?"Selecionado":"");
+            Pintar(id);
         }
-        else if (botao == Alternar || botao.Parent == Baixo)
-        {
-            var pe = GeometriaDoMotor.RaioExterno(raio, Lista.Margin.Bottom - Vidro.Margin.Bottom, 0);
-            Vidro.CornerRadius = botao == Alternar
-                ? new(arcos.TopLeft, arcos.TopRight, pe, arcos.BottomLeft)
-                : new(arcos.TopLeft, arcos.TopRight, arcos.BottomRight, pe);
+        if(Botao(m) is {IsLoaded:true} b)b.StartBringIntoView(new BringIntoViewOptions{AnimationDesired=false});
+    }
+    void Pintar(Modulo m)
+    {
+        var t=itens[m];
+        var sobre=sob.Contains(m);
+        var selecionado=m==atual;
+        var cor=selecionado||sobre&&acesso.HighContrast?verde:texto;
+        t.Icone.Foreground=m==Modulo.Gemini&&!acesso.HighContrast?cinza:cor;
+        t.Rotulo.Foreground=cor;
+        t.Fundo.Background=selecionado?ativo:sobre?hover:vazio;
+        t.Fundo.BorderThickness=selecionado?new Thickness(0,1,0,0):default;
+        t.Fundo.BorderBrush=brilho;
+        if(selecionado&&t.Fundo.Shadow==null){t.Fundo.Shadow=new ThemeShadow();Elevacao.SetAltura(t.Fundo,3);}
+        if(!selecionado&&t.Fundo.Shadow!=null){t.Fundo.Shadow=null;Elevacao.SetAltura(t.Fundo,0);}
+        AnimarGlifoUI(t.Icone,sobre);
+        Escalar(t.Fundo,pressionados.Contains(m)?.965f:1,pressionados.Contains(m)?90:215,false);
+    }
+    readonly Dictionary<IconeDeModulo,int> geracaoUI=new();
+    async void AnimarGlifoUI(IconeDeModulo icone,bool sobre)
+    {
+        var id=geracaoUI[icone]=geracaoUI.GetValueOrDefault(icone)+1;
+        double dpi=XamlRoot?.RasterizationScale??1;
+        double inicio=Math.Round((icone.TamanhoUI>0?icone.TamanhoUI:icone.Width)*dpi),fim=Math.Round(glifo*dpi*(sobre&&Animar?zoom:1));
+        var relogio=System.Diagnostics.Stopwatch.StartNew();
+        while(geracaoUI[icone]==id){
+            var t=!Animar||!icone.IsLoaded||fim==inicio?1:Math.Min(1,relogio.Elapsed.TotalMilliseconds/tempoGlifo);
+            var p=1-Math.Pow(1-t,3);
+            var lado=Math.Round(inicio+(fim-inicio)*p)/dpi;
+            if(icone.TamanhoUI!=lado)icone.AjustarVetorUI(lado);
+            if(t>=1)break;
+            await Task.Delay(15);
         }
     }
-
-    /// <summary>Quanto o trilho ainda rola (0 = todos os módulos cabem). Para o modo --captura.</summary>
+    void Escalar(FrameworkElement e,float escala,double ms,bool mola)
+    {
+        var v=ElementCompositionPreview.GetElementVisual(e);
+        if(!Animar){v.StopAnimation("Scale");v.Scale=Vector3.One;return;}
+        v.CenterPoint=new((float)e.ActualWidth/2,(float)e.ActualHeight/2,0);
+        var c=v.Compositor;
+        var a=c.CreateVector3KeyFrameAnimation();
+        a.Duration=TimeSpan.FromMilliseconds(ms);
+        a.InsertExpressionKeyFrame(0,"this.StartingValue");
+        a.InsertKeyFrame(1,new(escala,escala,1),c.CreateCubicBezierEasingFunction(mola?new(.25f,1.45f):new(.2f,.78f),mola?new(.4f,1):new(.2f,1)));
+        v.StartAnimation("Scale",a);
+    }
+    double progresso,origem,nomes,nomesDe,translacao,translacaoDe;
+    long inicio;
+    bool Mostrar=>Expandido||EmPrevia;
+    void AtualizarApresentacao()
+    {
+        AjustarBotoes();
+        CompositionTarget.Rendering-=Quadro;
+        if(!Animar){Terminar();return;}
+        origem=progresso;nomesDe=nomes;translacaoDe=translacao;
+        inicio=Stopwatch.GetTimestamp();
+        Vidro.Visibility=Visibility.Visible;
+        foreach(var t in itens.Values)t.Rotulo.Visibility=Visibility.Visible;
+        CompositionTarget.Rendering+=Quadro;
+    }
+    static double Curva(double t,double x1,double y1,double x2,double y2)
+    {
+        if(t<=0)return 0;if(t>=1)return 1;
+        static double Cubo(double x,double a,double b)=>3*x*(1-x)*((1-x)*a+x*b)+x*x*x;
+        double lo=0,hi=1;
+        for(int i=0;i<13;i++){var mid=(lo+hi)/2;if(Cubo(mid,x1,x2)<t)lo=mid;else hi=mid;}
+        return Cubo((lo+hi)/2,y1,y2);
+    }
+    void Quadro(object? sender,object e)
+    {
+        var t=Stopwatch.GetElapsedTime(inicio).TotalMilliseconds;
+        double fim=Mostrar?1:0;
+        var atraso=Mostrar?atrasoNomes:0;
+        if(!Animar||t>=Math.Max(tempoBarra,tempoNomes)+atraso){Terminar();return;}
+        progresso=origem+(fim-origem)*Curva(t/tempoBarra,.21,.85,.23,1);
+        nomes=nomesDe+(fim-nomesDe)*Curva((t-atraso)/tempoNomes,.25,.1,.25,1);
+        translacao=translacaoDe+(fim-translacaoDe)*Curva((t-atraso)/tempoBarra,.2,.78,.2,1);
+        Dispor();
+    }
+    void Terminar()
+    {
+        CompositionTarget.Rendering-=Quadro;
+        progresso=nomes=translacao=Mostrar?1:0;
+        Vidro.Visibility=Mostrar?Visibility.Visible:Visibility.Collapsed;
+        foreach(var t in itens.Values)t.Rotulo.Visibility=Mostrar?Visibility.Visible:Visibility.Collapsed;
+        Dispor();
+    }
+    void Dispor()
+    {
+        Raiz.Width=larguraBase+(aberta-larguraBase)*progresso;
+        Vidro.Opacity=progresso;
+        foreach(var t in itens.Values)
+        {
+            t.Rotulo.Opacity=nomes;
+            t.Rotulo.Translation=new((float)(-8*(1-translacao)),0,0);
+            bool exibir=progresso>.75;
+            Grid.SetColumn(t.Selo,exibir?2:0);
+            t.Selo.HorizontalAlignment=HorizontalAlignment.Right;
+            t.Selo.VerticalAlignment=exibir?VerticalAlignment.Center:VerticalAlignment.Top;
+            t.Selo.Margin=exibir?new Thickness(6,0,12,0):new Thickness(0,-4,0,0);
+            t.SeloTexto.FontSize=exibir?Tipografia.SeloAberto:Tipografia.SeloFechado;
+        }
+    }
     internal double SobraDeRolagem => Rolagem.ScrollableHeight;
 
     public event Action<Modulo>? ModuloEscolhido;
@@ -376,7 +298,7 @@ public sealed partial class Trilho : UserControl
     public void Montar(IReadOnlyList<Modulo> modulos)
     {
         Baloes.Fechar(this);
-        DestaqueDaSelecao.Visibility = Visibility.Collapsed;
+
         Cima.Children.Clear();
         Baixo.Children.Clear();
         itens.Clear();
@@ -385,13 +307,14 @@ public sealed partial class Trilho : UserControl
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
-            icone.Height = icone.Width = m == Modulo.Gemini ? 26 : 20;
-            if (m == Modulo.Gemini) Movimento.MarcaGemini(icone);
+            icone.Height = icone.Width = 21;
+            if(m==Modulo.Gemini) Movimento.MarcaGemini(icone);
+
             var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle"), Margin = new Thickness(4, 0, 0, 0) };
             var conteudo = new Grid
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                ColumnDefinitions = { new() { Width = new GridLength(36) }, new(), new() { Width = GridLength.Auto } },
+                ColumnDefinitions = { new() { Width = new GridLength(38) }, new(), new() { Width = GridLength.Auto } },
                 Children = { icone, rotulo },
             };
             Grid.SetColumn(rotulo, 1);
@@ -417,17 +340,7 @@ public sealed partial class Trilho : UserControl
             if (Pmvni.App.Modulos.TemAtalho(m))
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
             Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
-            botao.SizeChanged += (_, e) =>
-            {
-                AjustarArcos(botao, fundo, e.NewSize);
-                AgendarDestaque();
-            };
-            botao.Loaded += (_, _) =>
-            {
-                if (atual != m) return;
-                MostrarModuloAtivo();
-                AgendarDestaque();
-            };
+            PrepararBotao(botao);
             botao.Click += (_, _) =>
             {
                 FecharPrevia();
@@ -442,12 +355,12 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, rotulo, icone, selo, seloTexto);
-            AjustarConteudo(itens[m]);
+            itens[m] = new Item(botao, fundo, rotulo, icone, selo, seloTexto, conteudo);
+            ConfigurarItem(m);
             PintarSelo(m);
         }
         AjustarBotoes();
-        if (atual is { } a) Marcar(a, reconstruido: true);
+        if (atual is { } a) Marcar(a);
     }
 
     /// <summary>Selo de pendentes ao lado do ícone do módulo: círculo vermelho com a quantidade ("99+" acima de 99). Zero ou
@@ -478,104 +391,4 @@ public sealed partial class Trilho : UserControl
         AutomationProperties.SetName(i.Botao, SeloDePendentes.NomeAcessivel(Pmvni.App.Modulos.Rotulo(m), s?.Quantidade, s?.Descricao));
     }
 
-    /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, fundo móvel e estado para o Narrador.</summary>
-    public void Marcar(Modulo ativo) => Marcar(ativo, reconstruido: false);
-
-    void Marcar(Modulo ativo, bool reconstruido)
-    {
-        Baloes.Fechar(this);
-        var anterior = atual;
-        var animar = anterior is not null && anterior != ativo && IsLoaded && Movimento.Permitido;
-        atual = ativo;
-        FundoDaSelecao.Style = Estilo(ativo == Modulo.Gemini ? "PmvniTrilhoGeminiAtivoStyle" : "PmvniTrilhoFundoAtivoStyle");
-        foreach (var (m, i) in itens)
-        {
-            if (!reconstruido && anterior != null && m != anterior && m != ativo) continue;
-            var sim = m == ativo;
-            i.Icone.Style = Estilo(sim ? "PmvniTrilhoGlifoAtivoStyle" : "PmvniGlifoModuloInativoStyle");
-            i.Rotulo.Style = Estilo(!sim ? "PmvniTrilhoRotuloStyle"
-                : m == Modulo.Gemini ? "PmvniTrilhoRotuloGeminiStyle" : "PmvniTrilhoRotuloAtivoStyle");
-            i.Icone.MostrarPreenchido(sim, animar);
-            AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
-            Pintar(m);
-        }
-        MostrarModuloAtivo();
-        PosicionarDestaque(animar);
-    }
-
-    // A busca, o histórico e os atalhos podem selecionar um botão fora da área rolada.
-    void MostrarModuloAtivo()
-    {
-        if (atual is { } ativo && !Pmvni.App.Modulos.Embaixo(ativo) && Botao(ativo) is { IsLoaded: true } botao)
-            botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-    }
-
-    bool destaquePendente;
-
-    void AgendarDestaque()
-    {
-        if (destaquePendente) return;
-        destaquePendente = DispatcherQueue.TryEnqueue(() =>
-        {
-            destaquePendente = false;
-            if (IsLoaded) PosicionarDestaque(animar: false);
-        });
-    }
-
-    void PosicionarDestaque(bool animar)
-    {
-        if (atual is not { } modulo || !itens.TryGetValue(modulo, out var item) || !item.Botao.IsLoaded || CamadaDaSelecao.ActualHeight <= 0)
-            return;
-
-        var botao = item.Botao;
-        var posicao = botao.TransformToVisual(CamadaDaSelecao).TransformPoint(default);
-        FrameworkElement area = Pmvni.App.Modulos.Embaixo(modulo) ? Baixo : Rolagem;
-        var inicioDaArea = area.TransformToVisual(CamadaDaSelecao).TransformPoint(default).Y;
-        var topo = Math.Max(posicao.Y, inicioDaArea);
-        var fim = Math.Min(posicao.Y + botao.ActualHeight, inicioDaArea + area.ActualHeight);
-        if (fim <= topo || botao.ActualWidth <= 0)
-        {
-            DestaqueDaSelecao.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        // Ao rolar, só a janela de recorte diminui. Redimensionar o próprio
-        // destaque achataria os arcos do item que cruza uma das bordas.
-        var translacao = new Vector3((float)posicao.X, (float)posicao.Y, 0);
-        var recorte = new Rect(0, topo - posicao.Y, botao.ActualWidth, fim - topo);
-        var visivel = DestaqueDaSelecao.Visibility == Visibility.Visible;
-        if (FundoDaSelecao.CornerRadius.TopLeft != botao.CornerRadius.TopLeft)
-            FundoDaSelecao.CornerRadius = botao.CornerRadius;
-        if (DestaqueDaSelecao.Width != botao.ActualWidth || DestaqueDaSelecao.Height != botao.ActualHeight)
-        {
-            DestaqueDaSelecao.Width = botao.ActualWidth;
-            DestaqueDaSelecao.Height = botao.ActualHeight;
-        }
-        if (recorteDaSelecao.Rect != recorte) recorteDaSelecao.Rect = recorte;
-        Movimento.DeslizarPara(DestaqueDaSelecao, translacao, animar && visivel);
-        DestaqueDaSelecao.Visibility = Visibility.Visible;
-    }
-
-    void Pintar(Modulo m)
-    {
-        if (!itens.TryGetValue(m, out var i)) return;
-        var foco = i.Botao.FocusState == FocusState.Keyboard;
-        var sobre = m != atual && sob.Contains(m);
-        var chave = m switch
-        {
-            Modulo.Gemini when pressionados.Contains(m) => "PmvniTrilhoGeminiPressionadoStyle",
-            Modulo.Gemini when foco || sob.Contains(m) => "PmvniTrilhoGeminiSobreStyle",
-            Modulo.Gemini when m != atual => "PmvniTrilhoGeminiStyle",
-            _ when pressionados.Contains(m) => "PmvniTrilhoFundoPressionadoStyle",
-            // A seleção móvel é externa ao botão. Repita a cor no fundo que cresce junto com o ícone.
-            _ when m == atual && sob.Contains(m) => "PmvniTrilhoFundoSelecionadoSobreStyle",
-            _ when foco => "PmvniTrilhoFundoFocoStyle",
-            _ when sobre => "PmvniTrilhoFundoSobreStyle",
-            _ => "PmvniTrilhoFundoInativoStyle",
-        };
-        var estilo = Estilo(chave);
-        if (i.Fundo.Style == estilo) return;
-        i.Fundo.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
-        i.Fundo.Style = estilo;
-    }
 }

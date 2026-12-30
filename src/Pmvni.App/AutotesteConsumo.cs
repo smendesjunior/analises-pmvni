@@ -27,6 +27,9 @@ internal static class AutotesteConsumo
             File.WriteAllText(arquivo, JsonSerializer.Serialize(consumo));
             File.WriteAllText(DiarioAnaliseChatGpt.LogDe(arquivo), JsonSerializer.Serialize(
                 new EventoDoPlugin(agora, "teste", "Evento grande", new string('x', 1_000_000))) + "\n");
+            pagina.MontarMenuUI();
+            pagina.LarguraUI(2);
+            pagina.VisualMonitorUI();
             pagina.ConsumoDoPlugin = consumo;
             pagina.ArquivoDoDiario = arquivo;
             janela.Content = pagina;
@@ -38,7 +41,8 @@ internal static class AutotesteConsumo
             string? Valor(string id) => Controles(pagina.ConteudoMonitor).OfType<TextBlock>()
                 .FirstOrDefault(t => AutomationProperties.GetAutomationId(t) == id)?.Text;
             Abrir("Consumo");
-            await Esperar(() => Valor("weeklyPercent") == "11%" && Valor("shortPercent") == "—" && Valor("cachePercent") == "25%");
+            await Esperar(() => Valor("weeklyPercent") == "11%" && Valor("shortPercent") == "—" && Valor("cachePercent") == "25%",
+                () => $"{pagina.VistaDaExecucao}/{pagina.IsLoaded}/{pagina.ConteudoMonitor.IsLoaded}/{pagina.ConteudoMonitor.Children.Count}/{(pagina.MenuMonitor.SelectedItem as NavigationViewItem)?.Content}/{AutomationProperties.GetName(pagina.ConteudoMonitor)} · {Valor("weeklyPercent")}/{Valor("shortPercent")}/{Valor("cachePercent")}");
             Abrir("Log");
             // 2026-11-30: o log é um texto só (TextBox somente leitura), com o fim do arquivo quando ele é grande.
             await Esperar(() => Controles(pagina.ConteudoMonitor).OfType<TextBox>().Any(t => t.IsReadOnly && t.Text.Length > 200_000));
@@ -57,12 +61,12 @@ internal static class AutotesteConsumo
         }
     }
 
-    static async Task Esperar(Func<bool> pronto)
+    static async Task Esperar(Func<bool> pronto, Func<string>? detalhe = null, [System.Runtime.CompilerServices.CallerLineNumber] int linha = 0)
     {
         var prazo = System.Diagnostics.Stopwatch.StartNew();
         while (!pronto())
         {
-            if (prazo.Elapsed.TotalSeconds > 12) throw new TimeoutException("A página de consumo ou log não respondeu ao autoteste.");
+            if (prazo.Elapsed.TotalSeconds > 12) throw new TimeoutException($"A página de consumo ou log não respondeu ao autoteste na linha {linha}. {detalhe?.Invoke()}");
             await Task.Delay(80);
         }
     }

@@ -20,7 +20,7 @@ public sealed partial class TelaInicial : UserControl
 
     public TelaInicial()
     {
-        InitializeComponent();
+        InitializeComponent();PrepararInicioUI();
         BotaoRodape.Click += (_, _) => { if (idRodape is not null) Escolher(idRodape); };
     }
 
@@ -58,22 +58,15 @@ public sealed partial class TelaInicial : UserControl
             AutomationProperties.SetName(r, rotulo);
             var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
             cabecalho.Children.Add(r);
-            if (acoes.Length > 1)
-            {
-                var quantidade = new Border
-                {
-                    Style = Estilo("PmvniContagemSecao"),
-                    Child = new TextBlock { Text = acoes.Length.ToString(Formatos.Cultura), Style = Estilo("PmvniTextoLegenda") }
-                };
-                AutomationProperties.SetName(quantidade, $"{acoes.Length} opções");
-                cabecalho.Children.Add(quantidade);
-            }
+            FormatarSecaoUI(r,null);
             secao.Children.Add(cabecalho);
         }
         var grade = new GradeAdaptavel
         {
             MaxColunas = maxColunas, LarguraMinima = larguraMinima, Espaco = (double)Application.Current.Resources["PmvniTelaInicialEspacoCartoes"],
         };
+        grade.MaxColunas=Math.Min(maxColunas,Math.Max(1,acoes.Length));
+        formatosUI.Add(()=>grade.Espaco=Vidro.N("EspacoCartoes",12));
         foreach (var c in acoes) grade.Children.Add(NovoCartao(c, vertical));
         secao.Children.Add(grade);
         Secoes.Children.Add(secao);
@@ -139,6 +132,7 @@ public sealed partial class TelaInicial : UserControl
             if (!glifo.IsLoaded) glifo.Measure(new Windows.Foundation.Size(glifo.Width, glifo.Height));
         });
         // A área de clique e a posição do texto ficam estáveis. Só a seta acompanha o gesto.
+        FormatarAcaoUI(botao,titulo,descricao,seta,vertical);
         Movimento.DeslocarSeta(botao, seta);
         botao.GotFocus += (_, _) =>
         {

@@ -154,7 +154,7 @@ public sealed partial class MainWindow
             {
                 var material = contraste ? painel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush
                     : painel.Background is Microsoft.UI.Xaml.Media.AcrylicBrush;
-                if (!material || painel.CornerRadius.TopLeft < 20 || painel.Shadow is null)
+                if (!material || painel.CornerRadius.TopLeft != ((CornerRadius)Application.Current.Resources["PmvniRaioJanelaFlutuante"]).TopLeft || painel.Shadow is null)
                     throw new InvalidOperationException($"O painel {painel.Name} perdeu o acabamento flutuante.");
             }
             foreach (var (largura, altura) in new[] { (1120, 820), (740, 320), (560, 475), (1320, 940) })

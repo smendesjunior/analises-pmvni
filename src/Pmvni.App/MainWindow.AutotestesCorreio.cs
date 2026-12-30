@@ -256,7 +256,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A caixa de laboratório não apresentou mensagens.");
         var material = SystemBackdrop;
         await MudarModuloAsync(voltar);
-        if (!ReferenceEquals(SystemBackdrop, material) || material is not Microsoft.UI.Xaml.Media.MicaBackdrop)
+        if (!ReferenceEquals(SystemBackdrop, material) || material is not null)
             throw new InvalidOperationException("O fundo da janela foi recriado ou não voltou ao material do módulo anterior.");
         if (paginaEmail != null || AreaDeLeituraCorreio.Children.Count != 0 || PainelDoCorreio.Visibility != Visibility.Collapsed)
             throw new InvalidOperationException("Controles de leitura retidos depois de sair do módulo.");

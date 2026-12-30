@@ -23,12 +23,49 @@ public sealed partial class PainelDeEscrita
             barra.PreferredHeightOption = TitleBarHeightOption.Tall;
         var entrada = InputNonClientPointerSource.GetForWindowId(app.Id);
         RectInt32[] anteriores = [];
-        bool fechado = false;
+        bool fechado = false, pendente = false;
+        XamlRoot? raizObservada = null;
+        double dpi = 0;
+        void Agendar(object? sender, object e)
+        {
+            if (fechado || encerrado || pendente) return;
+            pendente = true;
+            if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                pendente = false;
+                Regioes();
+            })) pendente = false;
+        }
 
-        void Regioes(object? sender, object e)
+        void MudarJanela(AppWindow origem, AppWindowChangedEventArgs args)
+        {
+            if (args.DidSizeChange || args.DidPresenterChange) Agendar(origem, args);
+        }
+
+        void MudarEscala(XamlRoot raiz, XamlRootChangedEventArgs args)
+        {
+            if (dpi != raiz.RasterizationScale) Agendar(raiz, args);
+        }
+
+        void TemaTitulo(FrameworkElement origem, object? args)
+        {
+            if (fechado || !AppWindowTitleBar.IsCustomizationSupported()) return;
+            bool contraste = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            barra.PreferredTheme = contraste ? TitleBarTheme.Legacy :
+                ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+            barra.ButtonBackgroundColor = barra.ButtonInactiveBackgroundColor =
+                contraste ? null : Microsoft.UI.Colors.Transparent;
+        }
+
+        void Regioes()
         {
             if (fechado || encerrado || !Cabecalho.IsLoaded || XamlRoot is not { } raiz) return;
-            var escala = raiz.RasterizationScale;
+            if (raizObservada == null)
+            {
+                raizObservada = raiz;
+                raiz.Changed += MudarEscala;
+            }
+            var escala = dpi = raiz.RasterizationScale;
             if (LayoutDaJanela.MargensDoTitulo(barra.LeftInset, barra.RightInset, escala) is not { } margens) return;
             double altura = barra.Height / escala;
             if (altura > 0 && Math.Abs(Cabecalho.MinHeight - altura) > .1)
@@ -37,6 +74,7 @@ public sealed partial class PainelDeEscrita
             {
                 reservaTitulo = margens;
                 Dimensionar();
+                Agendar(this, EventArgs.Empty);
                 return;
             }
             // Só os comandos do rascunho atravessam a área de arraste do título.
@@ -65,11 +103,22 @@ public sealed partial class PainelDeEscrita
         }
 
         Dimensionar();
-        Cabecalho.LayoutUpdated += Regioes;
+        TemaTitulo(this, null);
+        ActualThemeChanged += TemaTitulo;
+        Cabecalho.Loaded += Agendar;
+        Cabecalho.SizeChanged += Agendar;
+        AcoesRascunho.SizeChanged += Agendar;
+        app.Changed += MudarJanela;
+        Agendar(this, EventArgs.Empty);
         janela.Closed += (_, _) =>
         {
             fechado = true;
-            Cabecalho.LayoutUpdated -= Regioes;
+            ActualThemeChanged -= TemaTitulo;
+            Cabecalho.Loaded -= Agendar;
+            Cabecalho.SizeChanged -= Agendar;
+            AcoesRascunho.SizeChanged -= Agendar;
+            app.Changed -= MudarJanela;
+            if (raizObservada != null) raizObservada.Changed -= MudarEscala;
         };
     }
 }

@@ -126,7 +126,7 @@ public sealed partial class MainWindow
         if (!ListaGeralAberta)
         {
             // ↓ com termo e a lista fechada: abre de novo.
-            if (e.Key == VirtualKey.Down && CaixaPesquisa.Text.Trim().Length >= PesquisaGeral.MinimoDoTermo)
+            if (e.Key == VirtualKey.Down)
             {
                 e.Handled = true;
                 esperaGeral.Stop();
@@ -170,7 +170,7 @@ public sealed partial class MainWindow
         selecionadoGeral = indice;
         if (indice < 0 || indice >= linhasGeral.Count) return;
         var linha = linhasGeral[indice].Linha;
-        linha.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        if(!pressionandoLinhaGeral)linha.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         if (anunciar)
             Anunciar($"{linhasGeral[indice].Item.NomeAcessivel}. {(indice + 1).ToString(CultureInfo.InvariantCulture)} de {linhasGeral.Count.ToString(CultureInfo.InvariantCulture)}");
     }
@@ -178,6 +178,7 @@ public sealed partial class MainWindow
     static void Realcar(Grid linha, bool sim)
     {
         if (linha.FindName("Realce") is UIElement r) AplicarRealceGeral(r, sim ? 1 : 0);
+        ((TextBlock)linha.FindName("Titulo")).FontWeight = new Windows.UI.Text.FontWeight { Weight = (ushort)(sim ? 550 : 400) };
         if (linha.FindName("Marca") is UIElement m) m.Opacity = sim ? 1 : 0;
     }
 
@@ -208,7 +209,7 @@ public sealed partial class MainWindow
         esperaGeral.Stop();
         pesquisaGeralCts?.Cancel();
         if (!ListaGeralAberta) return;
-        Movimento.JanelaFlutuante(molduraGeral, mostrar: false);
+        molduraGeral.Visibility = Visibility.Collapsed;
         selecionadoGeral = -1;
         pressionandoLinhaGeral = false;
     }
@@ -226,7 +227,9 @@ public sealed partial class MainWindow
         var termo = CaixaPesquisa.Text.Trim();
         try
         {
+            if (!fechada && termo.Length == 0) { Sugerir(); return; }
             if (termo.Length < PesquisaGeral.MinimoDoTermo || fechada) { FecharPesquisaGeral(); return; }
+
             GarantirFontesDaPesquisaGeral();
             // As leituras podem terminar durante a primeira busca, depois da cópia dos itens.
             var lendoFontes = !leituraGeral.IsCompleted || !leituraDasLeisGeral.IsCompleted;
@@ -372,7 +375,7 @@ public sealed partial class MainWindow
         linhasGeral.Clear();
         foreach (var g in grupos)
         {
-            listaGeral.Children.Add(CabecalhoGeral(g.Nome));
+            if (termo.Length > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome));
             foreach (var item in g.Itens)
             {
                 var linha = LinhaGeral(item, linhasGeral.Count);
@@ -382,6 +385,7 @@ public sealed partial class MainWindow
         }
         if (linhasGeral.Count == 0)
             listaGeral.Children.Add(CabecalhoGeral(pendente ? "Procurando…" : $"Nada encontrado para “{termo}”.", vazio: true));
+        rodapeGeral.Visibility = termo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         rodapeGeral.Text = (pendente ? "Procurando também nas pastas dos processos e no texto das leis…  " : "")
             + (linhasGeral.Count > 0 ? "↑↓ escolhem · Enter abre · Esc fecha" : "Esc fecha");
         // A escolha continua no mesmo item quando a lista se completa; sem escolha, só os módulos sem pesquisa própria já escolhem o
@@ -401,16 +405,17 @@ public sealed partial class MainWindow
         molduraGeral.RequestedTheme = Raiz.ActualTheme;
         PosicionarListaGeral();
         if (!ListaGeralAberta)
-            Movimento.JanelaFlutuante(molduraGeral, mostrar: true);
+        {
+            molduraGeral.Visibility = Visibility.Visible;
+            AnimarMenu();
+        }
+        FormatarLinhas();
     }
 
     void PosicionarListaGeral()
     {
         var canto = MolduraPesquisa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(0, MolduraPesquisa.ActualHeight));
-        var topo = Math.Max(canto.Y + 4, BarraTitulo.ActualHeight + 2);
-        molduraGeral.Width = Math.Min(Math.Max(480, MolduraPesquisa.ActualWidth), Raiz.ActualWidth);
-        molduraGeral.MaxHeight = Math.Max(0, Raiz.ActualHeight - topo);
-        molduraGeral.Margin = new Thickness(Math.Clamp(canto.X, 0, Raiz.ActualWidth - molduraGeral.Width), topo, 0, 0);
+        PosicionarSugestoes(canto.X,canto.Y);
     }
 
     static FrameworkElement CabecalhoGeral(string texto, bool vazio = false)
@@ -463,7 +468,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(linha, item.NomeAcessivel);
         ToolTipService.SetToolTip(linha, item.NomeAcessivel);
         // Pressionar não tira o foco da caixa (a linha não é focável); o resultado abre ao soltar sobre a mesma linha.
-        linha.PointerPressed += (_, e) => { SelecionarGeral(indice, anunciar: false); pressionandoLinhaGeral = true; e.Handled = true; };
+        linha.PointerPressed += (_, e) => { pressionandoLinhaGeral = true; SelecionarGeral(indice, anunciar: false); e.Handled = true; };
         // O teclado também recebe um contorno completo para distinguir a seleção do ponteiro.
         var realce = (Border)linha.FindName("Realce");
         const double RealceDoMouse = .6;

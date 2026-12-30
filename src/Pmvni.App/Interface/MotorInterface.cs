@@ -9,6 +9,7 @@ internal static class MotorInterface
 {
     static T Recurso<T>(string chave) => (T)Application.Current.Resources[chave];
     internal static double Opacidade => Recurso<double>("PmvniOpacidadeControle");
+    internal static double AlturaOpcaoProcesso => Recurso<double>("PmvniAlturaOpcaoProcesso");
     internal static double Altura => Recurso<double>("PmvniAlturaControle");
     internal static Thickness RecuoFaixa => Recurso<Thickness>("PmvniRecuoComandoFaixa");
     internal static Thickness RecuoFiltro => Recurso<Thickness>("PmvniRecuoFiltro");

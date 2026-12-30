@@ -121,8 +121,8 @@ public class MovimentoTestes
         Assert.Contains("internal static void AnimarDialogo(", movimento);
         Assert.Contains("internal static void TrocarConteudo(", movimento);
         var trilho = File.ReadAllText(Path.Combine(App, "Controles", "Trilho.xaml.cs"));
-        Assert.Contains("Movimento.DeslizarPara(DestaqueDaSelecao", trilho);
-        Assert.Contains("Movimento.CurvaPadrao(c)", trilho);
+        Assert.Contains("AnimarGlifoUI(t.Icone,sobre)", trilho);
+        Assert.Contains("CompositionTarget.Rendering+=Quadro", trilho);
         var pastas = File.ReadAllText(Path.Combine(App, "Correio", "PaginaCorreio.MovimentoPastas.cs"));
         Assert.Contains("Movimento.DeslizarPara(DestaqueDaPasta", pastas);
         var voceSabia = File.ReadAllText(Path.Combine(App, "MainWindow.VoceSabia.cs"));
@@ -130,7 +130,7 @@ public class MovimentoTestes
         Assert.DoesNotContain("DoubleAnimation", voceSabia);
         Assert.DoesNotContain("Storyboard", voceSabia);
         var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
-        Assert.Contains("Movimento.JanelaFlutuante(molduraGeral", pesquisa);
+        Assert.Contains("AnimarMenu()", pesquisa);
         var motorHtml = File.ReadAllText(Path.Combine(App, "Interface", "MotorInterface.cs"));
         Assert.Contains("@starting-style", motorHtml);
         Assert.Contains("--pmvni-curva-mola", motorHtml);

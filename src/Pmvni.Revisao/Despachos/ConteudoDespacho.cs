@@ -194,7 +194,7 @@ public sealed class RascunhoDespacho
             if (original.Length == 0) continue;
             if (original is TextosFixos.LacunaIntervencao or TextosFixos.LacunaArea)
             {
-                trechos.Add(new TrechoPrevia(original));
+                if (GrupoVisivel(MarcaDoParagrafo(paragrafo.Id))) trechos.Add(new TrechoPrevia(original));
                 continue;
             }
             var chave = $"corpo:{paragrafo.Id}:{i}";
@@ -361,8 +361,16 @@ public sealed class RascunhoDespacho
         DefinirGrupoVisivel(PrefixoCampoCabecalho + chave, visivel);
     }
 
-    bool ObrigatorioNaAprovacao(string grupo) => Tipo == TipoDespacho.Aprovacao &&
-        (grupo == GruposDespacho.Paragrafo(TextosFixos.Pedido) || grupo == GruposDespacho.Paragrafo(TextosFixos.Area));
+    static string MarcaDoParagrafo(string id) => GruposDespacho.Paragrafo("variavel-" + id);
+
+    public void IncluirVariavel(string grupo, bool incluir)
+    {
+        if (Tipo != TipoDespacho.Aprovacao) return;
+        foreach (string id in new[] { TextosFixos.Area, TextosFixos.Pedido })
+            if (grupo == GruposDespacho.Paragrafo(id)) DefinirGrupoVisivel(MarcaDoParagrafo(id), incluir);
+    }
+
+    bool VariavelVisivel(string id) => GrupoVisivel(GruposDespacho.Paragrafo(id)) && GrupoVisivel(MarcaDoParagrafo(id));
 
     public bool GrupoVisivel(string grupo)
     {
@@ -385,7 +393,7 @@ public sealed class RascunhoDespacho
             return;
         }
         if (!GruposDespacho.EhParagrafo(grupo) && !grupo.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
-        if (visivel || ObrigatorioNaAprovacao(grupo)) ocultos.Remove(grupo); else ocultos.Add(grupo);
+        if (visivel) ocultos.Remove(grupo); else ocultos.Add(grupo);
     }
 
     /// <summary>O campo difere do que veio do relatório ou do modelo (texto ou formatação): a janela marca "Alterado" e oferece "Restaurar".</summary>
@@ -589,8 +597,7 @@ public sealed class RascunhoDespacho
         _intervencoes.Clear(); _intervencoes.UnionWith(e.Intervencoes);
         textosDoCorpo.Clear(); foreach (var (k, v) in e.Corpo) textosDoCorpo[k] = v;
         ricos.Clear(); foreach (var (k, v) in e.Ricos) ricos[k] = v;
-        // Rascunhos anteriores podiam ocultar os campos obrigatórios sem dispensar o preenchimento.
-        ocultos.Clear(); ocultos.UnionWith(e.Ocultos.Where(g => !ObrigatorioNaAprovacao(g)));
+        ocultos.Clear(); ocultos.UnionWith(e.Ocultos);
         ExigenciasComBolinhas = e.ExigenciasComBolinhas;
         ResumoIaAplicado = e.ResumoIa;
         substituidos.Clear(); substituidos.UnionWith(e.Substituidos);
@@ -729,8 +736,8 @@ public sealed class RascunhoDespacho
         }
         else
         {
-            if (_intervencoes.Count == 0 && IntervencaoManual.Length == 0) f.Add(ConteudoDespacho.FaltaIntervencao);
-            if (!ConteudoDespacho.AreaValida(AreaTotal)) f.Add(ConteudoDespacho.FaltaArea);
+            if (VariavelVisivel(TextosFixos.Pedido) && _intervencoes.Count == 0 && IntervencaoManual.Length == 0) f.Add(ConteudoDespacho.FaltaIntervencao);
+            if (VariavelVisivel(TextosFixos.Area) && !ConteudoDespacho.AreaValida(AreaTotal)) f.Add(ConteudoDespacho.FaltaArea);
         }
         return f;
     }

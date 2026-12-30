@@ -19,7 +19,7 @@
   <CornerRadius x:Key="PmvniRaioBotaoHyperlink">0</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoSplit">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoRepeat">0</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioItemTrilho">18</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioSeletorSuperior">14,14,0,0</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioSeletorInferior">0,0,14,14</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioItemTrilho">20</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioSeletorSuperior">15,15,0,0</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioSeletorInferior">0,0,15,15</CornerRadius>
 </ResourceDictionary>

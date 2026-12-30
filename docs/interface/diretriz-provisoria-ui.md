@@ -10,9 +10,9 @@ Use o esboço aprovado do Monitor como referência de composição. Compare a me
 
 ## Acabamento aprovado
 
-A referência principal é Arc UI integrada ao WinUI 3. Preserve trilho, faixa, pílulas, tarefas e atalhos. Use a base neutra Mica Alt ou Mica e reserve o verde para ações primárias, seleção, identidade e indicadores. As cores de aviso, erro e etiquetas continuam semânticas.
+A referência principal é Arc UI integrada ao WinUI 3. Preserve trilho, faixa, pílulas, tarefas e atalhos. Use base cinza sólida e título integrado. Reserve o verde para ações primárias, navegação ativa, identidade e indicadores. Aponte menus e selecione linhas com cinza neutro. As cores de aviso, erro e etiquetas continuam semânticas.
 
-A aparência de todas as páginas e janelas parte de `Interface/AparenciaDoMotor.cs`. O padrão de 100% é o máximo da transparência da tinta. O desfoque de 20 px vale na amostra do compositor e no CSS dos visores internos. A difusão dos materiais do Windows depende do sistema. Respeite os modos de alto contraste, efeitos reduzidos e a escolha de desligar as animações. Mantenha papel e exportação independentes da interface.
+A aparência de todas as páginas e janelas parte de `Interface/AparenciaDoMotor.cs`. O padrão de 100% é o máximo da transparência da tinta. O desfoque de 10 px vale na amostra do compositor e no CSS dos visores internos. A difusão dos materiais do Windows depende do sistema. Respeite os modos de alto contraste, efeitos reduzidos e a escolha de desligar as animações. Mantenha papel e exportação independentes da interface.
 
 No monitor, use `AnelDoMonitor` e `AnelDeProgresso` para progresso e ampliação. O número vem da tarefa. Para esperas pequenas, use o ProgressRing do motor com `ArcoDoMotor`. Conserve as barras com unidade, histórico ou previsão, além dos gráficos comparativos. O cenário de captura `aparencia` confere o perfil e as duas escalas do anel em temas claro e escuro.
 

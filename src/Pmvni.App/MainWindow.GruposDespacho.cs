@@ -30,6 +30,13 @@ public sealed partial class MainWindow
                 else ConteudoDespacho.AplicarEdicao(r, e.Chave, e.Texto);
         }, digitacao: true, juntar: n.EdicaoContinua);
         n.NovaExigencia += () => { if (PodeAdicionarExigencia) AdicionarExigenciaNaFolha(); };
+        n.FraseEditada += (grupo, incluir, edicoes) => MudarPeloGrupo(r =>
+        {
+            r.IncluirVariavel(grupo, incluir);
+            foreach (var e in edicoes)
+                if (e.Rico is { } rico) ConteudoDespacho.AplicarEdicaoRica(r, e.Chave, rico);
+                else ConteudoDespacho.AplicarEdicao(r, e.Chave, e.Texto);
+        });
         n.GrupoVisibilidade += (grupo, visivel) => MudarPeloGrupo(r => r.DefinirGrupoVisivel(grupo, visivel));
         n.CampoCabecalhoVisibilidade += (chave, visivel, campos) =>
             MudarPeloGrupo(r => r.DefinirCampoCabecalhoVisivel(chave, visivel, campos));

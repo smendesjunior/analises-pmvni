@@ -49,6 +49,8 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public LeituraDaSessao? Pico5hSessao { get; set; }
     public JsonArray? SessoesTecnicas { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RoteiroCodex? Roteiro { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MedicaoDaFilaDireta? FilaDireta { get; set; }
 
     // Calculados apenas na leitura do histórico. A confirmação da fila e a média
@@ -559,7 +561,7 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
 
     public void Linha(string linha, bool erro) => Linha(linha, erro, null);
 
-    internal void Linha(string linha, bool erro, string? sessaoDaFila, bool reservado = false)
+    internal void Linha(string linha, bool erro, string? sessaoDaFila, bool reservado = false, string trabalho = RoteiroCodex.Coordenador)
     {
         if (erro)
         {
@@ -573,6 +575,22 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         try { obj = JsonNode.Parse(linha) as JsonObject; }
         catch (JsonException) { obj = null; }
         var tipo = obj?["type"]?.ToString() ?? obj?["event"]?.ToString() ?? "stdout";
+        if (consumo.TemCotaCodex && obj is not null && PlanoCodex.Ler(obj, reservado) is { } plano)
+        {
+            lock (trava)
+            {
+                for (int i = 0; i < plano.Passos.Length; i++)
+                    plano.Passos[i] = plano.Passos[i] with { Texto = Limpar(plano.Passos[i].Texto) };
+                consumo.Roteiro ??= new(new());
+                if (consumo.Roteiro.Atualizar(trabalho, plano))
+                {
+                    var feitos = plano.Passos.Count(p => p.Estado == "completed");
+                    Registrar("roteiro", $"{trabalho} · {feitos} de {plano.Passos.Length} passos", JsonSerializer.Serialize(plano));
+                    Salvar();
+                }
+            }
+            return;
+        }
         if (sessaoDaFila is not null || consumo.FilaDireta is not null) ObservarFila(tipo, sessaoDaFila, obj);
         // 2026-12-11: o agy manda cada trecho de texto num step_update ACTIVE; o log fica só com os passos concluídos e o resultado.
         if (obj?["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return;

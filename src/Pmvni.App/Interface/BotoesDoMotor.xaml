@@ -52,15 +52,15 @@
           <VisualState x:Name="Normal"/>
           <VisualState x:Name="PointerOver">
             <VisualState.Setters>
-              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPointerOver}"/>
-              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPointerOver}"/>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource PmvniAcaoUI}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource PmvniBordaAcaoUI}"/>
               <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
             </VisualState.Setters>
           </VisualState>
           <VisualState x:Name="Pressed">
             <VisualState.Setters>
-              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPressed}"/>
-              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPressed}"/>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource PmvniAcaoUI}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource PmvniBordaAcaoUI}"/>
               <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
             </VisualState.Setters>
           </VisualState>
@@ -282,8 +282,8 @@
           <VisualState x:Name="Normal"/>
           <VisualState x:Name="PointerOver">
             <VisualState.Setters>
-              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPointerOver}"/>
-              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPointerOver}"/>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource PmvniAcaoUI}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource PmvniBordaAcaoUI}"/>
               <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
               <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}"/>
               <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="PointerOver"/>
@@ -291,8 +291,8 @@
           </VisualState>
           <VisualState x:Name="Pressed">
             <VisualState.Setters>
-              <Setter Target="Fundo.Fill" Value="{ThemeResource AccentButtonBackgroundPressed}"/>
-              <Setter Target="Borda.Fill" Value="{ThemeResource AccentButtonBorderBrushPressed}"/>
+              <Setter Target="Fundo.Fill" Value="{ThemeResource PmvniAcaoUI}"/>
+              <Setter Target="Borda.Fill" Value="{ThemeResource PmvniBordaAcaoUI}"/>
               <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
               <Setter Target="ChevronIcon.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}"/>
               <Setter Target="ChevronIcon.(controls:AnimatedIcon.State)" Value="Pressed"/>
@@ -329,4 +329,8 @@
       </Grid>
     </Grid>
   </ControlTemplate>
+          <ControlTemplate x:Key="PmvniBotaoPlano" TargetType="Button">
+            <Border
+               Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="{TemplateBinding CornerRadius}"><Border.BackgroundTransition><BrushTransition Duration="0:0:0.170"/></Border.BackgroundTransition><ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/></Border>
+          </ControlTemplate>
 </ResourceDictionary>

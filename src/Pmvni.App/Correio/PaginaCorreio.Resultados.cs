@@ -210,6 +210,6 @@ public sealed partial class PaginaCorreio
         assunto.TextWrapping = TextWrapping.Wrap;
         assunto.MaxLines = 2;
         var previa = (TextBlock)dados.FindName("PreviaNaLista");
-        previa.MaxLines = larga ? 3 : 2;
+        previa.MaxLines = larga ? 1 : 2;
     }
 }

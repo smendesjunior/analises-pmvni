@@ -33,15 +33,20 @@ public sealed class BarraDePastasTestes
             Assert.Equal("{ThemeResource SystemColorHighlightTextColor}", Cor("ContadorPastasTexto"));
             return;
         }
-        Assert.Equal("#FFFFFF", Cor("ContadorPastasTexto"));
-        double Canal(int inicio)
+        static double Luminancia(string cor)
         {
-            double valor = Convert.ToByte(fundo.Substring(inicio, 2), 16) / 255.0;
-            return valor <= .04045 ? valor / 12.92 : Math.Pow((valor + .055) / 1.055, 2.4);
+            double Canal(int inicio)
+            {
+                double valor = Convert.ToByte(cor.Substring(inicio, 2), 16) / 255.0;
+                return valor <= .04045 ? valor / 12.92 : Math.Pow((valor + .055) / 1.055, 2.4);
+            }
+            return .2126 * Canal(1) + .7152 * Canal(3) + .0722 * Canal(5);
         }
-        var (r, g, b) = (Canal(1), Canal(3), Canal(5));
-        Assert.True(r > 2 * Math.Max(g, b));
-        Assert.True(1.05 / (.2126 * r + .7152 * g + .0722 * b + .05) >= 4.5);
+        var l1 = Luminancia(fundo);
+        var l2 = Luminancia(Cor("ContadorPastasTexto"));
+        Assert.True((Math.Max(l1, l2) + .05) / (Math.Min(l1, l2) + .05) >= 4.5);
+        var canais = new[] { 1, 3, 5 }.Select(i => Convert.ToByte(fundo.Substring(i, 2), 16)).ToList();
+        Assert.InRange(canais.Max() - canais.Min(), 0, 15);
     }
 
     [Fact]

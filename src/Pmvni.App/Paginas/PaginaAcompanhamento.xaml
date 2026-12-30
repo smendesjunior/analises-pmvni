@@ -92,24 +92,26 @@
     </Grid>
 
     <!-- A raiz já dá o recuo da faixa. Cada bloco opcional separa o próximo somente quando visível. -->
-    <ScrollViewer x:Name="RolagemResumo" Grid.Row="1" Margin="0,0,0,12" Visibility="{Binding Visibility, ElementName=Resumo}"
+    <ScrollViewer x:Name="RolagemResumo" Grid.Row="1" Margin="0,0,0,7" Visibility="{Binding Visibility, ElementName=Resumo}"
                   HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                   HorizontalContentAlignment="Stretch" AutomationProperties.Name="Resumo por status">
       <Grid x:Name="Resumo" x:FieldModifier="internal" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
-        <Grid Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+        <Grid Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto" RowSpacing="6">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
             <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
-            <TextBlock TextAlignment="Left" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+            <TextBlock TextAlignment="Left" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" FontSize="{StaticResource PmvniTipoBloco}" FontWeight="{StaticResource PmvniPesoForte}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
             <TextBlock Grid.Column="2" x:Name="TotalResumo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           </Grid>
-          <Grid Grid.Row="1" x:Name="BarraAndamento" x:FieldModifier="internal" Height="10" CornerRadius="{StaticResource PmvniRaioEtiqueta}" ColumnSpacing="2"/>
-          <Grid Grid.Row="2" x:Name="CartoesStatus" x:FieldModifier="internal" ColumnSpacing="6" RowSpacing="6" SizeChanged="AoDimensionarCartoes"/>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <Grid x:Name="BarraAndamento" x:FieldModifier="internal" Width="122" Height="122" VerticalAlignment="Center"/>
+            <Grid Grid.Column="1" x:Name="CartoesStatus" x:FieldModifier="internal" ColumnSpacing="9" RowSpacing="8" SizeChanged="AoDimensionarCartoes" VerticalAlignment="Center"/>
+          </Grid>
         </Grid>
-        <Grid Grid.Column="1" x:Name="CartaoAprovacao" x:FieldModifier="internal" Style="{StaticResource PmvniPainelLateral}" Padding="16,12" Width="270">
+        <Grid Grid.Column="1" x:Name="CartaoAprovacao" x:FieldModifier="internal" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}" Padding="16,12" Width="270">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Grid.Column="1" TextAlignment="Left" Text="Status da aprovação" Style="{StaticResource PmvniTituloSecao}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+              <TextBlock Grid.Column="1" TextAlignment="Left" Text="Status da aprovação" Style="{StaticResource PmvniTituloSecao}" FontSize="{StaticResource PmvniTipoBloco}" FontWeight="{StaticResource PmvniPesoForte}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
             </Grid>
             <StackPanel x:Name="BlocoAprovacao" x:FieldModifier="internal" Spacing="4"/>
           </StackPanel>
@@ -118,20 +120,20 @@
     </ScrollViewer>
 
     <!-- 2026-12-02: sem espaço fixo entre a pesquisa e os avisos (fechados, somavam espaço vazio): eles ganham o espaço só quando abertos. -->
-    <StackPanel x:Name="BuscaEAvisos" Grid.Row="2" SizeChanged="AoDimensionarPagina">
-      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,12" Style="{StaticResource PmvniPainelLateral}">
-        <local:LinhaComAcoes LarguraMinimaDoTexto="260">
+    <StackPanel x:Name="BuscaEAvisos" x:FieldModifier="internal" Grid.Row="2" SizeChanged="AoDimensionarPagina">
+      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,7" VerticalAlignment="Center">
+        <local:LinhaComAcoes LarguraMinimaDoTexto="150">
           <Grid>
             <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>
             <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           </Grid>
           <local:PainelQuebra Espaco="8" EspacoLinhas="8">
-            <DropDownButton x:Name="StatusRapido" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status"
+            <DropDownButton x:Name="StatusRapido" MaxWidth="215" CornerRadius="{StaticResource PmvniRaioBotaoPadrao}" MinHeight="{StaticResource PmvniAlturaControle}" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status"
                             AutomationProperties.ItemStatus="{Binding Content, RelativeSource={RelativeSource Self}}" local:Dicas.Titulo="{Binding Content, RelativeSource={RelativeSource Self}}"
                             local:Dicas.Descricao="Filtra a tabela por um status da planilha.">
               <DropDownButton.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuStatusRapido" x:FieldModifier="internal"/></DropDownButton.Flyout>
             </DropDownButton>
-            <DropDownButton x:Name="Ordenacao" x:FieldModifier="internal" Content="Ordenar" AutomationProperties.Name="Ordenar processos"
+            <DropDownButton x:Name="Ordenacao" MaxWidth="215" CornerRadius="{StaticResource PmvniRaioBotaoPadrao}" MinHeight="{StaticResource PmvniAlturaControle}" x:FieldModifier="internal" Content="Ordenar" AutomationProperties.Name="Ordenar processos"
                             AutomationProperties.ItemStatus="{Binding Content, RelativeSource={RelativeSource Self}}" local:Dicas.Titulo="{Binding Content, RelativeSource={RelativeSource Self}}"
                             local:Dicas.Descricao="Escolhe a coluna usada para ordenar a tabela.">
               <DropDownButton.Flyout><MenuFlyout ShouldConstrainToRootBounds="True" x:Name="MenuOrdenacao" x:FieldModifier="internal"/></DropDownButton.Flyout>
@@ -139,11 +141,11 @@
           </local:PainelQuebra>
         </local:LinhaComAcoes>
       </Grid>
-      <local:AreaDeAvisos RecuoAberto="0,0,0,12">
+      <local:AreaDeAvisos RecuoAberto="0,0,0,7">
         <InfoBar x:Name="AvisoPendentes" x:FieldModifier="internal" Severity="Error" IsClosable="False" IsOpen="False"/>
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
       </local:AreaDeAvisos>
-      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="{StaticResource PmvniRaioPainel}" Padding="24,10" Margin="0,0,0,12"
+      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="{StaticResource PmvniRaioPainel}" Padding="24,10" Margin="0,0,0,7"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
           <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
@@ -154,12 +156,12 @@
 
     <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
     <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
-      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Background="{ThemeResource PmvniVidroCartao}">
+      <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Background="{ThemeResource PmvniVidroCartao}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
-            <local:LinhaComAcoes x:Name="TituloLista" Margin="16,10">
-              <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-              <Border Style="{StaticResource PmvniContagemSecao}">
+            <local:LinhaComAcoes x:Name="TituloLista" Margin="17,12,17,10">
+              <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" FontSize="{StaticResource PmvniTipoBloco}" FontWeight="{StaticResource PmvniPesoForte}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+              <Border Padding="4,0">
                 <TextBlock x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                          VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </Border>

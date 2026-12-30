@@ -25,7 +25,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         RolagemMonitor.SizeChanged += (_, e) => AjustarColunasExecucao(e.NewSize.Width);
         BotaoEvidenciasPdf.SizeChanged += (_, e) => IconeAbrirEvidencias.Visibility =
             e.NewSize.Width >= 290 ? Visibility.Visible : Visibility.Collapsed;
-        AbasMonitor.SelectionChanged += (_, _) => MostrarAba();
+        AbasMonitor.RegisterPropertyChangedCallback(NavigationView.SelectedItemProperty, (_, _) => MostrarAba());
         AbasMonitor.SelectedItem = AbasMonitor.MenuItems[0];
         ListaLinhas.Loaded += (_, _) => RolarLinhasAoFim();
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarAcoesRetomada());
@@ -47,18 +47,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             Grid.SetRow(campo, compacta ? indice : 0);
             Grid.SetColumnSpan(campo, compacta ? 3 : 1);
         }
-        bool ampla = largura >= 940;
-        bool fixar = ampla && PainelFormulario.ActualHeight - CartaoProcesso.ActualHeight - espaco > 260;
-        ColunaFormulario.Height = fixar ? PainelFormulario.ActualHeight : double.NaN;
-        GradeEtapas.ColumnSpacing = ampla ? espaco : 0;
-        GradeEtapas.RowSpacing = ampla ? 0 : espaco;
-        Grid.SetColumnSpan(RolagemAnexos, ampla ? 1 : 2);
-        Grid.SetColumnSpan(RolagemAgentes, ampla ? 1 : 2);
-        Grid.SetRow(RolagemAgentes, ampla ? 0 : 1);
-        Grid.SetColumn(RolagemAgentes, ampla ? 1 : 0);
-        RolagemAnexos.VerticalScrollMode = RolagemAgentes.VerticalScrollMode = fixar ? ScrollMode.Auto : ScrollMode.Disabled;
-        RolagemAnexos.VerticalScrollBarVisibility = RolagemAgentes.VerticalScrollBarVisibility =
-            fixar ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        ProvedoresUI.MaxColunas=largura>=1010?4:2;
+        RolagemAnexos.VerticalScrollMode=ScrollMode.Disabled;
+        RolagemAnexos.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
     }
 
     /// <summary>Formulário (false) ou vista da execução (true).</summary>
@@ -343,7 +334,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     EstimativaAnalise? estimativaDesenhada;
     bool execucaoAtivaNaBarra;
     (bool Plugin, Provedor Provedor, double? Global, int Confirmadas, ProgressoAuditoria? Auditoria,
-        bool Reauditoria, bool Integral, CoberturaDaRevisao? Revisao, bool Revalidando) progressoDoPlanoDesenhado;
+        bool Reauditoria, bool Integral, CoberturaDaRevisao? Revisao, bool Revalidando, bool Entregue) progressoDoPlanoDesenhado;
     (double Percentual, TimeSpan DuracaoAtiva)? previsaoPeloRitmo;
 
     internal HistoricoDoPlugin? HistoricoPlugin { get; set; }
@@ -673,9 +664,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal void MostrarEtapas(IReadOnlyList<(string Nome, EstadoEtapa Estado)> etapas, bool animar)
     {
         var executorAtual = ExecutorAtual();
+        var entregaConfirmada = resultadoPlugin == "concluida" && MonitorChatGpt?.CoberturaConfirmada == true;
         var progressoDoPlano = (MonitorChatGpt is not null, ProvedorDoMonitor, MonitorChatGpt?.PercentualDoFluxo(false, false, ProvedorDoMonitor),
             MonitorChatGpt?.RodadasConcluidas ?? 0, MonitorChatGpt?.Auditoria, MonitorChatGpt?.Reauditoria == true,
-            MonitorChatGpt?.ReauditoriaIntegral == true, MonitorChatGpt?.Revisao, MonitorChatGpt?.RevalidandoVersao == true);
+            MonitorChatGpt?.ReauditoriaIntegral == true, MonitorChatGpt?.Revisao, MonitorChatGpt?.RevalidandoVersao == true, entregaConfirmada);
         if (executorDesenhado == executorAtual && execucaoAtivaNaBarra == animar && progressoDesenhado == ProgressoAtual && ReferenceEquals(detalhesDesenhados, detalhesEtapas)
             && estimativaDesenhada == EstimativaAtual && progressoDoPlanoDesenhado == progressoDoPlano && etapasMostradas.SequenceEqual(etapas)) return;
         progressoDoPlanoDesenhado = progressoDoPlano;
@@ -689,7 +681,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         var feitas = etapas.Count(e => e.Estado == EstadoEtapa.Feita);
         var concluiu = etapas.Count > 0 && feitas == etapas.Count;
         double? percentualPorEtapas = etapas.Count > 0 ? 100d * feitas / etapas.Count : null;
-        var percentual = concluiu ? 100d : MonitorChatGpt is { } monitor
+        var planoCodex = ProvedorDoMonitor == Provedor.ChatGpt && MonitorChatGpt?.Roteiro is not null;
+        var aguardandoConferencia = planoCodex && !entregaConfirmada;
+        var percentual = concluiu && !aguardandoConferencia ? 100d : MonitorChatGpt is { } monitor
             ? monitor.PercentualDoFluxo(feitas > 0, false, ProvedorDoMonitor)
             : EstimativaAtual?.PercentualGeral ?? percentualPorEtapas;
         if (percentual is { } valor) percentual = Math.Clamp(Math.Round(valor, 1), 0, concluiu ? 100 : MonitorChatGpt is not null ? 99.9 : 99);
@@ -704,7 +698,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         AtualizarContagemResumo();
         ContagemAtividades.Text = $"{feitas} de {etapas.Count} etapas concluídas";
         EstimativaAtividades.Text = $"Progresso total: {TextoPercentual.Text}";
-        var origemPercentual = MonitorChatGpt is { } m ? m.ReauditoriaIntegral ? "Preparo, reauditoria dos itens, seções, controles, versão e entrega."
+        var origemPercentual = planoCodex && MonitorChatGpt is { } doCodex && doCodex.Roteiro?.Percentual(doCodex, feitas > 0) is not null
+            ? "Roteiro do Codex ponderado por etapa. O Editor confirma a conclusão após validar a entrega."
+            : MonitorChatGpt is { } m ? m.ReauditoriaIntegral ? "Preparo, reauditoria dos itens, seções, controles, versão e entrega."
             : m.SomenteItens ? "Preparo, itens em reauditoria e entrega."
             : CalibracaoProgresso.Aplica(m, ProvedorDoMonitor)
                 ? m.RevalidandoVersao
@@ -800,6 +796,15 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             if (estado == EstadoEtapa.Feita && !FaltaConferirEtapa(nome, estado)) return (100, false);
             var etapaPlugin = IdDaEtapa(nome);
             if (etapaPlugin is not ("analisar_grupos" or "auditar_relatorio")) return (null, false);
+            if (estado == EstadoEtapa.Agora && ProvedorDoMonitor == Provedor.ChatGpt &&
+                monitor.Roteiro is { } roteiro && roteiro.Percentual(monitor, true) is not null)
+            {
+                if (roteiro.Planos.TryGetValue(RoteiroCodex.Coordenador, out var principal)) return (100 * principal.Fracao, false);
+                if (etapaPlugin == "auditar_relatorio" && roteiro.Planos.TryGetValue(RoteiroCodex.Auditoria, out var revisao))
+                    return (100 * revisao.Fracao, false);
+                if (etapaPlugin == "analisar_grupos" && monitor.TotalVerificacoes > 0)
+                    return (100 * roteiro.FracaoGrupos(monitor), false);
+            }
             if (etapaPlugin == "auditar_relatorio")
             {
                 var completa = monitor.SomenteItens ? monitor.Auditoria.Concluida : monitor.Revisao.Integral;

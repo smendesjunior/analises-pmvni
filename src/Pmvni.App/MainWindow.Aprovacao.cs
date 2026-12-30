@@ -7,62 +7,61 @@ public sealed partial class MainWindow
 {
     async Task EmitirProcessoAprovadoAsync()
     {
-        var acao = await Perguntas.Atual.EscolherNaListaAsync("Projetos aprovados",
-            "O QR compara o arquivo local. Os documentos no Drive permanecem privados.",
-            ["Emitir com QR e enviar a primeira via", "Publicar ou atualizar PDF assinado",
-             "Enviar outros arquivos privados", "Conectar ou configurar o Google Drive", "Emitir somente no computador, sem QR"], -1, "");
-        if (acao is null) return;
-        if (acao == 3) { await ConfigurarDriveProjetosAsync(); return; }
+        var arquivos = await filaDialogos.AbrirArquivosAsync(".pdf");
+        if (arquivos.Count == 0) return;
+        var agora = AgoraDaAssinatura();
+        var entradas = await Task.Run(() => arquivos.Select(c => PranchaAprovacao.Abrir(c, agora)).ToList());
+        await EditarPranchasComQrAsync(entradas);
+    }
+
+    async Task EditarPranchasComQrAsync(List<PranchaAprovacao> entradas)
+    {
         DriveProjetos? drive = null;
         byte[]? chave = null;
-        if (acao != 4)
-        {
-            drive = await AbrirDriveAsync();
-            if (drive == null)
-            {
-                await ConfigurarDriveProjetosAsync();
-                drive = await AbrirDriveAsync();
-                if (drive == null) return;
-            }
-            if (acao == 2) { await AnexosPrivadosAsync(drive); return; }
-            chave = ChavePublicacao();
-            if (acao == 1) { await AtualizarViaAsync(drive, chave); return; }
-        }
-        var arquivos = await Perguntas.Atual.AbrirArquivosAsync(".pdf");
-        if (arquivos.Count == 0) return;
-        var pessoal = ajustes.AssinaturaConfigurada;
-        var (certificado, desistir) = await PrepararAssinaturaAsync();
-        using var signatario = certificado;
-        if (desistir) return;
-        if (signatario is null)
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Assinatura digital", CertificadoDoSetor.Indisponivel);
-            return;
-        }
-        if (pessoal && signatario.Certificado.SubjectName.RawData.AsSpan().SequenceEqual(signatario.Certificado.IssuerName.RawData))
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Certificado ICP-Brasil",
-                "O certificado configurado é autoemitido. Selecione um certificado pessoal ICP-Brasil nos Ajustes.");
-            return;
-        }
+        CertificadoAberto? signatario = null;
         var agora = AgoraDaAssinatura();
-        var entradas = new List<PranchaAprovacao>();
-        foreach (var caminho in arquivos)
-        {
-            var entrada = await Task.Run(() => PranchaAprovacao.Abrir(caminho, agora));
-            if (drive != null)
-            {
-                entrada.IdDrive = await drive.ReservarAsync();
-                entrada.Url = AutenticidadeProjeto.Url(chave!, entrada.IdDrive);
-            }
-            entradas.Add(entrada);
-        }
+        bool pessoal = ajustes.AssinaturaConfigurada;
         var mostrarCertificado = ajustes.MostrarCertificadoCarimbo;
         var matricula = pessoal ? ajustes.ProfissionalMatricula : null;
-        var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, signatario.Info.Titular,
-            (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
-                signatario, agora, mostrarCertificado, matricula, arquivo.Alvara, arquivo.Url, arquivo.IdDrive));
-        if (emissao is null) return;
+        async Task<string> PrepararQrAsync()
+        {
+            const string orientar = "Configure a conta, a pasta privada e a chave do QR em Ajustes › Profissional e assinatura › Google Drive.";
+            if (!File.Exists(ArquivoChave) || !CofreDrive().Existe("drive"))
+                throw new InvalidOperationException(orientar);
+            chave ??= ChavePublicacao();
+            drive ??= await AbrirDriveAsync() ?? throw new InvalidOperationException(orientar);
+            if (signatario == null)
+            {
+                var (certificado, desistir) = await PrepararAssinaturaAsync();
+                if (desistir || certificado == null)
+                {
+                    certificado?.Dispose();
+                    throw new InvalidOperationException("Confira o certificado em Profissional e assinatura para continuar.");
+                }
+                if (pessoal && certificado.Certificado.SubjectName.RawData.AsSpan().SequenceEqual(certificado.Certificado.IssuerName.RawData))
+                {
+                    certificado.Dispose();
+                    throw new InvalidOperationException("Selecione um certificado pessoal ICP-Brasil nos Ajustes.");
+                }
+                signatario = certificado;
+            }
+            foreach (var entrada in entradas)
+            {
+                entrada.IdDrive ??= await drive.ReservarAsync();
+                entrada.Url = AutenticidadeProjeto.Url(chave, entrada.IdDrive);
+            }
+            agora = AgoraDaAssinatura();
+            return signatario.Info.Titular;
+        }
+        try
+        {
+            var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, "",
+                (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
+                    signatario!, agora, mostrarCertificado, matricula, arquivo.Alvara, arquivo.Url, arquivo.IdDrive),
+                prepararQr: PrepararQrAsync);
+            if (emissao is null) return;
+            if (signatario == null || drive == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
+                throw new InvalidOperationException("A emissão exige um QR para cada prancha.");
         var relogio = AgoraDaAssinatura;
         try
         {
@@ -100,7 +99,7 @@ public sealed partial class MainWindow
             catch (Exception erro)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Publicação incompleta",
-                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} registros confirmados. {erro.Message} Use Publicar ou atualizar PDF assinado.");
+                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} registros confirmados. {erro.Message} Confira a conexão do Drive em Ajustes.");
                 return;
             }
         }
@@ -108,5 +107,7 @@ public sealed partial class MainWindow
         NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
             ? "A prancha aprovada foi gravada em PDF."
             : $"{total} pranchas aprovadas foram gravadas em PDF.");
+        }
+        finally { signatario?.Dispose(); }
     }
 }

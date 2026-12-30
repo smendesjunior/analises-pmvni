@@ -89,7 +89,7 @@ public sealed partial class MainWindow
             if (relatorioAberto is null) SelecionarAbaInicialDe(Modulo.Imoveis);
             await MostrarVistaDeImoveisAsync();
         };
-        I.AlcaFichaVisor.Ligar(I.PainelFichaVisor, 300, DisporPaineisDoVisor);
+        I.AlcaFichaVisor.Ligar(I.PainelFichaVisor, 330, DisporPaineisDoVisor);
         I.AlcaCamadasVisor.Ligar(I.PainelCamadasVisor, DisposicaoVisor.LarguraCamadas, DisporPaineisDoVisor);
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();

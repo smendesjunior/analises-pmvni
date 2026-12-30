@@ -182,7 +182,7 @@ public sealed partial class MainWindow
                     string.Join(", ", pessoas.Select(b => $"{b.ActualHeight:0.##}/{b.CornerRadius.TopLeft:0.##}").Distinct()));
             }
             var area = (Grid)pagina.FindName("Paineis");
-            if (SystemBackdrop is not Microsoft.UI.Xaml.Media.MicaBackdrop || BarraTitulo.Height != 92 ||
+            if (SystemBackdrop is not null || BarraTitulo.Height != 92 ||
                 FaixaVoceSabia.Visibility != Visibility.Visible || MolduraBarras.Opacity != 1 ||
                 PesquisaCorreio.Visibility != Visibility.Visible || TermoDeBuscaCorreio.ActualWidth < 140)
                 throw new InvalidOperationException("O e-mail perdeu o cabeçalho comum, a moldura ou a busca permanente.");

@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.1.0
+
+- O Editor ganhou base cinza, cabeçalho integrado, botões em pílula e menus em acrílico. O tema, os contornos e os espaçamentos seguem o mesmo padrão nas páginas e nas janelas flutuantes. Desligar a transparência mantém os painéis opacos.
+- O monitor de análise mostra o roteiro do Codex quando disponível. O avanço considera as etapas concluídas e o peso de cada grupo. A entrega chega a 100% quando o Editor confirma o relatório.
+- A tela de análise reúne os executores no topo e organiza os anexos por categoria. Processos abre diretamente as pastas e os documentos. Acompanhamento reúne a pesquisa na faixa e atualiza o resumo e a edição de processos.
+- No E-mail, a lista, as abas, os menus, as respostas e a janela de nova mensagem seguem o novo visual. O arraste da janela de composição ficou mais leve.
+- Projetos aprovados abre direto na edição da prancha, com emissão por QR Code. A conexão com o Google Drive fica nos ajustes do Editor.
+- Nos despachos, os campos do modelo podem ser editados e retirados do texto, inclusive a área na aprovação. A busca posiciona cada ocorrência abaixo da faixa de opções.
+
 ## 10.0.2
 
 - O motor central de interface conclui a padronização mineral e translúcida em todo o Editor. A base da área de trabalho, a faixa de opções, o cabeçalho superior e os painéis laterais compartilham a mesma família de vidro, bordas e botões nos temas claro, escuro e alto contraste.

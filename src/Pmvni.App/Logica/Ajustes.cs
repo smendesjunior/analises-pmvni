@@ -97,7 +97,7 @@ public sealed partial class Ajustes
     public bool Transparencia { get; set; } = true;
     public int Vidro { get; set; } = VidroPadrao;
     public int Desfoque { get; set; } = DesfoquePadrao;
-    internal const int VidroPadrao = 100, DesfoquePadrao = 20, DesfoqueMaximo = 48;
+    internal const int VidroPadrao = 100, DesfoquePadrao = 10, DesfoqueMaximo = 48;
     public int IntervaloAutosaveS { get; set; } = 30;
     public bool MarcasRevisao { get; set; } = true;
     public List<string> Recentes { get; } = new();

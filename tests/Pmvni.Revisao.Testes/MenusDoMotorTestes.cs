@@ -51,8 +51,8 @@ public class MenusDoMotorTestes
             foreach (var tinta in new[] { fundo.Attribute("TintColor")!, fundo.Attribute("FallbackColor")!, cartao.Attribute("Color")! })
             {
                 var rgb = tinta.Value[^6..];
-                Assert.Equal(rgb[..2], rgb[2..4]);
-                Assert.Equal(rgb[..2], rgb[4..]);
+                var canais = new[] { 0, 2, 4 }.Select(i => Convert.ToByte(rgb.Substring(i, 2), 16)).ToList();
+                Assert.InRange(canais.Max() - canais.Min(), 0, 8);
             }
         }
     }
@@ -65,7 +65,7 @@ public class MenusDoMotorTestes
         foreach (var painel in new[] { "Lateral", "PainelLista", "CabConversa" })
         {
             var elemento = correio.Descendants().Single(e => (string?)e.Attribute(nome) == painel);
-            Assert.Equal("{ThemeResource VidroCorreio}", (string?)elemento.Attribute("Background"));
+            Assert.Equal(painel == "PainelLista" ? "{ThemeResource PmvniVidroCartao}" : "{ThemeResource PmvniVidroPainel}", (string?)elemento.Attribute("Background"));
         }
         Assert.DoesNotContain(correio.Descendants(), e => e.Name.LocalName == "AcrylicBrush");
     }
@@ -100,9 +100,17 @@ public class MenusDoMotorTestes
         var cores = Ler("Recursos/IconesModulos.xaml");
         var claro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
         var escuro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Dark");
-        foreach (var item in new[] { "AccentButtonBackground", "AccentButtonForeground", "AccentButtonBorderBrush" })
+        // As ações seguem a cor de destaque de cada tema e preservam contraste no texto.
+        foreach (var tema in new[] { claro, escuro })
+        {
+            var tons = Recurso(tema, "PmvniAcaoUI").Elements().Select(e => e.Attribute("Color")!.Value).ToArray();
+            Assert.True(tons.Length >= 2);
             foreach (var estado in new[] { "", "PointerOver", "Pressed" })
-                Assert.Equal(Recurso(claro, item + estado).Attribute("Color")!.Value, Recurso(escuro, item + estado).Attribute("Color")!.Value);
+            {
+                var texto = Recurso(tema, "AccentButtonForeground" + estado).Attribute("Color")!.Value;
+                Assert.Equal(tema == claro ? "#FFFFFF" : "#123125", texto);
+            }
+        }
         foreach (var estado in new[] { "", "PointerOver", "Pressed" })
         {
             // No interruptor neutro, o contraste inverte com a polaridade do tema.

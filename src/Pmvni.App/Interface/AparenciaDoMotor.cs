@@ -10,7 +10,6 @@ internal static class AparenciaDoMotor
 {
     internal static bool Animacoes { get; private set; } = true;
     internal static bool Transparencia { get; private set; } = true;
-    internal static bool MicaAlt { get; private set; } = true;
     internal static int Vidro { get; private set; } = Ajustes.VidroPadrao;
     internal static int Raio { get; private set; } = Ajustes.DesfoquePadrao;
     internal static event Action? Mudou;
@@ -46,7 +45,6 @@ internal static class AparenciaDoMotor
     {
         Animacoes = a.Animacoes;
         Transparencia = a.Transparencia;
-        MicaAlt = a.MicaAlt;
         Vidro = Math.Clamp(a.Vidro, 0, 100);
         Raio = Math.Clamp(a.Desfoque, 0, Ajustes.DesfoqueMaximo);
         if (origem == null) Aplicar();
@@ -73,8 +71,8 @@ internal static class AparenciaDoMotor
                     if (tema[chave] is AcrylicBrush tinta)
                     {
                         tinta.AlwaysUseFallback = !Movimento.TransparenciaPermitida;
-                        tinta.TintOpacity = Tinta(escuro ? .14 : .16);
-                        tinta.TintLuminosityOpacity = Tinta(escuro ? .32 : .36);
+                        tinta.TintOpacity = Tinta(chave=="PmvniAcrilicoFlutuante"?(escuro?.68:.67):(escuro ? .14 : .16));
+                        tinta.TintLuminosityOpacity = Tinta(chave=="PmvniAcrilicoFlutuante"?.66:(escuro ? .32 : .36));
                     }
                 // Os cartões dividem a superfície de fundo. Não amostrar e filtrar
                 // repetidamente o mesmo pixel em cada linha da lista.
@@ -116,14 +114,6 @@ internal static class AparenciaDoMotor
 
     internal static void Acompanhar(Window janela, FrameworkElement raiz, bool principal = false)
     {
-        void Fundo()
-        {
-            if (janela.SystemBackdrop is MicaBackdrop mica)
-            {
-                var tipo = MicaAlt ? MicaKind.BaseAlt : MicaKind.Base;
-                if (mica.Kind != tipo) mica.Kind = tipo;
-            }
-        }
         var fila = raiz.DispatcherQueue;
         void Preferencia(UISettings _, object args) => fila.TryEnqueue(Solicitar);
         void Tema(FrameworkElement _, object args)
@@ -138,11 +128,8 @@ internal static class AparenciaDoMotor
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) sistema.AnimationsEnabledChanged += Preferencia;
         }
         else if (origem != null) origem.ActualThemeChanged += Tema;
-        Mudou += Fundo;
-        Fundo();
         janela.Closed += (_, _) =>
         {
-            Mudou -= Fundo;
             if (!principal && origem != null) origem.ActualThemeChanged -= Tema;
             if (principal)
             {

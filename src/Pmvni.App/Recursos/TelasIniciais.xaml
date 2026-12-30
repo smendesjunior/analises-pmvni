@@ -57,6 +57,8 @@
                 </VisualState>
               </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
+            <Border x:Name="RealceAcao" Opacity="0" IsHitTestVisible="False"/>
+            <Border x:Name="ReflexoAcao" BorderThickness="1" IsHitTestVisible="False"/>
             <ContentPresenter x:Name="Conteudo" Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"

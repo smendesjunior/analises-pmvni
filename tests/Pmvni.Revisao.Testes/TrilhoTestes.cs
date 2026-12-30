@@ -184,10 +184,10 @@ public class TrilhoTestes
         var trilho = File.ReadAllText(Path.Combine(app, "Controles", "Trilho.xaml.cs"));
         Assert.Contains("new IconeDeModulo { Modulo = m }", trilho);
         Assert.DoesNotContain("Modulos26", trilho);
-        Assert.Contains("i.Icone.MostrarPreenchido(sim, animar)", trilho);
+        Assert.Contains("t.Icone.MostrarPreenchido(id==m", trilho);
         // Os rótulos agora ficam ao lado dos ícones, inclusive o do módulo selecionado.
         Assert.Contains("Grid.SetColumn(rotulo, 1)", trilho);
-        Assert.Contains("i.Rotulo.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed", trilho);
+        Assert.Contains("t.Rotulo.Visibility=Mostrar?Visibility.Visible:Visibility.Collapsed", trilho);
 
         var xaml = Directory.EnumerateFiles(Path.Combine(app, "Paginas"), "*.xaml")
             .Append(Path.Combine(app, "MainWindow.xaml"))
@@ -263,14 +263,14 @@ public class TrilhoTestes
     }
 
     [Fact]
-    public void gemini_mantem_o_contorno_vetorial_fixo_enquanto_o_halo_pulsa()
+    public void gemini_mantem_o_contorno_vetorial_fixo_enquanto_as_cores_giram()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
         var marca = File.ReadAllText(Path.Combine(app, "Controles", "Movimento.Gemini.cs"));
         Assert.Contains("visual.Clip = ContornoGemini(", marca);
-        Assert.Contains("visual.Brush = cores", marca);
-        Assert.Contains("conjunto.Children.InsertAtBottom(halo)", marca);
-        Assert.Contains("halo.StartAnimation(nameof(halo.Scale)", marca);
+        Assert.Contains("visual.Brush=cores", marca);
+        Assert.DoesNotContain("conjunto.Children.InsertAtBottom(halo)", marca);
+        Assert.DoesNotContain("halo.StartAnimation(nameof(halo.Scale)", marca);
         Assert.DoesNotContain("conjunto.StartAnimation(nameof(conjunto.Scale)", marca);
         Assert.DoesNotContain("visual.StartAnimation(nameof(visual.Scale)", marca);
         Assert.Contains("cores.StartAnimation(nameof(cores.RotationAngle)", marca);

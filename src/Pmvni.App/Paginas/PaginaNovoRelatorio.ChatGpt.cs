@@ -26,7 +26,7 @@ public sealed partial class PaginaNovoRelatorio
         {
             var antes = monitorChatGpt;
             monitorChatGpt = value?.ComLeituraAnterior(antes);
-            if ((antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas
+            if (antes?.Roteiro?.Chave != value?.Roteiro?.Chave || (antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas
                 || antes?.Auditoria != value?.Auditoria || antes?.Reauditoria != value?.Reauditoria || antes?.Revisao != value?.Revisao
                 || antes?.ReauditoriaIntegral != value?.ReauditoriaIntegral || (antes?.Evidencias > 0) != (value?.Evidencias > 0)
                 || antes?.RevalidandoVersao != monitorChatGpt?.RevalidandoVersao || antes?.Coleta != monitorChatGpt?.Coleta

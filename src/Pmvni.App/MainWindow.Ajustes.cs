@@ -757,7 +757,7 @@ public sealed partial class MainWindow
     {
         var (fundo, icone, glifo) = situacao switch
         {
-            SituacaoComponente.EmDia => ("PmvniSeloStatusSucessoStyle", "PmvniIconeSeloSucesso", Glifos.Marca),
+            SituacaoComponente.EmDia => (resumo ? "PmvniFundoSuaveKit" : "PmvniSeloStatusSucessoStyle", "PmvniIconeSeloSucesso", Glifos.Marca),
             SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente =>
                 ("PmvniSeloStatusAtencaoStyle", "PmvniIconeSeloAtencao", !resumo && situacao == SituacaoComponente.Ausente ? Glifos.Avisos : Glifos.ImportarAnalise),
             SituacaoComponente.ComErro => ("PmvniSeloStatusErroStyle", "PmvniIconeSeloErro", Glifos.Erro),
@@ -773,8 +773,8 @@ public sealed partial class MainWindow
         var (fundo, icone, glifo) = EstilosDoKit(s);
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo12, Style = icone });
-        linha.Children.Add(new TextBlock { Text = texto, FontSize = Tipografia.Legenda, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
-        var b = new Border { Style = fundo, CornerRadius = MotorInterface.RaioBlocoCompacto, Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
+        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Style = (Style)Application.Current.Resources[s==SituacaoComponente.EmDia?"SituacaoPositivaUI":"PmvniSecondaryTextStyle"] });
+        var b = new Border { Style = fundo, CornerRadius = new(12), MinHeight=24, Padding = new Thickness(10, 3, 10, 3), VerticalAlignment = VerticalAlignment.Top, Child = linha };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
         return b;
     }

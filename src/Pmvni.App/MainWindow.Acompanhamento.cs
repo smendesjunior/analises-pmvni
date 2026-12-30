@@ -403,30 +403,52 @@ public sealed partial class MainWindow
     internal (Brush Fundo, Brush Texto)? CoresDosDiasSemResposta(int dias, ElementTheme tema) =>
         CoresEtiqueta(CoresDeEspera.Para(dias, planilha?.Coluna(ChaveColuna.DiasSemAtualizacao)), tema == ElementTheme.Dark);
 
-    /// <summary>As cores de uma etiqueta: no tema claro, as da planilha (fundo claro, texto escuro); no escuro, invertidas.</summary>
+    // Transpõe a família cromática da regra para a paleta do tema.
+    static string TomPlanilhaUI(Color c)
+    {
+        int r=c.R,g=c.G,b=c.B,alto=Math.Max(r,Math.Max(g,b));
+        double delta=alto-Math.Min(r,Math.Min(g,b));
+        if(delta<9)return "Cinza";
+        double h=60*(alto==r?(g-b)/delta:alto==g?2+(b-r)/delta:4+(r-g)/delta);
+        if(h<0)h+=360;
+        return h switch {
+            <20 or >=330=>"Vermelho", <69=>"Ambar", <164=>"Verde",
+            <192=>"Petroleo", <247=>"Azul", _=>"Violeta"
+        };
+    }
     (Brush Fundo, Brush Texto)? CoresEtiqueta(Cor? c, bool? escuro = null)
     {
-        if (acessibilidadeConsulta.HighContrast) return null;
-        var fundo = Hex(c?.Fundo);
-        var texto = Hex(c?.Texto);
-        if (fundo is null && texto is null) return null;
-        var f = fundo ?? Misturar(texto!.Value, Colors.White, .85);
-        var t = texto ?? Misturar(fundo!.Value, Colors.Black, .7);
-        return (escuro ?? Escuro)
-            ? (new SolidColorBrush(Misturar(t, Colors.Black, .1)), new SolidColorBrush(f))
-            : (new SolidColorBrush(f), new SolidColorBrush(t));
+        if(acessibilidadeConsulta.HighContrast)return null;
+        var fundo=Hex(c?.Fundo);
+        var texto=Hex(c?.Texto);
+        if((fundo??texto) is not { } origem)return null;
+        var tom=TomPlanilhaUI(origem);
+        if(tom=="Cinza" && texto is { } t)tom=TomPlanilhaUI(t);
+        var par=(tom,escuro??Escuro) switch {
+            ("Verde",false)=>("#E1EBE6","#236444"),
+            ("Verde",true)=>("#273B33","#AEDAC1"),
+            ("Ambar",false)=>("#F2EBDD","#77551D"),
+            ("Ambar",true)=>("#413729","#E9CA8F"),
+            ("Vermelho",false)=>("#F3E4E4","#8A383F"),
+            ("Vermelho",true)=>("#432E32","#F0B9BD"),
+            ("Azul",false)=>("#E3EAF1","#3B5570"),
+            ("Azul",true)=>("#2B3644","#B7D2EB"),
+            ("Petroleo",false)=>("#DEEBEA","#2F6061"),
+            ("Petroleo",true)=>("#243A3C","#A9D8D4"),
+            ("Violeta",false)=>("#EAE6EF","#5E4E72"),
+            ("Violeta",true)=>("#383242","#D3C2E6"),
+            ("Cinza",false)=>("#E7E7EA","#41434B"),
+            ("Cinza",true)=>("#34353A","#DADBE1"),
+            _=>("#E7E7EA","#41434B")
+        };
+        return (new SolidColorBrush(Hex(par.Item1)!.Value),new SolidColorBrush(Hex(par.Item2)!.Value));
     }
 
-    /// <summary>A cor da fatia e da barrinha do cartão: o meio entre o fundo e o texto da regra (lê bem nos dois temas).</summary>
     Brush CorDaFatia(Cor? c, int i)
     {
-        var recursos = Application.Current.Resources;
-        if (acessibilidadeConsulta.HighContrast) return (Brush)recursos["TextFillColorPrimaryBrush"];
-        var fundo = Hex(c?.Fundo);
-        var texto = Hex(c?.Texto);
-        if (fundo is { } f && texto is { } t) return new SolidColorBrush(Misturar(f, t, .8)); // mais perto do texto: cores mais distintas
-        if (texto is { } t2) return new SolidColorBrush(t2);
-        return (Brush)recursos[CoresDosStatus[i % CoresDosStatus.Length]];
+        var recursos=Application.Current.Resources;
+        if(acessibilidadeConsulta.HighContrast)return (Brush)recursos["TextFillColorPrimaryBrush"];
+        return CoresEtiqueta(c)?.Texto ?? (Brush)recursos[CoresDosStatus[i % CoresDosStatus.Length]];
     }
 
     static readonly string[] CoresDosStatus =
@@ -536,63 +558,74 @@ public sealed partial class MainWindow
         Ac.CartaoAprovacao.Visibility = p.Coluna(ChaveColuna.Aprovacao) is null ? Visibility.Collapsed : Visibility.Visible;
         Ac.BarraAndamento.Children.Clear();
         Ac.BarraAndamento.ColumnDefinitions.Clear();
-        Ac.TotalResumo.Text = p.Linhas.Count == 1 ? "1 processo" : $"{p.Linhas.Count} processos";
-        var status = p.Coluna(ChaveColuna.Status);
-        var cont = p.Contagem(ChaveColuna.Status);
+        var total=p.Linhas.Count;
+        Ac.TotalResumo.Text=compacto ? $"{total} processos":filtroStatus.Count>0?"Filtro por status ativo":"";
+        Ac.BarraAndamento.Visibility=compacto?Visibility.Collapsed:Visibility.Visible;
+        var status=p.Coluna(ChaveColuna.Status);
+        var cont=p.Contagem(ChaveColuna.Status);
         Ac.CartoesStatus.Children.Clear();
-        var i = 0;
-        foreach (var (valor, n) in cont)
-        {
-            var cor = status?.CorDe(valor, null);
-            var corFatia = CorDaFatia(cor, i++);
-            if (n > 0)
-            {
-                var segmento = new Border { Background = corFatia };
-                Grid.SetColumn(segmento, Ac.BarraAndamento.ColumnDefinitions.Count);
-                Ac.BarraAndamento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(n, GridUnitType.Star) });
-                Ac.BarraAndamento.Children.Add(segmento);
-                ToolTipService.SetToolTip(segmento, $"{valor}: {n}");
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(segmento, $"{valor}: {n} processos");
+        var roda=Ac.BarraAndamento;
+        var baseUI=new Canvas {Width=122,Height=122,IsHitTestVisible=false};
+        roda.Children.Add(baseUI);
+        var legenda=new StackPanel {HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        var soma=new TextBlock{Text=total.ToString("N0"),FontSize=total<1000?28:19,FontWeight=Microsoft.UI.Text.FontWeights.SemiBold,TextAlignment=TextAlignment.Center};
+        var sub=new TextBlock{Text=total==1?"processo":"processos",Style=Estilo("PmvniSecondaryTextStyle"),FontSize=11,TextAlignment=TextAlignment.Center};
+        legenda.Children.Add(soma);legenda.Children.Add(sub);roda.Children.Add(legenda);
+        Windows.Foundation.Point Ponto(double t,double raio)=>new(61+raio*Math.Sin(t),61-raio*Math.Cos(t));
+        Brush NeutroUI()=>acessibilidadeConsulta.HighContrast
+            ? AparenciaDoMotor.Pincel(Ac,"TextFillColorSecondaryBrush") : Vidro.C("Secundario");
+        for(int k=0;k<60;k++){
+            var ini=Ponto(k*Math.Tau/60,57);var fim=Ponto(k*Math.Tau/60,k%5==0?60:58);
+            baseUI.Children.Add(new Microsoft.UI.Xaml.Shapes.Line{X1=ini.X,Y1=ini.Y,X2=fim.X,Y2=fim.Y,StrokeThickness=1,Stroke=NeutroUI(),Opacity=k%5==0?.42:.19});
+        }
+        var pista=new Microsoft.UI.Xaml.Shapes.Ellipse{Width=96,Height=96,StrokeThickness=10,Stroke=NeutroUI(),Opacity=.12};
+        Canvas.SetLeft(pista,13);Canvas.SetTop(pista,13);baseUI.Children.Add(pista);
+        var i=0;
+        double angulo=0;
+        foreach(var (valor,n) in cont){
+            var ativo=filtroStatus.Contains(Planilha.Normal(valor));
+            if(n==0&&!ativo)continue;
+            var cor=status?.CorDe(valor,null);
+            var corFatia=CorDaFatia(cor,i++);
+            double frac=total==0?0:(double)n/total;
+            var trecho=frac*Math.Tau;
+            var folga=Math.Min(.03,trecho*.15);
+            var inicio=angulo+folga;angulo+=trecho;
+            var figura=new PathFigure {StartPoint=Ponto(inicio,48)};
+            figura.Segments.Add(new ArcSegment{Point=Ponto(angulo-folga,48),Size=new(48,48),SweepDirection=SweepDirection.Clockwise,IsLargeArc=trecho-2*folga>Math.PI});
+            var arco=new Microsoft.UI.Xaml.Shapes.Path {Data=new PathGeometry{Figures={figura}},Stroke=corFatia,StrokeThickness=ativo?13:10,Opacity=filtroStatus.Count==0||ativo?1:.48};
+            if(n>0){
+                baseUI.Children.Add(arco);
+                if(filtroStatus.Count==0)Vidro.Mover(arco,"Opacity",.24f,1,410,Math.Min(i*45,340));
             }
-            var ativo = filtroStatus.Contains(Planilha.Normal(valor));
-            // Status sem processo não ocupa cartão (a não ser que esteja no filtro); a barra representa as contagens positivas.
-            if (n == 0 && !ativo) continue;
-            var bolinha = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 10, Height = 10, Fill = corFatia, VerticalAlignment = VerticalAlignment.Center };
-            FrameworkElement conteudo;
-            if (compacto)
-            {
-                var linha = new Grid { ColumnSpacing = 6 };
-                linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                linha.ColumnDefinitions.Add(new ColumnDefinition());
-                linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var nome = new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
-                    TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-                var numero = new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
-                Grid.SetColumn(nome, 1);
-                Grid.SetColumn(numero, 2);
-                linha.Children.Add(bolinha);
-                linha.Children.Add(nome);
-                linha.Children.Add(numero);
-                conteudo = linha;
+            var conteudo=new Grid{ColumnSpacing=9,VerticalAlignment=VerticalAlignment.Center};
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition());
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            var ponto=new Microsoft.UI.Xaml.Shapes.Ellipse{Width=9,Height=9,Fill=corFatia};
+            var nomeStatus=new TextBlock{Text=Titulo(valor),FontSize=13,FontWeight=Microsoft.UI.Text.FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,MaxLines=2,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
+            var qtd=new TextBlock{Text=n.ToString("N0"),FontSize=compacto?16:21,FontWeight=Microsoft.UI.Text.FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
+            var pct=new TextBlock{Text=frac is >0 and <.01?"<1%":$"{Math.Round(frac*100)}%",FontSize=12,MinWidth=32,TextAlignment=TextAlignment.Right,Foreground=NeutroUI(),VerticalAlignment=VerticalAlignment.Center};
+            Grid.SetColumn(nomeStatus,1);Grid.SetColumn(qtd,2);Grid.SetColumn(pct,3);
+            conteudo.Children.Add(ponto);conteudo.Children.Add(nomeStatus);conteudo.Children.Add(qtd);conteudo.Children.Add(pct);
+            var b=new ToggleButton{Style=Estilo("PmvniCartaoStatus"),Content=conteudo,IsChecked=ativo,MinHeight=compacto?42:54,Padding=new(13,5,13,5)};
+            if(!acessibilidadeConsulta.HighContrast){
+                foreach(var estadoUI in new[]{"","PointerOver","Pressed"}){
+                    b.Resources["ToggleButtonBackgroundChecked"+estadoUI]=AparenciaDoMotor.Pincel(Ac,"PmvniItemEscolha");
+                    b.Resources["ToggleButtonBorderBrushChecked"+estadoUI]=corFatia;
+                }
             }
-            else
-            {
-                var pilha = new StackPanel { Spacing = 4 };
-                // 2026-12-04: Grid (Auto,*) com altura mínima de duas linhas (2 x 16): em StackPanel horizontal de 30 px a segunda linha
-                // era cortada e o MaxWidth de 90 quebrava o título mesmo com o cartão largo. O que não cabe termina em reticências.
-                var titulo = new Grid { ColumnSpacing = 6, MinHeight = 32 };
-                titulo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                titulo.ColumnDefinitions.Add(new ColumnDefinition());
-                var textoTitulo = new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
-                    TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
-                Grid.SetColumn(textoTitulo, 1);
-                titulo.Children.Add(bolinha);
-                titulo.Children.Add(textoTitulo);
-                pilha.Children.Add(titulo);
-                pilha.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
-                conteudo = pilha;
+            void RealcarUI(bool sim){
+                arco.StrokeThickness=sim?15:ativo?13:10;
+                arco.Opacity=sim||ativo||filtroStatus.Count==0?1:.48;
+                soma.Text=sim?n.ToString("N0"):total.ToString("N0");
+                sub.Text=sim?pct.Text:total==1?"processo":"processos";
+                if(sim)Vidro.Mover(soma,"Translation.Y",3,0,200);
             }
-            var b = new ToggleButton { Style = (Style)Application.Current.Resources["PmvniCartaoStatus"], Content = conteudo, IsChecked = ativo, Padding = compacto ? MotorInterface.RecuoBotaoCompacto : MotorInterface.RecuoAcaoNormal };
+            b.PointerEntered+=(_,_)=>RealcarUI(true);b.PointerExited+=(_,_)=>RealcarUI(false);
+            b.GotFocus+=(_,_)=>{if(b.FocusState==FocusState.Keyboard)RealcarUI(true);};
+            b.LostFocus+=(_,_)=>RealcarUI(false);
             var chave = Planilha.Normal(valor);
             b.Click += (_, _) =>
             {
@@ -602,7 +635,7 @@ public sealed partial class MainWindow
                 PreencherLista();
             };
             Dicas.Aplicar(b, Titulo(valor), ativo ? "Retira este status do filtro de processos." : "Inclui este status no filtro de processos.");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{valor}: {n} processos");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{valor}: {n} processos, {pct.Text}");
             Ac.CartoesStatus.Children.Add(b);
         }
 
@@ -660,7 +693,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Altura pequena (notebook 1366 × 768): o resumo vira uma faixa de uma linha, sem a pizza, para a tabela nunca sumir.</summary>
-    bool ResumoCompacto => Ac.ActualHeight is > 0 and < 720;
+    bool ResumoCompacto => Ac.ActualHeight is > 0 and < 620 || Ac.ActualWidth is > 0 and < 1010;
     bool? resumoCompactoMostrado;
 
     bool TelaBaixaAcompanhamento => Ac.ActualHeight is > 0 and < 560;
@@ -813,13 +846,8 @@ public sealed partial class MainWindow
             painel.ColumnDefinitions.Add(new ColumnDefinition());
             painel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var nomeCol = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;
-            var rotulo = new TextBlock { Style = Estilo("PmvniTituloColunaProcessos") };
-            if (c.Chave == ChaveColuna.Processo)
-            {
-                rotulo.Inlines.Add(new Run { Text = "PROCESSO", FontWeight = Tipografia.PesoNegrito, FontSize = Tipografia.Corpo });
-                rotulo.Inlines.Add(new Run { Text = "/ANO" });
-            }
-            else rotulo.Text = nomeCol.ToUpper(CulturaPt);
+            var rotulo = new TextBlock { Style = Estilo("PmvniTituloColunaProcessos"),FontSize=13,FontWeight=Microsoft.UI.Text.FontWeights.SemiBold };
+            rotulo.Text=c.Chave switch{ ChaveColuna.Processo=>"Processo",ChaveColuna.DiasSemAtualizacao=>"Sem atualização",ChaveColuna.Numero=>"Nº",_=>Titulo(nomeCol)};
             painel.Children.Add(rotulo);
             if (ativa)
             {
@@ -1165,7 +1193,7 @@ public sealed partial class MainWindow
     // inteira viva, por isso só os controles em uso podem referenciá-la.
     sealed class LinhaDaTabela(IReadOnlyList<Coluna> colunas, bool editavel, bool temNumero)
     {
-        public readonly Grid Grade = new() { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 58 };
+        public readonly Grid Grade = new() { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 48 };
         public readonly CelulaDaTabela[] Celulas = new CelulaDaTabela[colunas.Count];
         public readonly List<Border> Fixas = [];
         public readonly Button Mais = new()
@@ -1264,11 +1292,12 @@ public sealed partial class MainWindow
             if (c.Chave == ChaveColuna.Processo && temNumero)
             {
                 var rotulo = new TextBlock { Style = Estilo("PmvniNumeroProcesso"), MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
-                var numero = new Run { FontSize = Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito };
-                var ano = new Run { FontSize = Tipografia.Corpo };
+                var numero = new Run { FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+                var ano = new Run { FontSize = 14 };
                 rotulo.Inlines.Add(numero);
                 rotulo.Inlines.Add(ano);
-                var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima };
+                var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima, Padding=new(11,3,11,3),CornerRadius=new(16) };
+
                 linha.Celulas[i] = new(rotulo, selo, numero, ano);
                 el = selo;
                 if (editavel)
@@ -1339,6 +1368,47 @@ public sealed partial class MainWindow
         return linha;
     }
 
+    double profundidadePilulasUI=.20;
+    readonly List<Action<double>> ajustarPilulasUI=new();
+    void AtualizarProfundidadeUI(double nivel){
+        nivel=Math.Clamp(nivel,0,1);
+        if(Math.Abs(nivel-profundidadePilulasUI)<.0001)return;
+        profundidadePilulasUI=nivel;
+        foreach(var ajustar in ajustarPilulasUI)ajustar(nivel);
+    }
+    readonly Dictionary<(Color,bool),(Brush fundo,Brush borda)> tintasPilulaUI=new();
+    void RelevoDaPilulaUI(Border selo,Brush? fundo,bool vazia=false)
+    {
+        if(vazia || acessibilidadeConsulta.HighContrast){
+            selo.ClearValue(Border.BackgroundProperty);
+            selo.ClearValue(Border.BorderBrushProperty);
+            return;
+        }
+        Color baseUI=fundo is SolidColorBrush p?p.Color:Hex(Escuro?"#34353A":"#E7E7EA")!.Value;
+        if(!tintasPilulaUI.TryGetValue((baseUI,Escuro),out var tintas)){
+            Color Tom(double f){
+                byte Misturar(byte v)=>(byte)Math.Round(f>0?v+(255-v)*f:v*(1+f));
+                return Color.FromArgb(255,Misturar(baseUI.R),Misturar(baseUI.G),Misturar(baseUI.B));
+            }
+            LinearGradientBrush Faixa(double neutro,params (double,double)[] pontos){
+                var tinta=new LinearGradientBrush{StartPoint=new(.5,0),EndPoint=new(.5,1)};
+                foreach(var (pos,_) in pontos)tinta.GradientStops.Add(new GradientStop{Offset=pos});
+                void Atualizar(double nivel){
+                    for(int i=0;i<pontos.Length;i++)
+                        tinta.GradientStops[i].Color=Tom(neutro+(pontos[i].Item2-neutro)*nivel);
+                }
+                Atualizar(profundidadePilulasUI);
+                ajustarPilulasUI.Add(Atualizar);
+                return tinta;
+            }
+            tintas=(Faixa(0,(0,Escuro?.19:.88),(.065,Escuro?.058:.42),(.58,0),(1,Escuro?-.07:-.04)),
+                    Faixa(Escuro?.064:-.057,(0,Escuro?.21:-.075),(.56,Escuro?.10:-.088),(1,Escuro?-.28:-.19)));
+            tintasPilulaUI[(baseUI,Escuro)]=tintas;
+        }
+        selo.Background=tintas.fundo;
+        selo.BorderBrush=tintas.borda;
+    }
+
     void AtualizarCelula(CelulaDaTabela celula, Coluna coluna, string valor)
     {
         var texto = celula.Texto;
@@ -1347,6 +1417,7 @@ public sealed partial class MainWindow
             var barra = valor.LastIndexOf('/');
             numero.Text = barra > 0 ? valor[..barra] : valor;
             celula.Ano!.Text = barra > 0 ? valor[barra..] : "";
+            RelevoDaPilulaUI(celula.Selo!,null);
             ToolTipService.SetToolTip(celula.Selo!, valor);
             return;
         }
@@ -1362,18 +1433,20 @@ public sealed partial class MainWindow
             texto.Text = vazia ? "—" : coluna.Chave switch
             {
                 ChaveColuna.DiasSemAtualizacao => valor + (valor == "1" ? " dia" : " dias"),
-                ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade => valor.ToUpper(CulturaPt),
+                ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade => Titulo(valor),
                 _ => valor,
             };
             var cor = vazia ? null : coluna.CorDe(valor, double.TryParse(valor, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null);
+            if(!vazia && coluna.Chave==ChaveColuna.DiasSemAtualizacao && int.TryParse(valor,out var diasUI))
+                cor=CoresDeEspera.Para(diasUI,coluna);
             if (CoresEtiqueta(cor) is { } cores)
             {
-                selo.Background = cores.Fundo;
+                RelevoDaPilulaUI(selo,cores.Fundo);
                 texto.Foreground = cores.Texto;
             }
             else
             {
-                selo.ClearValue(Border.BackgroundProperty);
+                RelevoDaPilulaUI(selo,null,vazia);
                 texto.ClearValue(TextBlock.ForegroundProperty);
             }
             ToolTipService.SetToolTip(selo, vazia ? null : texto.Text);
@@ -1383,7 +1456,9 @@ public sealed partial class MainWindow
         if (coluna.Chave == ChaveColuna.Requerente)
         {
             texto.Style = vazia ? null : Estilo("PmvniRequerenteProcesso");
-            valor = valor.ToUpper(CulturaPt);
+            texto.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
+
+            valor = Titulo(valor);
         }
         texto.Text = vazia ? "—" : valor;
         ToolTipService.SetToolTip(texto, valor.Length > 28 ? valor : null);

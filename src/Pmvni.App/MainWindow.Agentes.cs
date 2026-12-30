@@ -54,10 +54,12 @@ public sealed partial class MainWindow
         {
             var botoes = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
             var rotulos = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p =>
-                (BotaoDoProvedor(p).Content as Panel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(BotaoDoProvedor(p)));
             d["botoes"] = rotulos;
             var botoesOk = botoes.Values.Distinct().Count() == 3 && Provedores.DaAnalise.All(p =>
-                rotulos[Provedores.Sufixo(p)] == "Analisar com o " + Provedores.Nome(p)
+                rotulos[Provedores.Sufixo(p)] == "Analisar com " + Provedores.Nome(p)
+                && BotaoDoProvedor(p).Content is Panel painel
+                && painel.Children.OfType<StackPanel>().SelectMany(f => f.Children).OfType<TextBlock>().Any(t => t.Text == Provedores.Nome(p))
                 && FluxoNovoRelatorio.CancelarTitulo(p) == $"Cancelar a análise com o {Provedores.Nome(p)}?");
             PaginaDeAjustes.PrepararCategoria(CategoriasAjustes.Ia);
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();

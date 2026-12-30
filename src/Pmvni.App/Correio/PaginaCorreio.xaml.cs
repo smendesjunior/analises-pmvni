@@ -62,6 +62,10 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
+        EstilizarAbaUI(Entrada);
+        Abas.SelectionChanged += (_,_) => {
+            foreach (var abaVisual in Abas.TabItems.OfType<TabViewItem>()) PintarAbaUI(abaVisual);
+        };
         Lista.Loaded += IniciarPrevias;
         Lista.Loaded += ObservarFimDaLista;
         Lista.SizeChanged += DimensionarPrevias;

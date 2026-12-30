@@ -153,6 +153,44 @@ public sealed partial class FaixaDeOpcoes : UserControl
             IntegrarParte(Contextos, contexto), IntegrarParte(FerramentasPagina, acoes)));
     }
 
+    Action<double>? posicionarBuscaUI;
+    internal void IntegrarBuscaUI(Grid origem, StackPanel painel, Grid barra)
+    {
+        var destino=partes[origem].Contexto;
+        var info=(TextBlock)destino.Child;
+        destino.Child=null;
+        var grupo=new Grid();
+        grupo.ColumnDefinitions.Add(new ColumnDefinition());
+        grupo.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        Grid.SetColumn(info,1);
+        grupo.Children.Add(info);
+        destino.Child=grupo;
+        bool naFaixa=false;
+        posicionarBuscaUI=largura=>{
+            var cabe=largura>=1120;
+            if (cabe!=naFaixa){
+
+                if (cabe){
+                    painel.Children.Remove(barra);
+                    barra.Margin=new(0);
+                    grupo.Children.Insert(0,barra);
+                } else {
+                    grupo.Children.Remove(barra);
+                    barra.Margin=new(0,0,0,7);
+                    painel.Children.Insert(0,barra);
+                }
+                naFaixa=cabe;
+
+            }
+            var detalhe=cabe && largura>=1630;
+            info.Visibility=!cabe||detalhe?Visibility.Visible:Visibility.Collapsed;
+            info.MaxWidth=detalhe?120:245;
+            info.Margin=new(detalhe?12:0,0,0,0);
+            grupo.Width=cabe?Math.Clamp(largura-835,620,960):double.NaN;
+            if(cabe)Contextos.MaxWidth=grupo.Width;
+        };
+    }
+
     internal void ApresentarTopo(Grid? origem)
     {
         if (topoAtual == origem) return;
@@ -188,6 +226,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
         Contextos.MaxWidth = topoAtual != null && partes[topoAtual].Modulo == Modulo.Correio
             ? Math.Clamp(largura * .28, 260, 460) : Math.Clamp(largura * .16, 140, 330);
+        if(topoAtual!=null && partes[topoAtual].Modulo==Modulo.Acompanhamento) posicionarBuscaUI?.Invoke(largura);
     }
 
     void DimensionarSite(double largura)
@@ -202,7 +241,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         // para a última guia sem encurtar os nomes nem reduzir a área de clique.
         bool estreita = largura is > 0 and < 550 && Abas.Items.Count >= 5;
         IconePagina.Visibility = estreita ? Visibility.Collapsed : Visibility.Visible;
-        Identidade.ColumnSpacing = estreita ? 5 : 9;
+        Identidade.ColumnSpacing = estreita ? 5 : 10;
     }
 
     // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
@@ -357,8 +396,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
             LinhaTopo.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
             SombraFaixa.Visibility = f.SomenteComandos ? Visibility.Collapsed : Visibility.Visible;
             CartaoFaixa.Style = (Style)Application.Current.Resources[f.SomenteComandos ? "PmvniFaixaWeb" : "PmvniCartaoFaixa"];
-            CartaoFaixa.BorderThickness = f.SomenteComandos ? MotorInterface.Borda : MotorInterface.BordaSemTopo;
-            CartaoFaixa.Margin = new Thickness(0, 8, 0, f.SomenteComandos ? 8 : 2);
+            CartaoFaixa.BorderThickness = MotorInterface.Borda;
+            CartaoFaixa.Margin = new Thickness(0, 8, 0, f.SomenteComandos ? 8 : 7);
             if (f.SomenteComandos)
             {
                 PainelComandos.BorderThickness = MotorInterface.SemBorda;
@@ -635,6 +674,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         }
         CartaoFaixa.CornerRadius = definicao?.SomenteComandos == true
             ? MotorInterface.RaioCartao : GeometriaDoMotor.RaioFaixa(exibir);
+        if(Vidro.Pronto)CartaoFaixa.CornerRadius=new(Vidro.N("RaioFaixa",17));
         // A página inicial de Ajustes não usa a barra. Preserve no máximo a última
         // aba já medida, dentro do painel recolhido, sem remover e reinserir controles.
         if (!exibir && definicao?.Modulo == Modulo.Ajustes)
@@ -737,7 +777,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (definicao?.Primario is not { } c) { VagaPrimario.Visibility = Visibility.Collapsed; return; }
         VagaPrimario.Visibility = Visibility.Visible;
         primario = BotaoDaVaga(c, destaque: true);
-        VagaPrimario.Content = primario;
+        VagaPrimario.Content = RelevoUI.Envolver(primario,()=>primarioEmDestaque && definicao?.DestaquePrimario!=false);
         if (definicao.Secundario is { } s2)
         {
             secundario = BotaoDaVaga(s2, destaque: false);

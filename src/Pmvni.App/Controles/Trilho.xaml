@@ -56,47 +56,35 @@
     </Style>
    </ResourceDictionary>
   </UserControl.Resources>
-  <!-- A faixa transparente alcança a borda da janela, inclusive junto aos cantos do acrílico. -->
-  <Grid x:Name="Raiz" Width="52" Background="{StaticResource PmvniFundoTransparente}"
+  <Grid x:Name="Raiz" Margin="4,0,0,6" Width="50" Background="Transparent"
         XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
-    <Border x:Name="Vidro" Margin="8" HorizontalAlignment="Left" Visibility="Collapsed"
-            Background="{StaticResource PmvniFundoTransparente}" local:Elevacao.Altura="{StaticResource PmvniElevacaoTrilho}"
-            BorderBrush="{ThemeResource PmvniBordaMenu}" BorderThickness="{StaticResource PmvniBorda}"
-            CornerRadius="{StaticResource PmvniRaioPainelCompacto}" IsHitTestVisible="False">
+    <Border x:Name="Vidro" Visibility="Collapsed" Margin="0" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioTrilhoExpandido}"
+            local:Elevacao.Altura="{StaticResource PmvniElevacaoTrilho}" IsHitTestVisible="False">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
-      <Grid Background="{StaticResource PmvniDesfoqueDoFundo}">
-        <Border Background="{ThemeResource PmvniAcrilicoFlutuante}"/>
+      <Grid x:Name="Plano">
+        <Border x:Name="Tinta"/>
+        <Border x:Name="Reflexo"/>
       </Grid>
     </Border>
-    <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,12,4,12">
-      <Canvas x:Name="CamadaDaSelecao" Grid.RowSpan="2" IsHitTestVisible="False">
-        <Grid x:Name="DestaqueDaSelecao" Visibility="Collapsed">
-          <Border x:Name="FundoDaSelecao" Style="{StaticResource PmvniTrilhoFundoAtivoStyle}"/>
-        </Grid>
-      </Canvas>
-      <!-- Os botões se ajustam à altura. Em alturas extremas, o teclado ainda alcança todos os módulos. -->
-      <!-- Margens opostas mantêm os botões no lugar e afastam o recorte da rolagem do zoom. -->
-      <ScrollViewer x:Name="Rolagem" Margin="-3,-2,-3,-2" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
-        <StackPanel x:Name="Cima" Margin="3,2,3,2" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
+    <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="6,6,6,6">
+      <ScrollViewer x:Name="Rolagem" Margin="-2,-2,-2,-2" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
+        <StackPanel x:Name="Cima" Margin="2,2,2,2" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
       </ScrollViewer>
-      <!-- A linha de Ajustes não se move quando o botão de fixar passa para o lado dela. -->
-      <Grid Grid.Row="1" RowDefinitions="38,36" ColumnDefinitions="*,Auto" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled">
-        <StackPanel x:Name="Baixo" Grid.Row="1" VerticalAlignment="Center"/>
-        <Button x:Name="Alternar" Style="{StaticResource PmvniTrilhoItemStyle}" Width="36" VerticalAlignment="Center"
-                HorizontalAlignment="Center" AutomationProperties.Name="Fixar barra lateral">
-          <Border x:Name="FundoAlternar" Style="{StaticResource PmvniTrilhoFundoInativoStyle}" IsHitTestVisible="False">
-            <!-- Mesma grade de 24, traço de 0,96 e caixa de 20 dos ícones dos módulos. -->
-            <Viewbox Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Center">
-              <Canvas Width="24" Height="24">
-                <Path Data="M6 4H18Q21 4 21 7V17Q21 20 18 20H6Q3 20 3 17V7Q3 4 6 4Z M9 4V20"
-                      StrokeThickness="0.96" StrokeLineJoin="Round" Stroke="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <Path x:Name="IndicadorFixado" Data="M6 4H9V20H6Q3 20 3 17V7Q3 4 6 4Z"
-                      Fill="{ThemeResource PmvniTonalTexto}" Visibility="Collapsed"/>
-              </Canvas>
-            </Viewbox>
+      <StackPanel Grid.Row="1" Margin="0,1" Spacing="2" XYFocusKeyboardNavigation="Enabled">
+        <Button x:Name="Alternar" Style="{StaticResource PmvniTrilhoItemStyle}" AutomationProperties.Name="Fixar barra lateral">
+          <Border x:Name="FundoAlternar" Background="Transparent" IsHitTestVisible="False">
+            <Grid x:Name="CaixaAlternar" Width="38" HorizontalAlignment="Left">
+              <Viewbox Width="18" Height="17" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Canvas Width="24" Height="24">
+                  <Path x:Name="PainelIcone" Data="M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z M9 3V21"
+                      StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{ThemeResource TextFillColorPrimaryBrush}"/>
+                </Canvas>
+              </Viewbox>
+            </Grid>
           </Border>
         </Button>
-      </Grid>
+        <StackPanel x:Name="Baixo" VerticalAlignment="Center"/>
+      </StackPanel>
     </Grid>
   </Grid>
 </UserControl>

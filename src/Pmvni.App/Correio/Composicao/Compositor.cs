@@ -357,9 +357,8 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel, FrameworkElement? dono)
     {
         painel.IntegrarTitulo(janela);
-        JanelaDoMotor.ConfigurarFlutuante(janela, painel, () => painel.RaioDaBase,
-            (acrilico, altoContraste) => painel.MaterialDeEscrita(acrilico, altoContraste),
-            acompanharTemaDe: dono);
+        JanelaDoMotor.Configurar(janela, painel, dono?.ActualTheme ?? ElementTheme.Default,
+            mica: false, fundoPadrao: false, acompanharTemaDe: dono);
     }
 
     async Task AbrirJanelaAsync(Espaco espaco, CancellationToken ct)
@@ -379,7 +378,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             AcompanharBarraDeEscrita(janela, painel, principal.Content as FrameworkElement);
             var tela = DisplayArea.GetFromWindowId(principal.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
             var escala = (principal.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
-            int w = Math.Min(tela.Width, (int)Math.Round(850 * escala));
+            int w = Math.Min(tela.Width, (int)Math.Round(928 * escala));
             int h = Math.Min(tela.Height, (int)Math.Round(720 * escala));
             janela.AppWindow.MoveAndResize(new RectInt32(tela.X + (tela.Width - w) / 2, tela.Y + (tela.Height - h) / 2, w, h));
             janela.AppWindow.Closing += (origem, args) =>

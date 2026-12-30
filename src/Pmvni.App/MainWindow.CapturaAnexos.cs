@@ -33,25 +33,30 @@ public sealed partial class MainWindow
             var cabecalho = (FrameworkElement)categoria.FindName("Cabecalho");
             var area = (FrameworkElement)categoria.FindName("AreaSoltura");
             var origem = area.TransformToVisual(categoria).TransformPoint(default);
-            if (area.ActualHeight < 100 || Math.Abs(area.ActualWidth - categoria.ActualWidth) > 2 ||
+            var grade = (Grid)categoria.Content;
+            var recuo = grade.Padding.Left + grade.BorderThickness.Left;
+            if (area.ActualHeight < area.MinHeight - 1 || Math.Abs(origem.X - recuo) > 1 ||
+                Math.Abs(categoria.ActualWidth - area.ActualWidth - origem.X - recuo) > 1 ||
                 origem.Y < cabecalho.TransformToVisual(categoria).TransformPoint(default).Y + cabecalho.ActualHeight)
                 throw new InvalidOperationException("A área de soltura deve ocupar a largura da categoria abaixo do título.");
         }
         foreach (var categoria in linhasDeAnexos.Values) ConferirArea(categoria);
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "formulario.png"));
         foreach (var (cartao, botao) in new[] { (NR.CartaoPluginChatGpt, NR.BotaoChatGpt), (NR.CartaoClaude, NR.BotaoClaude),
             (NR.CartaoAntigravity, NR.BotaoAntigravity), (NR.CartaoGeminiWeb, NR.BotaoGeminiWeb) })
         {
             var logo = NosDe(cartao).OfType<Border>().Single(b => b.Child is Image);
-            var inicio = logo.TransformToVisual(cartao).TransformPoint(default);
-            var fim = botao.TransformToVisual(cartao).TransformPoint(default);
-            var superior = cartao.CornerRadius.TopLeft - logo.CornerRadius.TopLeft;
-            var inferior = cartao.CornerRadius.BottomRight - botao.CornerRadius.BottomRight;
-            if (Math.Abs(inicio.X - superior) > 1.5 || Math.Abs(inicio.Y - superior) > 1.5 ||
-                Math.Abs(fim.X - inferior) > 1.5 || Math.Abs(cartao.ActualWidth - fim.X - botao.ActualWidth - inferior) > 1.5 ||
-                Math.Abs(cartao.ActualHeight - fim.Y - botao.ActualHeight - inferior) > 1.5 || botao.ActualHeight < MotorInterface.Altura - 1)
-                throw new InvalidOperationException($"Recuos de {cartao.Name}. Logo em {inicio}, botão em {fim}, altura {botao.ActualHeight}.");
+            var inicio = logo.TransformToVisual(botao).TransformPoint(default);
+            var grade = (Grid)botao.Content;
+            var rotulos = grade.Children.OfType<StackPanel>().Single();
+            var texto = rotulos.Children.OfType<TextBlock>().First();
+            var titulo = rotulos.TransformToVisual(botao).TransformPoint(default);
+            var recuo = botao.Padding.Left + botao.BorderThickness.Left;
+            if (Math.Abs(inicio.X - recuo) > 1.5 || Math.Abs(2 * inicio.Y + logo.ActualHeight - botao.ActualHeight) > 2 ||
+                texto.TextAlignment != TextAlignment.Center || Math.Abs(titulo.X + rotulos.ActualWidth / 2 - botao.ActualWidth / 2) > 1.5 ||
+                Math.Abs(botao.ActualWidth - cartao.ActualWidth) > 2 || botao.ActualHeight < botao.MinHeight - 1)
+                throw new InvalidOperationException($"Recuos de {cartao.Name}. Logo em {inicio}, título em {titulo}, largura do título {rotulos.ActualWidth}, botão {botao.ActualWidth} × {botao.ActualHeight}, cartão {cartao.ActualWidth}, recuo {recuo}.");
         }
-        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "formulario.png"));
         await CapturaXaml.CapturarXamlAsync(destino, Path.Combine(pasta, "destino-vazio.png"));
         destino.RealcarDestino(true);
         try

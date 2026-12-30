@@ -23,6 +23,8 @@
   <x:Double x:Key="PmvniTipoLeitura">15</x:Double>
   <x:Double x:Key="PmvniTipoSubtitulo">16</x:Double>
   <x:Double x:Key="PmvniTipoGrupo">17</x:Double>
+  <x:Double x:Key="PmvniTipoPainel">18</x:Double>
+  <x:Double x:Key="PmvniTipoTituloFicha">21</x:Double>
   <x:Double x:Key="PmvniTipoBloco">20</x:Double>
   <x:Double x:Key="PmvniTipoSecao">22</x:Double>
   <x:Double x:Key="PmvniTipoResumo">22</x:Double>

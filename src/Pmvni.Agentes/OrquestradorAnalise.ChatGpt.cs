@@ -491,7 +491,7 @@ public sealed partial class OrquestradorAnalise
                         else
                         {
                             diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
-                            using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, pedidoAtual), AmbienteCodex,
+                            using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, codex ? pedidoAtual + "\n" + PlanoCodex.Orientacao : pedidoAtual), AmbienteCodex,
                                 linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                                 aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                                     "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))
@@ -720,7 +720,7 @@ public sealed partial class OrquestradorAnalise
             ? ["--print", "--verbose", "--output-format", "stream-json", "--model", auditorDireto?.Modelo ?? ModeloCoordenadorClaude, "--effort", EsforcoClaude(auditorDireto?.Esforco ?? EsforcoCoordenador), "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
                 "--strict-mcp-config", "--permission-mode", "acceptEdits",
                 "--tools", ferramentasClaude, "--allowedTools", ferramentasClaude]
-            : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
+            : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "-c", "tools.update_plan.enabled=true", "--enable", "multi_agent_v2",
             "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
             "--sandbox", "danger-full-access", "--skip-git-repo-check", .. perfilCodex,
             .. RotaCodex.ArgumentosConta(rota),
@@ -730,7 +730,7 @@ public sealed partial class OrquestradorAnalise
         // Codex: "exec resume <thread_id>" (sem --sandbox nem --color nesse subcomando: a permissão vai por sandbox_mode).
         return claude
             ? [.. args, "--resume", sessao]
-            : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
+            : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "-c", "tools.update_plan.enabled=true", "--enable", "multi_agent_v2",
                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
                 "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. perfilCodex,
                 .. RotaCodex.ArgumentosConta(rota),

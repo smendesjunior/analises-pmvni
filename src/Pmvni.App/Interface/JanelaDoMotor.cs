@@ -19,8 +19,6 @@ internal static class JanelaDoMotor
         MainWindow.AplicarIconeDaJanela(janela);
         if (fundoPadrao && raiz.Style is null)
             raiz.Style = (Style)Application.Current.Resources["PmvniFundoJanelaStyle"];
-        if (mica && janela.SystemBackdrop is null)
-            janela.SystemBackdrop = new MicaBackdrop();
         raiz.RequestedTheme = tema;
         if (!ReferenceEquals(janela.Content, raiz))
             janela.Content = raiz;

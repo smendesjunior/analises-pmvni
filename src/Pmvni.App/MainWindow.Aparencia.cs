@@ -12,9 +12,8 @@ public sealed partial class MainWindow
     void AtualizarResumoVidro()
     {
         if (ajustesCriados?.ResumoVidro is not { } resumo) return;
-        var fundo = ajustes.MicaAlt ? "Mica Alt" : "Mica";
         var vidro = ajustes.Transparencia ? $"{ajustes.Vidro}% · {ajustes.Desfoque} px" : "Sem transparência";
-        resumo.Text = $"{fundo} · {vidro} · " + (ajustes.Animacoes ? "Com animações" : "Sem animações");
+        resumo.Text = $"{vidro} · " + (ajustes.Animacoes ? "Com animações" : "Sem animações");
     }
 
     void AlternarTemaRapido(object sender, RoutedEventArgs args) =>
@@ -72,9 +71,6 @@ public sealed partial class MainWindow
             return entrada;
         }
         painel.Children.Add(Texto("Aparência e movimento", "PmvniTituloFlutuante"));
-        var fundo = new ComboBox { ItemsSource = new[] { "Mica", "Mica Alt" }, MinWidth = 132, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(fundo, "Fundo da janela");
-        painel.Children.Add(Linha(Texto("Fundo da janela"), fundo));
         var escuro = Opcao("Tema escuro", Glifos.Tema);
         var animar = Opcao("Animações", Glifos.Situacao);
         var vidro = Opcao("Transparência", Glifos.CamadasMapa);
@@ -115,7 +111,6 @@ public sealed partial class MainWindow
         void Sincronizar()
         {
             sincronizando = true;
-            fundo.SelectedIndex = ajustes.MicaAlt ? 1 : 0;
             escuro.IsOn = Raiz.ActualTheme == ElementTheme.Dark;
             vidro.IsOn = ajustes.Transparencia;
             animar.IsOn = ajustes.Animacoes;
@@ -127,7 +122,6 @@ public sealed partial class MainWindow
         void Atualizar()
         {
             if (sincronizando) return;
-            ajustes.MicaAlt = fundo.SelectedIndex == 1;
             ajustes.Transparencia = vidro.IsOn;
             ajustes.Animacoes = animar.IsOn;
             ajustes.Vidro = (int)Math.Round(op.controle.Value);
@@ -145,7 +139,6 @@ public sealed partial class MainWindow
         }
         Sincronizar();
         gravar.Tick += (_, _) => Salvar();
-        fundo.SelectionChanged += (_, _) => Atualizar();
         escuro.Toggled += (_, _) => { if (!sincronizando) EscolherTema(escuro.IsOn ? "escuro" : "claro"); };
         animar.Toggled += (_, _) => Atualizar();
         vidro.Toggled += (_, _) => Atualizar();
@@ -153,7 +146,7 @@ public sealed partial class MainWindow
         blur.controle.ValueChanged += (_, _) => Atualizar();
         reset.Click += (_, _) =>
         {
-            ajustes.MicaAlt = ajustes.Transparencia = ajustes.Animacoes = true;
+            ajustes.Transparencia = ajustes.Animacoes = true;
             ajustes.Vidro = Ajustes.VidroPadrao;
             ajustes.Desfoque = Ajustes.DesfoquePadrao;
             EscolherTema("sistema");

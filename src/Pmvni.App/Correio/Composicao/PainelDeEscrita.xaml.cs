@@ -321,20 +321,7 @@ public sealed partial class PainelDeEscrita : UserControl
         De.Padding = new Thickness(8, 1, 28, 1);
         Balao.Visibility = SetaResposta.Visibility = Expandir.Visibility = Fechar.Visibility = Visivel(emLinha);
         Fundo.Visibility = Folha.Visibility = AcoesRascunho.Visibility = Visivel(!emLinha);
-        TituloEscrita.Margin = emLinha ? default : new Thickness(12, 0, 0, 0);
-        MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
-    }
-
-    internal void MaterialDeEscrita(bool acrilico, bool altoContraste)
-    {
-        if (encerrado) return;
-        Fundo.Opacity = MaterialFlutuante.OpacidadeFundo(acrilico, altoContraste);
-        bool sombras = !emLinha && !altoContraste;
-        if (sombras == (Folha.Shadow != null)) return;
-        // Uma única sombra externa. Os campos ficam no plano da folha.
-        ThemeShadow? plano = sombras ? new ThemeShadow() : null;
-        plano?.Receivers.Add(Fundo);
-        MaterialFlutuante.Elevar(Folha, plano, MaterialFlutuante.ElevacaoFolha);
+        TituloEscrita.Margin = emLinha ? default : new Thickness(8, 0, 0, 0);
     }
 
     internal void ModoJanela()
@@ -383,17 +370,17 @@ public sealed partial class PainelDeEscrita : UserControl
         if (encerrado || Raiz == null) return;
         double largura = ActualWidth > 0 ? ActualWidth : 740;
         bool estreita = largura < 580;
-        double margem = emLinha ? 4 : MaterialFlutuante.MargemTitulo;
+        double margem = emLinha ? 0 : MaterialFlutuante.MargemTitulo;
         double topoFolha = emLinha || integrado ? 0 : margem;
-        int recuo = emLinha ? 8 : estreita ? 9 : 14;
+        int recuo = estreita ? 12 : 16;
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
         // As três ações mantêm o mesmo passo dos três botões de legenda do
         // sistema. Ambos os grupos ficam centralizados na altura real do título.
         var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - MotorInterface.Altura);
         AcoesRascunho.Spacing = integrado ? intervalo : 4;
-        Cabecalho.Padding = emLinha ? new Thickness(14, 5, 8, 0) : new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
+        Cabecalho.Padding = emLinha ? new Thickness(recuo, 10, recuo, 0) : new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
             integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
-        Cabecalho.ColumnSpacing = integrado ? 44 : 8;
+        Cabecalho.ColumnSpacing = 8;
         // De fica dentro da borda do remetente. Desconte o traço ao calcular a folga.
         double folga = GeometriaDoMotor.Recuo(Remetente.CornerRadius.TopRight, De.CornerRadius.TopRight, Remetente.BorderThickness.Right);
         Remetente.Padding = new Thickness(folga);
@@ -402,17 +389,17 @@ public sealed partial class PainelDeEscrita : UserControl
         var fim = margem + recuo;
         bool rodapeAberto = Rodape.Visibility == Visibility.Visible;
         bool avisoVisivel = Aviso.IsOpen && Aviso.Visibility == Visibility.Visible;
-        Barra.Margin = emLinha ? new Thickness(fim, 6, fim, rodapeAberto ? 2 : 10) :
-            new Thickness(fim, 6, fim, rodapeAberto || avisoVisivel ? 6 : fim);
+        Barra.Margin = emLinha ? new Thickness(fim, 9, fim, rodapeAberto ? 4 : fim) :
+            new Thickness(fim, 9, fim, rodapeAberto || avisoVisivel ? 9 : fim);
         Corpo.MinHeight = 0;
-        Corpo.Padding = new Thickness(12, 10, 12, 10);
+        Corpo.Padding = estreita ? new Thickness(12) : new Thickness(18, 16, 18, 16);
         Corpo.Margin = new Thickness(0, 4, 0, 4);
         // Os centros do remetente e de Enviar acompanham os cantos direitos da folha.
         // O recuo interno do ScrollViewer mantém os campos alinhados.
         Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
-        GradeCampos.Padding = emLinha ? default : new Thickness(6, 0, 6, 0);
+        GradeCampos.Padding = new Thickness(6, 0, 6, 0);
         double lateral = margem + recuo - GradeCampos.Padding.Right;
-        Envelope.Margin = emLinha ? new Thickness(lateral, topoFolha + recuo, lateral, 0) :
+        Envelope.Margin = emLinha ? new Thickness(lateral, 8, lateral, 0) :
             new Thickness(lateral, topoFolha + recuo - 4, lateral, 0);
         // Reserve pelo menos 136 DIPs para digitar o endereço. A linha extra
         // recolhe sozinha quando ambos os campos de cópia estão abertos.
@@ -440,7 +427,7 @@ public sealed partial class PainelDeEscrita : UserControl
             if (Formatacao.Visibility != Visibility.Visible) EstadoDaFormatacao();
         }
         // Mesmo em largura reduzida, as ações recolhidas continuam no menu.
-        bool icones = largura < 688;
+        bool icones = largura < 724;
         bool envioCurto = largura < (emLinha ? 445 : 410);
         bool cabecalhoCurto = larguraTitulo < 448;
         AjustarAcao(Enviar, RotuloEnviar, envioCurto);
@@ -464,7 +451,7 @@ public sealed partial class PainelDeEscrita : UserControl
             Campos.MaxHeight = Math.Clamp(alturaEmLinha * .3, 120, 210);
             Anexos.MaxHeight = 42;
             Aviso.MaxHeight = 80;
-            Rodape.Padding = new Thickness(fim, 2, fim, 6);
+            Rodape.Padding = new Thickness(fim, 4, fim, fim);
             return;
         }
         Aviso.MaxHeight = double.PositiveInfinity;

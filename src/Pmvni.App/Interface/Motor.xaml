@@ -35,7 +35,7 @@
   <Thickness x:Key="PmvniRecuoBarra">10,5,10,6</Thickness>
   <!-- A página já reserva 8 DIP nas laterais e 1 na base. Com 7 de folga,
        a pílula de raio 16 acompanha o arco de raio 24 da moldura. -->
-  <Thickness x:Key="PmvniRecuoRodapeZoom">0,7,0,7</Thickness>
+  <Thickness x:Key="PmvniRecuoRodapeZoom">1,8,1,8</Thickness>
   <Thickness x:Key="PmvniRecuoTonal">11,5,11,6</Thickness>
   <Thickness x:Key="PmvniRecuoPainelComandos">8,4</Thickness>
   <!-- A diferença entre os raios inclui o traço de 1 e as margens do WinUI.
@@ -51,26 +51,26 @@
   <StaticResource x:Key="AutoSuggestListMargin" ResourceKey="PmvniRecuoMenu"/>
   <Thickness x:Key="AutoSuggestListPadding">0</Thickness>
   <Thickness x:Key="PmvniRecuoFiltro">11,0,12,0</Thickness>
-  <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioPesquisa">17</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">16</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioPesquisa">16</CornerRadius>
   <x:Double x:Key="PmvniRaioSoltura">12</x:Double>
   <x:Double x:Key="PmvniAlturaSoltura">104</x:Double>
   <Thickness x:Key="PmvniPaddingMenu">12,8</Thickness>
   <Thickness x:Key="PmvniRecuoResultados">7,7,7,0</Thickness>
   <Thickness x:Key="PmvniPaddingPesquisa">36,5,10,6</Thickness>
-  <CornerRadius x:Key="PmvniRaioCartao">16</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioCartao">17</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPilula">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioNavegacao">20</CornerRadius>
   <CornerRadius x:Key="NavigationViewContentGridCornerRadius">17</CornerRadius>
-  <Thickness x:Key="NavigationViewContentMargin">6,0,0,0</Thickness>
+  <Thickness x:Key="NavigationViewContentMargin">7,0,0,0</Thickness>
   <Thickness x:Key="NavigationViewContentGridBorderThickness">1</Thickness>
   <StaticResource x:Key="PmvniRaioBotao" ResourceKey="PmvniRaioBotaoPadrao"/>
   <StaticResource x:Key="PmvniRaioFaixa" ResourceKey="PmvniRaioBotao"/>
   <CornerRadius x:Key="PmvniRaioItemMenu">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioTopoCartao">15,15,0,0</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSelo">12</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioExternoJanela">24</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioJanelaFlutuante">26</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioExternoJanela">25</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioJanelaFlutuante">29</CornerRadius>
   <CornerRadius x:Key="PmvniRaioComandoFlutuante">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMenu">22</CornerRadius>
   <StaticResource x:Key="OverlayCornerRadius" ResourceKey="PmvniRaioMenu"/>
@@ -158,6 +158,12 @@
   <CornerRadius x:Key="PmvniRaioMoldura">15</CornerRadius>
   <CornerRadius x:Key="PmvniRaioAreaBusca">17</CornerRadius>
   <CornerRadius x:Key="PmvniRaioTrilho">18</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioTrilhoExpandido">26</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioProvedor">30</CornerRadius>
+  <Thickness x:Key="PmvniRecuoProvedor">12,7</Thickness>
+  <Thickness x:Key="PmvniRecuoVista">12,0</Thickness>
+  <x:Double x:Key="PmvniAlturaProvedor">60</x:Double>
+  <x:Double x:Key="PmvniAlturaOpcaoProcesso">36</x:Double>
   <CornerRadius x:Key="PmvniRaioDestaque">19</CornerRadius>
   <CornerRadius x:Key="PmvniRaioIndicador">2</CornerRadius>
   <CornerRadius x:Key="PmvniRaioIndicadorSecao">1.5</CornerRadius>
@@ -174,6 +180,7 @@
   <CornerRadius x:Key="PmvniRaioDetalhe">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioEtiqueta">5</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMiniatura">6</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioMiniaturaFolha">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioAvatar">7</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMensagemEnviada">18,18,3,18</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMensagemRecebida">18,18,18,3</CornerRadius>
@@ -333,6 +340,8 @@
   </Style>
   <Style TargetType="RadioButton" BasedOn="{StaticResource PmvniBaseRadioButton}"/>
   <Style x:Key="PmvniBaseTextBox" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="10,6,10,6"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
@@ -442,6 +451,7 @@
   </Style>
   <Style TargetType="Expander" BasedOn="{StaticResource PmvniBaseExpander}"/>
   <Style x:Key="PmvniBaseInfoBar" TargetType="InfoBar">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
@@ -799,6 +809,10 @@
   <!-- Os modelos do motor partilham o mesmo traçado e mantêm os estados de cada estilo. -->
   <Style x:Key="PmvniBaseDestaque" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
     <Setter Property="Template" Value="{StaticResource PmvniModeloDestaque}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcaoUI}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaAcaoUI}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>

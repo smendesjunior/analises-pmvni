@@ -538,6 +538,7 @@ public sealed partial class MainWindow
 
     void AgendarCoresDaFolha()
     {
+        if(R.FundoDaJanelaGrupo.Visibility==Visibility.Collapsed)return;
         if (fechada || !JanelaGrupoAberta || !NaTelaDasFolhas) return;
         esperaCores.Stop();
         esperaCores.Start();

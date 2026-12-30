@@ -48,63 +48,58 @@
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" RowDefinitions="Auto,*" ColumnSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}">
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" Padding="{StaticResource PmvniRecuoPaginaModulo}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
       <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
-        <TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/>
+        <TextBlock TextAlignment="Left" Text="Processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/>
         <TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/>
       </Grid>
 
 
       <!-- Lista de processos. -->
       <!-- 2026-12-02: a lista tem largura ajustável pela alça da borda direita (guardada nos Ajustes). -->
-      <Grid Grid.Row="1" Grid.Column="0" Width="284" Padding="0,0,10,0" Style="{StaticResource PmvniPainelLateral}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <local:AlcaDeLargura Borda="Right" Chave="processos.lista" Minimo="200" AutomationProperties.Name="Ajustar a largura da lista de processos"/>
-        <Grid Grid.Row="0" Padding="16,16,6,8" RowDefinitions="Auto,Auto" RowSpacing="2" ColumnSpacing="8">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <StackPanel Spacing="2">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Grid.Column="1" Text="Processos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
-            </Grid>
-            <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-          </StackPanel>
-          <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
-          <Grid Grid.Row="1" Grid.ColumnSpan="2">
-            <TextBox TextAlignment="Left" Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroAcervo" x:FieldModifier="internal" PlaceholderText="Número ou nome do processo" AutomationProperties.Name="Filtrar processos"/>
+      <Grid Grid.Row="1" Grid.Column="0" x:Name="QuadroListaUI" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
+        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" RowSpacing="6" Padding="18,16,18,10" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}">
+          <TextBlock x:Name="TituloUI" Text="Meus processos" VerticalAlignment="Center" FontSize="{StaticResource PmvniTipoTituloFicha}" FontWeight="{StaticResource PmvniPesoForte}" AutomationProperties.HeadingLevel="Level2"/>
+          <Grid x:Name="BuscaUI" Grid.Column="1">
+            <TextBox x:Name="FiltroAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" CornerRadius="{StaticResource PmvniRaioBotaoPadrao}" MinHeight="32" PlaceholderText="Pesquisar número ou nome" AutomationProperties.Name="Filtrar processos"/>
             <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           </Grid>
+          <Grid Grid.Column="2" x:Name="ContagemUI" ColumnDefinitions="Auto,Auto" ColumnSpacing="6">
+            <TextBlock x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
+          </Grid>
+          <ScrollViewer Grid.Row="2" Grid.ColumnSpan="3" Margin="-5,0" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+            <StackPanel Orientation="Horizontal" Padding="5,3,5,8" Spacing="9" x:Name="FaixaAnosUI"/>
+          </ScrollViewer>
         </Grid>
-        <!-- 3.2.2: seleção só por clique ou teclado, como no ListView do WinUI. A seleção automática do processo parado sob o mouse
-             escolhia o item por onde o ponteiro passava a caminho de outro ("não seleciona o item certo"). -->
-        <ListView x:Name="ListaProcessos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="{StaticResource PmvniRecuoLista}"
-                  AutomationProperties.Name="Processos">
-          <ListView.ItemTemplate>
-            <DataTemplate x:DataType="local:LinhaProcesso">
-              <Grid Padding="0,8" ColumnSpacing="12" AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Titulo}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Width="36" Height="36" CornerRadius="{StaticResource PmvniRaioTrilho}" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" VerticalAlignment="Center">
-                  <TextBlock Text="{x:Bind Iniciais}" Style="{StaticResource PmvniPainelMarcaTexto}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                </Border>
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Detalhe}" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </ListView.ItemTemplate>
-        </ListView>
+        <Grid Grid.Row="1" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*">
+          <Grid Height="46" ColumnSpacing="8" Padding="14,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="98"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+            <Button x:Name="BotaoNumeroUI" Style="{StaticResource PmvniOrdenacaoProcessos}" AutomationProperties.Name="Ordenar por número"/>
+            <Button Grid.Column="1" x:Name="NomeUI" Style="{StaticResource PmvniOrdenacaoProcessos}" AutomationProperties.Name="Ordenar por requerente"/>
+          </Grid>
+          <ListView x:Name="ListaProcessos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="{StaticResource PmvniSemRecuo}" AutomationProperties.Name="Processos">
+            <ListView.ItemContainerStyle>
+              <Style TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+                <Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+              </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="local:LinhaProcesso">
+                <Grid Padding="14,9" MinHeight="46" ColumnSpacing="8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind NomeAcessivel}">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="98"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind local:PaginaProcessos.IdentificarUI(Processo)}" FontWeight="{StaticResource PmvniPesoForte}" FontSize="{StaticResource PmvniTipoCorpo}" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" Text="{x:Bind Titulo}" FontSize="{StaticResource PmvniTipoCorpo}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+        </Grid>
+        <local:AlcaDeLargura x:Name="AlcaListaUI" Borda="Right" Chave="processos.lista" Minimo="268" AutomationProperties.Name="Ajustar a largura da lista de processos"/>
         <!-- Lista vazia (M5): a tela vazia do módulo (ícone, título, frase e botões). A janela escreve o texto e a visibilidade em
              TextoListaVazia (guardado fora da tela); a frase e a visibilidade da tela vazia seguem esse texto. -->
         <local:EstadoVazio x:Name="Vazio" x:FieldModifier="internal" Grid.Row="1" Visibility="{Binding Visibility, ElementName=TextoListaVazia}"/>
@@ -114,7 +109,7 @@
       </Grid>
 
       <!-- Detalhe do processo escolhido. -->
-      <Grid Grid.Row="1" Grid.Column="1" Style="{StaticResource PmvniPlacaNavegacao}" Padding="10,8">
+      <Grid x:Name="QuadroDetalheUI" Grid.Row="1" Grid.Column="1" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPlacaNavegacao}" Padding="10,8">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -125,7 +120,7 @@
             <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="10">
               <TextBlock TextAlignment="Left" x:Name="TextoTituloDetalhe" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" local:Pilulas.Adaptar="True" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="Collapsed">
+              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" local:Pilulas.Adaptar="True" Background="{ThemeResource PmvniIdentificadorFundo}" Visibility="Collapsed">
                 <TextBlock TextAlignment="Center" x:Name="TextoProtocolo" Style="{StaticResource PmvniPainelMarcaTexto}"/>
               </Border>
             </Grid>
@@ -207,7 +202,7 @@
                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
           <Grid x:Name="GradeColunas" x:FieldModifier="internal" ColumnSpacing="{StaticResource PmvniEspacoModulo}"
                 ColumnDefinitions="*,*,*" MinWidth="576" Width="{Binding ViewportWidth, ElementName=RolagemColunas}">
-            <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
               <Grid RowDefinitions="Auto,*" RowSpacing="4">
                 <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
@@ -219,7 +214,7 @@
                 <ListView x:Name="ColunaRelatorios" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Relatórios"/>
               </Grid>
             </Border>
-            <Border Grid.Column="1" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+            <Border Grid.Column="1" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
               <Grid RowDefinitions="Auto,*" RowSpacing="4">
                 <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
@@ -231,7 +226,7 @@
                 <ListView x:Name="ColunaDespachos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Despachos"/>
               </Grid>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+            <Border Grid.Column="2" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
               <Grid RowDefinitions="Auto,*" RowSpacing="4">
                 <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
@@ -247,7 +242,7 @@
         </ScrollViewer>
         <!-- Modo Miniaturas (2026-11-16): no lugar das três colunas, uma grade só, como o Explorador em "ícones grandes": todos os
              arquivos do processo com a prévia, em grupos que se recolhem pelo cabeçalho. A grade só cria os blocos que estão na tela. -->
-        <Border x:Name="CartaoMiniaturas" x:FieldModifier="internal" Grid.Row="1" Style="{StaticResource PmvniCartaoSecao}" Padding="8" Margin="0"
+        <Border x:Name="CartaoMiniaturas" x:FieldModifier="internal" Grid.Row="1" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniCartaoSecao}" Padding="8" Margin="0"
                 Visibility="Collapsed">
           <Grid>
             <GridView x:Name="GradeMiniaturas" x:FieldModifier="internal" SelectionMode="Single" IsItemClickEnabled="False" Padding="{StaticResource PmvniRecuoGrade}"

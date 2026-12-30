@@ -181,8 +181,10 @@ public class CoberturaVisualTestes
         Assert.Null(campo.Attribute("BorderBrush"));
         Assert.Contains(campo.Descendants(), e => (string?)e.Attribute(X + "Name") == "FocoPesquisa");
         var trilho = Ler("Controles/Trilho.xaml");
-        var selecao = trilho.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "DestaqueDaSelecao");
-        Assert.Equal("{StaticResource PmvniTrilhoFundoAtivoStyle}", (string?)Assert.Single(selecao.Elements()).Attribute("Style"));
+        Assert.DoesNotContain(trilho.Descendants(), e => (string?)e.Attribute(X + "Name") == "DestaqueDaSelecao");
+        var controle = File.ReadAllText(Path.Combine(App, "Controles", "Trilho.xaml.cs"));
+        Assert.Contains("PmvniTrilhoFundoInativoStyle", controle);
+        Assert.Contains("FundoAtivo", controle);
         Assert.Contains("PmvniContornoAtivo", estilos["PmvniTrilhoItemStyle"].ToString());
     }
 }

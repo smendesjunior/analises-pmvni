@@ -3,6 +3,7 @@
   xmlns:local="using:Pmvni.App"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid>
+    <Grid x:Name="AroFaixa" Margin="0,8,0,7" IsHitTestVisible="False"/>
     <Border x:Name="SombraFaixa" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="16,4,16,0"/>
   <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
   <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoFaixa}"

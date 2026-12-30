@@ -367,7 +367,7 @@ public sealed partial class MainWindow
             if (MolduraBarras.Opacity != 1 || MolduraBarras.BorderBrush is null || MolduraBarras.Background is not null ||
                 Grid.GetRowSpan(MolduraBarras) != 2 || origem.X <= 0 || origem.X + AreaPaginas.ActualWidth >= MolduraBarras.ActualWidth ||
                 origem.Y + AreaPaginas.ActualHeight >= MolduraBarras.ActualHeight)
-                throw new InvalidOperationException("A moldura deve envolver o despacho inteiro e deixar o Mica visível.");
+                throw new InvalidOperationException("A moldura deve envolver o despacho inteiro e deixar o fundo cinza visível.");
             var painel = N.PainelOrigem.TransformToVisual(MolduraBarras).TransformPoint(default);
             var direita = MolduraBarras.ActualWidth - painel.X - N.PainelOrigem.ActualWidth;
             var recuo = MolduraBarras.CornerRadius.TopRight - N.PainelOrigem.CornerRadius.TopRight;
@@ -656,7 +656,8 @@ public sealed partial class MainWindow
 
             var vidro = (Border)trilho.FindName("Vidro");
             var lista = (Grid)trilho.FindName("Lista");
-            var destaque = (Border)trilho.FindName("FundoDaSelecao");
+            // A seleção é pintada no próprio fundo de cada botão, sem uma segunda camada móvel.
+            Border Selecao(Modulo modulo) => (Border)((Grid)trilho.Botao(modulo)!.Content).Children[0];
             var primeiro = trilho.Modulos.First(m => !Modulos.Embaixo(m));
             var topo = trilho.Botao(primeiro)!;
             var fundo = (Border)((Grid)topo.Content).Children[0];
@@ -671,13 +672,13 @@ public sealed partial class MainWindow
                 if ((medida == 360 && topo.Height != 32) || raio <= 0 ||
                     Math.Abs(topo.CornerRadius.TopLeft - raio) > .01 ||
                     Math.Abs(fundo.CornerRadius.TopLeft - raio) > .01 ||
-                    Math.Abs(destaque.CornerRadius.TopLeft - raio) > .01 ||
+                    Selecao(primeiro).Background is not SolidColorBrush { Color.A: > 0 } ||
                     Math.Abs(vidro.CornerRadius.TopLeft - raio - (lista.Margin.Top - vidro.Margin.Top)) > .01)
                     throw new InvalidOperationException($"O trilho de {topo.ActualHeight} DIP perdeu a concentricidade do botão, fundo, seleção ou vidro.");
 
                 trilho.Marcar(Modulo.Ajustes);
                 var pe = trilho.Botao(Modulo.Ajustes)!.CornerRadius.BottomLeft;
-                if (destaque.CornerRadius.BottomLeft != pe ||
+                if (Selecao(Modulo.Ajustes).CornerRadius.BottomLeft != pe || Selecao(Modulo.Ajustes).Background is not SolidColorBrush { Color.A: > 0 } ||
                     Math.Abs(vidro.CornerRadius.BottomLeft - pe - (lista.Margin.Bottom - vidro.Margin.Bottom)) > .01)
                     throw new InvalidOperationException("A seleção de Ajustes perdeu o raio do rodapé ao compactar o trilho.");
             }
@@ -820,7 +821,11 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("Atualizar voltou a interpolar o fundo antes de mostrar a cor do ponteiro.");
             var rolagem = (ScrollViewer)TrilhoModulos.FindName("Rolagem");
             var topo = ((StackPanel)TrilhoModulos.FindName("Cima")).Children.OfType<Button>().First();
-            ConferirRealce(topo);
+            // A interação do trilho é aplicada ao glifo e à superfície, sem ampliar o texto.
+            var glifo = NosDe(topo).OfType<IconeDeModulo>().Single();
+            if (glifo.ActualWidth <= 0 || glifo.Opacity == 0 || glifo.Visibility != Visibility.Visible ||
+                Movimento.GetAmpliarAoApontar(topo) || Movimento.GetPressao(topo))
+                throw new InvalidOperationException("O glifo do trilho desapareceu ou o botão inteiro voltou a mudar de escala.");
             var inicio = topo.TransformToVisual(rolagem).TransformPoint(default).X;
             if (inicio < 2 || rolagem.ActualWidth - topo.ActualWidth - inicio < 2)
                 throw new InvalidOperationException($"Sem folga para o salto no trilho ({inicio}, {topo.ActualWidth}, {rolagem.ActualWidth}).");

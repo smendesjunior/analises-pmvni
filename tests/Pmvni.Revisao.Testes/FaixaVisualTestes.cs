@@ -36,7 +36,12 @@ public class FaixaVisualTestes
             var visual = xaml.Descendants().Single(e => (string?)e.Attribute(X + "Name") == estado);
             if (estado == "Normal") continue;
             foreach (var cor in new[] { "Background", "Foreground", "BorderBrush" })
-                Assert.Contains(visual.Descendants(), e => (string?)e.Attribute("Value") == $"{{ThemeResource {tema}{cor}{estado}}}");
+            {
+                var chaveEstado = tema == "AccentButton" && estado != "Disabled" && cor != "Foreground"
+                    ? cor == "Background" ? "PmvniAcaoUI" : "PmvniBordaAcaoUI"
+                    : tema + cor + estado;
+                Assert.Contains(visual.Descendants(), e => (string?)e.Attribute("Value") == $"{{ThemeResource {chaveEstado}}}");
+            }
         }
     }
 

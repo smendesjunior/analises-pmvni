@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         {
             CaixaPesquisa.Focus(FocusState.Keyboard);
             CaixaPesquisa.SelectAll();
+            SugerirSeVazio();
             if (CaixaPesquisa.Text.Trim().Length >= PesquisaGeral.MinimoDoTermo) AgendarPesquisaGeral(); // a lista volta com o termo que ficou
             return Task.CompletedTask;
         };

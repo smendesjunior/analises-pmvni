@@ -52,6 +52,7 @@ public sealed partial class MainWindow
     void IniciarPaginaProcessos()
     {
         var processos = PaginaDeProcessos;
+        processos.FiltrarAnoUI=DefinirAnoAsync;processos.OrdenarUI=DefinirOrdemDeProcessos;
         processos.FiltroAcervo.TextChanged += (_, _) =>
         {
             if (moduloAtual == Modulo.Processos && processos.FiltroAcervo.Text != TermoDe(Modulo.Processos))
@@ -210,7 +211,7 @@ public sealed partial class MainWindow
         }
         // A outra página pode ter lido a pasta antes de esta existir.
         MostrarAvisoDePasta(ajustes.PastaProcessosEfetiva);
-        RenderizarProcessos();
+        RenderizarProcessos(true);
         RenderizarDespachos();
         if (emProcessos && processoEscolhido is { } p) tarefaDoDetalhe = CarregarDetalheAsync(p);
     }
@@ -360,7 +361,7 @@ public sealed partial class MainWindow
             pastaLida = raiz;
             pastaAusente = !r.Existe;
             MostrarAvisoDePasta(raiz);
-            RenderizarProcessos();
+            RenderizarProcessos(true);
             RenderizarDespachos();
             if (r.Avisos.Count > 0)
                 MostrarAvisoDeLeitura("Parte da pasta de processos não pôde ser lida", string.Join(Environment.NewLine, r.Avisos.Take(4)));
@@ -489,7 +490,7 @@ public sealed partial class MainWindow
 
     // ---------- listas na tela ----------
 
-    void RenderizarProcessos()
+    void RenderizarProcessos(bool detalheNaSequencia=false)
     {
         if (fechada || processosCriados is not { } pagina) return;
         var termo = TermoDe(Modulo.Processos);
@@ -497,6 +498,8 @@ public sealed partial class MainWindow
         var mostradas = ListasPastas.FiltrarProcessos(linhasProcessos, termo, anoProcessos, ordemProcessos);
         var selecionada = processoEscolhido is null ? null
             : mostradas.FirstOrDefault(l => string.Equals(l.Processo.Pasta, processoEscolhido.Pasta, StringComparison.OrdinalIgnoreCase));
+        var mostrarPrimeiro=selecionada==null&&moduloAtual==Modulo.Processos&&mostradas.Count>0&&!pastaAusente;
+        if(mostrarPrimeiro)selecionada=mostradas[0];
         // Filtro, pasta removida ou atualização: nem os comandos nem uma leitura atrasada devem usar a seleção anterior.
         if (processoEscolhido is not null && selecionada is null)
             LimparEscolhaDeProcesso();
@@ -505,10 +508,12 @@ public sealed partial class MainWindow
         atualizandoListas = true;
         try
         {
+            pagina.AnosUI(linhasProcessos,anoProcessos,ordemProcessos);
             pagina.ListaProcessos.ItemsSource = mostradas;
             pagina.ListaProcessos.SelectedItem = selecionada;
         }
         finally { atualizandoListas = false; }
+        if(mostrarPrimeiro&&!detalheNaSequencia&&selecionada!=null)tarefaDoDetalhe=CarregarDetalheAsync(selecionada.Processo);
         var filtrado = termo.Trim().Length > 0 || anoProcessos is not null;
         pagina.TextoContagem.Text = pastaAusente ? "" : (filtrado ? $"{mostradas.Count} de {linhasProcessos.Count} " : $"{linhasProcessos.Count} ")
             + (linhasProcessos.Count == 1 ? "processo" : "processos") + (anoProcessos is { } a ? $" · {a}" : "");

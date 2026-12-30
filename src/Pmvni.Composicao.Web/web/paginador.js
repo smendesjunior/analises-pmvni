@@ -1388,7 +1388,7 @@ var Paginador = (() => {
       0 calc(8 * var(--pmvni-pixel)) calc(22 * var(--pmvni-pixel)) calc(-4 * var(--pmvni-pixel)) var(--pmvni-sombra-ampla);
   }
   /* O fundo da janela aparece ao redor do papel. A sombra mantém o mesmo alcance ao mudar o zoom. */
-  html { background: transparent !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
+  html { background: #e5e5e7 !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
   body {
     background: transparent !important; margin: 0 !important; padding: 8mm 0 !important; width: 210mm !important;
     box-sizing: content-box !important; transform-origin: 0 0; transform: translateX(var(--pmvni-tela-x)) scale(var(--pmvni-zoom));
@@ -1398,6 +1398,7 @@ var Paginador = (() => {
   section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, var(--pmvni-tela-sombra); }
 }
 @media screen and (prefers-color-scheme: dark) {
+  html { background: #161617 !important; }
   :root { --pmvni-sombra-ampla: rgba(0, 0, 0, .36); --pmvni-sombra-curta: rgba(0, 0, 0, .18); }
 }
 @media screen and (forced-colors: active) {

@@ -87,9 +87,9 @@ internal static class AutotesteGrupoDespacho
         {
             if (!web.Resources.TryGetValue("BrushForThemeBackgroundColor", out var fundo) ||
                 fundo is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 0 })
-                throw new InvalidOperationException("A superfície nativa do despacho está cobrindo o Mica.");
+                throw new InvalidOperationException("O controle nativo está cobrindo a mesa do despacho.");
             var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(core);
-            if (margem > 32 || papel != 255)
+            if (margem != 255 || papel != 255)
                 throw new InvalidOperationException($"Transparência do despacho incorreta (alfa da margem {margem}, folha {papel}).");
         }
         await web.ExecuteScriptAsync("ajustarFolha('largura')");

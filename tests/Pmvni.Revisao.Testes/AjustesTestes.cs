@@ -18,7 +18,7 @@ public class AjustesTestes
         File.WriteAllText(caminho, """{"tema":"escuro","vidro":101,"desfoque":-1,"animacoes":"não"}""");
         var a = Ajustes.Carregar(pasta);
         Assert.Equal("escuro", a.Tema);
-        Assert.Equal((true, true, true, 100, 20), (a.MicaAlt, a.Animacoes, a.Transparencia, a.Vidro, a.Desfoque));
+        Assert.Equal((true, true, true, 100, 10), (a.MicaAlt, a.Animacoes, a.Transparencia, a.Vidro, a.Desfoque));
         a.MicaAlt = a.Animacoes = a.Transparencia = false;
         a.Vidro = 0;
         a.Desfoque = 48;
@@ -26,7 +26,7 @@ public class AjustesTestes
         var b = Ajustes.Carregar(pasta);
         Assert.Equal((false, false, false, 0, 48), (b.MicaAlt, b.Animacoes, b.Transparencia, b.Vidro, b.Desfoque));
         b.RestaurarPadrao();
-        Assert.Equal((true, true, true, 100, 20), (b.MicaAlt, b.Animacoes, b.Transparencia, b.Vidro, b.Desfoque));
+        Assert.Equal((true, true, true, 100, 10), (b.MicaAlt, b.Animacoes, b.Transparencia, b.Vidro, b.Desfoque));
     }
 
     [Fact]

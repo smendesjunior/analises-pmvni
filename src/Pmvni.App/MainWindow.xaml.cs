@@ -130,12 +130,18 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         ajustes = CarregarAjustes();
         AparenciaDoMotor.Definir(ajustes);
         InitializeComponent();
+        escuro = Raiz.ActualTheme == ElementTheme.Dark;
+        Vidro.Iniciar(MedidaUI, Cor, () => Animar);
         AparenciaDoMotor.Acompanhar(this, Raiz, principal: true);
         // Nesta Window os x:Bind dos glifos só seriam inicializados na primeira ativação.
         // Também desenhe os comandos se a janela abrir em segundo plano, sem tomar o foco.
         Bindings.Initialize();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(BarraTitulo);
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            ExtendsContentIntoTitleBar = true;
+            Raiz.Padding = new Thickness(0, 32, 0, 0);
+            SetTitleBar(ArrastoPrincipalUI);
+        }
         AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
         // O realce é uma camada independente. A borda de repouso acompanha o tema
@@ -151,7 +157,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         MolduraPesquisa.PointerExited += (_, _) => { sobrePesquisa = false; AtualizarBordaPesquisa(); };
         CaixaPesquisa.GotFocus += (_, _) => AtualizarBordaPesquisa();
         CaixaPesquisa.LostFocus += (_, _) => AtualizarBordaPesquisa();
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         filaDeLayout = new(() => !fechada && DispatcherQueue.TryEnqueue(AplicarLayoutPendente));
         ObservarLayoutDaJanela();
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
@@ -325,6 +330,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         void AoCarregar(object sender, RoutedEventArgs e)
         {
             Raiz.Loaded -= AoCarregar;
+            IniciarInterface();
             // Sem antecipação, o módulo inicial e os serviços que precisarem de um site
             // abrem o próprio navegador. O selo do Essencial já usa uma consulta temporária.
             if (ajustes.AnteciparSites && !Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null })
@@ -1008,7 +1014,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
             Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
-            Modulo.Legislacao or Modulo.Pdf => true,
+            Modulo.Pdf => VazioPdf.Visibility != Visibility.Visible,
             _ => false,
         };
         MolduraBarras.Opacity = ocultarMoldura ? 0 : 1;
@@ -1022,6 +1028,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             raio.TopRight = GeometriaDoMotor.RaioExterno(N.PainelOrigem.CornerRadius.TopRight, recuo, 0);
         }
         MolduraBarras.CornerRadius = raio;
+        RepintarPaginasUI();
     }
 
     void AtualizarVisibilidadeDaFaixa()
@@ -1126,6 +1133,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (m == Modulo.Imoveis) Soltar(EntrarEmImoveisAsync);
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
         if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
+        RepintarPaginasUI();
         RegistrarPaginaVisitada();
         if (ajustes.Modulo != m) { ajustes.Modulo = m; Soltar(GuardarNavegacaoAsync); }
     }
@@ -1428,7 +1436,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         d.AdicionarSecao("Outros despachos",
         [
             Cartao(ComandosApp.DespachosNovoGenerico, "Elaborar um despacho personalizado para outras finalidades.", "despacho-uso-geral"),
-        ], maxColunas: 1, larguraMinima: 300);
+        ], maxColunas: 2, larguraMinima: 300);
         d.DefinirRodape("Os despachos emitidos ficam disponíveis nas respectivas pastas dos processos.",
             ("Consultar em Processos", Glifos.Avancar, ComandosApp.ModuloProcessos));
         d.ComandoEscolhido += async id => await ExecutarComandoAsync(id);

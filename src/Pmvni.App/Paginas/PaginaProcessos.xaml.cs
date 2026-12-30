@@ -78,7 +78,7 @@ public sealed partial class PaginaProcessos : UserControl
 
     public PaginaProcessos()
     {
-        InitializeComponent();
+        InitializeComponent();IniciarAcervoUI();
         // A frase da tela vazia acompanha o texto que a janela escreve em TextoListaVazia.
         TextoListaVazia.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Vazio.DefinirFrase(TextoListaVazia.Text));
         // As linhas do detalhe vão para as colunas (ou para a grade); a escolha numa delas é a escolha da ListaDetalhe.

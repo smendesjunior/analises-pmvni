@@ -42,7 +42,7 @@
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam
          para cá (AvisoLargura, AvisoEstouro, AvisoForaDaArea). -->
     <!-- Correções 2026-11-15: afastada da borda arredondada da área das páginas (antes encostava no canto e no trilho). -->
-    <local:AreaDeAvisos RecuoAberto="0,0,0,12" x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="1">
+    <local:AreaDeAvisos RecuoAberto="0,0,0,7" x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="1">
       <!-- Tarefa 10: conflito na gravação (com as duas saídas), somente leitura (trava de outro, perdida, esquema novo) e diário com falha. -->
       <InfoBar x:Name="AvisoConflito" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
                Title="Conflito: o arquivo mudou no disco"/>
@@ -88,7 +88,7 @@
 
       <!-- Painel lateral (recolhível por Exibir › Painel lateral): abas Seções, Excluídos (n) e Histórico. -->
       <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Margin="0,0,12,0">
-      <Grid x:Name="ConteudoNavegacao" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8">
+      <Grid x:Name="ConteudoNavegacao" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -224,7 +224,7 @@
             <!-- A amostra não projeta sombra. Só o contorno da janela recebe elevação. -->
             <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
-              <Grid x:Name="FundoDaJanelaGrupo" x:FieldModifier="internal">
+              <Grid Visibility="Collapsed" x:Name="FundoDaJanelaGrupo" x:FieldModifier="internal">
                 <Canvas>
                   <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
                 </Canvas>
@@ -232,7 +232,7 @@
                 <Border Background="{ThemeResource PmvniContrasteSobrePapel}"/>
               </Grid>
             </Border>
-            <Border Grid.RowSpan="3" Style="{StaticResource PmvniSuperficieFlutuante}" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}"/>
+            <Border Grid.RowSpan="3" Background="{ThemeResource PmvniFundoGrupoUI}" Style="{StaticResource PmvniSuperficieFlutuante}" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}"/>
 
             <local:AlcaDeLargura x:Name="AlcaGrupo" x:FieldModifier="internal" Borda="Left" HorizontalAlignment="Left"
                                  Grid.RowSpan="3" Padding="1,0,0,0" Chave="relatorios.grupo" Minimo="320" Maximo="960" Canvas.ZIndex="11"

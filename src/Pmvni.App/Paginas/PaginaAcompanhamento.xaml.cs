@@ -30,7 +30,8 @@ public sealed partial class PaginaAcompanhamento : UserControl
     {
         int quantidade = CartoesStatus.Children.Count;
         if (quantidade == 0) return;
-        int colunas = Math.Clamp((int)((CartoesStatus.ActualWidth + 6) / 112), 1, quantidade);
+        int limite = BarraAndamento.Visibility==Microsoft.UI.Xaml.Visibility.Collapsed?quantidade:Math.Max(3,(quantidade+1)/2);
+        int colunas = Math.Clamp((int)((CartoesStatus.ActualWidth + 9) / 225), 1, Math.Min(limite,quantidade));
         while (CartoesStatus.ColumnDefinitions.Count < colunas) CartoesStatus.ColumnDefinitions.Add(new ColumnDefinition());
         while (CartoesStatus.ColumnDefinitions.Count > colunas) CartoesStatus.ColumnDefinitions.RemoveAt(colunas);
         int linhas = (quantidade + colunas - 1) / colunas;
@@ -47,7 +48,7 @@ public sealed partial class PaginaAcompanhamento : UserControl
     public PaginaAcompanhamento()
     {
         InitializeComponent();
-        BarraBusca.Padding = GeometriaDoMotor.RecuoFaixa;
-        BarraBusca.CornerRadius = GeometriaDoMotor.RaioBarra;
+        BarraBusca.Padding = new(0);
+        BarraBusca.CornerRadius = new(17);
     }
 }

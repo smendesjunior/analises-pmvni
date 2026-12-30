@@ -33,9 +33,10 @@ internal sealed partial class PainelMiniaturas : Grid
         Style = (Style)Application.Current.Resources["PmvniPainelMapa"];
         Width = 132;
         Margin = new Thickness(6);
-        // O traço de 1 e os 4 DIP da seleção (margem do item + realce nativo)
-        // completam os 12 DIP entre a moldura de raio 26 e o item de raio 14.
-        Padding = new Thickness(7);
+        // A margem do item e o realce nativo já somam 4 DIP em cada eixo.
+        var externo = (CornerRadius)Application.Current.Resources["PmvniRaioJanelaFlutuante"];
+        var item = (CornerRadius)Application.Current.Resources["PmvniRaioItemMenu"];
+        Padding = new Thickness(GeometriaDoMotor.Recuo(externo.TopLeft, item.TopLeft, 4 + MotorInterface.Borda.Left));
         Visibility = Visibility.Collapsed;
         // O fundo do item selecionado já identifica a folha. Preserve o foco nativo e a alça de largura.
         lista.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;

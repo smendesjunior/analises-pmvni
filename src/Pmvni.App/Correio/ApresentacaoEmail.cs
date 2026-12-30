@@ -201,7 +201,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public string PrazoCurto => listaDeEspera && Opcoes.PrazoEfetivo is { } limite
         ? $"{(PrazoVencido ? "Venceu" : "Prazo")} {limite.LocalDateTime:dd/MM HH:mm}" : "";
     public Visibility MostrarPrazo => Visivel(PrazoCurto.Length > 0);
-    public FontWeight Peso => TemNaoLidas ? Tipografia.PesoNegrito : Tipografia.PesoNormal;
+    public FontWeight Peso => TemNaoLidas ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
     internal static double RecuoAutor(bool compacta) => 9 + 28 + 10 + (compacta ? 0 : 30 + 7);

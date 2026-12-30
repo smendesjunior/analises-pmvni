@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     /// o controle que recebe o foco e o lápis que aparece no rótulo quando o valor muda.</summary>
     sealed record CampoDoProcesso(Coluna Coluna, ValorNovo Antes, Func<ValorNovo?> Ler, Control Controle, UIElement? Alterado);
 
-    const double LarguraLarga = 960, LarguraEstreita = 640, EspacoEtiquetas = 7;
+    const double LarguraLarga = 1016, LarguraEstreita = 640, EspacoEtiquetas = 9;
 
     static Style Estilo(string chave) => (Style)Application.Current.Resources[chave];
 
@@ -277,8 +277,8 @@ public sealed partial class MainWindow
         // linha inteira. A Inscrição vem para o lado do Nº mesmo que a planilha a tenha em outra posição.
         var ident = FormularioProcesso.Campos(p, SecaoFormulario.Identificacao)
             .OrderBy(c => c.Chave switch { ChaveColuna.Processo => 0, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 2, _ => 3 }).ToList();
-        var corpoIdent = new StackPanel { Spacing = 10 };
-        var curtos = new Grid { ColumnSpacing = 8 };
+        var corpoIdent = new StackPanel { Spacing = 13 };
+        var curtos = new Grid { ColumnSpacing = 10 };
         foreach (var c in ident)
         {
             var campo = Campo(c);
@@ -322,7 +322,7 @@ public sealed partial class MainWindow
 
         // ---- Andamento: etiquetas em cima, datas embaixo ----
         var andamento = FormularioProcesso.Campos(p, SecaoFormulario.Andamento);
-        var corpoAndamento = new StackPanel { Spacing = 12 };
+        var corpoAndamento = new StackPanel { Spacing = 15 };
         foreach (var c in andamento.Where(c => c.Tipo == TipoColuna.Lista)) corpoAndamento.Children.Add(Campo(c));
         var datas = andamento.Where(c => c.Tipo != TipoColuna.Lista).ToList();
         if (datas.Count > 0)
@@ -345,7 +345,7 @@ public sealed partial class MainWindow
         var outras = FormularioProcesso.Campos(p, SecaoFormulario.Outras);
         var marcadores = outras.Where(c => FormularioProcesso.EhMarcador(p, c)).ToList();
         // A Observação estica para o cartão acabar na mesma altura do Andamento (os dois cartões alinhados embaixo).
-        var corpoObs = new Grid { RowSpacing = 10 };
+        var corpoObs = new Grid { RowSpacing = 13 };
         void NoCorpoObs(FrameworkElement el, bool estica)
         {
             corpoObs.RowDefinitions.Add(new RowDefinition { Height = estica ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -408,7 +408,7 @@ public sealed partial class MainWindow
         var dlg = new ContentDialog
         {
             XamlRoot = Raiz.XamlRoot, Title = cabecalho,
-            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"),
+            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"), Background=AparenciaDoMotor.Pincel(Raiz,"PmvniFundoGrupoUI"),
             PrimaryButtonText = "Gravar na planilha", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme, IsPrimaryButtonEnabled = false,
         };
@@ -416,18 +416,18 @@ public sealed partial class MainWindow
         // O corpo nativo tem um recorte próprio e, no tema claro, um preenchimento branco opaco.
         dlg.Resources["OverlayCornerRadius"] = Application.Current.Resources["PmvniRaioJanelaFlutuante"];
         dlg.Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        dlg.Resources["ContentDialogPadding"] = VisualDialogos.RecuoJanela;
-        dlg.Resources["ContentDialogMaxWidth"] = LarguraLarga + 48;
+        dlg.Resources["ContentDialogPadding"] = new Thickness(18,16,18,16);
+        dlg.Resources["ContentDialogMaxWidth"] = LarguraLarga + 52;
         dlg.Resources["ContentDialogMaxHeight"] = 860d;
 
         // Conservar os controles (e o que já foi digitado) ao mudar o tamanho ou a escala da janela.
         void Dispor(double largura)
         {
-            var disponivel = Math.Max(278, largura - 64);
-            var ladoALado = disponivel >= 828 && corpo.Children.Count == 2;
+            var disponivel = Math.Max(278, largura - 84);
+            var ladoALado = disponivel >= 870 && corpo.Children.Count == 2;
             cabecalho.Width = corpo.Width = Math.Min(disponivel, ladoALado ? LarguraLarga : LarguraEstreita);
-            corpo.ColumnSpacing = ladoALado ? 12 : 0;
-            corpo.RowSpacing = !ladoALado && corpo.Children.Count == 2 ? 12 : 0;
+            corpo.ColumnSpacing = ladoALado ? 16 : 0;
+            corpo.RowSpacing = !ladoALado && corpo.Children.Count == 2 ? 16 : 0;
             corpo.ColumnDefinitions[1].Width = ladoALado ? new GridLength(1.2, GridUnitType.Star) : new GridLength(0);
             Grid.SetRow(situacao, !ladoALado && corpo.Children.Count == 2 ? 1 : 0);
             Grid.SetColumn(situacao, ladoALado ? 1 : 0);
@@ -494,7 +494,7 @@ public sealed partial class MainWindow
         {
             Raiz.SizeChanged += Redimensionar;
             DisporRodapeDoProcesso(dlg, contador);
-            DesfocarFundoDoProcesso(dlg);
+
             atualizar();
             _ = DetectarNoDialogoAsync();
             // Na edição, o foco vai para o Status (o que mais se muda); no novo, para o número do processo.
@@ -601,15 +601,9 @@ public sealed partial class MainWindow
     FrameworkElement CabecalhoDoProcesso(PlanilhaLida p, LinhaAc? l, bool novo, Border seloStatus)
     {
         var g = new Grid { ColumnSpacing = 14 };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var selo = SeloDeGlifo(novo ? Glifos.NovoItem : Glifos.Editar, 44, 20);
-        selo.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioBotaoDialogo"];
-        selo.VerticalAlignment = VerticalAlignment.Top;
-        g.Children.Add(selo);
-
-        var textos = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         textos.Children.Add(new TextBlock { Text = novo ? "Novo processo" : "Editar processo", Style = Estilo("PmvniSecondaryTextStyle") });
         textos.Children.Add(new TextBlock
         {
@@ -619,7 +613,7 @@ public sealed partial class MainWindow
         var pessoas = l is null ? "" : string.Join(" · ", new[] { l.Texto(ChaveColuna.Requerente), l.Texto(ChaveColuna.Profissional) }.Where(t => t.Length > 0).Select(Titulo));
         if (pessoas.Length > 0)
             textos.Children.Add(new TextBlock { Text = pessoas, Style = Estilo("PmvniSecondaryTextStyle"), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
-        Grid.SetColumn(textos, 1);
+        Grid.SetColumn(textos, 0);
         g.Children.Add(textos);
 
         var etiquetas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
@@ -636,7 +630,7 @@ public sealed partial class MainWindow
             }
             etiquetas.Children.Add(prazo);
         }
-        Grid.SetColumn(etiquetas, 2);
+        Grid.SetColumn(etiquetas, 1);
         g.Children.Add(etiquetas);
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -645,22 +639,14 @@ public sealed partial class MainWindow
             var abaixo = e.NewSize.Width < 450;
             etiquetas.Orientation = e.NewSize.Width < 620 ? Orientation.Vertical : Orientation.Horizontal;
             Grid.SetRow(etiquetas, abaixo ? 1 : 0);
-            Grid.SetColumn(etiquetas, abaixo ? 0 : 2);
-            Grid.SetColumnSpan(etiquetas, abaixo ? 3 : 1);
+            Grid.SetColumn(etiquetas, abaixo ? 0 : 1);
+            Grid.SetColumnSpan(etiquetas, abaixo ? 2 : 1);
             g.RowSpacing = abaixo ? 6 : 0;
         };
         return g;
     }
 
-    /// <summary>Quadrado tonal com um glifo (como os números de passo do app).</summary>
-    static Border SeloDeGlifo(string glifo, double lado = 24, double tamanho = 13)
-    {
-        var b = new Border { Style = Estilo("PmvniSeloPasso"), Width = lado, Height = lado };
-        if (lado > 24) b.CornerRadius = MotorInterface.RaioCartao;
-        b.Child = new TextBlock { Text = glifo, Style = Estilo("PmvniNumeroPasso"), FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"], FontSize = tamanho };
-        AutomationProperties.SetAccessibilityView(b, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        return b;
-    }
+
 
     /// <summary>O lápis que aparece no rótulo do campo alterado.</summary>
     static FontIcon LapisDeAlterado()
@@ -691,7 +677,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(controle, rotulo);
             AutomationProperties.SetLabeledBy(controle, texto);
         }
-        var pilha = new Grid { RowSpacing = 4 };
+        var pilha = new Grid { RowSpacing = 6 };
         pilha.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         pilha.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         pilha.Children.Add(linha);
@@ -730,23 +716,16 @@ public sealed partial class MainWindow
 
     static Border CartaoDoProcesso(FrameworkElement conteudo) => new()
     {
-        Style = Estilo("PmvniCartaoProcesso"), CornerRadius = MotorInterface.RaioRotulo,
-        Padding = new Thickness(16, 14, 16, 16), Child = conteudo,
+        Style = Estilo("PmvniCartaoProcesso"), CornerRadius = MotorInterface.RaioCartao,
+        Padding = new Thickness(18, 16, 18, 18), Child = conteudo,
     };
 
     static Grid SecaoDoProcesso(string glifo, string titulo, FrameworkElement corpo)
     {
-        var cab = new Grid { ColumnSpacing = 10 };
-        cab.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        cab.ColumnDefinitions.Add(new ColumnDefinition());
-        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeDestaqueStyle"), FontSize = Tipografia.Glifo18 };
-        AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        cab.Children.Add(icone);
         var t = new TextBlock { Text = titulo, Style = Estilo("PmvniTextoForte"), FontSize = Tipografia.Grupo, TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-        Grid.SetColumn(t, 1);
-        cab.Children.Add(t);
-        var grade = new Grid { RowSpacing = 12 };
+        var cab=t;
+        var grade = new Grid { RowSpacing = 14 };
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grade.Children.Add(cab);
@@ -802,7 +781,7 @@ public sealed partial class MainWindow
             {
                 Content = conteudo, IsChecked = marcado, Padding = MotorInterface.RecuoPainelComandos,
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch, MinHeight = MotorInterface.Altura,
+                VerticalAlignment = VerticalAlignment.Stretch, MinHeight = MotorInterface.AlturaOpcaoProcesso,
             };
             if (cores is { Fundo: SolidColorBrush fundo, Texto: SolidColorBrush texto })
             {

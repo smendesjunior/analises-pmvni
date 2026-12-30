@@ -259,7 +259,7 @@ public sealed partial class OrquestradorAnalise
                     var atual = File.GetLastWriteTimeUtc(auditoria);
                     return atual != gravacaoAnterior && atual >= inicio;
                 }
-                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pedido), Ambiente,
+                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pe.Provedor == Provedor.ChatGpt ? pedido + "\n" + PlanoCodex.Orientacao : pedido), Ambiente,
                     linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                         "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))

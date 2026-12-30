@@ -256,7 +256,7 @@ public sealed partial class MainWindow
                 fundo is SolidColorBrush { Color.A: 0 } && web.DefaultBackgroundColor.A == 0,
                 "Fundo nativo transparente nas margens do relatório");
             var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(core);
-            Conferir(margem <= 32 && papel == 255, $"Alfa da margem do relatório {margem}, papel {papel}");
+            Conferir(margem == 255 && papel == 255, $"Alfa da margem do relatório {margem}, papel {papel}");
         }
         Clicar(R.BotaoLargura);
         await Esperar(() => modoZoom == "largura", "Ajustar largura");

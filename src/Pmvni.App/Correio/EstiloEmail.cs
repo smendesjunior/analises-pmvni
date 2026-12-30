@@ -99,9 +99,8 @@ internal static class CoresEmail
     // Pares de fundo e texto com contraste próprio. A cor estável acompanha o remetente em todas as pastas.
     static readonly (uint Fundo, uint Texto)[] Avatares =
     [
-        (0xDADFFF, 0x343C85), (0xCDEFE6, 0x11584E), (0xF7D8DF, 0x833449),
-        (0xD7EAFE, 0x174E89), (0xF8E4C7, 0x7C4615), (0xE9DDFB, 0x644293),
-        (0xDCEBC9, 0x3E5A20), (0xFCDCD0, 0x8C4029), (0xCFEAF2, 0x14596D)
+        (0xE3E6EB, 0x394452), (0xEAE6E2, 0x50433A), (0xE6E4EC, 0x484158),
+        (0xE2E9E9, 0x34474A), (0xE9E4E7, 0x503F48), (0xE4E5E7, 0x3C3F45)
     ];
 
     static (uint Fundo, uint Texto) Avatar(string nome)
@@ -130,14 +129,14 @@ internal static class CoresEmail
     public static void Cartao(Border moldura, TextBlock sigla, string autor, bool saida)
     {
         EstiloEmailAvatar.SetNome(sigla, autor);
-        moldura.RequestedTheme = saida ? ElementTheme.Default : ElementTheme.Dark;
+        moldura.RequestedTheme = ElementTheme.Default;
         Grid.SetColumn(moldura, saida ? 1 : 0);
         moldura.Style = (Style)moldura.Resources[saida ? "CartaoEnviado" : "CartaoRecebido"];
     }
 
     public static void DensidadeCartao(Border moldura, TextBlock texto, bool expandido)
     {
-        moldura.Padding = expandido ? new(12, 8, 12, 4) : new(12, 6, 12, 3);
+        moldura.Padding = expandido ? new(16, 12, 16, 8) : new(16, 10, 16, 7);
         texto.Margin = expandido ? new(0, 5, 0, 4) : new(0, 2, 0, 0);
     }
 
@@ -190,8 +189,8 @@ internal static class CoresEmail
         }
         var selo = new Border
         {
-            Child = conteudo, Padding = detalhar ? new(9, 2, 9, 2) : new(7, 1, 7, 1),
-            CornerRadius = pessoa ? (detalhar ? MotorInterface.RaioSelo : MotorInterface.RaioBlocoCompacto) : MotorInterface.RaioEtiqueta, BorderThickness = MotorInterface.Borda, MinHeight = detalhar ? 24 : 20,
+            Child = conteudo, Padding = detalhar ? new(9, 2, 9, 2) : new(8, 2, 8, 2),
+            CornerRadius = pessoa ? (detalhar ? MotorInterface.RaioSelo : MotorInterface.RaioBlocoCompacto) : MotorInterface.RaioEtiqueta, BorderThickness = MotorInterface.Borda, MinHeight = detalhar ? 26 : 23,
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
             Tag = marca
         };
@@ -243,8 +242,8 @@ internal static class CoresEmail
             return new(Color.FromArgb(255, Aplicar(cor.R), Aplicar(cor.G), Aplicar(cor.B)));
         }
         return escuro
-            ? (Mistura(28, .30), Mistura(104, .58), Mistura(255, .26))
-            : (Mistura(255, .22), Mistura(220, .51), Mistura(0, .43));
+            ? (Mistura(46, .15), Mistura(90, .22), Mistura(244, .22))
+            : (Mistura(248, .10), Mistura(219, .15), Mistura(35, .32));
     }
 
     static void DescreverBotao(Button botao, string dica)
@@ -380,13 +379,13 @@ internal static class CoresEmail
         var estilos = Application.Current.Resources;
         var texto = new TextBlock { Style = (Style)estilos["PmvniNumeroProcesso"], TextWrapping = TextWrapping.NoWrap };
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = numero.ToString(CultureInfo.InvariantCulture),
-            FontSize = compacto ? Tipografia.Detalhe : Tipografia.Corpo, FontWeight = Tipografia.PesoNegrito });
+            FontSize = compacto ? Tipografia.Detalhe : Tipografia.Corpo, FontWeight = Tipografia.PesoForte });
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? Tipografia.Indicador : Tipografia.Legenda });
         // No Correio o protocolo é uma informação secundária, abaixo do remetente.
         var selo = new Border
         {
             Style = (Style)estilos["PmvniSeloProcesso"], Child = texto,
-            MinWidth = 0, MinHeight = compacto ? 20 : 22,
+            MinWidth = 0, MinHeight = compacto ? 22 : 24,
             Padding = compacto ? new Thickness(6, 0, 6, 0) : new Thickness(7, 1, 7, 1)
         };
         AutomationProperties.SetName(selo, $"Processo {numero}/{ano}");

@@ -20,6 +20,7 @@ public sealed partial class EmblemaDialogo : Grid
         if (pai is not ContentDialog dialogo || !dialogo.Resources.TryGetValue(Chave, out var valor) ||
             valor is not string glifo || string.IsNullOrWhiteSpace(glifo)) return;
 
+        if(glifo!=Glifos.Avisos)return;
         icone.Glyph = glifo;
         if (glifo == Glifos.Avisos)
         {
@@ -84,6 +85,19 @@ internal static class VisualDialogos
         {
             titulo.HorizontalAlignment = HorizontalAlignment.Stretch;
             titulo.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        }
+        if(raiz.FindName(dialogo.DefaultButton switch {
+            ContentDialogButton.Primary=>"PrimaryButton",ContentDialogButton.Secondary=>"SecondaryButton",_=>"CloseButton"
+        }) is Button acao && (dialogo.DefaultButton!=ContentDialogButton.None || string.IsNullOrEmpty(dialogo.PrimaryButtonText)&&string.IsNullOrEmpty(dialogo.SecondaryButtonText))){
+            acao.Style=(Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
+            acao.Template=(ControlTemplate)Application.Current.Resources["PmvniModeloDestaque"];
+            acao.Background=AparenciaDoMotor.Pincel(dialogo,"PmvniAcaoUI");
+            acao.BorderBrush=AparenciaDoMotor.Pincel(dialogo,"PmvniBordaAcaoUI");
+            acao.BorderThickness=new(1);
+            acao.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
+            if(Vidro.Pronto&&!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)acao.Foreground=Vidro.C("TintaAtiva");
+            acao.CornerRadius = RaioAcao;
+            acao.MinHeight = MotorInterface.Altura;
         }
         DesfoqueDoFundo.AplicarNoDialogo(dialogo, fundo);
         rodape.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniVidroPainel");

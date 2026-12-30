@@ -27,12 +27,94 @@ public sealed class ContornoDoBotao : Canvas
         set => SetValue(PreenchimentoProperty, value);
     }
 
-    public ContornoDoBotao() => SizeChanged += (_, _) => Desenhar();
+    Grid? sombraUI;
+    Border? luzUI;
+    Microsoft.UI.Xaml.Controls.Primitives.ButtonBase? botaoUI;
+    long? fichaUI;
+    public ContornoDoBotao()
+    {
+        SizeChanged+=(_,_)=>{Desenhar();AtualizarRelevoUI();};
+        Loaded+=(_,_)=>{
+            if(Children.Count<2 || Children[0] is not Path fundo || fichaUI!=null)return;
+            fichaUI=fundo.RegisterPropertyChangedCallback(Path.FillProperty,(_,_)=>AtualizarRelevoUI());
+            AtualizarRelevoUI();
+        };
+        Unloaded+=(_,_)=>{
+            if(fichaUI is long id && Children.Count>0 && Children[0] is Path fundo)fundo.UnregisterPropertyChangedCallback(Path.FillProperty,id);
+            fichaUI=null;
+            if(botaoUI!=null){
+                botaoUI.PointerEntered-=RealcarUI;botaoUI.PointerExited-=RealcarUI;
+                botaoUI.PointerCaptureLost-=RealcarUI;
+                botaoUI.PointerPressed-=RealcarUI;botaoUI.PointerReleased-=RealcarUI;
+                botaoUI=null;
+            }
+        };
+    }
+    void RealcarUI(object sender,Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)=>LuzUI();
+    void LuzUI(){
+        if(botaoUI==null||sombraUI==null||luzUI==null)return;
+        sombraUI.Opacity=botaoUI.IsPressed?.12:botaoUI.IsPointerOver?1:.75;
+        luzUI.Opacity=botaoUI.IsPressed?.35:botaoUI.IsPointerOver?1:.83;
+    }
+    DependencyObject? DonoUI(){
+        for(var p=VisualTreeHelper.GetParent(this);p!=null;p=VisualTreeHelper.GetParent(p))
+            if(p is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)return p;
+        return null;
+    }
+    void AtualizarRelevoUI()
+    {
+        if(!IsLoaded||Children.Count<2||ActualHeight<=0||ActualWidth<=0)return;
+        var preenchimento=((Path)Children[0]).Fill;
+        bool acao=preenchimento is LinearGradientBrush faixa && faixa.GradientStops.Count==2 &&
+            AparenciaDoMotor.Pincel(this,"PmvniAcaoUI") is LinearGradientBrush padrao &&
+            padrao.GradientStops.Count==2 && (ReferenceEquals(faixa,padrao) ||
+            (faixa.GradientStops[0].Color==padrao.GradientStops[0].Color && faixa.GradientStops[1].Color==padrao.GradientStops[1].Color));
+        if(!acao){
+            if(sombraUI!=null)sombraUI.Visibility=Visibility.Collapsed;
+            if(luzUI!=null)luzUI.Visibility=Visibility.Collapsed;
+            return;
+        }
+        if(botaoUI==null && DonoUI() is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase b){
+            botaoUI=b;
+            b.PointerEntered+=RealcarUI;b.PointerExited+=RealcarUI;
+            b.PointerPressed+=RealcarUI;b.PointerReleased+=RealcarUI;
+            b.PointerCaptureLost+=RealcarUI;
+        }
+        if(sombraUI==null){
+            sombraUI=new Grid{IsHitTestVisible=false};
+            SetZIndex(sombraUI,-1);
+            for(int j=6;j>0;j--){
+                var tinta=Windows.UI.Color.FromArgb((byte)Math.Round((8-j)*.95),12,21,18);
+                sombraUI.Children.Add(new Border{Background=new SolidColorBrush(tinta)});
+            }
+            luzUI=new Border{BorderThickness=new(1),IsHitTestVisible=false,
+                BorderBrush=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(0,1),GradientStops={
+                    new GradientStop{Color=Windows.UI.Color.FromArgb(99,255,255,255),Offset=0},
+                    new GradientStop{Color=Windows.UI.Color.FromArgb(35,255,255,255),Offset=.48},
+                    new GradientStop{Color=Windows.UI.Color.FromArgb(6,255,255,255),Offset=1}}}};
+            Children.Add(sombraUI);Children.Add(luzUI);
+        }
+        sombraUI.Visibility=luzUI!.Visibility=Visibility.Visible;
+        sombraUI.Width=luzUI.Width=ActualWidth;
+        sombraUI.Height=luzUI.Height=ActualHeight;
+        var raio=Math.Min(ActualHeight/2,ActualWidth/2);
+        luzUI.CornerRadius=new(raio);
+        for(int j=6;j>0;j--){
+            var camada=(Border)sombraUI.Children[6-j];double v=j*.73;
+            camada.Margin=new(-v,1,-v,-v*1.55);
+            camada.CornerRadius=new(raio+v);
+        }
+        if(Vidro.MovimentoAtivo){
+            sombraUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(155)};
+            luzUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(155)};
+        }
+        LuzUI();
+    }
     static void AoMudar(DependencyObject alvo, DependencyPropertyChangedEventArgs _) => ((ContornoDoBotao)alvo).Desenhar();
 
     void Desenhar()
     {
-        if (Children.Count != 2 || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (Children.Count < 2 || ActualWidth <= 0 || ActualHeight <= 0) return;
         var fundo = (Path)Children[0];
         var borda = (Path)Children[1];
         var espessura = Espessura;

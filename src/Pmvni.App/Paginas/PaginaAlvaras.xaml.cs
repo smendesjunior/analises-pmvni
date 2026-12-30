@@ -58,7 +58,12 @@ public sealed partial class PaginaAlvaras : UserControl
     /// <summary>Protocolos com consulta ao GED em curso: a lista refeita no meio da consulta mantém o "Consultando…".</summary>
     internal HashSet<(int Numero, int Ano)> EmConsultaGed { get; } = [];
 
-    public PaginaAlvaras() => InitializeComponent();
+    public PaginaAlvaras()
+    {
+        InitializeComponent();
+        EstadoAlfresco.RegisterPropertyChangedCallback(TextBlock.TextProperty,(_,_) =>
+            EstadoAlfresco.Visibility=string.IsNullOrWhiteSpace(EstadoAlfresco.Text)?Visibility.Collapsed:Visibility.Visible);
+    }
 
     async void AoClicarNoPdf(object sender, RoutedEventArgs e)
     {

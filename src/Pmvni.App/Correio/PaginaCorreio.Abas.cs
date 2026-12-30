@@ -9,6 +9,36 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
+    void EstilizarAbaUI(TabViewItem item)
+    {
+        item.Margin = new Thickness(0,0,6,0);
+        item.CornerRadius = new CornerRadius(16);
+        item.Loaded += (_,_) => PintarAbaUI(item);
+        item.ActualThemeChanged += (_,_) => PintarAbaUI(item);
+        item.PointerEntered += (_,_) => PintarAbaUI(item,true);
+        item.PointerExited += (_,_) => PintarAbaUI(item);
+    }
+    void PintarAbaUI(TabViewItem item, bool sobre=false)
+    {
+        if(!item.IsLoaded || VisualTreeHelper.GetChildrenCount(item)==0 ||
+            VisualTreeHelper.GetChild(item,0) is not Grid raiz) return;
+        bool selecionada = ReferenceEquals(item, Abas.SelectedItem);
+        raiz.CornerRadius = new CornerRadius(16);
+        raiz.BorderThickness = new Thickness(1);
+        raiz.BorderBrush = selecionada ? AparenciaDoMotor.Pincel(item,"PmvniLinhaVidro") : null;
+        raiz.Background = AparenciaDoMotor.Pincel(item,sobre ? "PmvniItemSobre" :
+            selecionada ? "PmvniVidroCartao" : "PmvniVidroPainel");
+        if(raiz.FindName("TabContainer") is Grid area) area.CornerRadius=new(16);
+        if(raiz.FindName("CloseButton") is Button fechar)
+        {
+            fechar.MinWidth=fechar.MinHeight=0;
+            fechar.Width=fechar.Height=24;
+            fechar.Padding=new(0);
+            fechar.CornerRadius=new(12);
+            fechar.HorizontalContentAlignment=HorizontalAlignment.Center;
+            fechar.VerticalContentAlignment=VerticalAlignment.Center;
+        }
+    }
     bool montandoAbas;
     void MontarAbas()
     {
@@ -32,6 +62,7 @@ public sealed partial class PaginaCorreio
                         Header = new TextBlock { Text = rotulo, Tag = rotulo, MaxWidth = 510, MaxLines = 1, TextWrapping = TextWrapping.NoWrap, TextAlignment = TextAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis } };
                     AutomationProperties.SetName(item, a.Titulo);
                     ToolTipService.SetToolTip(item, a.Titulo);
+                    EstilizarAbaUI(item);
                     Abas.TabItems.Add(item);
                 }
                 else if (a.EtiquetaExata != null && item.Header is TextBlock texto && !Equals(texto.Tag, a.Titulo))

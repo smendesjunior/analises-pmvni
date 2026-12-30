@@ -23,68 +23,45 @@ public static partial class Movimento
         visual.RelativeSizeAdjustment = Vector2.One;
         visual.Clip = ContornoGemini(c, conjunto.Size);
         conjunto.Children.InsertAtTop(visual);
-        var logo = LoadedImageSurface.StartLoadFromUri(new Uri("ms-appx:///Recursos/Provedores/gemini.png"),
-            new Windows.Foundation.Size(64, 64));
-        var textura = LoadedImageSurface.StartLoadFromUri(new Uri("ms-appx:///Recursos/Provedores/gemini-cores.png"));
-        var marca = c.CreateSurfaceBrush(logo);
-        var cores = c.CreateSurfaceBrush(textura);
-        marca.Stretch = cores.Stretch = CompositionStretch.Fill;
-        visual.Brush = cores;
-        var arco = BrilhoArcoIris.Gradiente(c);
-        var halo = HaloGemini(c, marca, arco, conjunto.Size);
-        conjunto.Children.InsertAtBottom(halo);
-        bool pronta = false, colorida = false, animando = false;
-        logo.LoadCompleted += (_, e) => { pronta = e.Status == LoadedImageSourceLoadStatus.Success; Atualizar(); };
-        textura.LoadCompleted += (_, e) => { colorida = e.Status == LoadedImageSourceLoadStatus.Success; Atualizar(); };
-
-        void Parar()
-        {
+        var textura=LoadedImageSurface.StartLoadFromUri(new Uri("ms-appx:///Recursos/Provedores/gemini-cores.png"));
+        var cores=c.CreateSurfaceBrush(textura);
+        cores.Stretch=CompositionStretch.Fill;
+        visual.Brush=cores;
+        bool colorida=false,animando=false;
+        void Parar(){
             cores.StopAnimation(nameof(cores.RotationAngle));
-            arco.StopAnimation(nameof(arco.Offset));
-            halo.StopAnimation(nameof(halo.Scale));
-            halo.Scale = Vector3.One;
-            cores.RotationAngle = 0;
-            arco.Offset = Vector2.Zero;
-            animando = false;
+            cores.RotationAngle=0;
+            animando=false;
         }
-
-        void Atualizar()
-        {
-            if (!icone.IsLoaded) return;
-            var exibir = colorida && !Acessibilidade.HighContrast;
-            var animar = exibir && Permitido;
-            vetor.Visibility = exibir ? Visibility.Collapsed : Visibility.Visible;
-            halo.IsVisible = pronta;
-            ElementCompositionPreview.SetElementChildVisual(icone, exibir ? conjunto : null);
-            if (animar == animando) return;
-            if (!animar) { Parar(); return; }
-            animando = true;
-
-            // O recorte da frente não recebe escala nem passa pela superfície do halo.
-            var linear = CompositionEasingFunction.CreateLinearEasingFunction(c);
-            var suave = c.CreateCubicBezierEasingFunction(new Vector2(.42f, 0), new Vector2(.58f, 1));
-            cores.CenterPoint = conjunto.Size / 2;
-            var giro = c.CreateScalarKeyFrameAnimation();
-            giro.InsertKeyFrame(0, 0);
-            giro.InsertKeyFrame(1, MathF.Tau, linear);
-            var pulso = c.CreateVector3KeyFrameAnimation();
-            pulso.InsertKeyFrame(0, Vector3.One);
-            pulso.InsertKeyFrame(.5f, new Vector3(.85f, .85f, 1), suave);
-            pulso.InsertKeyFrame(1, Vector3.One, suave);
-            var deslize = c.CreateVector2KeyFrameAnimation();
-            deslize.InsertKeyFrame(0, Vector2.Zero);
-            deslize.InsertKeyFrame(1, arco.EndPoint, linear);
-            giro.Duration = pulso.Duration = deslize.Duration = TimeSpan.FromSeconds(2.4);
-            giro.IterationBehavior = pulso.IterationBehavior = deslize.IterationBehavior = AnimationIterationBehavior.Forever;
-            cores.StartAnimation(nameof(cores.RotationAngle), giro);
-            halo.StartAnimation(nameof(halo.Scale), pulso);
-            arco.StartAnimation(nameof(arco.Offset), deslize);
+        void Atualizar(){
+            if(!icone.IsLoaded)return;
+            var exibir=colorida&&!Acessibilidade.HighContrast;
+            vetor.Visibility=exibir?Visibility.Collapsed:Visibility.Visible;
+            var tam=new Vector2((float)icone.ActualWidth,(float)icone.ActualHeight);
+            if(tam.X>0 && tam.Y>0 && tam!=conjunto.Size){
+                conjunto.Size=tam;
+                visual.Clip=ContornoGemini(c,tam);
+            }
+            cores.CenterPoint=conjunto.Size/2;
+            ElementCompositionPreview.SetElementChildVisual(icone,exibir?conjunto:null);
+            bool animar=exibir&&Permitido&&Vidro.MovimentoAtivo;
+            if(animar==animando)return;
+            if(!animar){Parar();return;}
+            animando=true;
+            var giro=c.CreateScalarKeyFrameAnimation();
+            giro.InsertKeyFrame(0,0);
+            giro.InsertKeyFrame(1,MathF.Tau,CompositionEasingFunction.CreateLinearEasingFunction(c));
+            giro.Duration=TimeSpan.FromSeconds(2.4);
+            giro.IterationBehavior=AnimationIterationBehavior.Forever;
+            cores.StartAnimation(nameof(cores.RotationAngle),giro);
         }
-
+        textura.LoadCompleted+=(_,e)=>{colorida=e.Status==LoadedImageSourceLoadStatus.Success;Atualizar();};
+        icone.SizeChanged+=(_,_)=>Atualizar();
         void PreferenciaMudou(UISettings sender, object args) => fila.TryEnqueue(Atualizar);
 
         icone.Loaded += (_, _) =>
         {
+            TelaInicial.RevisarEstilosUI+=Atualizar;
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             {
                 Preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
@@ -100,6 +77,7 @@ public static partial class Movimento
         };
         icone.Unloaded += (_, _) =>
         {
+            TelaInicial.RevisarEstilosUI-=Atualizar;
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 Preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
             try { Preferencias.ColorValuesChanged -= PreferenciaMudou; }

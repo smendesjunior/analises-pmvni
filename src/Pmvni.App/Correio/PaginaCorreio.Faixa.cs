@@ -201,7 +201,9 @@ public sealed partial class PaginaCorreio
         var m = item.Mensagem;
         var c = grupo ?? conversa;
         var menu = PartesDoMotor.CriarMenu();
+        menu.AreOpenCloseAnimationsEnabled = false;
         var origem = transicao;
+        bool visivel = DestinoDaFaixaVisivel();
         Resumo[] itens = grupo == null ? [m] : MensagensDaLista(m);
         bool varias = itens.Length > 1;
         bool mesmaConta = itens.All(r => r.Chave.ContaId == m.Chave.ContaId);
@@ -220,7 +222,7 @@ public sealed partial class PaginaCorreio
         MenuFlyoutItem Comando(string id, string rotulo, string glifo, string automacao)
         {
             var texto = rotulo + quantidade + (id == "correio.etiquetas" ? "…" : "");
-            var botao = Item(texto, glifo, () => ExecutarDoMenuAsync(id), DestinoDaFaixaVisivel() && HabilitadoPara(id, itens));
+            var botao = Item(texto, glifo, () => ExecutarDoMenuAsync(id), visivel && HabilitadoPara(id, itens));
             AutomationProperties.SetAutomationId(botao, "EmailMenu" + automacao);
             if (!mesmaConta && !botao.IsEnabled)
                 AutomationProperties.SetHelpText(botao, "Marque mensagens de uma única conta para esta ação.");
@@ -267,9 +269,10 @@ public sealed partial class PaginaCorreio
         var mover = new MenuFlyoutSubItem { Text = "Mover ou copiar", Icon = new FontIcon { Glyph = Glifos.Mover } };
         mover.Items.Add(Comando("correio.mover", "Mover para pasta", Glifos.Mover, "Mover"));
         mover.Items.Add(Comando("correio.copiar", "Copiar para pasta", Glifos.Copiar, "Copiar"));
+        var pastas = itens.Select(r=>Funcao(r.Chave)).ToHashSet();
         foreach (var especial in new[] { FuncaoPasta.Entrada, FuncaoPasta.Arquivo, FuncaoPasta.Spam })
         {
-            if (itens.All(r => Funcao(r.Chave) == especial)) continue;
+            if (pastas.Count == 1 && pastas.Contains(especial)) continue;
             var (id, texto, automacao) = especial switch
             {
                 FuncaoPasta.Entrada => ("correio.restaurar", "Restaurar na Entrada", "Restaurar"),
@@ -284,17 +287,23 @@ public sealed partial class PaginaCorreio
             if (m.Anexos.Length > 0) Acao("Salvar anexos no processo", Glifos.Pasta, () => EscolherAnexosAsync(m));
             var detalhes = new MenuFlyoutSubItem { Text = "Mensagem", Icon = new FontIcon { Glyph = Glifos.Documento } };
             detalhes.Items.Add(Item("Detalhes e cabeçalhos", Glifos.Propriedades, () => DetalhesAsync(m)));
-            detalhes.Items.Add(Item("Ver original", Glifos.Original, () => DetalhesAsync(m, original: true)));
-            detalhes.Items.Add(Item("Verificar ou abrir S/MIME e OpenPGP", Glifos.Certificado, () => VerificarAssinaturaAsync(m)));
-            detalhes.Items.Add(Item("Copiar texto", Glifos.Copiar, () => CopiarTextoAsync(m)));
-            detalhes.Items.Add(Item("Imprimir", Glifos.Imprimir, () => ImprimirAsync(m)));
-            detalhes.Items.Add(Item("Salvar como EML", Glifos.SalvarComo, () => SalvarEmlAsync(m)));
-            foreach (var outra in item.Ocorrencias.Where(o => o.Chave != m.Chave))
-                detalhes.Items.Add(Item("Abrir cópia em " + outra.Chave.Pasta, Glifos.Pasta, () => AbrirResumoAsync(outra)));
+            // Adiar os comandos fora da primeira superfície até a abertura.
+            // O primeiro comando já existe para navegação por teclado.
+            menu.Opened += (_,_) =>
+            {
+                if (detalhes.Items.Count != 1) return;
+                detalhes.Items.Add(Item("Ver original", Glifos.Original, () => DetalhesAsync(m, original: true)));
+                detalhes.Items.Add(Item("Verificar ou abrir S/MIME e OpenPGP", Glifos.Certificado, () => VerificarAssinaturaAsync(m)));
+                detalhes.Items.Add(Item("Copiar texto", Glifos.Copiar, () => CopiarTextoAsync(m)));
+                detalhes.Items.Add(Item("Imprimir", Glifos.Imprimir, () => ImprimirAsync(m)));
+                detalhes.Items.Add(Item("Salvar como EML", Glifos.SalvarComo, () => SalvarEmlAsync(m)));
+                foreach (var outra in item.Ocorrencias.Where(o => o.Chave != m.Chave))
+                    detalhes.Items.Add(Item("Abrir cópia em " + outra.Chave.Pasta, Glifos.Pasta, () => AbrirResumoAsync(outra)));
+            };
             menu.Items.Add(detalhes);
         }
-        var exclusao = itens.All(r => Funcao(r.Chave) == FuncaoPasta.Lixeira)
-            ? "Excluir definitivamente" : itens.Any(r => Funcao(r.Chave) == FuncaoPasta.Lixeira) ? "Excluir" : "Mover para a Lixeira";
+        var exclusao = pastas.Count == 1 && pastas.Contains(FuncaoPasta.Lixeira)
+            ? "Excluir definitivamente" : pastas.Contains(FuncaoPasta.Lixeira) ? "Excluir" : "Mover para a Lixeira";
         menu.Items.Add(Comando(ComandosApp.CorreioExcluir, exclusao, Glifos.Excluir, "Excluir"));
         MostrarMenu(menu, elemento, e);
     }

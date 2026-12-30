@@ -16,7 +16,6 @@ public sealed partial class Ajustes
     static readonly Dictionary<string, OpcaoPortatil> Portateis = new(StringComparer.Ordinal)
     {
         ["tema"] = new("Tema", (a, p) => a.Tema = p.Tema),
-        ["mica_alt"] = new("Fundo Mica Alt", (a, p) => a.MicaAlt = p.MicaAlt),
         ["animacoes"] = new("Animações", (a, p) => a.Animacoes = p.Animacoes),
         ["transparencia"] = new("Transparência", (a, p) => a.Transparencia = p.Transparencia),
         ["vidro"] = new("Transparência do vidro", (a, p) => a.Vidro = p.Vidro),

@@ -8,11 +8,35 @@
        O tamanho vem de quem usa (Viewbox sem tamanho): 28 x 28 no trilho, 48 x 48 nas telas vazias. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="PmvniFundoGrupoUI" Color="#F1F1F3"/>
+      <LinearGradientBrush x:Key="PmvniAcaoUI" StartPoint="0.42,0" EndPoint="0.58,1"><GradientStop Color="#366F54" Offset="0"/><GradientStop Color="#236444" Offset="0.77"/></LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniBordaAcaoUI" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#69FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="0.58"/><GradientStop Color="#21593E" Offset="1"/></LinearGradientBrush>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#236444"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="#E1EBE6"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#236444"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#E9EFEC"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#77551D"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#F2EBDD"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#77551D"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#F3EEE5"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="#8A383F"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBackgroundBrush" Color="#F3E4E4"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="#8A383F"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#F4EAEA"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#3B5570"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBackgroundBrush" Color="#E3EAF1"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="#3B5570"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#E9ECF0"/>
+      <SolidColorBrush x:Key="InfoBarBorderBrush" Color="#18202126"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorFundo" Color="#E7E7EA"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorTexto" Color="#383A41"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorBorda" Color="#CFD0D5"/>
+      <SolidColorBrush x:Key="FundoCinzaUI" Color="#E5E5E7"/>
       <LinearGradientBrush x:Key="PmvniVidroPainel" StartPoint="0,0" EndPoint="1,0.82">
-        <GradientStop Color="#BAFFFFFF" Offset="0"/>
-        <GradientStop Color="#8CFAFAFC" Offset="0.28"/>
-        <GradientStop Color="#82FFFFFF" Offset="0.55"/>
-        <GradientStop Color="#A8FCFCFE" Offset="1"/>
+        <GradientStop Color="#C2FFFFFF" Offset="0"/>
+        <GradientStop Color="#92FAFAFC" Offset="0.28"/>
+        <GradientStop Color="#83F9F9FB" Offset="0.55"/>
+        <GradientStop Color="#A1FCFCFE" Offset="1"/>
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="PmvniVidroCartao" StartPoint="0,0" EndPoint="1,0.82">
         <GradientStop Color="#ECFFFFFF" Offset="0"/>
@@ -20,10 +44,10 @@
         <GradientStop Color="#C4FCFCFE" Offset="0.55"/>
         <GradientStop Color="#DEFFFFFF" Offset="1"/>
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#2018191D"/>
-      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#187246"/>
+      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#2118191D"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#8CF7F7F9"/>
+      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#86F7F7FA"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
@@ -39,7 +63,7 @@
       <!-- O véu do popup é resolvido na raiz, fora dos recursos locais do diálogo.
            A camada de 30% do tema também entrava na amostra sob o acrílico. -->
       <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#1A000000"/>
-      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#187246"/>
+      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniBordaPesquisa" Color="#2B18191D"/>
       <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#F7F7F9"/>
@@ -49,9 +73,9 @@
       <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#F7F7F9"/>
       <SolidColorBrush x:Key="TextControlBorderBrush" Color="#3418191D"/>
       <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5618191D"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#187246"/>
-      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#115232"/>
-      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#115232"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#236444"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#202126"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#202126"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#12C3C4CB"/>
       <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#7A7C82"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#50535A"/>
@@ -70,7 +94,7 @@
       <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#2618191D"/>
       <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1F18191D"/>
-      <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#115232"/>
+      <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#202126"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#202126"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#35353B"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#45464A"/>
@@ -84,18 +108,18 @@
       <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="ToggleSwitchFillOnPressed"/>
       <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="ToggleSwitchFillOnPressed"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#FCFCFC" TintOpacity="0.16" TintLuminosityOpacity="0.36" FallbackColor="#F6F6F6"/>
-      <SolidColorBrush x:Key="FundoRecebida" Color="#3C503A"/>
-      <SolidColorBrush x:Key="FundoEnviada" Color="#F1F1F1"/>
-      <SolidColorBrush x:Key="BordaRecebida" Color="#334731"/>
-      <SolidColorBrush x:Key="BordaEnviada" Color="#D0D0D0"/>
+      <SolidColorBrush x:Key="FundoRecebida" Color="#FAFAFC"/>
+      <SolidColorBrush x:Key="FundoEnviada" Color="#E5E9EB"/>
+      <SolidColorBrush x:Key="BordaRecebida" Color="#D6D7DB"/>
+      <SolidColorBrush x:Key="BordaEnviada" Color="#CFD5D8"/>
       <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Light" BaseAmostra="#F6F6F6" FallbackColor="#F6F6F6"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D24"/>
-      <SolidColorBrush x:Key="PmvniItemSobre" Color="#1C187246"/>
+      <SolidColorBrush x:Key="PmvniItemSobre" Color="#10202126"/>
       <StaticResource x:Key="PmvniRealceResultado" ResourceKey="PmvniItemSobre"/>
       <SolidColorBrush x:Key="PmvniContornoResultado" Color="Transparent"/>
-      <SolidColorBrush x:Key="PmvniItemEscolha" Color="#DCEFE3"/>
-      <SolidColorBrush x:Key="PmvniItemPressao" Color="#BFE3CD"/>
+      <SolidColorBrush x:Key="PmvniItemEscolha" Color="#18202126"/>
+      <SolidColorBrush x:Key="PmvniItemPressao" Color="#22202126"/>
       <SolidColorBrush x:Key="PmvniBordaMenu" Color="#29191919"/>
       <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PmvniItemPressao"/>
@@ -138,7 +162,7 @@
         <GradientStop Offset="1" Color="#16000000"/>
       </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FCFCFC" TintOpacity="0.16" TintLuminosityOpacity="0.36" FallbackColor="#F6F6F6"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#F3F3F6" TintOpacity="0.16" TintLuminosityOpacity="0.36" FallbackColor="#F6F6F6"/>
       <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#5AFFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
@@ -172,8 +196,8 @@
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#174789"/>
       <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#96BEF4"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
-      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#DCEFE3"/>
-      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#115232"/>
+      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#DDECE4"/>
+      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#CBE8D6"/>
       <SolidColorBrush x:Key="PmvniTonalBorda" Color="#9CD4B2"/>
       <!-- Botões de destaque (PmvniBotaoPrimarioStyle) no mesmo formato do tonal da faixa (2026-11-17, "padronizar todos os botões que
@@ -188,7 +212,7 @@
       <StaticResource x:Key="RepeatButtonBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
       <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
       <StaticResource x:Key="SplitButtonBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
-      <SolidColorBrush x:Key="AccentButtonBackground" Color="#187246"/>
+      <SolidColorBrush x:Key="AccentButtonBackground" Color="#236444"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0D4C30"/>
       <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
@@ -206,15 +230,15 @@
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="AccentButtonForeground"/>
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="AccentButtonForegroundPointerOver"/>
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="AccentButtonForegroundPressed"/>
-      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="AccentButtonBackground"/>
-      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="AccentButtonBackgroundPointerOver"/>
-      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="AccentButtonBackgroundPressed"/>
+      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="PmvniAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="PmvniAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="PmvniAcaoUI"/>
       <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AccentButtonForeground"/>
       <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AccentButtonForegroundPointerOver"/>
       <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="AccentButtonForegroundPressed"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentButtonBorderBrush"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentButtonBorderBrushPointerOver"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentButtonBorderBrushPressed"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="PmvniBordaAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="PmvniBordaAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="PmvniBordaAcaoUI"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundChecked" ResourceKey="AccentButtonBackground"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPointerOver" ResourceKey="AccentButtonBackgroundPointerOver"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPressed" ResourceKey="AccentButtonBackgroundPressed"/>
@@ -225,7 +249,7 @@
       <StaticResource x:Key="AppBarToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentButtonBorderBrushPointerOver"/>
       <StaticResource x:Key="AppBarToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentButtonBorderBrushPressed"/>
       <!-- Brilho dos botões coloridos (Controles\Brilho.cs): o verde institucional (SystemAccentColor no claro, Light2 no escuro). -->
-      <SolidColorBrush x:Key="PmvniBrilho" Color="#187246"/>
+      <SolidColorBrush x:Key="PmvniBrilho" Color="#236444"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalFundo" Color="#DCE6FB"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalTexto" Color="#1E3A8A"/>
       <SolidColorBrush x:Key="PmvniEsferaFederalBorda" Color="#4F6BED"/>
@@ -293,11 +317,35 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="PmvniFundoGrupoUI" Color="#292A2F"/>
+      <LinearGradientBrush x:Key="PmvniAcaoUI" StartPoint="0.42,0" EndPoint="0.58,1"><GradientStop Color="#A3D5B6" Offset="0"/><GradientStop Color="#91C9A6" Offset="0.77"/></LinearGradientBrush>
+      <LinearGradientBrush x:Key="PmvniBordaAcaoUI" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#69FFFFFF" Offset="0"/><GradientStop Color="#15FFFFFF" Offset="0.58"/><GradientStop Color="#679F81" Offset="1"/></LinearGradientBrush>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#AEDAC1"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="#273B33"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#AEDAC1"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#28332F"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#E9CA8F"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#413729"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#E9CA8F"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#38332B"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="#F0B9BD"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBackgroundBrush" Color="#432E32"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="#F0B9BD"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#3C2D31"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#B7D2EB"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBackgroundBrush" Color="#2B3644"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="#B7D2EB"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#2C323B"/>
+      <SolidColorBrush x:Key="InfoBarBorderBrush" Color="#22FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorFundo" Color="#34353A"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorTexto" Color="#E1E1E6"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorBorda" Color="#4D4E56"/>
+      <SolidColorBrush x:Key="FundoCinzaUI" Color="#161617"/>
       <LinearGradientBrush x:Key="PmvniVidroPainel" StartPoint="0,0" EndPoint="1,0.82">
-        <GradientStop Color="#8C323236" Offset="0"/>
-        <GradientStop Color="#7628282C" Offset="0.28"/>
-        <GradientStop Color="#74232327" Offset="0.55"/>
-        <GradientStop Color="#882D2D31" Offset="1"/>
+        <GradientStop Color="#A0323338" Offset="0"/>
+        <GradientStop Color="#8228292D" Offset="0.28"/>
+        <GradientStop Color="#78232428" Offset="0.55"/>
+        <GradientStop Color="#902D2E33" Offset="1"/>
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="PmvniVidroCartao" StartPoint="0,0" EndPoint="1,0.82">
         <GradientStop Color="#AD3A3A3E" Offset="0"/>
@@ -305,10 +353,10 @@
         <GradientStop Color="#922E2E32" Offset="0.55"/>
         <GradientStop Color="#A636363A" Offset="1"/>
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#1FFFFFFF"/>
-      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#8CE0B3"/>
+      <SolidColorBrush x:Key="PmvniLinhaVidro" Color="#24FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniNavegacaoAtiva" Color="#92C7A8"/>
       <SolidColorBrush x:Key="PmvniTextoNavegacaoAtiva" Color="#0E281A"/>
-      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#66262629"/>
+      <SolidColorBrush x:Key="PmvniPlanoDeTrabalho" Color="#7626272C"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="PmvniNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="PmvniTextoNavegacaoAtiva"/>
       <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniNavegacaoAtiva"/>
@@ -322,7 +370,7 @@
       <SolidColorBrush x:Key="PmvniBaseDaFaixa" Color="#66202020"/>
       <SolidColorBrush x:Key="PmvniRealceNeutro" Color="#19FFFFFF"/>
       <SolidColorBrush x:Key="ContentDialogSmokeFill" Color="#2E000000"/>
-      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#8CE0B3"/>
+      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#92C7A8"/>
       <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#2A2A2A"/>
       <SolidColorBrush x:Key="PmvniBordaPesquisa" Color="#36FFFFFF"/>
       <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#2C2C2C"/>
@@ -332,9 +380,9 @@
       <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#363636"/>
       <SolidColorBrush x:Key="TextControlBorderBrush" Color="#484848"/>
       <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#6E6E6E"/>
-      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8CE0B3"/>
-      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#92C7A8"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#F3F3F5"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#F3F3F5"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#11FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#98989A"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D6D7DC"/>
@@ -353,7 +401,7 @@
       <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#29FFFFFF"/>
       <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#2E2E2E"/>
       <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#24FFFFFF"/>
-      <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#F3F3F5"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#F6F6F8"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#E3E4E7"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#CDCED1"/>
@@ -367,18 +415,18 @@
       <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="ToggleSwitchFillOnPressed"/>
       <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="ToggleSwitchFillOnPressed"/>
       <AcrylicBrush x:Key="VidroCorreio" TintColor="#1E1E1E" TintOpacity="0.14" TintLuminosityOpacity="0.32" FallbackColor="#252525"/>
-      <SolidColorBrush x:Key="FundoRecebida" Color="#3C503A"/>
-      <SolidColorBrush x:Key="FundoEnviada" Color="#383838"/>
-      <SolidColorBrush x:Key="BordaRecebida" Color="#566B52"/>
-      <SolidColorBrush x:Key="BordaEnviada" Color="#585858"/>
+      <SolidColorBrush x:Key="FundoRecebida" Color="#34353A"/>
+      <SolidColorBrush x:Key="FundoEnviada" Color="#3B4147"/>
+      <SolidColorBrush x:Key="BordaRecebida" Color="#4B4C53"/>
+      <SolidColorBrush x:Key="BordaEnviada" Color="#535B62"/>
       <local:DesfoqueDoFundo x:Key="PmvniAcrilicoMenu" TemaMenu="Dark" BaseAmostra="#252525" FallbackColor="#252525"/>
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="PmvniItemSobre" Color="#264CC27F"/>
+      <SolidColorBrush x:Key="PmvniItemSobre" Color="#17FFFFFF"/>
       <StaticResource x:Key="PmvniRealceResultado" ResourceKey="PmvniItemSobre"/>
       <SolidColorBrush x:Key="PmvniContornoResultado" Color="Transparent"/>
-      <SolidColorBrush x:Key="PmvniItemEscolha" Color="#1F4A33"/>
-      <SolidColorBrush x:Key="PmvniItemPressao" Color="#2A5C41"/>
+      <SolidColorBrush x:Key="PmvniItemEscolha" Color="#21FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniItemPressao" Color="#2EFFFFFF"/>
       <SolidColorBrush x:Key="PmvniBordaMenu" Color="#2EFFFFFF"/>
       <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
       <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PmvniItemPressao"/>
@@ -420,7 +468,7 @@
         <GradientStop Offset="0.5" Color="#12000000"/>
         <GradientStop Offset="1" Color="#40000000"/>
       </LinearGradientBrush>
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#1E1E1E" TintOpacity="0.14" TintLuminosityOpacity="0.32" FallbackColor="#252525"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#292A30" TintOpacity="0.14" TintLuminosityOpacity="0.32" FallbackColor="#252525"/>
       <!-- Limita a luminosidade de fotos e mapas coloridos sob os rótulos claros. -->
       <SolidColorBrush x:Key="PmvniContrasteSobrePapel" Color="#90242424"/>
       <SolidColorBrush x:Key="PmvniCartaoSobreVidro" Color="#61242424"/>
@@ -455,8 +503,8 @@
       <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#D5E7FF"/>
       <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#192B43"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
-      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#1F4A33"/>
-      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#C4F5D8"/>
+      <SolidColorBrush x:Key="PmvniTonalFundo" Color="#274236"/>
+      <SolidColorBrush x:Key="PmvniTonalTexto" Color="#AFDCC2"/>
       <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#2A5C41"/>
       <SolidColorBrush x:Key="PmvniTonalBorda" Color="#43855E"/>
       <!-- Botões de destaque (PmvniBotaoPrimarioStyle) no mesmo formato do tonal da faixa (2026-11-17, "padronizar todos os botões que
@@ -471,12 +519,12 @@
       <StaticResource x:Key="RepeatButtonBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
       <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
       <StaticResource x:Key="SplitButtonBackgroundPointerOver" ResourceKey="PmvniRealceNeutro"/>
-      <SolidColorBrush x:Key="AccentButtonBackground" Color="#187246"/>
+      <SolidColorBrush x:Key="AccentButtonBackground" Color="#236444"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#0D4C30"/>
-      <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="AccentButtonForeground" Color="#123125"/>
+      <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#123125"/>
+      <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#123125"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#14653D"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#105E39"/>
       <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#0D4C30"/>
@@ -489,15 +537,15 @@
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="AccentButtonForeground"/>
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="AccentButtonForegroundPointerOver"/>
       <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="AccentButtonForegroundPressed"/>
-      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="AccentButtonBackground"/>
-      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="AccentButtonBackgroundPointerOver"/>
-      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="AccentButtonBackgroundPressed"/>
+      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="PmvniAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="PmvniAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="PmvniAcaoUI"/>
       <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="AccentButtonForeground"/>
       <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="AccentButtonForegroundPointerOver"/>
       <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="AccentButtonForegroundPressed"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentButtonBorderBrush"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentButtonBorderBrushPointerOver"/>
-      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="AccentButtonBorderBrushPressed"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="PmvniBordaAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="PmvniBordaAcaoUI"/>
+      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="PmvniBordaAcaoUI"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundChecked" ResourceKey="AccentButtonBackground"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPointerOver" ResourceKey="AccentButtonBackgroundPointerOver"/>
       <StaticResource x:Key="AppBarToggleButtonBackgroundCheckedPressed" ResourceKey="AccentButtonBackgroundPressed"/>
@@ -575,6 +623,30 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="InfoBarBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="PmvniFundoGrupoUI" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniAcaoUI" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="PmvniBordaAcaoUI" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorFundo" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniIdentificadorBorda" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="FundoCinzaUI" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniVidroPainel" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniVidroCartao" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniLinhaVidro" Color="{ThemeResource SystemColorWindowTextColor}"/>

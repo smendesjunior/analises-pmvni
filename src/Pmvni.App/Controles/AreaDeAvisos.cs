@@ -14,7 +14,7 @@ public sealed partial class AreaDeAvisos : Grid
     public static bool FecharSozinho { get; set; } = true;
     public static TimeSpan TempoParaFechar { get; set; } = TimeSpan.FromSeconds(8);
     // Na primeira linha, alinhe o aviso às bordas da faixa. O conteúdo seguinte já possui recuo próprio.
-    public Thickness RecuoAberto { get; set; } = new Thickness(0, 6, 0, 0);
+    public Thickness RecuoAberto { get; set; } = new Thickness(0, 0, 0, 7);
     static bool Exibivel(InfoBar i) => i.IsOpen && i.Severity != InfoBarSeverity.Error;
     public IReadOnlyList<InfoBar> Abertas => Children.OfType<InfoBar>().Where(Exibivel).ToList();
 
@@ -188,7 +188,7 @@ public sealed partial class AreaDeAvisos : Grid
                 consulta.Visibility != Visibility.Collapsed || area.relogio != null || GetRow(progresso) != 1 ||
                 area.ColumnDefinitions[1].ActualWidth <= 0)
                 throw new InvalidOperationException("Os dois avisos precisam compartilhar uma única faixa com navegação.");
-            if (area.Padding.Left != 0 || area.Padding.Right != 0 || area.Padding.Top != 6 || area.Padding.Bottom != 0)
+            if (area.Padding.Left != 0 || area.Padding.Right != 0 || area.Padding.Top != 0 || area.Padding.Bottom != 7)
                 throw new InvalidOperationException("O aviso principal deve acompanhar a largura e o recuo da página.");
             area.Mover(1);
             if (area.contador.Text != "2 de 2" || consulta.Visibility != Visibility.Visible ||

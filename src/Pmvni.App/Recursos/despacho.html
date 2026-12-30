@@ -667,7 +667,7 @@
         font-size: 11px;
       }
     }
-    @media (max-width: 890px) {
+    @media (max-width: 940px) {
       #grupoSelecao button > span {
         display: none;
       }
@@ -1538,6 +1538,149 @@
       }
     }
   </style>
+<style>:root{--acao-topo-ui:light-dark(#366F54,#A3D5B6);--acao-base-ui:light-dark(#236444,#91C9A6);--acao-borda-ui:light-dark(#21593E,#679F81);--acao-texto-ui:light-dark(#ffffff,#123125);}</style><style id="estiloprevia">
+/* Somente a interface na tela. A diagramação da folha e a impressão usam os estilos originais. */
+@media screen and (forced-colors: none) {
+  :root {color-scheme:light dark;--mesa-ui:light-dark(#e5e5e7,#161617);--faixa:light-dark(#f1f1f3,#292a2e);
+    --borda-ui:light-dark(#18192322,#ffffff24);--reflexo-ui:light-dark(#ffffffdf,#ffffff14);
+    --foco-ui:light-dark(#236444,#92c7a8);--selecionado-ui:light-dark(#2364441c,#92c7a82b)}
+  html,body {background:var(--mesa-ui)}
+  header .painel {background:linear-gradient(122deg,var(--reflexo-ui),transparent 32%,transparent 72%,light-dark(#ffffff47,#ffffff04)),var(--faixa);
+    border-color:var(--borda-ui);border-radius:17px;box-shadow:inset 0 1px var(--reflexo-ui),0 1px 2px #10131c0b,0 4px 11px #10131c09}
+  header select,header .painel select,header input[type=text],#busca input[type=text] {
+    background:light-dark(#ffffff80,#ffffff0a);border:1px solid var(--borda-ui);border-radius:13px;padding-inline:10px 7px}
+  header select:focus-visible,header select:open{outline:1px solid var(--foco-ui);outline-offset:-1px}
+  .popup,#busca,#lateral,dialog {
+    border:1px solid var(--borda-ui);box-shadow:inset 0 1px var(--reflexo-ui),0 3px 8px #0c101912,0 14px 32px #0c10191f}
+  .popup {padding:var(--pmvni-recuo-menu,7px);border-radius:var(--pmvni-raio-menu,22px)}
+  .popup button {border-radius:var(--pmvni-raio-item-menu,14px)}
+  #busca #buscaTexto {border-radius:var(--raio-campo)}
+  @supports (appearance:base-select) {
+    header select,header select::picker(select){appearance:base-select}
+    header select {align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
+    header select::picker-icon {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;
+      transform:translateY(-2px) rotate(45deg);margin-inline:2px 4px;opacity:.8;transition:transform 180ms ease}
+    header select:open::picker-icon {transform:translateY(1px) rotate(225deg)}
+    header select::picker(select) {
+      margin-block:5px;min-width:max(anchor-size(width),155px);max-height:min(62vh,480px);padding:5px;
+      border-radius:15px;border:1px solid var(--borda-ui);color:var(--texto);background:var(--pmvni-vidro,var(--faixa));
+      backdrop-filter:var(--pmvni-desfoque,blur(10px) saturate(125%));scrollbar-width:thin;
+      box-shadow:inset 0 1px var(--reflexo-ui),0 2px 5px #10131c0c,0 12px 30px #10131c26}
+    #fonte::picker(select){min-width:max(anchor-size(width),212px)}
+    #size::picker(select){min-width:max(anchor-size(width),100px)}
+    header select option {color:inherit;background:transparent;padding:6px 10px;min-height:31px;gap:8px;cursor:pointer;
+      border-radius:10px;line-height:1.25;transition:background-color 150ms ease}
+    header select option:checked {background:var(--selecionado-ui);color:var(--foco-ui)}
+    header select option:is(:hover,:focus-visible){background:light-dark(#12162111,#ffffff1b)}
+    header select option:focus-visible {outline:1px solid var(--foco-ui);outline-offset:-1px}
+    header select option::checkmark {content:"✓";color:var(--foco-ui);font:600 13px "Segoe UI";width:13px}
+    header select option:not(:checked)::checkmark {opacity:0}
+    @media (prefers-reduced-motion:no-preference) {
+      header select::picker(select){transition:opacity var(--pmvni-menu,180ms) ease,translate var(--pmvni-menu,180ms) ease}
+      @starting-style {header select:open::picker(select){opacity:0;translate:0 -4px}}
+    }
+  }
+  @media (prefers-reduced-transparency:reduce){header select::picker(select){background:var(--faixa);backdrop-filter:none}}
+}
+@media screen and (forced-colors:none) {
+  #faixa {
+    --separador:light-dark(#18192321,#ffffff24);--passa:light-dark(#191b2510,#ffffff12);
+    --realce:var(--foco-ui);--realce2:var(--selecionado-ui);
+    margin:3px 3px 6px;border:1px solid var(--borda-ui);border-radius:17px;
+    background:linear-gradient(122deg,light-dark(#ffffff55,#ffffff09),transparent 34%,transparent 74%,light-dark(#ffffff24,#ffffff03)),light-dark(#eeeef0,#25262b);
+    box-shadow:inset 0 1px var(--reflexo-ui),0 1px 2px #10131c09,0 4px 10px #10131c07;
+    font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;
+  }
+  #faixa #abas {padding:4px 9px;min-height:46px;gap:3px}
+  #abas>button {height:34px;border-radius:12px;font-size:14px;padding-inline:clamp(8px,1vw,13px)}
+  #abas>button[aria-selected=true]::after{height:2px;border-radius:2px;inset:auto 10px 0}
+  #abas>#menuDespacho {font-weight:600;padding-inline:7px 10px;margin-right:7px;gap:8px}
+  #menuDespacho::after{content:"";position:absolute;inset:3px -6px 3px auto;width:1px;background:var(--separador)}
+  #faixa .painel {border:0;border-top:1px solid var(--separador);border-radius:0 0 16px 16px;background:none;box-shadow:none;
+    min-height:108px;padding:7px 5px 6px;--recuo-faixa:5px}
+  #faixa .legenda {font-size:12px;color:light-dark(#50535b,#bfc1ca);margin-top:5px}
+  #faixa .painel button{border-radius:12px}
+  #faixa .painel button:enabled[aria-pressed=true]{color:var(--foco-ui);background:var(--selecionado-ui);border-color:transparent}
+  #faixa .painel button:hover:enabled,#abas>button:hover:enabled{background:var(--passa)}
+  #faixa .painel select,#ia :is(input,select){border-radius:15px;background:light-dark(#ffffff85,#ffffff0a);border:1px solid var(--borda-ui);
+    box-shadow:inset 0 1px var(--reflexo-ui);padding-inline:11px 9px;font-size:13px}
+  #ia{gap:6px}
+  #ia :is(input,select,button){height:32px}
+  #ia button:enabled{border-radius:16px;color:light-dark(white,#123125);background:var(--foco-ui);
+    box-shadow:inset 0 1px #ffffff56,0 2px 4px #0b161a17,0 5px 10px #0b161a0b;padding-inline:14px}
+  @media(max-width:1100px){#faixa{font-size:13px}#faixa #abas{padding-inline:5px}#ia{gap:4px}#abas>button{padding-inline:7px}}
+  @media(max-width:940px){#faixa .legenda{font-size:11px}#faixa .painel {padding-inline:2px}}
+}
+
+/* A área rolável ocupa também o espaço atrás da faixa. O recuo da primeira
+   folha e a altura disponível para Ajustar à janela permanecem os mesmos. */
+@media screen and (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
+  @supports (backdrop-filter: blur(1px)) {
+    body:not(.sem-vidro-ui) #faixa {
+      background:linear-gradient(122deg,light-dark(#ffffff4a,#ffffff08),transparent 37%,transparent 75%,light-dark(#ffffff22,#ffffff02)),light-dark(#ededf0ba,#25262bc7);
+      backdrop-filter:blur(10px) saturate(.7);
+    }
+    body:not(.sem-vidro-ui) #centro>main {
+      margin-top:calc(-1 * var(--altura-faixa-ui,0px));
+      padding-top:calc(var(--recuo-folha) + var(--altura-faixa-ui,0px));
+      scroll-padding-top:calc(var(--altura-faixa-ui,0px) + 8px);
+    }
+  }
+}
+
+
+@media screen and (forced-colors:none) {
+  #faixa {margin:2px 2px 6px}
+  #faixa #revisarComIa {
+    --tinta:light-dark(#26272c,#eeeef1);--lapis:light-dark(#505359,#bec0c5);
+    border:1px solid var(--borda-ui);border-radius:15px;
+    background:light-dark(#ffffff85,#ffffff0d);color:var(--tinta);
+    box-shadow:inset 0 1px var(--reflexo-ui),0 1px 3px #1113180e,0 4px 8px #11131809;
+    transition:background-color 140ms,box-shadow 140ms;
+  }
+  #revisarComIa :is(.contorno,.halo,.haloExterno) {display:none}
+  #revisarComIa .contorno::before{animation:none}
+  #faixa #revisarComIa:is(:hover:enabled,[aria-expanded=true]) {background:light-dark(#e1e1e4,#38393e)}
+  #faixa #revisarComIa:active:enabled {box-shadow:none;background:light-dark(#d6d7da,#434449)}
+  .popup {--passa:light-dark(#20212610,#ffffff17);--realce:light-dark(#50535b,#c4c6ce);--realce2:var(--passa)}
+  .popup.menu button:enabled:is(:hover,:focus,:focus-visible),#popRevisaoIa button:enabled:is(:hover,:focus,:focus-visible) {
+    background:var(--passa);color:inherit;border-color:transparent;box-shadow:none;outline:none}
+  .popup.menu button:enabled:focus-visible,#popRevisaoIa button:enabled:focus-visible {
+    outline:1px solid var(--realce);outline-offset:-1px}
+  #popRevisaoIa button svg {color:light-dark(#50535b,#c4c6ce)}
+  body.sem-vidro-ui :is(.popup,dialog,#busca,#lateral) {background:var(--faixa);backdrop-filter:none}
+  body.sem-vidro-ui header select::picker(select){background:var(--faixa);backdrop-filter:none}
+}
+
+
+@media screen and (forced-colors:none) {
+  /* Caixa quadrada comum a repouso, apontamento, pressão e seleção. */
+  #faixa .painel button:not(.grande,.comBarra,.seta):has(> :is(.glifo,svg):only-child) {
+    box-sizing:border-box;width:30px;height:30px;min-width:30px;flex:0 0 30px;
+    padding:0;border:1px solid transparent;border-radius:50%;align-self:center;justify-self:center;
+  }
+  #faixa #transferencia button:not(.grande):has(> svg:only-child) {
+    width:26px;min-width:26px;height:26px;flex-basis:26px
+  }
+  #faixa .painel button[aria-pressed=true]:enabled {background:light-dark(#20212617,#ffffff21);color:inherit}
+  #faixa .painel button[aria-pressed=true]:hover:enabled {background:light-dark(#20212622,#ffffff2e)}
+  #faixa #ia button:enabled {box-sizing:border-box;min-height:32px;font:600 14px "Segoe UI Variable Text","Segoe UI",sans-serif;
+     background:linear-gradient(170deg,var(--acao-topo-ui),var(--acao-base-ui) 77%);
+     color:var(--acao-texto-ui);border:1px solid var(--acao-borda-ui);border-radius:16px;
+     box-shadow:inset 0 1px #ffffff58,0 1px 3px #10151215,0 4px 8px #1015120d}
+  #faixa #ia button:hover:enabled {filter:brightness(1.07)}
+  #faixa #ia button:active:enabled {box-shadow:none;filter:brightness(.93)}
+}
+
+
+@media screen and (forced-colors:none) {
+  /* O trilho do navegador não deve cruzar a borda da faixa. */
+  #faixa {position:relative;z-index:2}
+  #centro>main {scrollbar-gutter:stable;scrollbar-width:thin}
+}
+
+
+</style>
   <!-- Ícones de preenchimento: Microsoft Fluent UI System Icons 1.1.348
 MIT License
 
@@ -2105,7 +2248,7 @@ SOFTWARE.
       <p id="ajudaFrase"></p>
       <div id="textoFrase" role="textbox" aria-multiline="true" aria-labelledby="tituloFrase" aria-describedby="ajudaFrase" contenteditable="true" autofocus></div>
       <div class="acoes">
-        <button type="button" id="inserirCampo">Inserir campo obrigatório</button>
+        <button type="button" id="inserirCampo">Inserir campo</button>
         <button type="button" id="aplicarFrase" class="acao">Aplicar</button>
         <button>Cancelar</button>
       </div>
@@ -2664,7 +2807,7 @@ SOFTWARE.
       $('#campos').hidden = !campos.length;
       $('#campos').value = s.dataset.chave || '';
       $('[data-action=restaurar]').disabled = !s.dataset.chave;
-      $('#vis').hidden = !g || !!campoObrigatorioDaAprovacao(g);
+      $('#vis').hidden = !g;
       $('#aparece').checked = g?.id === 'cabecalho' ? !s.closest('.par').classList.contains('fora') : !!g?.visivel;
       $('#situacao').textContent = g?.situacao || '';
       $('#mover').hidden = !g?.id.startsWith('exigencia:');
@@ -2764,15 +2907,17 @@ SOFTWARE.
       if (alvo) cursorEm(alvo, e.clientX, e.clientY);
     });
 
-    // As duas frases da aprovação têm um campo obrigatório entre trechos livres.
+    // As duas frases da aprovação admitem uma marca removível entre trechos livres.
     // A marca só existe neste diálogo. O valor continua sendo editado na folha.
-    function campoObrigatorioDaAprovacao(g) {
-      return g?.campos.find(c => c.chave === 'aprovacao:area' || c.chave === 'aprovacao:intervencao');
+    function variavelDaAprovacao(g) {
+      if (g?.id === 'paragrafo:considerando_area') return { chave: 'aprovacao:area' };
+      if (g?.id === 'paragrafo:considerando_pedido') return { chave: 'aprovacao:intervencao' };
+      return null;
     }
     function editarFraseAprovacao(g, obrigatorio) {
       const janela = $('#edicaoFrase'), editor = $('#textoFrase'), inserir = $('#inserirCampo'),
         aplicar = $('#aplicarFrase'), nome = obrigatorio.chave === 'aprovacao:area' ? 'área total' : 'tipo de obra',
-        campo = buscar(obrigatorio.chave), par = campo.closest('.par'), chave = ativo.dataset.chave;
+        campo = buscar(obrigatorio.chave), par = ativo.closest('.par'), chave = ativo.dataset.chave;
       const marca = node('span');
       marca.contentEditable = 'false';
       marca.dataset.variavel = obrigatorio.chave;
@@ -2786,11 +2931,11 @@ SOFTWARE.
       const original = editor.innerHTML;
       function atualizar() {
         const presente = !!editor.querySelector('[data-variavel]');
-        aplicar.disabled = !presente;
+        aplicar.disabled = false;
         inserir.disabled = presente;
         $('#ajudaFrase').textContent = presente
-          ? 'A marca ' + marca.textContent + ' mantém o campo obrigatório. Altere o valor na folha.'
-          : 'Posicione o cursor e insira a marca ' + marca.textContent + ' para aplicar a nova frase.';
+          ? 'A marca ' + marca.textContent + ' pode ser movida ou apagada. Edite o valor na folha.'
+          : 'O parágrafo ficará sem o campo. Para recuperá-lo, posicione o cursor e use Inserir.';
       }
       inserir.textContent = 'Inserir ' + nome;
       inserir.onmousedown = e => e.preventDefault();
@@ -2813,7 +2958,12 @@ SOFTWARE.
       };
       aplicar.onclick = () => {
         const m = editor.querySelector('[data-variavel]');
-        if (!m) return;
+        if (!m) {
+          const antes = ler(editor);
+          janela.close();
+          if (original !== editor.innerHTML) enviar('editarFraseAprovacao', { grupo: g.id, chave, antes, depois: ler(node('div')), incluir: false });
+          return;
+        }
         const faixa = document.createRange();
         faixa.selectNodeContents(editor);
         faixa.setEndBefore(m);
@@ -2822,7 +2972,7 @@ SOFTWARE.
         faixa.setStartAfter(m);
         const depois = ler(faixa.cloneContents());
         janela.close();
-        if (original !== editor.innerHTML) enviar('editarFraseAprovacao', { grupo: g.id, chave, antes, depois });
+        if (original !== editor.innerHTML) enviar('editarFraseAprovacao', { grupo: g.id, chave, antes, depois, incluir: true });
       };
       atualizar();
       janela.showModal();
@@ -2853,7 +3003,7 @@ SOFTWARE.
         campo = vivo?.dataset.chave ? vivo : null,
         g = vivo?.closest('[data-grupo]')?.dataset.grupo || '',
         info = grupos.get(g),
-        obrigatorio = campoObrigatorioDaAprovacao(info),
+        obrigatorio = variavelDaAprovacao(info),
         fora = !!vivo?.closest('.par')?.classList.contains('fora'),
         comSelecao = !getSelection().isCollapsed,
         rico = campo?.dataset.formatavel === 'true',
@@ -2894,7 +3044,7 @@ SOFTWARE.
         item(fora ? 'Incluir a exigência no despacho' : 'Ocultar exigência', () => enviar('visibilidade', { incluir: fora }));
         item('Excluir exigência', () => enviar('excluir'), { perigo: true });
         sep();
-      } else if (info && !obrigatorio && (g !== 'cabecalho' || campo)) {
+      } else if (info && (g !== 'cabecalho' || campo)) {
         const que = g === 'cabecalho' ? 'campo' : (g.startsWith('grupo:') || g.startsWith('titulo:')) ? 'grupo de exigências' : 'parágrafo',
           dentro = g === 'cabecalho' ? !fora : !!info.visivel;
         item(dentro ? 'Ocultar ' + que : 'Incluir o ' + que + ' no despacho', () => enviar('visibilidade', { incluir: !dentro }));
@@ -4593,7 +4743,8 @@ SOFTWARE.
       }
       // A altura final do painel independe da animação de abertura.
       const sobPainel = r.right > b.getBoundingClientRect().left,
-        topo = a.top + (sobPainel ? b.offsetTop + b.offsetHeight + 8 : 0),
+        topo = Math.max(a.top, $('#centro').getBoundingClientRect().top,
+          sobPainel ? b.offsetParent.getBoundingClientRect().top + b.offsetTop + b.offsetHeight + 8 : 0),
         fim = a.top + area.clientHeight;
       if (r.top >= topo && r.bottom <= fim) return;
       // Na primeira folha pode faltar espaço para rolar o texto para baixo do painel.
@@ -5400,4 +5551,19 @@ SOFTWARE.
     agendarGramatica();
     enviar('pronto');
   </script>
-</html>
+<script>
+(()=>{
+  const faixa=document.getElementById('faixa'),centro=document.getElementById('centro');
+  function medir(){
+    const topo=Math.max(0,centro.getBoundingClientRect().top);
+    document.documentElement.style.setProperty('--altura-faixa-ui',topo+'px');
+
+  }
+  if(faixa&&centro){
+    const observador=new ResizeObserver(medir);
+    observador.observe(faixa);
+    observador.observe(centro);
+    medir();
+  }
+})();
+</script></html>

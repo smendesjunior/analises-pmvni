@@ -8,7 +8,7 @@
        (barra "Alterações salvas automaticamente"). Quem preenche e reage é a janela (MainWindow.Ajustes.cs e as outras partes). -->
   <UserControl.Resources>
     <DataTemplate x:Key="ModeloGrupoAnalise" x:DataType="local:CartaoGrupoAnalise">
-      <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
+      <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
         <Grid RowSpacing="10">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Orientation="Horizontal" Spacing="9">
@@ -74,7 +74,12 @@
     <NavigationView x:Name="Menu" x:FieldModifier="internal" PaneDisplayMode="Left" OpenPaneLength="228" CompactPaneLength="48"
                     IsSettingsVisible="False" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                     SelectionChanged="AoEscolherCategoria" AutomationProperties.Name="Categorias dos ajustes">
-      <NavigationView.PaneHeader><Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Padding="12,8"><Viewbox Width="16" Height="16" VerticalAlignment="Center"><Canvas Width="23" Height="21.36"><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M16.57,21.5 C16.57,18.78 18.78,16.57 21.5,16.57 C24.22,16.57 26.43,18.78 26.43,21.5 C26.43,24.22 24.22,26.43 21.5,26.43 C18.78,26.43 16.57,24.22 16.57,21.5 Z M21.5,24.79 C19.69,24.79 18.22,23.31 18.22,21.5 C18.22,19.69 19.69,18.21 21.5,18.21 C23.31,18.21 24.79,19.69 24.79,21.5 C24.79,23.31 23.31,24.79 21.5,24.79 Z"/><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M32.39,18.81 C32.6,18.93 32.74,19.14 32.79,19.37 C33.07,20.78 33.07,22.22 32.79,23.63 C32.74,23.86 32.6,24.06 32.39,24.18 L29.33,25.93 L29.31,29.38 C29.31,29.62 29.2,29.85 29.02,30.01 C27.91,30.95 26.64,31.66 25.26,32.13 C25.17,32.16 25.08,32.18 24.99,32.18 C24.85,32.18 24.71,32.14 24.59,32.07 L21.5,30.34 L18.41,32.08 C18.21,32.19 17.97,32.21 17.75,32.14 C16.37,31.68 15.09,30.95 13.98,30.01 C13.8,29.85 13.68,29.63 13.68,29.39 L13.67,25.94 L10.61,24.19 C10.4,24.07 10.26,23.87 10.21,23.64 C9.93,22.23 9.93,20.78 10.21,19.37 C10.26,19.14 10.4,18.94 10.61,18.82 L13.67,17.07 L13.69,13.62 C13.69,13.38 13.8,13.15 13.98,12.99 C15.09,12.05 16.36,11.33 17.74,10.86 C17.96,10.79 18.21,10.82 18.41,10.93 L21.5,12.66 L24.59,10.93 C24.79,10.82 25.03,10.8 25.25,10.87 C26.63,11.33 27.91,12.05 29.02,12.99 C29.2,13.15 29.31,13.37 29.31,13.61 L29.33,17.07 L32.39,18.81 Z M31.25,22.95 L28.32,24.62 C28.19,24.69 28.08,24.8 28.01,24.93 C27.95,25.03 27.88,25.14 27.82,25.24 C27.74,25.37 27.7,25.52 27.7,25.67 L27.68,28.98 C26.89,29.6 26.02,30.1 25.08,30.45 L22.12,28.8 C22,28.73 21.86,28.7 21.72,28.7 L21.7,28.7 C21.58,28.7 21.44,28.7 21.32,28.7 C21.17,28.7 21.03,28.73 20.9,28.8 L17.94,30.46 C17,30.11 16.12,29.61 15.33,28.99 L15.32,25.69 C15.32,25.54 15.27,25.39 15.19,25.26 C15.13,25.16 15.07,25.05 15.01,24.94 C14.94,24.81 14.83,24.7 14.7,24.63 L11.76,22.95 C11.61,21.99 11.61,21.01 11.76,20.05 L14.69,18.38 C14.82,18.31 14.93,18.2 15,18.07 C15.06,17.97 15.12,17.86 15.18,17.76 C15.26,17.63 15.31,17.48 15.31,17.33 L15.33,14.02 C16.12,13.4 16.99,12.9 17.93,12.55 L20.89,14.2 C21.02,14.27 21.16,14.3 21.31,14.3 C21.43,14.3 21.56,14.3 21.68,14.3 C21.83,14.3 21.97,14.27 22.1,14.2 L25.06,12.54 C26,12.89 26.88,13.39 27.67,14.01 L27.68,17.31 C27.68,17.46 27.73,17.61 27.81,17.74 C27.87,17.84 27.93,17.95 27.99,18.06 C28.06,18.19 28.17,18.3 28.3,18.37 L31.24,20.05 C31.39,21.01 31.39,21.99 31.24,22.95 L31.25,22.95 Z"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock TextAlignment="Left" Text="Configurações" Style="{StaticResource PmvniTextoForte}"/><TextBlock TextAlignment="Left" Text="Preferências do editor" Style="{StaticResource PmvniTextoLegenda}"/></StackPanel></Grid></NavigationView.PaneHeader>
+      <NavigationView.Resources>
+        <ResourceDictionary>
+          <ResourceDictionary.ThemeDictionaries><ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="Transparent"/><SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="Transparent"/></ResourceDictionary><ResourceDictionary x:Key="Dark"><SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="Transparent"/><SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="Transparent"/><SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="Transparent"/></ResourceDictionary></ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+      </NavigationView.Resources>
+      <NavigationView.PaneHeader><Grid Padding="16,8"><StackPanel><TextBlock TextAlignment="Left" Text="Configurações" Style="{StaticResource PmvniTextoForte}"/><TextBlock TextAlignment="Left" Text="Preferências do editor" Style="{StaticResource PmvniTextoLegenda}"/></StackPanel></Grid></NavigationView.PaneHeader>
       <Grid>
         <Grid x:Name="AreaPreferenciasCorreio" x:FieldModifier="internal" Visibility="Collapsed" Margin="{StaticResource PmvniRecuoPainel}">
         </Grid>
@@ -86,7 +91,7 @@
             <TextBlock x:Name="TituloCategoria" MaxLines="1" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-            <Border x:Name="AvisoDeGravacao" Visibility="Collapsed" Padding="10,4" local:Pilulas.Adaptar="True" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+            <Border x:Name="AvisoDeGravacao" Visibility="Collapsed" Padding="10,4" local:Pilulas.Adaptar="True" VerticalAlignment="Center" Background="{ThemeResource PmvniTonalFundo}">
               <TextBlock TextAlignment="Left" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniTextoLegenda}" AutomationProperties.LiveSetting="Polite"/>
             </Border>
           </Grid>
@@ -96,7 +101,7 @@
           <StackPanel x:Name="CategoriaGeral" Tag="geral" Spacing="12">
             <TextBlock TextAlignment="Left" Text="Ao abrir" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -106,7 +111,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -120,7 +125,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Na próxima abertura" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -132,7 +137,7 @@
                       AutomationProperties.Name="Pré-carregar sites municipais" local:Dicas.Descricao="Deixe desativado para abrir o Essencial, o GPI, o Alfresco e o GED sob demanda. O contador do Essencial continua consultando as pendências."/>
                 </Grid>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -144,7 +149,7 @@
                       AutomationProperties.Name="Iniciar E-mail em segundo plano" local:Dicas.Descricao="Se desativar, a contagem de e-mails não lidos só começa quando você abre o E-mail."/>
                 </Grid>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -159,7 +164,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Aparência" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -171,7 +176,7 @@
                           local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Tema}" Content="Aparência e movimento" AutomationProperties.AutomationId="AjustarVidro"/>
                 </Grid>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -181,7 +186,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -191,7 +196,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -201,7 +206,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -215,7 +220,7 @@
               </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Notificações do Windows" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -233,23 +238,23 @@
           <StackPanel x:Name="CategoriaProfissional" Tag="profissional" Spacing="12" Visibility="Collapsed">
             <!-- Profissional responsável (2026-11-17): o bloco de assinatura dos despachos e dos relatórios gerados, individual de cada profissional. -->
             <TextBlock TextAlignment="Left" Text="Profissional responsável" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel Padding="16,12" Spacing="8">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel Padding="16,12" Spacing="8">
               <local:LinhaComAcoes>
                 <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap" Text="Esses dados aparecem na assinatura dos relatórios e despachos. Campos vazios ficam em branco. Se o perfil inteiro estiver vazio, o despacho mantém a assinatura do modelo."/>
                 <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="BotaoSalvarProfissional" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" Content="Salvar dados" AutomationProperties.Name="Salvar os dados do profissional"
                           local:Dicas.Titulo="Salvar dados" local:Dicas.Descricao="Grava nome, profissão, registro e matrícula; valem a partir do próximo despacho e relatório."/>
               </local:LinhaComAcoes>
-              <local:PainelCartoesAjustes>
-                <TextBox x:Name="CaixaProfissionalNome" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Nome" PlaceholderText="Ex.: FULANO DE TAL" AutomationProperties.Name="Nome do profissional"/>
-                <TextBox x:Name="CaixaProfissionalProfissao" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Profissão" PlaceholderText="Ex.: ARQUITETO E URBANISTA" AutomationProperties.Name="Profissão"/>
-                <TextBox x:Name="CaixaProfissionalRegistro" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Registro profissional" PlaceholderText="Ex.: CAU/ES A000000-0" AutomationProperties.Name="Registro profissional (CAU ou CREA)"/>
-                <TextBox x:Name="CaixaProfissionalMatricula" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Matrícula" PlaceholderText="Ex.: 123456" AutomationProperties.Name="Matrícula"/>
-              </local:PainelCartoesAjustes>
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="360"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Spacing="10">
+                <TextBox x:Name="CaixaProfissionalNome" MaxWidth="360" HorizontalAlignment="Stretch" MinWidth="200" Margin="0,0,0,2" x:FieldModifier="internal" Header="Nome" PlaceholderText="Ex.: FULANO DE TAL" AutomationProperties.Name="Nome do profissional"/>
+                <TextBox x:Name="CaixaProfissionalProfissao" MaxWidth="360" HorizontalAlignment="Stretch" MinWidth="200" Margin="0,0,0,2" x:FieldModifier="internal" Header="Profissão" PlaceholderText="Ex.: ARQUITETO E URBANISTA" AutomationProperties.Name="Profissão"/>
+                <TextBox x:Name="CaixaProfissionalRegistro" MaxWidth="360" HorizontalAlignment="Stretch" MinWidth="200" Margin="0,0,0,2" x:FieldModifier="internal" Header="Registro profissional" PlaceholderText="Ex.: CAU/ES A000000-0" AutomationProperties.Name="Registro profissional (CAU ou CREA)"/>
+                <TextBox x:Name="CaixaProfissionalMatricula" MaxWidth="360" HorizontalAlignment="Stretch" MinWidth="200" Margin="0,0,0,2" x:FieldModifier="internal" Header="Matrícula" PlaceholderText="Ex.: 123456" AutomationProperties.Name="Matrícula"/>
+              </StackPanel></Grid>
                 <TextBlock TextAlignment="Left" x:Name="TextoProfissionalSalvo" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteAjuda}"/>
             </StackPanel></Border>
             <!-- Assinatura digital (2026-11-16): o certificado que assina o PDF dos despachos. A senha nunca aparece aqui nem vai para o ajustes.json. -->
             <TextBlock TextAlignment="Left" Text="Assinatura digital" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <StackPanel Padding="16,12" Spacing="6">
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -278,7 +283,7 @@
                     <TextBlock Text="Projetos aprovados e QR Code" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <TextBlock x:Name="EstadoDriveProjetos" x:FieldModifier="internal" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
-                  <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Google Drive…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
+                  <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Configurar Google Drive…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
                           AutomationProperties.Name="Configurar Google Drive dos projetos aprovados" local:Dicas.Descricao="Configura a conta da Secretaria e a pasta privada de projetos aprovados."/>
                 </local:LinhaComAcoes>
                 <TextBlock TextAlignment="Left" x:Name="TextoAssinatura" ToolTipService.ToolTip="{Binding Text, ElementName=TextoAssinatura}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
@@ -298,7 +303,7 @@
           <StackPanel x:Name="CategoriaPastas" Tag="pastas" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Pastas" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes x:Name="CartoesDasPastas" x:FieldModifier="internal">
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <StackPanel Padding="16,12" Spacing="6">
                     <local:LinhaComAcoes>
@@ -322,7 +327,7 @@
               </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Base QGIS" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <StackPanel Padding="16,12" Spacing="8">
                 <local:LinhaComAcoes>
                   <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="A base municipal usada nos mapas e na consulta de imóveis. Escolha qualquer pasta local ou de rede como prioritária. O Editor consulta a alternativa se a base estiver indisponível na primeira."/>
@@ -354,7 +359,7 @@
               </StackPanel>
             </Border>
             <TextBlock TextAlignment="Left" Text="Alfresco · Processos digitalizados" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <StackPanel Padding="16,12" Spacing="8">
                 <local:LinhaComAcoes>
                   <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="Os PDFs dos processos vinculados à consulta de alvarás. Escolha qualquer pasta local ou de rede como prioritária. O Editor consulta a alternativa se a base estiver indisponível na primeira."/>
@@ -387,7 +392,7 @@
             <!-- Acompanhamento de processos (2026-11-17): a planilha padrão que o módulo mostra e atualiza. -->
             <TextBlock TextAlignment="Left" Text="Acompanhamento" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <StackPanel Padding="16,12" Spacing="6">
                     <local:LinhaComAcoes>
@@ -413,34 +418,34 @@
             <!-- Sites da Prefeitura (2026-11-17): login persistente até "Sair"; linhas montadas em MainWindow.Sites.cs. -->
             <TextBlock TextAlignment="Left" Text="Sites da Prefeitura" Style="{StaticResource PmvniTituloSecao}"/>
             <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap" Text="Entre uma vez pelo próprio site (Essencial, GPI, Alfresco): o app guarda o acesso, protegido pelo Windows só para este usuário, e o mantém ativo até você clicar em Sair. Para o caso de o servidor encerrar a sessão por conta própria, guarde também o usuário e a senha: o app entra sozinho quando o site pedir."/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel x:Name="PainelSites" x:FieldModifier="internal"/></Border>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel x:Name="PainelSites" x:FieldModifier="internal"/></Border>
           </StackPanel>
 
           <!-- ===== 4. Relatórios e revisão ===== -->
           <StackPanel x:Name="CategoriaRelatorios" x:Load="False" Tag="relatorios" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Tela" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-<Border Style="{StaticResource PmvniAjusteGrupo}">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Zoom ao abrir" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Como as folhas aparecem ao abrir um relatório." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <ComboBox x:Name="CaixaZoomInicial" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteEscolha}" VerticalAlignment="Center" AutomationProperties.Name="Zoom ao abrir"/>
               </Grid></Border>
-<Border Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Lista de seções" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Compacta: uma linha por item, com a situação numa bolinha. Confortável: título em até duas linhas e a situação escrita embaixo." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <ComboBox x:Name="CaixaListaSecoes" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteEscolha}" VerticalAlignment="Center" AutomationProperties.Name="Lista de seções"/>
               </Grid></Border>
-<Border Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Marcas de revisão" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Mostra nas folhas o que foi alterado (o mesmo que Revisão › Marcas de revisão)." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <ToggleSwitch x:Name="AlternarMarcas" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Marcas de revisão"
                     local:Dicas.Descricao="Destaca nas folhas do relatório os trechos alterados na revisão."/>
               </Grid></Border>
-<Border Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Painel de seções ao abrir" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Lembrar se o painel lateral ficou aberto ou fechado. Com a opção desligada, ele abre à vista." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
@@ -451,14 +456,14 @@
 </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Gravação" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-<Border Style="{StaticResource PmvniAjusteGrupo}">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Salvamento automático" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="O relatório é gravado sozinho depois deste tempo sem alterações (e também ao trocar de arquivo e ao fechar)." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <ComboBox x:Name="CaixaIntervalo" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteEscolha}" VerticalAlignment="Center" AutomationProperties.Name="Intervalo do salvamento automático"/>
               </Grid></Border>
-<Border Style="{StaticResource PmvniAjusteGrupo}"><local:LinhaComAcoes Margin="16,12">
+<Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><local:LinhaComAcoes Margin="16,12">
                 <StackPanel Spacing="3" VerticalAlignment="Center">
                   <TextBlock TextAlignment="Left" Text="Recuperação" Style="{StaticResource PmvniAjusteTitulo}"/>
                   <TextBlock TextAlignment="Left" Text="As alterações ainda não gravadas ficam aqui, para o caso de uma queda. O que ficou guardado há mais tempo que isto sai sozinho." Style="{StaticResource PmvniAjusteAjuda}"/>
@@ -473,7 +478,7 @@
             </Border>
 </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Arquivos recentes" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <local:LinhaComAcoes Margin="16,12">
                 <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Arquivos recentes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Quantidade de arquivos em Arquivo › Recentes. O histórico de análises aparece à parte." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -489,7 +494,7 @@
           <StackPanel x:Name="CategoriaModulos" x:Load="False" Tag="modulos" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Processos" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -499,7 +504,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -509,7 +514,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -519,7 +524,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -529,7 +534,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -544,7 +549,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Despachos e PDF" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <local:LinhaComAcoes Margin="16,12">
                     <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Despachos: agrupar e ordenar" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Como a lista de despachos abre." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
@@ -556,7 +561,7 @@
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <StackPanel Padding="16,12" Spacing="6">
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -576,7 +581,7 @@
                 <TextBlock TextAlignment="Left" x:Name="TextoTesteSoffice" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}"/>
               </StackPanel>
             </StackPanel></Border>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -600,7 +605,7 @@
             </Expander>
             <TextBlock TextAlignment="Left" Text="Acompanhamento" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -617,7 +622,7 @@
           <!-- ===== Legislação ===== -->
           <StackPanel x:Name="CategoriaLegislacao" Tag="legislacao" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Pesquisa no leitor" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -627,7 +632,7 @@
             </StackPanel></Border>
             <!-- Leis anexadas (desenho §11.1): uma linha por anexo (título e esfera editáveis, arquivo, tamanho, páginas, data, selo,
                  Substituir arquivo… e Excluir). "Anexar PDFs…" fica sempre à mão (também com a lista vazia). -->
-            <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16,12"><StackPanel x:Name="SecaoLegislacao" x:FieldModifier="internal" Spacing="8">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,12"><StackPanel x:Name="SecaoLegislacao" x:FieldModifier="internal" Spacing="8">
               <local:LinhaComAcoes>
                 <StackPanel Spacing="4" VerticalAlignment="Center">
                   <TextBlock TextAlignment="Left" Text="Leis anexadas" Style="{StaticResource PmvniTituloSecao}"/>
@@ -678,7 +683,7 @@
             <local:PainelCartoesAjustes>
               <local:CartaoAgente x:Name="CartaoChatGpt" x:FieldModifier="internal"/>
               <local:CartaoAgente x:Name="CartaoClaude" x:FieldModifier="internal"/>
-              <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,14,16,6">
+              <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,14,16,6">
                 <StackPanel Spacing="8">
                   <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="12">
                     <Image Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
@@ -697,7 +702,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Novo relatório" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <StackPanel Padding="16,12" Spacing="6">
                     <local:LinhaComAcoes>
@@ -724,7 +729,7 @@
                   </StackPanel>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -735,7 +740,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -754,7 +759,7 @@
             <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}"
                        Text="A IA que responde quando você pede: Rever com a IA (com uma instrução escrita), Ajustar o item, esquadrias, volumetria e a instrução do despacho: o modelo e o nível de raciocínio de cada uma. As listas vêm dos apps ChatGPT e Claude deste computador e, nas APIs, da própria API. As etapas do Novo relatório usam os modelos da rota selecionada."/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -765,7 +770,7 @@
                   <StackPanel x:Name="PainelModelosIa" x:FieldModifier="internal"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Padding="16,12" ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -782,7 +787,7 @@
             <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}"
                        Text="Ao emitir um despacho ou exportar um relatório editado, o Editor registra suas revisões neste computador. Com as lições ligadas, cada grupo da IA recebe só os exemplos e orientações pertinentes. Todas as conferências obrigatórias continuam valendo."/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -793,7 +798,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel Padding="16,12" Spacing="8">
                   <local:LinhaComAcoes>
                     <StackPanel Spacing="5" VerticalAlignment="Center">
@@ -812,7 +817,7 @@
                   </local:LinhaComAcoes>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel Padding="16,12" Spacing="8">
                   <local:LinhaComAcoes>
                     <StackPanel Spacing="5" VerticalAlignment="Center">
@@ -834,7 +839,7 @@
                   </local:LinhaComAcoes>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel Padding="16,12" Spacing="8">
                   <TextBlock TextAlignment="Left" Text="Revisões registradas pelo Editor nesta estação" Style="{StaticResource PmvniAjusteTitulo}"/>
                   <TextBlock TextAlignment="Left" x:Name="TextoResumoAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
@@ -843,7 +848,7 @@
                   <TextBlock TextAlignment="Left" x:Name="TextoGabaritoAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel Padding="16,12" Spacing="6">
                   <local:LinhaComAcoes>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
@@ -866,7 +871,7 @@
           <StackPanel x:Name="CategoriaModelos" Tag="modelos" Spacing="12" Visibility="Collapsed">
             <TextBlock Text="Análise de pranchas" Style="{StaticResource PmvniTituloSecao}"/>
             <local:GradeAdaptavel MaxColunas="2" LarguraMinima="300" Espaco="10">
-              <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
                 <StackPanel Spacing="10">
                   <StackPanel Orientation="Horizontal" Spacing="9">
                     <FontIcon Glyph="{x:Bind local:Glifos.Documento}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="{StaticResource PmvniGlifo18}"/>
@@ -876,7 +881,7 @@
                   <ComboBox x:Name="NivelPaginaPdf" x:FieldModifier="internal" Header="Esforço" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Esforço da página PDF"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
                 <StackPanel Spacing="10">
                   <StackPanel Orientation="Horizontal" Spacing="9">
                     <FontIcon Glyph="{x:Bind local:Glifos.Cotas}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="{StaticResource PmvniGlifo18}"/>
@@ -926,7 +931,7 @@
             <local:PainelCartoesAjustes x:Name="CartoesDoKit" x:FieldModifier="internal">
               <!-- 2026-12-06: a biblioteca no mesmo desenho dos cartões do kit: o cabeçalho com ícone, a pasta numa faixa própria,
                    um cartão por tipo de despacho com a situação e a origem dos modelos no rodapé (MainWindow.Ajustes.cs, MostrarBibliotecaDeModelos). -->
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <StackPanel Padding="18" Spacing="14">
                     <local:LinhaComAcoes>
@@ -975,7 +980,7 @@
             <TextBlock Text="Componentes e atualizações" Style="{StaticResource PmvniTituloSecao}"/>
             <!-- 2026-12-06: um resumo do kit e um cartão por módulo, cada um com a situação, o andamento e o próprio botão
                  (MainWindow.Ajustes.cs, MostrarComponentes). -->
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <local:LinhaComAcoes Margin="18" LarguraMinimaDoTexto="304">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                   <Border x:Name="SeloResumoKit" x:FieldModifier="internal" Width="48" Height="48" CornerRadius="{StaticResource PmvniRaioPainel}" VerticalAlignment="Center"
@@ -1013,7 +1018,7 @@
                  MainWindow.Ajustes.cs (Atualizador). -->
             <TextBlock TextAlignment="Left" Text="Atualizações" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes x:Name="CartoesDeAtualizacao" x:FieldModifier="internal">
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1023,7 +1028,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <local:LinhaComAcoes Margin="16,12">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
@@ -1042,7 +1047,7 @@
                   </local:LinhaComAcoes>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1061,7 +1066,7 @@
                  MainWindow.Sobre.cs. -->
             <TextBlock TextAlignment="Left" Text="Suporte" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1071,7 +1076,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <local:LinhaComAcoes Margin="16,12">
                     <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Relatar um problema" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Copie a versão e o sistema para enviar junto do relato, ou abra a pasta de dados com o registro de erros do editor." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
@@ -1085,7 +1090,7 @@
                   <TextBlock TextAlignment="Left" x:Name="TextoCopiado" x:FieldModifier="internal" Margin="16,0,16,12" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1099,7 +1104,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Preferências" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <local:LinhaComAcoes Margin="16,12">
                   <StackPanel Spacing="3" VerticalAlignment="Center">
                     <TextBlock TextAlignment="Left" Text="Transferir preferências" Style="{StaticResource PmvniAjusteTitulo}"/>
@@ -1116,7 +1121,7 @@
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Restaurar" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1133,7 +1138,7 @@
               </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Sobre" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
               <Grid Padding="16" ColumnSpacing="16">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Image x:Name="ImagemApp" x:FieldModifier="internal" Width="56" Height="56" VerticalAlignment="Top"/>
@@ -1146,7 +1151,7 @@
               </Grid>
             </Border>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1156,7 +1161,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1166,7 +1171,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1176,7 +1181,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1186,7 +1191,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1198,7 +1203,7 @@
               </Border>
             </local:PainelCartoesAjustes>
             <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1208,7 +1213,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1218,7 +1223,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1229,7 +1234,7 @@
                   </Grid>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -1242,7 +1247,7 @@
             </local:PainelCartoesAjustes>
             <Expander Header="Diagnóstico completo" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
             <!-- Os arcos inferiores do quadro e do cartão compartilham o centro: 6 + 12 + 1 DIP. -->
-            <Border Style="{StaticResource PmvniAjusteGrupo}" CornerRadius="{StaticResource PmvniRaioDestaque}">
+            <Border Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniAjusteGrupo}" CornerRadius="{StaticResource PmvniRaioDestaque}">
               <StackPanel Padding="12" Spacing="10">
               <local:LinhaComAcoes>
                 <StackPanel Spacing="4" VerticalAlignment="Center">

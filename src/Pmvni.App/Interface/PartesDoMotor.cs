@@ -25,7 +25,17 @@ public static class PartesDoMotor
             dono.Loaded += AoCarregar;
             dono.SizeChanged += AoGanharArea;
             dono.ActualThemeChanged += AoTrocarTema;
-            if (dono is TextBox campo) campo.GotFocus += AoCarregar;
+            if (dono is TextBox campo){
+                campo.GotFocus += AoCarregar;
+                campo.Loaded+=(_,_)=>{
+                    if(campo.Header==null || VisualTreeHelper.GetChildrenCount(campo)==0)return;
+                    if(VisualTreeHelper.GetChild(campo,0) is FrameworkElement baseCampo &&
+                       baseCampo.FindName("BorderElement") is Border contorno){
+                        contorno.MinHeight=0;contorno.MinWidth=0;
+                        contorno.Margin=new Thickness(0,0,0,1);
+                    }
+                };
+            }
             if (dono is CommandBar barra) barra.Opening += AoAbrirComandos;
             if (dono.IsLoaded) Aplicar(dono);
         }));
@@ -129,6 +139,17 @@ public static class PartesDoMotor
 
     static void Aplicar(FrameworkElement dono)
     {
+        if (dono is Control campo && campo.CornerRadius.TopLeft > 0)
+        {
+            if (campo is TextBox {AcceptsReturn:true} or RichEditBox) campo.CornerRadius=new(12);
+            else if (campo is TextBox or ComboBox or NumberBox or PasswordBox or AutoSuggestBox)
+            {
+                var temRotulo = campo is TextBox { Header:not null } or ComboBox { Header:not null }
+                    or PasswordBox { Header:not null } or NumberBox { Header:not null };
+                if(!temRotulo) Pilulas.SetAdaptar(campo,true);
+                else campo.CornerRadius=(CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+            }
+        }
         // Só na composição do modelo. Não atravessar o conteúdo do usuário ou percorrer itens de listas.
         void Visitar(DependencyObject pai)
         {
@@ -242,7 +263,11 @@ public static class PartesDoMotor
             VisualTreeHelper.GetChild(menu, 0) is FrameworkElement raiz)
         {
             if (raiz.FindName("PaneContentGrid") is Grid lateral)
+            {
                 lateral.Style = (Style)Application.Current.Resources["PmvniPlacaNavegacao"];
+                lateral.Margin=new(0,-4,0,0);
+                NavegacaoUI.Vincular(menu,lateral);
+            }
             menu.SelectionChanged -= RealcarDestino;
             menu.SelectionChanged += RealcarDestino;
         }

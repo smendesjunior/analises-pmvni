@@ -8,7 +8,7 @@
        gravado na pasta do processo antes de "Gravar na pasta do processo". Quem liga os controles é a janela (MainWindow.NovoDespacho.cs). -->
   <!-- A faixa, as folhas e o painel flutuam sobre o mesmo Mica da janela. -->
   <!-- À direita, a janela já reserva os 8 DIP entre o painel de origem e a moldura. -->
-  <Grid Padding="4,4,0,0">
+  <Grid Padding="0,6,0,0">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
@@ -16,7 +16,7 @@
     </Grid.RowDefinitions>
 
     <!-- Avisos (um por vez, com setas para os demais). -->
-    <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0" RecuoAberto="0,2,0,6">
+    <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0" RecuoAberto="0,0,0,7">
       <InfoBar x:Name="AvisoBloqueio" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"/>
       <InfoBar x:Name="AvisoRascunho" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
                Title="Rascunho não salvo" Message="O arquivo mudou ou está inacessível. Mantenha a edição aberta e confira a pasta de dados."
@@ -31,7 +31,7 @@
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <!-- A faixa do documento começa 2 DIP abaixo do topo do WebView. Só a superfície externa do painel projeta sombra. -->
-      <Grid x:Name="PainelOrigem" x:FieldModifier="internal" Grid.Column="1" Width="380" Style="{StaticResource PmvniPainelLateral}" Margin="0,2,0,2" RowDefinitions="*,Auto,Auto" Canvas.ZIndex="1">
+      <Grid x:Name="PainelOrigem" x:FieldModifier="internal" Grid.Column="1" Width="380" Loaded="AoCarregarPainelUI" Style="{StaticResource PmvniPainelLateral}" Margin="0,0,0,2" RowDefinitions="*,Auto,Auto" Canvas.ZIndex="1">
         <local:AlcaDeLargura Borda="Left" Chave="despachos.origem" Minimo="330" Maximo="620"
                              AutomationProperties.Name="Redimensionar painel do despacho"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
@@ -122,10 +122,10 @@
                   </Button>
                 </Grid>
               </StackPanel>
-              <Border Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="8">
+              <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="14,12" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                 <StackPanel Spacing="6">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}"
+                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="{StaticResource PmvniGlifo16}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                               VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Text="Como funciona" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
                   </StackPanel>
@@ -173,7 +173,7 @@
 
       <!-- Descontar à esquerda só nesta barra os 4 DIP reservados para a prévia. -->
       <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
-            Margin="-4,0,0,0" Padding="{StaticResource PmvniRecuoRodapeZoom}" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"
+            Margin="0" Padding="{StaticResource PmvniRecuoRodapeZoom}" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"
             Visibility="Collapsed" SizeChanged="AcomodarBarra">
         <local:PainelQuebra x:Name="GrupoZoom" Espaco="12" EspacoLinhas="4" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">

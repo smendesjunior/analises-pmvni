@@ -12,6 +12,7 @@ public sealed partial class PaginaNovoDespacho
 {
     LayoutDespacho? layout;
     IReadOnlyList<ParagrafoPrevia> previa = [];
+    internal event Action<string,bool,IReadOnlyList<EdicaoDeCampo>>? FraseEditada;
     internal event Action<IReadOnlyList<EdicaoDeCampo>>? GrupoEditado;
     internal event Action<string, bool>? GrupoVisibilidade;
     internal event Action<string, bool, IReadOnlyList<CampoGrupo>>? CampoCabecalhoVisibilidade;
@@ -299,11 +300,12 @@ public sealed partial class PaginaNovoDespacho
                     EstadoCampo.Text = S("campo");
                     BarraRodape.Visibility = Visibility.Visible;
                     break;
-                case "editarFraseAprovacao" when previa.FirstOrDefault(p => p.Grupo == grupo)?.TrechosOuTexto is
-                    [{ Chave: { } esquerda }, { Chave: ConteudoDespacho.ChaveIntervencao or ConteudoDespacho.ChaveArea }, { Chave: { } direita }]
+                case "editarFraseAprovacao" when grupo is "paragrafo:considerando_area" or "paragrafo:considerando_pedido"
+                    && previa.FirstOrDefault(p => p.Grupo == grupo)?.TrechosOuTexto is { Count: 2 or 3 } partes
+                    && partes[0].Chave is { } esquerda && partes[^1].Chave is { } direita
                     && TextoRicoJson.Ler(m["antes"]) is { } antes && TextoRicoJson.Ler(m["depois"]) is { } depois:
-                    // A chave e o valor do campo central vêm sempre do rascunho. Só os lados são substituídos.
-                    GrupoEditado?.Invoke([new(esquerda, antes.TextoPlano, antes), new(direita, depois.TextoPlano, depois)]);
+                    FraseEditada?.Invoke(grupo, m["incluir"]?.GetValue<bool>() != false,
+                        [new(esquerda, antes.TextoPlano, antes), new(direita, depois.TextoPlano, depois)]);
                     AbrirGrupo(grupo, chave);
                     break;
                 case "unirParagrafo" when GruposDespacho.IndiceDoBloco(grupo) is int indice

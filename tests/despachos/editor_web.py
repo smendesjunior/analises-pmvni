@@ -430,7 +430,7 @@ class DespachoWeb(unittest.TestCase):
         self.js("receber({tipo:'fimIa'})")
         self.assertTrue(botao.is_enabled())
 
-    def test_revisao_centralizada_com_contorno_continuo_mesmo_em_repouso(self):
+    def test_revisao_centralizada_com_contorno_neutro_e_sem_halo(self):
         self.page.emulate_media(reduced_motion="no-preference",forced_colors="none")
         self.page.mouse.move(0,0)
         for largura,altura,tema in [(900,460,"light"),(1350,720,"dark"),(1800,720,"light")]:
@@ -440,44 +440,18 @@ class DespachoWeb(unittest.TestCase):
                 const r = s => $(s).getBoundingClientRect(), fita = r('.painel.ativa'), grupo = r('#grupoRevisaoIa'),
                     b = r('#revisarComIa'), icone = r('.iconeRevisao'), texto = r('.rotuloRevisao'),
                     x = e => e.left + e.width / 2, y = e => e.top + e.height / 2,
-                    halo = r('#revisarComIa .haloExterno'), estilo = getComputedStyle($('#revisarComIa')),
-                    margem = 3 * parseFloat(estilo.getPropertyValue('--desfoque-externo')),
-                    neutra = cor => new Set(cor.match(/[0-9]+/g)).size===1;
-                return neutra(estilo.color) && neutra(estilo.backgroundColor)
-                    && getComputedStyle($('#revisarComIa > .contorno')).padding==='1px'
-                    && halo.left<b.left && halo.top<b.top && halo.right>b.right && halo.bottom>b.bottom
-                    && Math.min(halo.left-grupo.left,grupo.right-halo.right,halo.top-fita.top,fita.bottom-halo.bottom)>=margem
+                    estilo = getComputedStyle($('#revisarComIa')),
+                    canais = estilo.color.match(/[0-9]+/g).slice(0,3).map(Number);
+                return Math.max(...canais) - Math.min(...canais) <= 8
+                    && estilo.borderWidth==='1px' && estilo.boxShadow !== 'none'
+                    && getComputedStyle($('#revisarComIa > .contorno')).display==='none'
+                    && b.top>=fita.top && b.bottom<=fita.bottom
                     && Math.abs(x(grupo)-x(b))<=1 && Math.abs(y(fita)-y(b))<=1
                     && Math.abs(x(b)-x(icone))<=1 && Math.abs(x(b)-x(texto))<=1
                     && Math.abs(y(b)-(icone.top+texto.bottom)/2)<=1 && texto.width<b.width;
             }"""), largura)
-        self.assertTrue(self.js("""async () => {
-            const b = $('#revisarComIa'), cores = () => getComputedStyle(b.querySelector(':scope > .contorno'),'::before').transform;
-            // A última mudança de tema ainda pode estar interpolando a cor do texto.
-            // Aguarde só a transição finita da letra antes de medir o estado de repouso.
-            await Promise.all(b.getAnimations().filter(a => a instanceof CSSTransition && a.transitionProperty === 'color')
-                .map(a => a.finished));
-            const previa = cores(), letras = getComputedStyle(b).color;
-            await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
-            return !b.matches(':hover,:focus,:active') && b.getAttribute('aria-expanded')==='false'
-                && cores()!==previa && letras===getComputedStyle(b).color
-                && b.getAnimations({subtree:true}).filter(a=>a.animationName==='arcoRevisao' && a.effect.getTiming().iterations===Infinity).length===3;
-        }"""))
-        # A volta completa traz as três máscaras ao mesmo ângulo, sem saltar ou inverter o sentido.
-        self.assertTrue(self.js("""() => {
-            const camadas = $('#revisarComIa').getAnimations({subtree:true}).filter(a=>a.animationName==='arcoRevisao');
-            const tempo = camadas[0].effect.getTiming().duration;
-            if (!camadas.every(a=>a.effect.getTiming().duration===tempo)) return false;
-            function posicao(t) {
-                camadas.forEach(a=>{ a.pause(); a.currentTime=t; });
-                return Array.from(document.querySelectorAll('#revisarComIa .contorno'),
-                    e=>new DOMMatrix(getComputedStyle(e,'::before').transform));
-            }
-            const antes=posicao(tempo-16), meio=posicao(tempo), depois=posicao(tempo+16);
-            return meio.length===3 && meio.every((m,i)=>Math.abs(m.a-1)<.001 && Math.abs(m.b)<.001 &&
-                antes[i].b<0 && depois[i].b>0 && Math.abs(antes[i].b+depois[i].b)<.001 &&
-                Math.abs(antes[i].b)<.05 && Math.abs(m.e-antes[i].e)<.01 && Math.abs(m.f-depois[i].f)<.01);
-        }"""))
+        self.assertFalse(self.js("""() => $('#revisarComIa').getAnimations({subtree:true})
+            .some(a=>a.animationName==='arcoRevisao')"""))
         self.page.emulate_media(reduced_motion="reduce")
         self.assertEqual("none",self.js("getComputedStyle($('#revisarComIa > .contorno'),'::before').animationName"))
         self.page.emulate_media(reduced_motion="no-preference",forced_colors="active")
@@ -489,7 +463,7 @@ class DespachoWeb(unittest.TestCase):
         botao.focus()
         botao.press("ArrowDown")
         self.assertEqual("reescrever", self.js("document.activeElement.dataset.revisao"))
-        self.assertNotIn("inset", self.js("getComputedStyle($('#revisarComIa')).boxShadow"))
+        self.assertIn("inset", self.js("getComputedStyle($('#revisarComIa')).boxShadow"))
         self.assertTrue(self.js("""() => {
             const r = $('#popRevisaoIa').getBoundingClientRect();
             return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
@@ -547,7 +521,7 @@ class DespachoWeb(unittest.TestCase):
             return int(re.search(rf'\b{nome}\s*=\s*(\d+)\b', fonte)[1])
         vidro = inteiro(ajustes, "VidroPadrao")
         raio = inteiro(ajustes, "DesfoquePadrao")
-        self.assertEqual((100, 20), (vidro, raio))
+        self.assertEqual((100, 10), (vidro, raio))
         def alfa(m):
             tinta = 1 - (1 - float(m[1])) * vidro / 100
             return f'{round(255 * tinta):02x}'
@@ -717,7 +691,7 @@ class DespachoWeb(unittest.TestCase):
                         && abas.getBoundingClientRect().bottom <= fita.getBoundingClientRect().top
                         && $('#transferencia [data-action=colar]').offsetHeight > $('#transferencia [data-action=copiar]').offsetHeight
                         && $('#formatoFonte').offsetLeft < $('#formatoParagrafo').offsetLeft
-                        && getComputedStyle($('[data-tab=inicio]'),'::after').height === '3px';
+                        && getComputedStyle($('[data-tab=inicio]'),'::after').height === '2px';
                 }"""))
         self.page.set_viewport_size({"width": 700, "height": 500})
         self.assertTrue(self.js("""() => $$('#grupoSelecao button').every(b=>
@@ -746,11 +720,15 @@ class DespachoWeb(unittest.TestCase):
                     dados.push([pai.id || pai.dataset.painel, r, Math.abs(a[x]-b[x]), Math.abs(a[y]-b[y]),
                         parseFloat(getComputedStyle(pai)[r])-raio]);
                 }
+                // A faixa forma uma peça única. As divisórias sob as abas são retas.
+                const faixa = $('#faixa'), r = faixa.getBoundingClientRect();
+                dados.push(['faixa', 'bordas externas', r.left, innerWidth - r.right, r.top]);
                 for (const p of $$('.painel')) {
-                    p.style.display = 'flex';
-                    medir(p, p.querySelector('.grupo:first-child :is(button,select)'));
-                    if (p.dataset.painel === 'inicio') medir(p, $('#revisarComIa'), 'Right');
-                    p.style.display = '';
+                    const estilo = getComputedStyle(p);
+                    dados.push([p.dataset.painel, 'junção', parseFloat(estilo.borderTopLeftRadius),
+                        parseFloat(estilo.borderTopRightRadius), 0]);
+                    dados.push([p.dataset.painel, 'base', parseFloat(estilo.borderBottomLeftRadius),
+                        parseFloat(estilo.borderBottomRightRadius), parseFloat(getComputedStyle(faixa).borderBottomLeftRadius)-1]);
                 }
                 abrirContexto(120,180);
                 medir($('#popContexto'), $('#contexto button'));
@@ -817,7 +795,7 @@ class DespachoWeb(unittest.TestCase):
         self.assertIn("Ocultar grupo de exigências", itens)
         self.assertNotIn("Ocultar parágrafo", itens)
 
-    def test_paragrafo_da_aprovacao_mantem_o_campo_vinculado(self):
+    def test_paragrafo_da_aprovacao_permite_ocultar_remover_e_reinserir_o_campo(self):
         for campo, nome in (("area", "área total"), ("intervencao", "tipo de obra")):
             with self.subTest(campo=campo):
                 self.js("""campo => {
@@ -834,24 +812,28 @@ class DespachoWeb(unittest.TestCase):
                     abrirContexto(120, 120);
                     mensagens.length = 0;
                 }""", campo)
-                self.assertTrue(self.js("document.querySelector('#vis').hidden"))
-                self.assertNotIn("Ocultar parágrafo", self.page.locator("#contexto button").all_inner_texts())
+                self.assertFalse(self.js("document.querySelector('#vis').hidden"))
+                self.assertIn("Ocultar parágrafo", self.page.locator("#contexto button").all_inner_texts())
                 self.page.get_by_role("menuitem", name="Editar parágrafo inteiro").click()
                 self.assertEqual(f"Considerando «{nome}».", self.page.text_content("#textoFrase"))
                 self.page.keyboard.press("Control+a")
                 self.page.keyboard.insert_text("Aprovo ")
-                self.assertTrue(self.page.is_disabled("#aplicarFrase"))
+                self.assertTrue(self.page.is_enabled("#aplicarFrase"))
                 self.page.click("#inserirCampo")
                 self.page.keyboard.insert_text(" conforme projeto.")
                 self.page.click("#aplicarFrase")
                 self.assertEqual(["editarFraseAprovacao"], self.js("mensagens.map(m=>m.tipo)"))
+                self.assertTrue(self.js("mensagens[0].incluir"))
                 self.assertEqual(["Aprovo", "conforme projeto."],
                                  self.js("['antes','depois'].map(k=>mensagens[0][k][0].trechos.map(t=>t.texto).join('').trim())"))
                 self.assertEqual(1, self.js("pendencias().length"))
                 self.js("abrirContexto(120,120)")
                 self.page.get_by_role("menuitem", name="Editar parágrafo inteiro").click()
-                self.page.keyboard.press("Escape")
-                self.assertEqual(1, self.js("mensagens.length"))
+                self.page.keyboard.press("Control+a")
+                self.page.keyboard.insert_text("Conforme o projeto aprovado.")
+                self.page.click("#aplicarFrase")
+                self.assertEqual(2, self.js("mensagens.length"))
+                self.assertFalse(self.js("mensagens[1].incluir"))
 
     def test_troca_de_aba_preserva_a_opacidade_e_respeita_movimento_reduzido(self):
         for reduzir in [False, True]:
@@ -918,11 +900,12 @@ class DespachoWeb(unittest.TestCase):
                 self.assertAlmostEqual(1, pixel, places=4)
                 self.assertGreaterEqual(min(limite, margem), 24)
 
-    def test_folha_sobre_o_mica_e_contorno_em_alto_contraste(self):
+    def test_folha_branca_sobre_mesa_cinza_e_contorno_em_alto_contraste(self):
         for tema in ["light", "dark"]:
             with self.subTest(tema=tema):
                 self.page.emulate_media(color_scheme=tema)
-                self.assertEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"],
+                mesa = "rgb(229, 229, 231)" if tema == "light" else "rgb(22, 22, 23)"
+                self.assertEqual([mesa, mesa, "rgb(255, 255, 255)"],
                     self.js("[document.documentElement, document.body, $('.folha')].map(n => getComputedStyle(n).backgroundColor)"))
                 self.assertNotEqual("none", self.js("getComputedStyle($('.folha')).boxShadow"))
         self.page.emulate_media(forced_colors="active")

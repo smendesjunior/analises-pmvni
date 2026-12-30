@@ -211,14 +211,14 @@ public sealed class GruposEdicaoTestes
     }
 
     [Fact]
-    public void aprovacao_recupera_campos_obrigatorios_ocultos_sem_perder_a_edicao()
+    public void aprovacao_respeita_trechos_ocultos_e_recupera_os_campos_sem_perder_a_edicao()
     {
         var c = Cena(TipoDespacho.Aprovacao);
         const string pedido = "paragrafo:considerando_pedido", area = "paragrafo:considerando_area";
         c.R.DefinirGrupoVisivel(pedido, false);
         c.R.DefinirGrupoVisivel(area, false);
-        Assert.True(c.R.GrupoVisivel(pedido));
-        Assert.True(c.R.GrupoVisivel(area));
+        Assert.False(c.R.GrupoVisivel(pedido));
+        Assert.False(c.R.GrupoVisivel(area));
         ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveIntervencao, "");
         ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveArea, "");
         Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, "corpo:considerando_pedido:0", TextoRico.DeTexto("Aprovo ")));
@@ -230,6 +230,20 @@ public sealed class GruposEdicaoTestes
         var antigo = c.R.Salvar().ParaJson();
         antigo["ocultos"] = new System.Text.Json.Nodes.JsonArray(pedido, area, "paragrafo:encaminho");
         c.R.RecuperarEdicoes(RascunhoDespacho.Estado.DeJson(antigo));
+        var semGrupos = ConteudoDespacho.Previa(c.Info, c.R, c.Tx);
+        Assert.DoesNotContain(semGrupos, p => p.Grupo is pedido or area);
+        Assert.Empty(c.R.Faltando());
+        c.R.DefinirGrupoVisivel(pedido, true);
+        c.R.DefinirGrupoVisivel(area, true);
+        c.R.IncluirVariavel(area, false);
+        c.R.IncluirVariavel(pedido, false);
+        c.R.RecuperarEdicoes(RascunhoDespacho.Estado.DeJson(c.R.Salvar().ParaJson()));
+        Assert.Empty(c.R.Faltando());
+        var semCampos = ConteudoDespacho.Previa(c.Info, c.R, c.Tx);
+        Assert.Contains(semCampos, p => p.Grupo == area);
+        Assert.DoesNotContain(semCampos, p => p.Faltando != null);
+        c.R.IncluirVariavel(area, true);
+        c.R.IncluirVariavel(pedido, true);
         var folha = ConteudoDespacho.Previa(c.Info, c.R, c.Tx);
         Assert.DoesNotContain(folha, p => p.Grupo == "paragrafo:encaminho");
         Assert.Equal(c.R.Faltando(), folha.Select(p => p.Faltando).OfType<string>());

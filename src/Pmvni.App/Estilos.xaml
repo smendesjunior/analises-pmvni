@@ -11,6 +11,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBloco}"/>
   </Style>
   <Style x:Key="PmvniCorpoFlutuante" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
@@ -18,7 +19,7 @@
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
   <Style x:Key="PmvniEmblema" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
+    <Setter Property="Background" Value="Transparent"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoDialogo}"/>
     <Setter Property="Width" Value="40"/>
     <Setter Property="Height" Value="40"/>
@@ -261,7 +262,7 @@
   </Style>
 
   <Style x:Key="PmvniIconeSeloSucesso" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeSeloBase}">
-    <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
   </Style>
   <Style x:Key="PmvniIconeSeloAtencao" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeSeloBase}">
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
@@ -429,8 +430,8 @@
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
-    <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
-    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoAcaoPrimaria}"/>
+
+
   </Style>
 
   <!-- Botão circular de envio dentro de caixa em pílula (instrução para a IA): o mesmo destaque, 32 x 32 e raio 16, concêntrico com a pílula. -->
@@ -840,9 +841,9 @@
   <Style x:Key="PmvniFaixaMenuPrimarioStyle" TargetType="DropDownButton" BasedOn="{StaticResource PmvniBaseDropDownButton}">
     <Setter Property="Template" Value="{StaticResource PmvniModeloMenuDestaque}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
-    <Setter Property="Background" Value="{ThemeResource AccentButtonBackground}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcaoUI}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentButtonForeground}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaAcaoUI}"/>
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
@@ -888,15 +889,17 @@
   <Style x:Key="PmvniAjusteAjuda" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+
     <Setter Property="LineHeight" Value="{StaticResource PmvniLinha18}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
   </Style>
   <Style x:Key="PmvniAjusteTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
   </Style>
   <!-- O mesmo apresentador dos menus se encarrega do vidro, da borda e da entrada.
        O Popup da dica permanece passivo, inclusive quando aberto pelo teclado. -->
@@ -1040,7 +1043,7 @@
   </Style>
   <Style x:Key="PmvniPainelCartaoTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
@@ -1073,14 +1076,14 @@
   </Style>
   <!-- Tabelas de processos de Alvarás e Acompanhamento. Este último cria as colunas de cada aba em código. -->
   <Style x:Key="PmvniLinhaProcesso" TargetType="Grid">
-    <Setter Property="Padding" Value="16,8"/>
+    <Setter Property="Padding" Value="16,6"/>
     <Setter Property="ColumnSpacing" Value="16"/>
     <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="0,0,0,1"/>
   </Style>
   <Style x:Key="PmvniCabecalhoProcessos" TargetType="Grid" BasedOn="{StaticResource PmvniLinhaProcesso}">
     <Setter Property="Padding" Value="16,0"/>
-    <Setter Property="MinHeight" Value="38"/>
+    <Setter Property="MinHeight" Value="42"/>
     <Setter Property="Background" Value="{ThemeResource PmvniVidroPainel}"/>
   </Style>
   <Style x:Key="PmvniTituloColunaProcessos" TargetType="TextBlock" BasedOn="{StaticResource PmvniPainelRotulo}">
@@ -1091,9 +1094,11 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Margin" Value="0"/>
-    <Setter Property="MinHeight" Value="58"/>
+    <Setter Property="MinHeight" Value="48"/>
   </Style>
   <Style x:Key="PmvniSeloProcesso" TargetType="Border" BasedOn="{StaticResource PmvniPilulaVerde}">
+    <Setter Property="Background" Value="{ThemeResource PmvniIdentificadorFundo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniIdentificadorBorda}"/>
     <Setter Property="MinWidth" Value="60"/>
     <Setter Property="MinHeight" Value="28"/>
     <Setter Property="Padding" Value="9,2"/>
@@ -1101,11 +1106,13 @@
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
   <Style x:Key="PmvniNumeroProcesso" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniIdentificadorTexto}"/>
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="PmvniRequerenteProcesso" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniIdentificadorTexto}"/>
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
@@ -1242,7 +1249,7 @@
     <Setter Property="Padding" Value="10,6"/>
   </Style>
   <Style x:Key="PmvniSeloStatusSucessoStyle" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBloco}"/>
     <Setter Property="Padding" Value="8,2,10,3"/>
   </Style>
@@ -1253,12 +1260,12 @@
     <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}"/>
   </Style>
   <Style x:Key="PmvniFundoJanelaStyle" TargetType="Grid">
-    <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource FundoCinzaUI}"/>
   </Style>
   <!-- Os blocos acompanham as bordas da faixa. Do cartão ao conteúdo são 8 DIPs (2 da faixa e 6 da página).
        Entre blocos da página, o espaçamento horizontal e vertical é de 12 DIPs. -->
-  <x:Double x:Key="PmvniEspacoModulo">12</x:Double>
-  <Thickness x:Key="PmvniRecuoPaginaModulo">0,6,0,0</Thickness>
+  <x:Double x:Key="PmvniEspacoModulo">7</x:Double>
+  <Thickness x:Key="PmvniRecuoPaginaModulo">0</Thickness>
   <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}">
     <Setter Property="Tag" Value="PmvniCabecalhoModulo"/>
     <Setter Property="MinHeight" Value="76"/>
@@ -1322,7 +1329,7 @@
     <!-- O realce nativo recua 4,2. Somado ao padding de 2 do item, o papel
          fica 3 DIP para dentro do realce nos dois eixos, sem reduzir a altura clicável. -->
     <Grid RowDefinitions="*,Auto" RowSpacing="4" Height="130" Padding="5,3" HorizontalAlignment="Stretch">
-      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{ThemeResource ControlCornerRadius}"
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource PmvniRaioMiniaturaFolha}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Padding="3">
         <Image x:Name="Previa" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
       </Border>
@@ -1390,14 +1397,20 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
+  <Style x:Key="PmvniOrdenacaoProcessos" TargetType="Button" BasedOn="{StaticResource PmvniBaseDiscreto}">
+    <Setter Property="Padding" Value="{StaticResource PmvniSemRecuo}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+  </Style>
   <Style x:Key="PmvniCampoPesquisa" TargetType="TextBox" BasedOn="{StaticResource PmvniBaseTextBox}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Padding" Value="{StaticResource PmvniPaddingPesquisa}"/>
-    <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="MinHeight" Value="32"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniFundoPesquisa}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaPesquisa}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
   </Style>
   <Style x:Key="PmvniEntradaPesquisaGeral" TargetType="TextBox" BasedOn="{StaticResource PmvniCampoPesquisa}">
     <Setter Property="BorderThickness" Value="{StaticResource PmvniSemBorda}"/>
@@ -1457,5 +1470,9 @@
   </Style>
   <Style x:Key="PmvniAjusteAjudaAtencao" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteAjuda}">
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
+  </Style>
+  <Style x:Key="SituacaoPositivaUI" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
   </Style>
 </ResourceDictionary>

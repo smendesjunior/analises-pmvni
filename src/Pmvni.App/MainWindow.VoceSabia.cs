@@ -86,6 +86,7 @@ public sealed partial class MainWindow
         if (fechada || sequenciaDeDicas is null) return;
         EncerrarFade();
         MostrarDica(sequenciaDeDicas.Proxima());
+        AnimarDica();
         relogioDasDicas?.Change(IntervaloDasDicas, IntervaloDasDicas);
     }
 

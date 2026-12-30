@@ -15,10 +15,10 @@ namespace Pmvni.App;
 /// desenho não interfere na medição, no percentual informado ou nos comandos.</summary>
 internal sealed class FaseDoAnel
 {
-    internal double Onda;
+    internal double Onda,Velocidade=.74;internal float Mx,My,X,Y;
     internal double Exibido;
     internal double Alvo = -1;
-    internal bool Ampliado;
+
 }
 
 /// <summary>Malha polar do monitor. Toda a tipografia e a automação ficam no XAML externo.</summary>
@@ -48,8 +48,17 @@ internal sealed partial class AnelDeProgresso : Grid
     bool naTela = true;
     long instante;
     double? valor;
-    bool Mover => Movimento.Permitido && (ativo || pausado || Math.Abs(fase.Exibido - fase.Alvo) > .008);
-    bool Visivel => IsLoaded && raiz?.IsHostVisible == true && naTela && fase.Ampliado == grande && Trabalhando.VisivelDeFato(this);
+    float escalaUI=1,inicioUI=1,destinoUI=1;
+    double decorridoUI,duracaoUI;
+    internal void AmpliarUI(bool ativo){
+        inicioUI=escalaUI;
+        destinoUI=ativo&&Vidro.MovimentoAtivo?(float)Math.Clamp(Vidro.N("ZoomAnel",1.09),1,1.10):1;
+        decorridoUI=0;duracaoUI=Vidro.N("ZoomAnelMs",380)/1000;
+        if(duracaoUI<=0||!Vidro.MovimentoAtivo)escalaUI=destinoUI;
+        Atualizar();
+    }
+    bool Mover => Vidro.MovimentoAtivo && Movimento.Permitido && (escalaUI!=destinoUI || ativo || pausado || Math.Abs(fase.Exibido - fase.Alvo) > .008);
+    bool Visivel => IsLoaded && raiz?.IsHostVisible == true && naTela && Trabalhando.VisivelDeFato(this);
 
     internal AnelDeProgresso(double lado, FaseDoAnel? compartilhada = null, bool ampliado = false)
     {
@@ -119,7 +128,8 @@ internal sealed partial class AnelDeProgresso : Grid
     internal void Atualizar()
     {
         if (tela == null) return;
-        if (!Movimento.Permitido) fase.Exibido = fase.Alvo;
+        if (!Vidro.MovimentoAtivo || !Movimento.Permitido) fase.Exibido = fase.Alvo;
+        if(!Vidro.MovimentoAtivo)escalaUI=destinoUI=1;
         if (!Visivel) { Parar(); return; }
         tela.Invalidate();
         if (!Mover) { Parar(); return; }
@@ -134,11 +144,18 @@ internal sealed partial class AnelDeProgresso : Grid
         if (!Visivel || !Mover) { Parar(); return; }
         var agora = Stopwatch.GetTimestamp();
         var dt = Stopwatch.GetElapsedTime(instante, agora).TotalSeconds;
-        if (dt < (pausado ? .03 : .015)) return;
+        if(dt<.012)return;
         instante = agora;
-        dt = Math.Min(.08, dt);
-        fase.Onda += dt * (pausado ? .74 : ativo ? 2.08 : 0);
-        fase.Exibido += (fase.Alvo - fase.Exibido) * (1 - Math.Exp(-dt * 13));
+        dt = Math.Min(.055, dt);
+        if(escalaUI!=destinoUI){
+            decorridoUI+=dt;
+            var t=Math.Min(1,decorridoUI/duracaoUI);
+            escalaUI=t>=1?destinoUI:inicioUI+(destinoUI-inicioUI)*(float)(1-Math.Pow(1-t,4));
+        }
+        fase.Velocidade+=((pausado?.74:ativo?2.08:.36)-fase.Velocidade)*(1-Math.Exp(-dt/.26));
+        fase.Onda+=dt*fase.Velocidade;
+        float k=(float)(1-Math.Exp(-dt/.15));fase.X+=(fase.Mx-fase.X)*k;fase.Y+=(fase.My-fase.Y)*k;
+        fase.Exibido += (fase.Alvo - fase.Exibido) * (1 - Math.Exp(-dt/.095));
         if (Math.Abs(fase.Alvo - fase.Exibido) < .008) fase.Exibido = fase.Alvo;
         tela?.Invalidate();
     }
@@ -148,7 +165,7 @@ internal sealed partial class AnelDeProgresso : Grid
         var c = args.DrawingSession;
         var largura = (float)Math.Min(origem.ActualWidth, origem.ActualHeight);
         if (largura <= 0) return;
-        c.Transform = Matrix3x2.CreateScale(largura / 640) * Matrix3x2.CreateTranslation(largura / 2, largura / 2);
+        c.Transform = Matrix3x2.CreateScale(largura * escalaUI / 640) * Matrix3x2.CreateTranslation(largura / 2, largura / 2);
         bool escuro = ActualTheme == ElementTheme.Dark, contraste = Acesso.HighContrast;
         var tinta = contraste ? ((SolidColorBrush)Application.Current.Resources["SystemColorWindowTextColorBrush"]).Color :
             alerta ? Cor(escuro ? 0xffc187u : 0x995100u) : Cor(escuro ? 0xcaffebu : 0x00724bu);
@@ -230,7 +247,7 @@ internal sealed partial class AnelDeProgresso : Grid
             var giro = .09f * MathF.Sin(t * .56f + u * 2);
             var a = 3 * giro + t * .86f + u * 3.15f;
             var b = 4 * giro - t * .66f - u * 3.1f;
-            var d = 2 * giro + t * .83f;
+            var d = 2 * giro + t * .83f + fase.X;
             var h = t + giro * 2;
             var ca = 21 * MathF.Cos(a);
             var sa = 21 * MathF.Sin(a);
@@ -242,11 +259,11 @@ internal sealed partial class AnelDeProgresso : Grid
             {
                 ref readonly var v = ref amostras[i];
                 var r = 211 + 10 * s + ca * v.S3 + sa * v.C3 + cb * v.S4 + sb * v.C4 + cd * v.C2 + sd * v.S2;
-                pontos[i] = r * v.Eixo + deslocamento;
+                pontos[i] = r * v.Eixo + deslocamento + new Vector2(5*s*fase.Y,6*s*fase.X);
             }
             using var faixa = CanvasGeometry.CreatePolygon(origem, pontos);
             cor.Opacity = (.12f + .32f * (.5f + .5f * MathF.Cos(MathF.Tau * u + t * .9f))) * (escuro ? .86f : 1.06f);
-            c.DrawGeometry(faixa, cor, j == 0 || j == linhas - 1 ? 2 : 1.22f);
+            c.DrawGeometry(faixa, cor, (j == 0 || j == linhas - 1 ? 2 : 1.22f)*(float)Math.Clamp(Vidro.N("Malha",1),.6,2));
         }
     }
 }

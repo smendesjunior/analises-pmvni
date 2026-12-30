@@ -187,7 +187,7 @@ public static class Faixas
             ]),
         ]),
         Ajuda,
-    ], Primario: NovoRelatorio, Secundario: NovoProcesso);
+    ], Primario: NovoProcesso, Secundario: NovoRelatorio);
 
     /// <summary>Legislação (desenho §11.5): o leitor dos PDFs anexados. Comandos que dependem de uma lei aberta, de seleção ou de
     /// marcadores ficam desabilitados sem eles (<see cref="ComandosLegislacao.Habilitados"/>).</summary>

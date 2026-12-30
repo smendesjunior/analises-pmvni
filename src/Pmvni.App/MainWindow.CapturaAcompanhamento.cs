@@ -41,7 +41,7 @@ public sealed partial class MainWindow
                             $"Editar {(linha.Editar?.Tag as LinhaAc)?.Linha}, mais {(linha.Mais.Tag as LinhaAc)?.Linha}. " +
                             $"Nomes {AutomationProperties.GetName(item)}, {(linha.Editar is null ? "" : AutomationProperties.GetName(linha.Editar))}, {AutomationProperties.GetName(linha.Mais)}.");
                     var nome = linha.Celulas[requerente].Texto;
-                    var esperado = atual.Texto(ChaveColuna.Requerente).ToUpper(CulturaPt);
+                    var esperado = Titulo(atual.Texto(ChaveColuna.Requerente));
                     if (nome.Text != (esperado.Length == 0 ? "—" : esperado) ||
                         linha.Fixas.Count != ColunasFixas || linha.Fixas.Any(f => !celulasFixas.Contains(f) ||
                             f.RenderTransform is not TranslateTransform t || Math.Abs(t.X - Ac.RolagemTabela.HorizontalOffset) > 1))

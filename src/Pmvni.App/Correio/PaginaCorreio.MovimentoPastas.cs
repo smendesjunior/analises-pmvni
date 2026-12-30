@@ -35,7 +35,6 @@ public sealed partial class PaginaCorreio
     {
         var estilo = fundo == pastaPressionada ? "PmvniTrilhoFundoPressionadoStyle"
             : fundo != pastaSobPonteiro ? "PmvniTrilhoFundoInativoStyle"
-            : fundo.DataContext == Pastas.SelectedItem ? "PmvniTrilhoFundoSelecionadoSobreStyle"
             : "PmvniTrilhoFundoSobreStyle";
         var proximo = (Style)Application.Current.Resources[estilo];
         if (fundo.Style != proximo) fundo.Style = proximo;

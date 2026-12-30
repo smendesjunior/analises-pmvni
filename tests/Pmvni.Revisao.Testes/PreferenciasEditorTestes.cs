@@ -85,7 +85,7 @@ public sealed class PreferenciasEditorTestes
         var antes = File.ReadAllBytes(perfil);
         var plano = atual.PrepararImportacao(lido);
         Assert.True(plano.AoReabrir);
-        Assert.Equal(41, plano.Quantidade);
+        Assert.Equal(40, plano.Quantidade);
         Assert.Contains("Transparência do vidro", plano.Resumo);
         Assert.Contains("Desfoque", plano.Resumo);
         Assert.Contains("Acompanhar o Windows → Escuro", plano.Resumo);

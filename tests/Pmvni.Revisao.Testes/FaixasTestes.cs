@@ -463,9 +463,10 @@ public class FaixasTestes
         Assert.DoesNotContain(relatorios.Abas.Single(a => a.Nome == "Página Inicial").Comandos, c => c.Id == ComandosApp.RelatoriosNovo);
         Assert.Equal(ComandosApp.DespachosNovo, relatorios.Abas.Single(a => a.Nome == "Página Inicial").Comandos[^1].Id);
 
-        // Processos: primário Novo relatório; Novo despacho fica na Página Inicial.
+        // Processos mantém Novo relatório ao lado de Novo processo.
         var processos = Faixas.Para(Modulo.Processos);
-        Assert.Equal(ComandosApp.RelatoriosNovo, processos.Primario!.Id);
+        Assert.Equal(ComandosApp.ProcessosNovo, processos.Primario!.Id);
+        Assert.Equal(ComandosApp.RelatoriosNovo, processos.Secundario!.Id);
         Assert.Single(Faixas.Comandos(processos), c => c.Id == ComandosApp.RelatoriosNovo);
         Assert.DoesNotContain(processos.Abas.SelectMany(a => a.Comandos), c => c.Id == ComandosApp.RelatoriosNovo);
 
@@ -481,7 +482,7 @@ public class FaixasTestes
         Assert.Equal(ComandosApp.RelatoriosNovo, Faixas.Para(Modulo.Relatorios).Primario?.Id);
         Assert.Equal(ComandosApp.DespachosNovo, Faixas.Para(Modulo.Despachos).Primario?.Id);
         Assert.Equal(TipoComando.Menu, Faixas.Para(Modulo.Despachos).Primario!.Tipo);
-        Assert.Equal(ComandosApp.RelatoriosNovo, Faixas.Para(Modulo.Processos).Primario?.Id);
+        Assert.Equal(ComandosApp.ProcessosNovo, Faixas.Para(Modulo.Processos).Primario?.Id);
         Assert.Equal(ComandosApp.LegislacaoAnexar, Faixas.Para(Modulo.Legislacao).Primario?.Id);
         Assert.Null(Faixas.Para(Modulo.Ajustes).Primario);
         // O primário entra em Faixas.Comandos (manipulador obrigatório) e não se repete na barra da mesma faixa (2026-11-16: nem em Relatórios).

@@ -38,14 +38,14 @@
     </UserControl.Resources>
     <Grid x:Name="Raiz" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto"
           AllowDrop="True" AutomationProperties.AutomationId="Correio.Composicao">
-        <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+        <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource FundoCinzaUI}"/>
         <Border x:Name="Balao" Grid.RowSpan="6" IsHitTestVisible="False" Visibility="Collapsed"
-                Background="{ThemeResource FundoEnviada}" BorderBrush="{ThemeResource BordaEnviada}"
-                Style="{StaticResource PmvniVarBalaoEmail}" CornerRadius="{StaticResource PmvniRaioMensagemEnviada}"/>
+                Background="{ThemeResource PmvniFundoGrupoUI}" BorderBrush="{ThemeResource PmvniLinhaVidro}"
+                BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
             <FontIcon x:Name="SetaResposta" Glyph="{x:Bind app:Glifos.Responder, Mode=OneTime}"
                       Style="{StaticResource PmvniIconeAcao}" AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed"/>
-            <TextBlock x:Name="TituloEscrita" Grid.Column="1" Style="{StaticResource PmvniTextoCorpo}" Margin="12,0,0,0"
+            <TextBlock x:Name="TituloEscrita" Grid.Column="1" Style="{StaticResource PmvniTextoCorpo}" FontSize="{StaticResource PmvniTipoSubtitulo}" Margin="12,0,0,0"
                        FontWeight="{StaticResource PmvniPesoForte}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        TextWrapping="NoWrap" MaxLines="1" IsHitTestVisible="False"/>
             <StackPanel x:Name="AcoesRascunho" Grid.Column="2" Orientation="Horizontal" Spacing="4"
@@ -73,13 +73,13 @@
                 <FontIcon x:Name="IconeFechar" FontSize="{StaticResource PmvniGlifo14}"/>
             </Button>
         </Grid>
-        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="5" CornerRadius="{StaticResource PmvniRaioTrilho}" IsHitTestVisible="False"
-                BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                Background="{ThemeResource ControlFillColorSecondaryBrush}"/>
+        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="5" CornerRadius="{StaticResource PmvniRaioCartao}" IsHitTestVisible="False"
+                BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniLinhaVidro}"
+                Background="{ThemeResource PmvniFundoGrupoUI}"/>
         <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0">
             <ScrollViewer x:Name="Campos" VerticalScrollBarVisibility="Auto" MaxHeight="224"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="58,*,Auto">
+                <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="64,*,Auto">
                     <TextBlock x:Name="RotuloDe" Style="{StaticResource Rotulo}" Text="De"/>
                     <Border x:Name="Remetente" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
                             BorderBrush="{ThemeResource TextControlBorderBrush}" BorderThickness="{StaticResource PmvniBorda}"
@@ -117,7 +117,7 @@
                           SizeChanged="DimensionarAssunto">
                         <TextBox x:Name="Assunto" Padding="{StaticResource PmvniRecuoPainelComandos}" TextChanged="AssuntoMudou"
                                  AutomationProperties.Name="Assunto" AutomationProperties.AutomationId="Correio.Assunto"
-                                 FontWeight="{StaticResource PmvniPesoForte}" CornerRadius="{StaticResource PmvniRaioCartao}" PlaceholderText="Adicione um assunto"
+                                 CornerRadius="{StaticResource PmvniRaioPilula}" PlaceholderText="Adicione um assunto"
                                  Background="{ThemeResource ControlFillColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}"/>
                         <Grid x:Name="DestinoAssunto" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </Grid>
@@ -163,10 +163,10 @@
                 <!-- Apenas o papel usa o tema claro. O RichEdit também escolhe o cursor
                      e a cor automática do texto a partir desse tema antes da importação. -->
                 <RichEditBox x:Name="Corpo" AutomationProperties.Name="Corpo da mensagem" RequestedTheme="Light"
-                             AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR" SelectionHighlightColor="#17663A"
+                             AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR" SelectionHighlightColor="#475364"
                              Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                              CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniBorda}"
-                             BorderBrush="{ThemeResource TextControlBorderBrush}" Background="{ThemeResource PmvniPapelFlutuante}"
+                             BorderBrush="{ThemeResource PmvniLinhaVidro}" Background="{ThemeResource PmvniPapelFlutuante}"
                              Padding="{StaticResource PmvniRecuoEdicao}" AcceptsReturn="True"
                              IsSpellCheckEnabled="True" IsTextPredictionEnabled="False" TextWrapping="Wrap"
                              PlaceholderText="Escreva sua mensagem" VerticalContentAlignment="Top"
@@ -234,7 +234,7 @@
         </Grid>
         <InfoBar x:Name="Aviso" Grid.Row="4" Severity="Warning" IsClosable="True" IsOpen="False" Margin="8,0"
                  AutomationProperties.LiveSetting="Polite"/>
-        <Grid x:Name="Rodape" Grid.Row="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Padding="16,4"
+        <Grid x:Name="Rodape" Grid.Row="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Padding="16,10"
               ColumnSpacing="10">
             <TextBlock x:Name="Situacao" Style="{StaticResource PmvniSecondaryTextStyle}"
                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">

@@ -71,7 +71,8 @@ internal sealed class JanelaAprovacao : Window
     readonly TextBox alvara = new() { Width = 130, PlaceholderText = "dd/mm/aaaa", MaxLength = 10 };
     readonly TextBox peticao = new() { Width = 155, PlaceholderText = "Número/ano" };
     readonly LoteAprovacao lote;
-    readonly string titular;
+    string titular;
+    Func<Task<string>>? prepararQr;
     readonly Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar;
     readonly TaskCompletionSource<EmissaoAprovacao?> fim = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly List<ObservacaoPrancha> personalizadas = [];
@@ -893,6 +894,14 @@ internal sealed class JanelaAprovacao : Window
             await MostrarPendenciaAsync(pendente.Folha, pendente.Motivo);
             return;
         }
+        if (prepararQr != null)
+        {
+            estado.Text = "Preparando o QR e a assinatura…";
+            titular = await prepararQr();
+            if (fechada) return;
+            if (lote.Arquivos.Any(a=>string.IsNullOrWhiteSpace(a.Url)))
+                throw new InvalidOperationException("Não foi possível preparar o QR de todas as pranchas.");
+        }
         var resultado = new Dictionary<PranchaAprovacao, byte[]>();
         foreach (var arquivo in lote.Arquivos)
         {
@@ -1380,9 +1389,10 @@ internal sealed class JanelaAprovacao : Window
     }
 
     public static async Task<EmissaoAprovacao?> SelecionarAsync(LoteAprovacao lote, ElementTheme tema, string titular,
-        Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar, Func<JanelaAprovacao, Task>? aoCarregar = null)
+        Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar, Func<JanelaAprovacao, Task>? aoCarregar = null, Func<Task<string>>? prepararQr = null)
     {
-        var janela = new JanelaAprovacao(lote, tema, titular, desenhar);
+        var janela = new JanelaAprovacao(lote, tema, titular, desenhar) { prepararQr = prepararQr };
+        if(prepararQr!=null) janela.Title="Editar pranchas · Aprovação com QR";
         App.MostrarJanela(janela);
         try
         {

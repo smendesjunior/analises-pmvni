@@ -498,11 +498,11 @@ public sealed partial class MainWindow
 
     static readonly (DestinoAnexo Destino, string Nome, string Glifo, string? Descricao)[] CategoriasDoFormulario =
     [
-        (DestinoAnexo.ProjetoInicial, "Projetos", Glifos.Projetos, "Arquivos de projeto"),
+        (DestinoAnexo.ProjetoInicial, "Projetos e memoriais", Glifos.Projetos, null),
         (DestinoAnexo.Bci, "BCI", Glifos.Cadastro, null),
         (DestinoAnexo.ArtRrt, "ART/RRT", Glifos.Certificado, null),
         (DestinoAnexo.EscrituraCertidao, "Escritura ou certidão de inteiro teor", Glifos.Escritura, null),
-        (DestinoAnexo.OutrosDocumentos, "Outros documentos", Glifos.Pasta, "Declarações, autorizações e complementares")
+        (DestinoAnexo.OutrosDocumentos, "Documentos", Glifos.Pasta, null)
     ];
     readonly Dictionary<DestinoAnexo, LinhaCategoriaAnexos> linhasDeAnexos = [];
 
@@ -844,11 +844,11 @@ public sealed partial class MainWindow
             var dica = DicasComandos.Livre("Analisar com o " + servico, $"Manda o processo, os anexos e o pedido para o {servico} analisar e montar o relatório.", motivo: motivo);
             AtualizarDicaDeDisponibilidade(botao, dica);
             texto.Text = motivo ?? "";
-            texto.Visibility = motivo is null ? Visibility.Collapsed : Visibility.Visible;
+            texto.Visibility = motivo is null || motivo == FluxoNovoRelatorio.EscolhaOProcesso ? Visibility.Collapsed : Visibility.Visible;
             // 2026-11-16: a versão instalada do plugin que vai fazer a análise, sempre à vista (também gravada no execucao.json).
             var versao = pecasAgentes.VersaoDoPluginAtual(p);
             var rotulo = (p switch { Provedor.Claude => "Pelo Claude Code · ", Provedor.Antigravity => "Pelo Antigravity · ", _ => "Pelo Codex · " })
-                + OrquestradorAnalise.NomeDoPlugin(p) + " " + (versao is not null ? "v" + versao : ReferenceEquals(pecasAgentes, PecasNaoLidas) ? "(verificando versão…)" : "(versão não encontrada)");
+                + (versao is not null ? "v" + versao : ReferenceEquals(pecasAgentes, PecasNaoLidas) ? "(verificando versão…)" : "(versão não encontrada)");
             var vaga = p switch { Provedor.Claude => NR.TextoPluginClaude, Provedor.Antigravity => NR.TextoPluginAntigravity, _ => NR.TextoPluginChatGpt };
             if (vaga.Text != rotulo) vaga.Text = rotulo;
         }
@@ -857,12 +857,7 @@ public sealed partial class MainWindow
         NR.CartaoClaude.Visibility = Visibility.Visible;
         NR.CartaoAntigravity.Visibility = Visibility.Visible;
         // 2026-11-29: os dois botões ficam disponíveis e iguais; Ajustes › Modelos da análise só escolhe os modelos de cada etapa.
-        var primario = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
-        foreach (var botao in new[] { NR.BotaoChatGpt, NR.BotaoClaude, NR.BotaoAntigravity })
-        {
-            var estilo = primario;
-            if (!ReferenceEquals(botao.Style, estilo)) botao.Style = estilo;
-        }
+        NR.AvisoEscolhaUI.Visibility = processoNR is null ? Visibility.Visible : Visibility.Collapsed;
         var motivoGemini = carregamentosProcessosNR > 0 || leiturasDestinoNR > 0 ? "Aguarde a leitura do processo."
             : operacaoGeminiWeb is not null ? "Uma sessão do Gemini Web está aberta."
             : processoNR is null ? FluxoNovoRelatorio.EscolhaOProcesso
@@ -1155,13 +1150,14 @@ public sealed partial class MainWindow
                 var perfil = e.Provedor == Provedor.ChatGpt ? perfilAoVivo.Ler(pasta, casaCodex) : null;
                 if (perfil is null && tentativa.Consumo?.ModeloCoordenador is { Length: > 0 } modelo)
                     perfil = new PerfilRodadaChatGpt(0, modelo, "") { Papel = "Sessão" };
-                return (atual with { PerfilAtivo = perfil }, tentativa);
+                var roteiro = e.Provedor == Provedor.ChatGpt ? tentativa.Consumo?.Roteiro : null;
+                return (atual with { PerfilAtivo = perfil, Roteiro = roteiro }, tentativa);
             });
             if (!fechada && ReferenceEquals(e, execucaoMostrada))
             {
                 NR.ConsumoDoPlugin = resumo.Consumo;
                 NR.ArquivoDoDiario = resumo.Arquivo;
-                if (monitor.Rodadas.Count > 0 || monitor.Reauditoria) NR.MonitorChatGpt = monitor;
+                if (monitor.Rodadas.Count > 0 || monitor.Reauditoria || monitor.Roteiro is not null) NR.MonitorChatGpt = monitor;
                 else if (NR.MonitorChatGpt is { } anterior && anterior.PerfilAtivo != monitor.PerfilAtivo)
                     NR.MonitorChatGpt = anterior with { PerfilAtivo = monitor.PerfilAtivo };
                 RenderizarExecucao(e);

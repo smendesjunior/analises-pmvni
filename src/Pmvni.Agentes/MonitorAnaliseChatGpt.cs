@@ -31,6 +31,7 @@ internal sealed record RodadaDoMonitorChatGpt(PerfilRodadaChatGpt Perfil, IReadO
 internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGpt> Rodadas, string? Qgis, int? Candidatos)
 {
     public static MonitorAnaliseChatGpt Aguardando { get; } = new([], null, null);
+    internal RoteiroCodex? Roteiro { get; init; }
     public PerfilRodadaChatGpt? PerfilAtivo { get; init; }
     public ProgressoAuditoria Auditoria { get; init; } = new(0, 0, false);
     public CoberturaDaRevisao Revisao { get; init; } = new();
@@ -86,6 +87,7 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
     public double? PercentualDoFluxo(bool preparou, bool entregou, Provedor? provedor = null)
     {
         if (entregou) return 100;
+        if (provedor == Provedor.ChatGpt && Roteiro?.Percentual(this, preparou) is { } plano) return plano;
         if (!Reauditoria && TotalVerificacoes == 0) return null;
         if (Reauditoria) return 100d * ((preparou ? 1 : 0) + FracaoDaAuditoria) / 3;
         if (CalibracaoProgresso.Aplica(this, provedor)) return CalibracaoProgresso.Percentual(this, preparou);

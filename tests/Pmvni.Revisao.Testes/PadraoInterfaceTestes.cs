@@ -20,10 +20,11 @@ public class PadraoInterfaceTestes
     [InlineData("PaginaNovoDespacho", "DocumentoEditavel")]
     [InlineData("PaginaLegislacao", "Leitor")]
     [InlineData("PaginaImoveis", "HostLeitor")]
-    public void fundo_das_folhas_deixa_o_mica_da_janela_aparecer(string pagina, string controle)
+    public void fundo_das_folhas_preserva_o_cinza_da_janela_sem_mica(string pagina, string controle)
     {
         var janela = XDocument.Load(Path.Combine(Fonte, "MainWindow.xaml"));
-        Assert.Contains(janela.Descendants(), e => e.Name.LocalName == "MicaBackdrop");
+        Assert.DoesNotContain(janela.Descendants(), e => e.Name.LocalName == "MicaBackdrop");
+        Assert.Equal("{ThemeResource FundoCinzaUI}", janela.Descendants().First(e => e.Name.LocalName == "Grid").Attribute("Background")!.Value);
         var tela = XDocument.Load(Path.Combine(Fonte, "Paginas", pagina + ".xaml"));
         XName nome = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name";
         var leitor = tela.Descendants().Single(e => (string?)e.Attribute(nome) == controle);

@@ -256,14 +256,14 @@ public sealed partial class OrquestradorAnalise
                 lock (trava)
                 {
                     if (!erro) tentativa.Observar(s);
-                    diario.Linha(s, erro, tentativa.Id,reservado);
+                    diario.Linha(s, erro, tentativa.Id, reservado, inventariando ? "inventario" : funcao);
                 }
             }
             int? codigo = null;
             try
             {
                 using (var sessao = ExecucaoProcesso.Iniciar(pe.Pecas.Executavel(pe.Provedor)!, args, pasta,
-                    EntradaDoCoordenador(pe.Provedor, pedido), ambiente, l => Receber(l, false), l => Receber(l, true), TarefaCodex,
+                    EntradaDoCoordenador(pe.Provedor, pedido + "\n" + PlanoCodex.Orientacao), ambiente, l => Receber(l, false), l => Receber(l, true), TarefaCodex,
                     limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial do serviço · {arquivoRetorno}")))
                 using (ct.Register(sessao.Cancelar))
