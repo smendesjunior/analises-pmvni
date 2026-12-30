@@ -1424,7 +1424,7 @@
   </Style>
   <!-- Compilados uma vez. Montar e filtrar resultados não exige interpretar XAML por linha. -->
   <DataTemplate x:Key="PmvniResultadosPesquisa">
-    <Border Width="480" Style="{StaticResource PmvniSuperficieMenu}" local:Movimento.Menu="False" local:Elevacao.Altura="0">
+    <Border Width="480" Style="{StaticResource PmvniSuperficieMenu}" local:Movimento.Menu="False" local:Elevacao.Altura="{StaticResource PmvniElevacaoPlana}">
       <Grid RowDefinitions="*,Auto">
         <ScrollViewer x:Name="Rolagem" MaxHeight="440" Padding="{StaticResource PmvniRecuoResultados}" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="Lista" AutomationProperties.Name="Resultados da pesquisa"/>
