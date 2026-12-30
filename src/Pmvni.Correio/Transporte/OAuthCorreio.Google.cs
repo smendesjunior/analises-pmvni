@@ -178,6 +178,28 @@ public static partial class OAuthCorreio
             !TextoValido(conta.Imap.Usuario) || conta.Imap.Usuario != conta.Smtp.Usuario)
             throw new ArgumentException("Confira os servidores, o usuário e o ID do aplicativo Google.");
 
+        return await AutorizarGoogleAsync(conta.Imap.Usuario, EscopoGoogle, id, segredo, abrir, ct, transporte);
+    }
+
+    internal const string EscopoDrive = "https://www.googleapis.com/auth/drive.file";
+    internal const string ContaDrive = "arquiteturavni@gmail.com";
+
+    internal static Task<Autorizacao> DriveAsync(CadastroGoogle app, Func<Uri, Task<bool>> abrir, CancellationToken ct) =>
+        AutorizarGoogleAsync(ContaDrive, EscopoDrive, app.Cliente, app.Segredo, abrir, ct, null);
+
+    internal static async Task<Autorizacao> RenovarDriveAsync(Renovacao dados, CancellationToken ct)
+    {
+        var campos = new Dictionary<string, string>
+        {
+            ["client_id"] = dados.Cliente, ["client_secret"] = dados.SegredoAplicativo ?? "",
+            ["refresh_token"] = dados.RefreshToken, ["grant_type"] = "refresh_token"
+        };
+        return Ler(await PostAsync(TokenGoogle, campos, ct, cliente).ConfigureAwait(false), dados, TimeProvider.System);
+    }
+
+    static async Task<Autorizacao> AutorizarGoogleAsync(string email, string escopo, string id, string segredo,
+        Func<Uri, Task<bool>> abrir, CancellationToken ct, HttpClient? transporte)
+    {
         string verificador = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         string desafio = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verificador)));
         string estado = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
@@ -189,8 +211,8 @@ public static partial class OAuthCorreio
             retorno = local.Endereco;
             var url = new Uri("https://accounts.google.com/o/oauth2/v2/auth?response_type=code" +
                 "&client_id=" + Uri.EscapeDataString(id) + "&redirect_uri=" + Uri.EscapeDataString(retorno) +
-                "&scope=" + Uri.EscapeDataString(EscopoGoogle) + "&access_type=offline&prompt=consent" +
-                "&login_hint=" + Uri.EscapeDataString(conta.Imap.Usuario) + "&state=" + estado +
+                "&scope=" + Uri.EscapeDataString(escopo) + "&access_type=offline&prompt=consent" +
+                "&login_hint=" + Uri.EscapeDataString(email) + "&state=" + estado +
                 "&code_challenge_method=S256&code_challenge=" + desafio);
             if (!await abrir(url).WaitAsync(prazo.Token).ConfigureAwait(false))
                 throw new InvalidOperationException("Não foi possível abrir o navegador padrão.");
@@ -204,8 +226,8 @@ public static partial class OAuthCorreio
         };
         if (!string.IsNullOrWhiteSpace(segredo)) campos["client_secret"] = segredo;
         var resposta = await PostAsync(TokenGoogle, campos, prazo.Token, transporte ?? cliente).ConfigureAwait(false);
-        if (Texto(resposta, "scope") is { } escopos && !escopos.Split(' ').Contains(EscopoGoogle))
-            throw new UnauthorizedAccessException("O acesso ao Gmail não foi autorizado.");
+        if (Texto(resposta, "scope") is { } escopos && !escopos.Split(' ').Contains(escopo))
+            throw new UnauthorizedAccessException(escopo == EscopoDrive ? "Acesso ao Drive recusado." : "O acesso ao Gmail não foi autorizado.");
         return Ler(resposta, new(id, "", default, campos.GetValueOrDefault("client_secret")), TimeProvider.System);
     }
 }

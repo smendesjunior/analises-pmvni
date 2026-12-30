@@ -18,9 +18,13 @@ public sealed class MarcacaoInvalidaException(int pagina, ArgumentException erro
 
 public static class CarimboAprovado
 {
-    // 2026-12-05: 20% menor que os 92 mm originais (73,6 × 55 mm), na proporção da arte oficial.
+    // A arte vetorial tem 1024 × 850 unidades.
     public const double LarguraPt = 92 * 0.8 * 72 / 25.4;
-    public const double AlturaPt = LarguraPt * 8643 / 11571;
+    public const double AlturaPt = LarguraPt * 850 / 1024;
+
+    public const double QrX = 64.0 / 1024, QrY = 748.0 / 1024, QrLado = 58.0 / 1024;
+    public static byte[] GerarQr(string url) => QRCoder.PngByteQRCodeHelper.GetQRCode(
+        url, 10, [0, 0, 0], [255, 255, 255], QRCoder.QRCodeGenerator.ECCLevel.M);
 
     /// <summary>Altura do carimbo de <paramref name="largura"/> pontos, na proporção da arte oficial.</summary>
     public static double AlturaPara(double largura) => largura * AlturaPt / LarguraPt;
@@ -82,7 +86,8 @@ public static class CarimboAprovado
 
     /// <summary>Desenha o conjunto de uma vez sobre a base, sem assinar. Uma falha descarta a prévia inteira.</summary>
     public static byte[] DesenharLote(byte[] prancha, IReadOnlyList<MarcacaoAprovacao> marcas, string peticao,
-        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado = true, string? matricula = null)
+        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado = true, string? matricula = null,
+        DateOnly? alvara = null, string? url = null, string? idDrive = null)
     {
         ArgumentNullException.ThrowIfNull(marcas);
         if (marcas.Count == 0) throw new ArgumentException("Selecione um carimbo ou observações.");
@@ -95,6 +100,10 @@ public static class CarimboAprovado
         using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")
             ?? throw new InvalidOperationException("Arte do carimbo ausente no aplicativo.");
         using var modelo = XPdfForm.FromStream(arte);
+        if (idDrive != null) doc.Info.Elements.SetString("/PMVNIProjeto", idDrive);
+        using var png = url is null ? null : new MemoryStream(GerarQr(url), writable: false);
+        using var qr = png is null ? null : XImage.FromStream(png);
+        if (qr != null) qr.Interpolate = false;
         var vistas = new HashSet<int>();
         foreach (var marca in marcas)
         {
@@ -102,7 +111,7 @@ public static class CarimboAprovado
             {
                 if ((uint)marca.Pagina >= (uint)doc.PageCount) throw new ArgumentException("Página inexistente nesta prancha.");
                 if (!vistas.Add(marca.Pagina)) throw new ArgumentException("Página repetida no conjunto de marcações.");
-                DesenharFolha(doc, modelo, marca, peticao, analista, emissao, mostrarCertificado, matricula);
+                DesenharFolha(doc, modelo, marca, peticao, analista, emissao, mostrarCertificado, matricula, alvara, qr);
             }
             catch (ArgumentException erro) { throw new MarcacaoInvalidaException(marca.Pagina, erro); }
         }
@@ -112,7 +121,7 @@ public static class CarimboAprovado
     }
 
     static void DesenharFolha(PdfDocument doc, XPdfForm modelo, MarcacaoAprovacao marca, string peticao,
-        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado, string? matricula)
+        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado, string? matricula, DateOnly? alvara, XImage? qr)
     {
         var (pagina, incluirCarimbo, x, y, areaObservacoes, observacoes, larguraCarimbo, rotacao) = marca;
         if (incluirCarimbo && (!double.IsFinite(larguraCarimbo) || larguraCarimbo <= 0))
@@ -125,8 +134,8 @@ public static class CarimboAprovado
         if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
             x + caixa.Largura - geometria.Largura > 1e-8 || y + caixa.Altura - geometria.Altura > 1e-8))
             throw new ArgumentException("O carimbo deve caber por inteiro na prancha.");
-        // Coordenadas da arte oficial normalizadas para 1200 de largura.
-        var escala = larguraCarimbo / 1200;
+        // Coordenadas do viewBox do SVG.
+        var escala = larguraCarimbo / 1024;
         XRect Area(double esquerda, double topo, double largura, double altura) =>
             new(x + esquerda * escala, y + topo * escala, largura * escala, altura * escala);
         var camada = doc.AddPage();
@@ -159,15 +168,29 @@ public static class CarimboAprovado
                 gfx.DrawImage(modelo, x, y, larguraCarimbo, AlturaPara(larguraCarimbo));
                 void Preencher(XRect area, string texto)
                 {
-                    var fonte = new XFont("Arial", 8 * fator);
+                    var fonte = new XFont("Arial", 6.1 * fator, XFontStyleEx.Bold);
                     var medida = gfx.MeasureString(texto, fonte).Width;
-                    if (medida > area.Width) fonte = new XFont("Arial", 8 * fator * area.Width / medida);
+                    if (medida > area.Width) fonte = new XFont("Arial", fonte.Size * area.Width / medida, fonte.Style);
                     gfx.DrawString(texto, fonte, XBrushes.Black, area, XStringFormats.Center);
                 }
-                // 2026-12-07, a pedido: os campos de data da arte (dd/MM/aaaa) ficam em branco; a data e a hora continuam no visto do
-                // analista e na própria assinatura digital.
-                Preencher(Area(525, 429, 625, 55), peticao.Trim());
-                if (mostrarCertificado) DesenharVisto(gfx, Area(645, 600, 498, 170), analista.Info.Titular, emissao, matricula, fator);
+                Preencher(Area(449, 385, 511, 40), peticao.Trim());
+                if (alvara is { } data)
+                {
+                    Preencher(Area(64, 385, 78, 40), data.ToString("dd", CultureInfo.InvariantCulture));
+                    Preencher(Area(166, 385, 78, 40), data.ToString("MM", CultureInfo.InvariantCulture));
+                    Preencher(Area(268, 385, 118, 40), data.ToString("yyyy", CultureInfo.InvariantCulture));
+                }
+                if (qr is not null)
+                {
+                    if (larguraCarimbo < 70 * 72 / 25.4)
+                        throw new ArgumentException("Amplie o carimbo para pelo menos 70 mm de largura para leitura do QR Code.");
+                    gfx.DrawImage(qr, x + larguraCarimbo * QrX, y + larguraCarimbo * QrY, larguraCarimbo * QrLado, larguraCarimbo * QrLado);
+                }
+                else
+                {
+                    Preencher(Area(64, 748, 58, 58), "—");
+                }
+                if (mostrarCertificado) DesenharVisto(gfx, Area(548, 510, 412, 148), analista.Info.Titular, emissao, matricula, fator);
             }
         }
         var forma = new PdfDictionary(doc);

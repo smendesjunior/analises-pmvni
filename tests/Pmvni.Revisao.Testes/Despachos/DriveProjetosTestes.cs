@@ -1,0 +1,118 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Pmvni.App;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes.DespachosTestes;
+
+public class DriveProjetosTestes
+{
+    const string Pasta = "pastaPrivadaTeste";
+    const string Id = "projetoTeste123";
+    static string Hash(byte[] pdf) => Convert.ToHexStringLower(SHA256.HashData(pdf));
+
+    [Fact]
+    public async Task EmissaoDoEditorMantemQrEEnviaSomenteOsBytesAssinadosAoDrive()
+    {
+        using var pasta = Ambiente.PastaDeTeste("drive-qr");
+        using var certificado = CertificadoDigital.AbrirArquivo(
+            AssinaturaFicticia.GravarPfx(pasta, AssinaturaFicticia.Pfx()), AssinaturaFicticia.Senha);
+        var chave = RandomNumberGenerator.GetBytes(32);
+        var origem = Path.Combine(pasta, "teste.pdf");
+        File.WriteAllBytes(origem, AssinaturaFicticia.Pdf(1, comLinha: false).Bytes);
+        var agora = DateTimeOffset.Now;
+        var a = PranchaAprovacao.Abrir(origem, agora);
+        a.IdDrive = Id;
+        a.Url = AutenticidadeProjeto.Url(chave, Id);
+        a.Peticao = "123/2026";
+        a.DataAlvara = "31/02/2026";
+        a.Folhas[0].TemCarimbo = true;
+        var lote = new LoteAprovacao([a]);
+        Assert.NotNull(lote.Pendencia());
+        a.DataAlvara = "01/02/2026";
+        Assert.Null(lote.Pendencia());
+        var item = lote.PrepararEmissao(pasta, new Dictionary<PranchaAprovacao, byte[]> { [a] = [] }).Itens.Single();
+        var primeira = item.Assinar(certificado, agora, true, null);
+        var segunda = CoassinaturaFicticia.Acrescentar(primeira);
+        using var servidor = new Transporte(primeira, segunda, chave);
+        using var http = new HttpClient(servidor);
+        var drive = new DriveProjetos(http, "acesso-teste", Pasta);
+        servidor.Compartilhada = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave));
+        Assert.Equal(0, servidor.Envios);
+        servidor.Compartilhada = false;
+        servidor.HashIncorreto = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave));
+        Assert.Empty(servidor.Registros);
+        servidor.HashIncorreto = false;
+        await drive.PublicarAsync(primeira, chave);
+        await drive.PublicarAsync(segunda, chave);
+        await drive.PublicarAsync(segunda, chave);
+        await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave));
+        Assert.Equal(2, servidor.Envios);
+        Assert.Equal([Hash(primeira), Hash(segunda), Hash(segunda)], servidor.Registros);
+    }
+
+    sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave) : HttpMessageHandler
+    {
+        public bool Compartilhada, HashIncorreto;
+        public int Envios;
+        public List<string> Registros { get; } = [];
+
+        static HttpResponseMessage Dados(object valor) => new(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(valor),
+            Headers = { ETag = new("\"versao\"") }
+        };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage pedido, CancellationToken ct)
+        {
+            var uri = pedido.RequestUri!;
+            if (pedido.Method == HttpMethod.Put)
+            {
+                Assert.Equal(new Uri(AutenticidadeProjeto.Url(chave, Id)), uri);
+                Assert.Null(pedido.Headers.Authorization);
+                Assert.Null(pedido.Content);
+                var hash = pedido.Headers.GetValues("X-PMVNI-Hash").Single();
+                var n = pedido.Headers.GetValues("X-PMVNI-Count").Single();
+                Assert.Equal(Envios.ToString(), n);
+                Assert.Equal(AutenticidadeProjeto.Hmac(chave, $"registro:{uri.AbsolutePath[1..]}:{n}:{hash}"),
+                    pedido.Headers.GetValues("X-PMVNI-Proof").Single());
+                Registros.Add(hash);
+                return new(HttpStatusCode.OK) { Content = new StringContent(hash) };
+            }
+            Assert.Equal("www.googleapis.com", uri.Host);
+            Assert.Equal("Bearer acesso-teste", pedido.Headers.Authorization?.ToString());
+            if (uri.AbsolutePath.EndsWith("/about")) return Dados(new { user = new { emailAddress = DriveProjetos.Conta } });
+            if (uri.AbsolutePath.EndsWith("/"+Pasta))
+                return Dados(new { id = Pasta, ownedByMe = true, trashed = false, shared = Compartilhada,
+                    mimeType = "application/vnd.google-apps.folder" });
+            if (pedido.Method == HttpMethod.Post)
+            {
+                var partes = Assert.IsType<MultipartContent>(pedido.Content).ToArray();
+                var meta = await partes[0].ReadFromJsonAsync<JsonElement>(ct);
+                Assert.Equal(Id, meta.GetProperty("id").GetString());
+                Assert.Equal(Pasta, meta.GetProperty("parents")[0].GetString());
+                Assert.Equal(Hash(primeira), meta.GetProperty("appProperties").GetProperty("primeiraVia").GetString());
+                Assert.Equal(primeira, await partes[1].ReadAsByteArrayAsync(ct));
+                Envios++;
+            }
+            else
+            {
+                Assert.EndsWith("/"+Id, uri.AbsolutePath);
+                if (pedido.Method == HttpMethod.Patch)
+                {
+                    Assert.Equal("\"versao\"", pedido.Headers.IfMatch.Single().Tag);
+                    Assert.Equal(segunda, await pedido.Content!.ReadAsByteArrayAsync(ct));
+                    Envios++;
+                }
+                else if (Envios == 0) return new(HttpStatusCode.NotFound);
+            }
+            return Dados(new { id = Id, parents = new[] { Pasta }, ownedByMe = true, shared = false, trashed = false,
+                mimeType = "application/pdf", appProperties = new { primeiraVia = Hash(primeira) },
+                sha256Checksum = HashIncorreto ? "incorreto" : Hash(Envios == 1 ? primeira : segunda) });
+        }
+    }
+}

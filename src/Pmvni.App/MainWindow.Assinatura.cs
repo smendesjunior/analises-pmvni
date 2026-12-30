@@ -21,6 +21,8 @@ public sealed partial class MainWindow
     void IniciarAssinatura()
     {
         var p = PaginaDeAjustes;
+        p.BotaoDriveProjetos.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ConfigurarDriveProjetosAsync));
+        MostrarEstadoDrive();
         p.BotaoCriarCertificado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(CriarCertificadoAsync));
         p.ExibirNoDespacho.Click += (_, _) => { ajustes.MostrarCertificadoDespacho = p.ExibirNoDespacho.IsChecked == true; SalvarAjustes(); };
         p.ExibirNoCarimbo.Click += (_, _) => { ajustes.MostrarCertificadoCarimbo = p.ExibirNoCarimbo.IsChecked == true; SalvarAjustes(); };

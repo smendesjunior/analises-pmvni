@@ -209,7 +209,7 @@ public class MarcasAprovacaoTestes
         Assert.Equal(0, m.Y);
         Assert.True(m.X + CarimboAprovado.AlturaPara(m.LarguraCarimbo) <= 400);
         pequena.Desfazer();
-        Assert.Equal(CarimboAprovado.LarguraPt, pequena.ParaPdf().LarguraCarimbo, 6);
+        Assert.Equal(165 * 1024d / 850, pequena.ParaPdf().LarguraCarimbo, 6);
     }
 
     [Theory]
@@ -380,9 +380,9 @@ public class MarcasAprovacaoTestes
         Assert.InRange(pagina.Altura - titulo.Top, bloco.Y, bloco.Y + 12);
 
         // O visto do analista (titular e data da assinatura) fica no campo "Analista Técnico" do carimbo: na arte normalizada para
-        // 1200 de largura, de (645, 600) a (1143, 770), à direita da divisória e acima do sublinhado.
-        var escala = CarimboAprovado.LarguraPt / 1200;
-        double vistoX = selo.X + 645 * escala, vistoY = selo.Y + 600 * escala, vistoL = 498 * escala, vistoA = 170 * escala;
+        // 1024 de largura, de (548, 510) a (960, 658), à direita da divisória e acima do sublinhado.
+        var escala = CarimboAprovado.LarguraPt / 1024;
+        double vistoX = selo.X + 548 * escala, vistoY = selo.Y + 510 * escala, vistoL = 412 * escala, vistoA = 148 * escala;
         // (A prancha fictícia já traz o nome do titular fora do carimbo: só contam as palavras dentro do carimbo.)
         var noCarimbo = palavras.Where(p => p.BoundingBox.Left >= selo.X && p.BoundingBox.Right <= selo.X + CarimboAprovado.LarguraPt
             && pagina.Altura - p.BoundingBox.Top >= selo.Y && pagina.Altura - p.BoundingBox.Bottom <= selo.Y + CarimboAprovado.AlturaPt).ToList();
@@ -570,8 +570,8 @@ public class MarcasAprovacaoTestes
         AssinaturaPdf.PrepararFontes();
         using var doc = new PdfSharp.Pdf.PdfDocument();
         var pagina = doc.AddPage();
-        var escala = CarimboAprovado.LarguraPt / 1200;
-        var campo = new PdfSharp.Drawing.XRect(40, 40, 498 * escala, 170 * escala);
+        var escala = CarimboAprovado.LarguraPt / 1024;
+        var campo = new PdfSharp.Drawing.XRect(40, 40, 412 * escala, 148 * escala);
         var quando = new DateTimeOffset(2031, 3, 10, 13, 38, 45, TimeSpan.FromHours(-3));
         using (var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pagina))
             CarimboAprovado.DesenharVisto(g, campo, titular, quando, matricula);

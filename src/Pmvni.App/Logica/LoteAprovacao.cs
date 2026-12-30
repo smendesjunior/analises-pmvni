@@ -111,6 +111,11 @@ internal sealed class PranchaAprovacao
     internal byte[] Original { get; }
     internal string? HashDaEntrada { get; private init; }
     internal string Peticao { get; set; }
+    internal string DataAlvara { get; set; } = "";
+    internal DateOnly? Alvara => DateOnly.TryParseExact(DataAlvara, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var data) ? data : null;
+    internal string? Url { get; set; }
+    internal string? IdDrive { get; set; }
     internal FolhaAprovacao[] Folhas { get; }
 
     internal PranchaAprovacao(string caminho, byte[] original, string peticao, (double Largura, double Altura)[] dimensoes)
@@ -169,6 +174,10 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
             var pendente = arquivo.Folhas.FirstOrDefault(f => f.FaltaPosicionar);
             if (pendente is not null) return (pendente, "Clique na folha para posicionar as observações ou pressione Esc para descartá-las.");
             if (!arquivo.Folhas.Any(f => f.Marcada)) return (arquivo.Folhas[0], "Posicione um carimbo ou observações neste PDF.");
+            if (arquivo.Url != null && !arquivo.Folhas.Any(f => f.TemCarimbo))
+                return (arquivo.Folhas[0], "Posicione o carimbo com QR em pelo menos uma folha deste PDF.");
+            if (arquivo.DataAlvara.Length != 0 && arquivo.Alvara == null)
+                return (arquivo.Folhas[0], "Confira a data do alvará (dd/mm/aaaa) ou deixe em branco se ainda não foi emitido.");
             if (string.IsNullOrWhiteSpace(arquivo.Peticao)) return (arquivo.Folhas[0], "Informe a petição deste PDF.");
         }
         return null;
@@ -185,14 +194,15 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
             if (!destinos.Add(destino))
                 throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
             itens.Add(new CopiaAprovacao(destino, previas[arquivo], CopiaAprovacao.EstadoDoDestino(destino),
-                arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes()));
+                arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes(), arquivo.Alvara, arquivo.Url, arquivo.IdDrive));
         }
         return new EmissaoAprovacao(pasta, itens);
     }
 }
 
 internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDisco? Anterior,
-    string Origem, string? HashDaEntrada, string Peticao, MarcacaoAprovacao[] Marcas)
+    string Origem, string? HashDaEntrada, string Peticao, MarcacaoAprovacao[] Marcas,
+    DateOnly? Alvara = null, string? Url = null, string? IdDrive = null)
 {
     internal bool Substituir => Anterior is not null;
     internal int Pagina => Marcas[^1].Pagina;
@@ -217,7 +227,7 @@ internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDi
         if (Convert.ToHexStringLower(SHA256.HashData(entrada)) != HashDaEntrada)
             throw new IOException($"A prancha {Path.GetFileName(Origem)} mudou durante a revisão. Abra a versão atual e confira as marcações.");
         var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
-        var definitiva = CarimboAprovado.DesenharLote(baseComRodape, Marcas, Peticao, signatario, quando, mostrarCertificado, matricula);
+        var definitiva = CarimboAprovado.DesenharLote(baseComRodape, Marcas, Peticao, signatario, quando, mostrarCertificado, matricula, Alvara, Url, IdDrive);
         return CarimboAprovado.Assinar(definitiva, Pagina, signatario, quando).Pdf;
     }
 }

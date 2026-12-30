@@ -541,15 +541,16 @@ public sealed class AssinaturaDigitalTestes
                     _ => (marca.LarguraCarimbo - y, x)
                 };
             }
-            foreach (var (texto, topo, baseY) in new[] { ("GIRO42", 429, 484), ("ASSINADO", 600, 770) })
+            foreach (var (texto, topo, baseY) in new[] { ("GIRO42", 385, 425), ("ASSINADO", 510, 658) })
             {
                 // GetWords separa letras nas linhas verticais. Leia os glifos na ordem do fluxo do PDF.
-                var letras = pagina.Letters.Skip(pagina.Text.IndexOf(texto, StringComparison.Ordinal)).Take(texto.Length).ToArray();
+                var letras = pagina.Letters.Select((_, i) => pagina.Letters.Skip(i).Take(texto.Length).ToArray())
+                    .First(grupo => string.Concat(grupo.Select(l => l.Value)) == texto);
                 Assert.Equal(texto, string.Concat(letras.Select(l => l.Value)));
                 var inicio = NaArte(letras[0].StartBaseLine.X, letras[0].StartBaseLine.Y);
                 var fim = NaArte(letras[^1].EndBaseLine.X, letras[^1].EndBaseLine.Y);
-                var escala = marca.LarguraCarimbo / 1200;
-                Assert.InRange(inicio.X, 525 * escala, 1150 * escala);
+                var escala = marca.LarguraCarimbo / 1024;
+                Assert.InRange(inicio.X, 449 * escala, 960 * escala);
                 Assert.InRange(inicio.Y, topo * escala, baseY * escala);
                 Assert.True(fim.X > inicio.X);
                 Assert.Equal(inicio.Y, fim.Y, 3);
@@ -572,12 +573,12 @@ public sealed class AssinaturaDigitalTestes
             Assert.Equal(invalida.Pagina, erro.Pagina);
             Assert.Contains(trecho, erro.Message, StringComparison.OrdinalIgnoreCase);
         }
-        Falha(segunda with { Bloco = new XRect(180, 160, 250, 200) }, "sobrep");
+        Falha(segunda with { Bloco = new XRect(200, 160, 250, 200) }, "sobrep");
         Falha(segunda with { RotacaoCarimbo = 90 }, "sobrep");
         Falha(segunda with { RotacaoCarimbo = 45 }, "rotação");
         Falha(segunda with { RotacaoCarimbo = 270, Y = 650 }, "caber");
         // A lateral direita fica livre após o giro do carimbo.
-        Desenhar(primeira, segunda with { RotacaoCarimbo = 270, Bloco = new XRect(180, 160, 250, 200) });
+        Desenhar(primeira, segunda with { RotacaoCarimbo = 270, Bloco = new XRect(200, 160, 250, 200) });
         Falha(segunda with { Bloco = new XRect(20, 210, 250, 8) }, "altura");
         Falha(segunda with { X = 570 }, "caber");
         Falha(segunda with { Bloco = null }, "espaço");

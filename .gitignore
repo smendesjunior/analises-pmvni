@@ -27,3 +27,7 @@ Capturas/
 docs/testes-de-analise/2026-11-2*/
 
 __pycache__/
+
+.wrangler/
+.dev.vars*
+.env*

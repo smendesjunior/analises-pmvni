@@ -261,6 +261,14 @@
                     local:Dicas.Descricao="Mostra os dados da assinatura digital no PDF do despacho."/>
                 <CheckBox x:Name="ExibirNoCarimbo" x:FieldModifier="internal" Content="Mostrar assinatura no carimbo das pranchas"
                     local:Dicas.Descricao="Inclui os dados da assinatura digital no carimbo de aprovação da prancha."/>
+                <local:LinhaComAcoes>
+                  <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="Projetos aprovados e QR Code" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="EstadoDriveProjetos" x:FieldModifier="internal" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Google Drive…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
+                          AutomationProperties.Name="Configurar Google Drive dos projetos aprovados" local:Dicas.Descricao="Configura a conta da Secretaria e a pasta privada de projetos aprovados."/>
+                </local:LinhaComAcoes>
                 <TextBlock TextAlignment="Left" x:Name="TextoAssinatura" ToolTipService.ToolTip="{Binding Text, ElementName=TextoAssinatura}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
                 <TextBlock TextAlignment="Left" x:Name="TextoConferenciaCertificado" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
               </StackPanel>

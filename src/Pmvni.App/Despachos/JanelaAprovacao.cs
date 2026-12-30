@@ -51,6 +51,8 @@ internal sealed class JanelaAprovacao : Window
     // O Canvas mede a caixa depois do giro. A arte gira dentro dele sem alterar o cálculo do arraste e das alças.
     readonly Canvas selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
     readonly Image arteSelo = new() { Stretch = Stretch.Fill };
+    readonly Image qrSelo = new();
+    readonly Canvas conjuntoSelo = new();
     readonly RotateTransform giro = new();
     // Centralizado, em Arial e na altura de linha do PDF (12 pt), na mesma largura do bloco: o PDF centraliza cada linha nessa largura.
     readonly TextBlock notas = new()
@@ -66,6 +68,7 @@ internal sealed class JanelaAprovacao : Window
     readonly Button mostrarMiniaturas, anterior, proxima, conferir, emitir, editar, posicionar, girar, adicionarNotas, desfazer, refazer;
     readonly PainelMiniaturas miniaturas = new("aprovacao.miniaturas");
     readonly ComboBox seletor = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly TextBox alvara = new() { Width = 130, PlaceholderText = "dd/mm/aaaa", MaxLength = 10 };
     readonly TextBox peticao = new() { Width = 155, PlaceholderText = "Número/ano" };
     readonly LoteAprovacao lote;
     readonly string titular;
@@ -170,7 +173,7 @@ internal sealed class JanelaAprovacao : Window
             atalho.Invoked += async (_, e) =>
             {
                 // O campo Petição e as caixas do diálogo mantêm o histórico de texto nativo.
-                if (carregando || EmRevisao || peticao.FocusState != FocusState.Unfocused ||
+                if (carregando || EmRevisao || peticao.FocusState != FocusState.Unfocused || alvara.FocusState != FocusState.Unfocused ||
                     !(repetir ? refazer : desfazer).IsEnabled) return;
                 e.Handled = true;
                 await ExecutarAsync(() => AlterarMarcas(repetir ? Atual.Refazer : Atual.Desfazer));
@@ -210,8 +213,10 @@ internal sealed class JanelaAprovacao : Window
             if (!carregando) fim.TrySetResult(null);
         };
         folha.Background = new SolidColorBrush(Colors.White);
-        arteSelo.RenderTransform = giro;
-        selo.Children.Add(arteSelo);
+        conjuntoSelo.RenderTransform = giro;
+        conjuntoSelo.Children.Add(arteSelo);
+        conjuntoSelo.Children.Add(qrSelo);
+        selo.Children.Add(conjuntoSelo);
         folha.Children.Add(pagina); folha.Children.Add(selo); folha.Children.Add(alcaEsquerda); folha.Children.Add(alcaDireita); folha.Children.Add(notas);
         folha.Children.Add(alcaNotasEsquerda); folha.Children.Add(alcaNotasDireita);
         vista.Content = folha;
@@ -245,6 +250,14 @@ internal sealed class JanelaAprovacao : Window
         cabecalho.Children.Add(seletor);
         cabecalho.Children.Add(rotuloPeticao);
         cabecalho.Children.Add(peticao);
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var rotuloAlvara = PainelPrancha.Titulo("Data do alvará");
+        Grid.SetColumn(rotuloAlvara, 3);
+        Grid.SetColumn(alvara, 4);
+        AutomationProperties.SetName(alvara, "Data de emissão do alvará deste PDF, se emitido");
+        cabecalho.Children.Add(rotuloAlvara);
+        cabecalho.Children.Add(alvara);
         var quadro = PainelPrancha.Cartao();
         var raioTopo = GeometriaDoMotor.RaioExterno(MotorInterface.RaioCampo.TopLeft, recuo, quadro.BorderThickness.Top);
         quadro.CornerRadius = new CornerRadius(raioTopo, raioTopo, quadro.CornerRadius.BottomRight, quadro.CornerRadius.BottomLeft);
@@ -406,8 +419,13 @@ internal sealed class JanelaAprovacao : Window
         arteSelo.Width = largura;
         arteSelo.Height = CarimboAprovado.AlturaPara(largura);
         giro.Angle = Atual.RotacaoSelo;
-        Canvas.SetLeft(arteSelo, caixa.OrigemX);
-        Canvas.SetTop(arteSelo, caixa.OrigemY);
+        Canvas.SetLeft(conjuntoSelo, caixa.OrigemX);
+        Canvas.SetTop(conjuntoSelo, caixa.OrigemY);
+        conjuntoSelo.Width = largura;
+        conjuntoSelo.Height = arteSelo.Height;
+        qrSelo.Width = qrSelo.Height = largura * CarimboAprovado.QrLado;
+        Canvas.SetLeft(qrSelo, largura * CarimboAprovado.QrX);
+        Canvas.SetTop(qrSelo, largura * CarimboAprovado.QrY);
     }
 
     /// <summary>A marca já posta nesta página sob o ponto (as observações ficam por cima do carimbo).</summary>
@@ -605,8 +623,12 @@ internal sealed class JanelaAprovacao : Window
             if (ponteiroDaMarca is not null) CancelarArrasteDaMarca();
             if (ponteiroDoTamanho is not null) CancelarRedimensionamento();
             if (ponteiroDeArraste is not null) { ponteiroDeArraste = null; folha.ReleasePointerCaptures(); }
-            if (!EmRevisao) Atual.Arquivo.Peticao = peticao.Text.Trim();
-            miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = seletor.IsEnabled = peticao.IsEnabled = false;
+            if (!EmRevisao)
+            {
+                Atual.Arquivo.Peticao = peticao.Text.Trim();
+                Atual.Arquivo.DataAlvara = alvara.Text.Trim();
+            }
+            miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = seletor.IsEnabled = alvara.IsEnabled = peticao.IsEnabled = false;
             await acao();
         }
         catch (Exception e)
@@ -644,9 +666,9 @@ internal sealed class JanelaAprovacao : Window
         conferir.Visibility = posicionar.Visibility = girar.Visibility = adicionarNotas.Visibility = desfazer.Visibility = refazer.Visibility =
             EmRevisao ? Visibility.Collapsed : Visibility.Visible;
         editar.Visibility = emitir.Visibility = EmRevisao ? Visibility.Visible : Visibility.Collapsed;
-        peticao.IsReadOnly = EmRevisao;
+        alvara.IsReadOnly = peticao.IsReadOnly = EmRevisao;
         conferir.IsEnabled = posicionar.IsEnabled = adicionarNotas.IsEnabled = editar.IsEnabled = emitir.IsEnabled =
-            seletor.IsEnabled = peticao.IsEnabled = pronta;
+            seletor.IsEnabled = alvara.IsEnabled = peticao.IsEnabled = pronta;
         girar.IsEnabled = pronta && !EmRevisao && Atual.TemCarimbo;
         desfazer.IsEnabled = pronta && !EmRevisao && Atual.PodeDesfazer;
         refazer.IsEnabled = pronta && !EmRevisao && Atual.PodeRefazer;
@@ -821,6 +843,18 @@ internal sealed class JanelaAprovacao : Window
                 origem = bytes;
             }
             var outroArquivo = pagina.Source is null || !ReferenceEquals(Atual.Arquivo, item.Arquivo);
+            if (outroArquivo)
+            {
+                qrSelo.Source = null;
+                if (item.Arquivo.Url is { } url)
+                {
+                    using var dadosQr = new MemoryStream(CarimboAprovado.GerarQr(url));
+                    using var fluxoQr = dadosQr.AsRandomAccessStream();
+                    var bitmap = new BitmapImage();
+                    await bitmap.SetSourceAsync(fluxoQr);
+                    qrSelo.Source = bitmap;
+                }
+            }
             var outraPagina = nova != indice;
             var trocarMiniaturas = pagina.Source is null || !ReferenceEquals(previas, revisao);
             indice = nova;
@@ -828,6 +862,7 @@ internal sealed class JanelaAprovacao : Window
             modo = item.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
             Title = (EmRevisao ? "Conferir pranchas — " : "Emitir processo aprovado — ") + item.Arquivo.Nome;
             peticao.Text = item.Arquivo.Peticao;
+            alvara.Text = item.Arquivo.DataAlvara;
             PreencherNotas();
             folha.Width = pagina.Width = item.Largura * DipPorPonto;
             folha.Height = pagina.Height = item.Altura * DipPorPonto;
@@ -899,6 +934,8 @@ internal sealed class JanelaAprovacao : Window
         var substituir = emissao.Itens.Where(i => i.Substituir).Select(i => Path.GetFileName(i.Destino)).ToArray();
         var resumo = string.Join("\n\n", lote.Arquivos.Select(a => a.Resumo()));
         var texto = $"{pasta}\n\n{resumo}\n\nPrimeira assinatura de {titular}. A data e a hora da prévia serão atualizadas no momento da assinatura. Os PDFs ficarão disponíveis para coassinatura.";
+        if (emissao.Itens.Any(i => i.Url != null))
+            texto += "\n\nVocê poderá enviar a via ao Drive privado. O QR compara o arquivo pelo hash. Para imprimir, use alta resolução ou amplie o carimbo inteiro e teste a leitura.";
         if (substituir.Length > 0)
             texto += "\n\nAs cópias abaixo serão substituídas.\n" + string.Join("\n", substituir);
         var dialogo = new ContentDialog

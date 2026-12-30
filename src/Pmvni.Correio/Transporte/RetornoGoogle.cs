@@ -43,7 +43,7 @@ internal sealed class RetornoGoogle : IDisposable
             catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { }
             ct.ThrowIfCancellationRequested();
             if (codigo == null) continue;
-            if (codigo.Length == 0) throw new UnauthorizedAccessException("O acesso ao Gmail não foi autorizado.");
+            if (codigo.Length == 0) throw new UnauthorizedAccessException("O acesso ao Google não foi autorizado.");
             return codigo;
         }
     }

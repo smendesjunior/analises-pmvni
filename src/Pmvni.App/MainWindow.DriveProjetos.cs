@@ -1,0 +1,146 @@
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Correio;
+using Pmvni.Correio.Transporte;
+using Pmvni.Revisao;
+using System.Security.Cryptography;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    static readonly HttpClient TransporteDrive = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = TimeSpan.FromMinutes(10), MaxResponseContentBufferSize = 1024 * 1024 };
+    static string PastaDriveLocal => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "ProjetosAutenticacao");
+    static string ArquivoChave => Path.Combine(PastaDriveLocal, "publicacao.bin");
+    static CofreCorreio CofreDrive() => new(Path.Combine(PastaDriveLocal, "Google"));
+    sealed record ConexaoProjetos(Renovacao Renovacao, string Pasta)
+    {
+        public override string ToString() => "[Conexão privada]";
+    }
+
+    void MostrarEstadoDrive()
+    {
+        PaginaDeAjustes.EstadoDriveProjetos.Text = !Directory.Exists(Path.Combine(PastaDriveLocal, "Google")) || !CofreDrive().Existe("drive")
+            ? "Conecte a conta da Secretaria para enviar os projetos à pasta privada."
+            : !File.Exists(ArquivoChave) ? "Drive conectado. Falta a chave de publicação do QR."
+            : "Drive privado conectado. A consulta pública compara o PDF neste dispositivo.";
+    }
+
+    static byte[] ChavePublicacao()
+    {
+        if (!File.Exists(ArquivoChave)) throw new InvalidOperationException("Configure a chave do QR em Profissional e assinatura.");
+        return ProtectedData.Unprotect(File.ReadAllBytes(ArquivoChave), null, DataProtectionScope.CurrentUser);
+    }
+
+    static async Task<DriveProjetos?> AbrirDriveAsync()
+    {
+        var cofre = CofreDrive();
+        if (await cofre.LerAsync<ConexaoProjetos>("drive") is not { } dados) return null;
+        var auth = await OAuthCorreio.RenovarDriveAsync(dados.Renovacao, default);
+        var drive = new DriveProjetos(TransporteDrive, auth.Imap, dados.Pasta);
+        await drive.ConferirPastaAsync();
+        await cofre.GravarAsync("drive", dados with { Renovacao = auth.Renovar! });
+        return drive;
+    }
+
+    async Task ConfigurarDriveProjetosAsync()
+    {
+        var cofre = CofreDrive();
+        var configuracao = await cofre.LerAsync<ConexaoProjetos>("drive");
+        var pastaLocal = Path.Combine(PastaDriveLocal, "pasta.txt");
+        var pasta = new TextBox { Header = "Link ou ID da pasta privada", Text = configuracao?.Pasta ??
+            (File.Exists(pastaLocal) ? File.ReadAllText(pastaLocal).Trim() : "") };
+        var chave = new PasswordBox { Header = "Chave do QR", PlaceholderText = File.Exists(ArquivoChave)
+            ? "Configurada neste computador" : "64 caracteres hexadecimais", MaxLength = 64 };
+        var criar = new CheckBox { Content = "Criar pasta privada em Meu Drive para mover ao destino" };
+        criar.Click += (_, _) => pasta.IsEnabled = criar.IsChecked != true;
+        var outro = new CheckBox { Content = "Escolher outro cadastro OAuth de computador (.json)" };
+        var painel = new StackPanel { Spacing = 12 };
+        painel.Children.Add(VisualDialogos.Texto(DriveProjetos.Conta + "\nAutorize o Google no navegador. A senha não passa pelo Editor."));
+        painel.Children.Add(pasta);
+        painel.Children.Add(criar);
+        painel.Children.Add(chave);
+        painel.Children.Add(outro);
+        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Projetos aprovados no Drive", Content = painel,
+            PrimaryButtonText = configuracao == null ? "Conectar" : "Reconectar",
+            SecondaryButtonText = configuracao == null ? "" : "Desconectar", CloseButtonText = "Cancelar" };
+        VisualDialogos.Preparar(d, Glifos.Chave);
+        var escolha = await d.ShowAsync();
+        if (escolha == ContentDialogResult.None) return;
+        if (escolha == ContentDialogResult.Secondary)
+        {
+            cofre.Apagar("drive");
+            MostrarEstadoDrive();
+            return;
+        }
+        var id = pasta.Text.Trim();
+        if (Uri.TryCreate(id, UriKind.Absolute, out var endereço) && endereço.Host == "drive.google.com")
+            id = endereço.AbsolutePath.TrimEnd('/').Split('/').Last();
+        if (criar.IsChecked != true && !System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{10,100}\z"))
+            throw new ArgumentException("Informe o link ou o ID da pasta privada da Secretaria.");
+        byte[]? nova = null;
+        if (chave.Password.Length > 0)
+        {
+            if (chave.Password.Length != 64 || !chave.Password.All(char.IsAsciiHexDigit))
+                throw new ArgumentException("A chave do QR deve ter 64 caracteres hexadecimais.");
+            nova = Convert.FromHexString(chave.Password);
+        }
+        CadastroGoogle? app;
+        if (outro.IsChecked == true)
+        {
+            var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".json");
+            if (arquivo == null) return;
+            app = CadastroGoogle.Resolver("", "", null, arquivo, arquivo);
+        }
+        else app = await CadastroGoogle.DaEstacaoAsync("", "", default);
+        if (app == null) throw new InvalidDataException("Escolha o JSON OAuth de computador da Secretaria.");
+        MostrarMensagem(InfoBarSeverity.Informational, "Google Drive", "Conclua a autorização no navegador.");
+        var auth = await OAuthCorreio.DriveAsync(app, async uri => await Windows.System.Launcher.LaunchUriAsync(uri), default);
+        var drive = new DriveProjetos(TransporteDrive, auth.Imap, id);
+        if (criar.IsChecked == true)
+        {
+            id = await drive.CriarPastaAsync();
+            drive = new DriveProjetos(TransporteDrive, auth.Imap, id);
+        }
+        await drive.ConferirPastaAsync();
+        if (nova != null)
+            await File.WriteAllBytesAsync(ArquivoChave, ProtectedData.Protect(nova, null, DataProtectionScope.CurrentUser));
+        await cofre.GravarAsync("drive", new ConexaoProjetos(auth.Renovar!, id));
+        MostrarEstadoDrive();
+        MostrarMensagem(InfoBarSeverity.Success, "Google Drive", criar.IsChecked == true
+            ? "Pasta Documentos do Editor PMVNI criada em Meu Drive. Mova-a para a pasta privada de autenticação."
+            : "Conta e pasta privada conferidas.");
+    }
+
+    async Task MostrarRegistroAsync(ViaConferida via)
+    {
+        var painel = new StackPanel { Spacing = 10 };
+        painel.Children.Add(VisualDialogos.Texto(via.Assinaturas == 1 ? "Uma assinatura. Coassinatura pendente." : "Duas assinaturas. Confira a validade no ITI."));
+        painel.Children.Add(new HyperlinkButton { NavigateUri = new Uri(via.Url), Content = "Conferir o PDF pelo QR Code" });
+        painel.Children.Add(new HyperlinkButton { NavigateUri = new Uri("https://validar.iti.gov.br/"), Content = "Abrir o VALIDAR do ITI" });
+        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Registro atualizado", Content = painel, CloseButtonText = "Fechar" };
+        VisualDialogos.Preparar(d, Glifos.Conferir);
+        await d.ShowAsync();
+    }
+
+    async Task AtualizarViaAsync(DriveProjetos drive, byte[] chave)
+    {
+        var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".pdf");
+        if (arquivo == null) return;
+        var bytes = await File.ReadAllBytesAsync(arquivo);
+        var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
+        if (via.Assinaturas == 1 && !await Perguntas.Atual.ConfirmarAsync("Publicar registro parcial?",
+            "Há uma assinatura. A segunda poderá ser acrescentada no mesmo QR.", "Publicar parcial", "Aguardar")) return;
+        await MostrarRegistroAsync(await drive.PublicarAsync(bytes, chave));
+    }
+
+    async Task AnexosPrivadosAsync(DriveProjetos drive)
+    {
+        var itens = await Perguntas.Atual.AbrirArquivosAsync();
+        if (itens is not { Count: > 0 }) return;
+        if (!await Perguntas.Atual.ConfirmarAsync("Enviar ao Drive da Secretaria?",
+            "Apenas cópias privadas, sem registro do QR.\n" + string.Join("\n", itens.Select(Path.GetFileName)), "Enviar", "Cancelar")) return;
+        foreach (var item in itens) await drive.AnexarAsync(item);
+        MostrarMensagem(InfoBarSeverity.Success, "Google Drive", $"{itens.Count} arquivo(s) privado(s) conferidos.");
+    }
+}
