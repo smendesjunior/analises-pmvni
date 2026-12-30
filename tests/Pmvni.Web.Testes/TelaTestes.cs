@@ -26,7 +26,7 @@ public sealed class TelaFixture : IAsyncLifetime
     }
 }
 
-/// <summary>Tarefa 10: a aparência de tela (fundo Mica, sombras, vãos de 8 mm, zoom) vive só fora do DOM composto das folhas:
+/// <summary>Tarefa 10: a aparência de tela (fundo cinza, sombras, vãos de 8 mm, zoom) vive só fora do DOM composto das folhas:
 /// o zoom nunca recompõe e nada disso chega ao PDF.</summary>
 public sealed class TelaTestes : IClassFixture<TelaFixture>
 {
@@ -99,7 +99,9 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         var antes = await tela.Documento.ImprimirPdfAsync();      // folhas sem nenhuma aparência de tela
         await tela.Documento.ChamarAsync("definirZoom", new { zoom = 0.5, transbordam = new[] { 1, 2 } }, TimeSpan.FromSeconds(10));
         Assert.Equal("rgb(255, 255, 255)", await JsTexto("getComputedStyle(document.querySelector('section.folha')).backgroundColor")); // a folha segue branca
-        Assert.Equal("rgba(0, 0, 0, 0)", await JsTexto("getComputedStyle(document.documentElement).backgroundColor"));
+        var escuro = (await Js("matchMedia('(prefers-color-scheme: dark)').matches")).GetBoolean();
+        Assert.Equal(escuro ? "rgb(22, 22, 23)" : "rgb(229, 229, 231)",
+            await JsTexto("getComputedStyle(document.documentElement).backgroundColor"));
         Assert.Equal("rgba(0, 0, 0, 0)", await JsTexto("getComputedStyle(document.body).backgroundColor"));
         Assert.NotEqual("none", await JsTexto("getComputedStyle(document.querySelector('section.folha:last-of-type')).boxShadow"));
         var depois = await tela.Documento.ImprimirPdfAsync();     // mesmo DOM, com a aparência de tela ligada e zoom de 50 %
