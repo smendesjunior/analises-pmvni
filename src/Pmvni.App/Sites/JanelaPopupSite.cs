@@ -27,13 +27,11 @@ internal sealed class JanelaPopupSite : Window
     JanelaPopupSite(string rotuloSite, ElementTheme tema, CoreWebView2WindowFeatures? f)
     {
         this.rotuloSite = rotuloSite;
-        MainWindow.AplicarIconeDaJanela(this);
         Title = rotuloSite;
         AutomationProperties.SetName(web, "Janela de " + rotuloSite);
-        var raiz = new Grid { RequestedTheme = tema };
+        var raiz = new Grid();
         raiz.Children.Add(web);
-        Content = raiz;
-        Baloes.Instalar(this);
+        JanelaDoMotor.Configurar(this, raiz, tema, mica: false, fundoPadrao: false);
         try
         {
             if (f is { HasSize: true } && f.Width >= 200 && f.Height >= 150)

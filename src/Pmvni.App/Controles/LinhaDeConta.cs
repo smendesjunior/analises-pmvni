@@ -290,7 +290,7 @@ public sealed partial class LinhaDeConta : UserControl
 
     static DropDownButton Menu(string nome, string descricao, (string Simbolo, string Texto, Action Acao)[] opcoes)
     {
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedLeft);
         foreach (var (simbolo, texto, acao) in opcoes)
         {
             var item = new ToggleMenuFlyoutItem { Text = simbolo + "   " + texto, Tag = simbolo };
@@ -317,7 +317,7 @@ public sealed partial class LinhaDeConta : UserControl
             Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Manual", Style = Estilo("PmvniPainelMarcaTexto") } };
         var conteudo = ConteudoDoChip(icone, texto, manual);
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedLeft);
         foreach (var v in VereditoDaLinha.Opcoes)
         {
             var item = new ToggleMenuFlyoutItem { Text = VereditoDaLinha.RotuloDoMenu(v), Tag = v,

@@ -90,7 +90,7 @@ public class CoberturaVisualTestes
         // Inventário independente do dicionário. Inclui controles montados só em C#.
         const string inventario = """
             Button ToggleButton ToggleSwitch DropDownButton AppBarButton AppBarToggleButton HyperlinkButton
-            SplitButton RepeatButton CheckBox RadioButton RadioButtons TextBox ComboBox NumberBox ListViewItem
+            SplitButton ToggleSplitButton RepeatButton CheckBox RadioButton RadioButtons TextBox ComboBox NumberBox ListViewItem
             AutoSuggestBox PasswordBox RichEditBox ComboBoxItem Slider ProgressBar ProgressRing Expander InfoBar
             ListView GridView GridViewItem TreeView TreeViewItem SelectorBar SelectorBarItem NavigationView
             NavigationViewItem TabView TabViewItem CommandBar MenuFlyoutItem MenuFlyoutSubItem ToggleMenuFlyoutItem
@@ -120,7 +120,11 @@ public class CoberturaVisualTestes
             .ToDictionary(e => (string)e.Attribute(X + "Key")!);
         foreach (string alvo in new[] { "PmvniMolduraPesquisa", "PmvniCampoPesquisa" })
             Assert.Contains(estilos[alvo].Elements(), e => (string?)e.Attribute("Value") == "{ThemeResource PmvniBordaPesquisa}");
-        Assert.Contains("PmvniAcrilicoMenu", estilos["PmvniResultadosPesquisa"].ToString());
+        var motor = Ler("Interface/Motor.xaml").Elements().Where(e => e.Attribute(X + "Key") != null)
+            .ToDictionary(e => (string)e.Attribute(X + "Key")!);
+        Assert.Contains("PmvniSuperficieMenu", estilos["PmvniResultadosPesquisa"].ToString());
+        Assert.Contains("PmvniAcrilicoMenu", motor["PmvniSuperficieMenu"].ToString());
+        Assert.Contains("PmvniBordaMenu", motor["PmvniSuperficieMenu"].ToString());
         Assert.Contains("PmvniRaioItemMenu", estilos["PmvniResultadoPesquisa"].ToString());
         Assert.Contains("PmvniContornoAtivo", estilos["PmvniLupaPesquisa"].ToString());
         var janela = Ler("MainWindow.xaml");

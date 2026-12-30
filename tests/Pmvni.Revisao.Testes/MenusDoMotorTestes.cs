@@ -161,9 +161,13 @@ public class MenusDoMotorTestes
             .Single(e => (string?)e.Attribute(Chave.Namespace + "Name") == "JanelaGrupo");
         var camadas = janela.Elements().Where(e => e.Name.LocalName == "Border").ToArray();
         Assert.Equal(2, camadas.Length);
-        Assert.Single(camadas.SelectMany(c => c.Descendants()), e => e.Name.LocalName == "ThemeShadow");
+        Assert.Single(camadas, c => (string?)c.Attribute("Style") == "{StaticResource PmvniSuperficieFlutuante}");
+        var motor = Ler("Interface/Motor.xaml");
+        var superficieFlutuante = Recurso(motor, "PmvniSuperficieFlutuante");
+        Assert.Equal("{StaticResource PmvniSuperficieElevada}", (string?)superficieFlutuante.Attribute("BasedOn"));
+        Assert.Contains(Recurso(motor, "PmvniSuperficieElevada").Descendants(), e => e.Name.LocalName == "ThemeShadow");
         Assert.All(camadas, c => Assert.Equal("{StaticResource PmvniRaioJanelaGrupo}", (string?)c.Attribute("CornerRadius")));
-        var externo = (int)Recurso(Ler("Interface/Motor.xaml"), "PmvniRaioJanelaGrupo");
+        var externo = (int)Recurso(motor, "PmvniRaioJanelaGrupo");
         var acao = (int)Recurso(Ler("Interface/FormasDoMotor.xaml"), "PmvniRaioBotaoPadrao");
         Assert.InRange(externo - acao, 16, 22);
     }

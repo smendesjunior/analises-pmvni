@@ -24,11 +24,7 @@
     <Setter Property="Height" Value="40"/>
     <Setter Property="VerticalAlignment" Value="Top"/>
   </Style>
-  <Style x:Key="PmvniResumoFlutuante" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  <Style x:Key="PmvniResumoFlutuante" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
     <Setter Property="Padding" Value="16,12"/>
   </Style>
   <DataTemplate x:Key="PmvniCabecalhoDialogo">
@@ -51,10 +47,6 @@
   </Style>
   <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource PmvniBaseMenuFlyoutPresenter}">
     <Setter Property="local:Dicas.Area" Value="True"/>
-  </Style>
-  <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
-    <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
-    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoCartao}"/>
   </Style>
 
   <!-- A folha opaca acompanha o tema. A sombra nativa se estende sobre o Mica sem escurecer o papel. -->
@@ -94,7 +86,7 @@
             <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                               CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
-                              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="{StaticResource PmvniBorda}"/>
+                              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="{StaticResource PmvniEspessuraBordaFlutuante}"/>
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -287,8 +279,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Grid x:Name="Raiz" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <Grid x:Name="Raiz" Background="Transparent">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal"/>
@@ -304,7 +295,12 @@
                 <VisualState x:Name="Disabled"/>
               </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
-            <Border x:Name="Veu" Background="{ThemeResource ButtonBackgroundPointerOver}" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}"/>
+            <local:ContornoDoBotao x:Name="Contorno" Raio="{TemplateBinding CornerRadius}" Espessura="{TemplateBinding BorderThickness}"
+                                   Preenchimento="{TemplateBinding BackgroundSizing}" IsHitTestVisible="False">
+              <Path x:Name="Fundo" Fill="{TemplateBinding Background}"/>
+              <Path x:Name="Borda" Fill="{TemplateBinding BorderBrush}"/>
+            </local:ContornoDoBotao>
+            <Border x:Name="Veu" Background="{ThemeResource ButtonBackgroundPointerOver}" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
             <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
           </Grid>
@@ -899,7 +895,7 @@
             ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
             MinWidth="0" MaxWidth="300" Padding="{StaticResource PmvniPaddingMenu}" CornerRadius="{StaticResource PmvniRaioItemMenu}"
-            BorderThickness="{StaticResource PmvniBorda}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
+            BorderThickness="{StaticResource PmvniEspessuraBordaMenu}" local:Elevacao.Altura="{StaticResource PmvniElevacaoMenu}"
             IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
       <FlyoutPresenter.Shadow><ThemeShadow/></FlyoutPresenter.Shadow>
       <StackPanel Spacing="3" MaxWidth="274">
@@ -915,12 +911,7 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Margin" Value="0,10,0,0"/>
   </Style>
-  <Style x:Key="PmvniAjusteGrupo" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-  </Style>
+  <Style x:Key="PmvniAjusteGrupo" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartaoElevado}"/>
   <Style x:Key="PmvniAjusteDivisoria" TargetType="Border">
     <Setter Property="Height" Value="1"/>
     <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
@@ -937,11 +928,7 @@
     <Setter Property="MinWidth" Value="144"/>
   </Style>
   <!-- Cartões de seção numerados (correções 2026-11-15, modelo NovoRelatorioPage.xaml): usados em Novo relatório, Novo despacho e Ajustes. -->
-  <Style x:Key="PmvniCartaoSecao" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  <Style x:Key="PmvniCartaoSecao" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartaoElevado}">
     <Setter Property="Padding" Value="24"/>
   </Style>
   <!-- Cartões de relatório com ações nos cantos. O traço de 1 e o recuo de 11
@@ -977,12 +964,7 @@
        (PmvniPainelCartaoCorpo); dentro dele, cada valor leva em cima um rótulo pequeno em maiúsculas, na cor secundária (PmvniPainelRotulo), e
        os grupos se separam com PmvniPainelSeparador. Só recursos de tema: vale no claro, no escuro e no alto contraste. Em código, as mesmas
        peças saem de Controles\CartoesDePainel.cs. -->
-  <Style x:Key="PmvniPainelCartao" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-  </Style>
+  <Style x:Key="PmvniPainelCartao" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}"/>
   <Style x:Key="PmvniPainelCartaoCabecalho" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
@@ -1189,11 +1171,7 @@
   <Style x:Key="PmvniIconeAtencaoStyle" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
   </Style>
-  <Style x:Key="PmvniCartaoStyle" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  <Style x:Key="PmvniCartaoStyle" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
     <Setter Property="Padding" Value="16,12"/>
   </Style>
   <Style x:Key="PmvniCartaoProcesso" TargetType="Border" BasedOn="{StaticResource PmvniCartaoStyle}">
@@ -1221,15 +1199,11 @@
        Entre blocos da página, o espaçamento horizontal e vertical é de 12 DIPs. -->
   <x:Double x:Key="PmvniEspacoModulo">12</x:Double>
   <Thickness x:Key="PmvniRecuoPaginaModulo">0,6,0,0</Thickness>
-  <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
+  <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}">
     <Setter Property="Tag" Value="PmvniCabecalhoModulo"/>
     <Setter Property="MinHeight" Value="76"/>
     <Setter Property="Padding" Value="14,10"/>
     <Setter Property="ColumnSpacing" Value="12"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
   </Style>
   <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloLivre}">
     <Setter Property="TextAlignment" Value="Left"/>
@@ -1309,12 +1283,7 @@
     <Setter Property="HorizontalAlignment" Value="Center"/>
     <Setter Property="IsHitTestVisible" Value="False"/>
   </Style>
-  <Style x:Key="PmvniPainelLateral" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
-    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-  </Style>
+  <Style x:Key="PmvniPainelLateral" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}"/>
   <!-- Painéis sobre o mapa. O mesmo material das janelas flutuantes mantém o fundo
        sólido do sistema quando o usuário desativa a transparência. -->
   <Style x:Key="PmvniContornoAmostraCamada" TargetType="Border">
@@ -1324,12 +1293,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
   </Style>
-  <Style x:Key="PmvniPainelMapa" TargetType="Grid" BasedOn="{StaticResource PmvniPainelLateral}">
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
-    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoPainel}"/>
-  </Style>
+  <Style x:Key="PmvniPainelMapa" TargetType="Grid" BasedOn="{StaticResource PmvniPainelFlutuante}"/>
   <!-- A busca do cabeçalho agrupa entrada, atalho e contagem numa só superfície.
        As buscas de módulo mantêm os estados nativos do TextBox. -->
   <Style x:Key="PmvniMolduraPesquisa" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
@@ -1378,9 +1342,7 @@
   </Style>
   <!-- Compilados uma vez. Montar e filtrar resultados não exige interpretar XAML por linha. -->
   <DataTemplate x:Key="PmvniResultadosPesquisa">
-    <Border Width="480" Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="{StaticResource PmvniElevacaoPainel}"
-            CornerRadius="{StaticResource PmvniRaioMenu}" BorderThickness="{StaticResource PmvniBorda}"
-            Background="{ThemeResource PmvniAcrilicoMenu}" BorderBrush="{ThemeResource PmvniBordaMenu}">
+    <Border Width="480" Style="{StaticResource PmvniSuperficieMenu}" local:Elevacao.Altura="{StaticResource PmvniElevacaoPainel}">
       <Grid RowDefinitions="*,Auto">
         <ScrollViewer x:Name="Rolagem" MaxHeight="440" Padding="{StaticResource PmvniRecuoResultados}" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="Lista" AutomationProperties.Name="Resultados da pesquisa"/>

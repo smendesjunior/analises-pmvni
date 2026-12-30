@@ -165,7 +165,7 @@ public sealed partial class LinhaDoVao : UserControl
         conta.Children.Add(MolduraDoAmbiente.Chip(textoArea, $"Área da esquadria {ordinal}"));
         meio.Children.Add(conta);
 
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedLeft);
         foreach (var c in new[] { CategoriaEsquadria.Janela, CategoriaEsquadria.Porta, CategoriaEsquadria.Outro })
         {
             var item = new ToggleMenuFlyoutItem { Text = AmbienteDaJanela.NomeDaCategoria(c), Tag = c };

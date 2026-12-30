@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.3.13
+
+- O motor central da interface passa a unificar todas as superfícies (botões, cartões, painéis, menus, flyouts, balões, diálogos e janelas auxiliares/flutuantes) em bases compartilhadas, fábricas centrais de menus e um configurador único de janelas.
+- As animações da interface passam a usar física de mola real no compositor da GPU na resposta dos botões, no deslize das pílulas de seleção do trilho e das pastas do Correio, na abertura de menus e diálogos e na troca de ícones, com entradas suaves em curva expo ease-out, saídas mais rápidas e transições limpas também no tema escuro e nos visores internos.
+
 ## 9.3.12
 
 - As etiquetas de responsáveis são sincronizadas ao conectar a conta, inclusive em um computador novo. A lista também confere as mensagens que dão origem às etiquetas herdadas de outras pastas.

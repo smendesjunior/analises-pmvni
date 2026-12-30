@@ -194,4 +194,29 @@ public class MotorInterfaceTestes
             }
         }
     }
+
+    [Fact]
+    public void menus_flyouts_janelas_e_superficies_passam_pelo_motor_central()
+    {
+        var motor = Ler(Ordem[0]);
+        foreach (var chave in new[] { "PmvniSuperficieElevada", "PmvniSuperficieCartao", "PmvniSuperficieCartaoElevado",
+            "PmvniSuperficiePainel", "PmvniSuperficieMenu", "PmvniSuperficieFlutuante", "PmvniPainelFlutuante" })
+            Assert.Single(motor.Elements(), e => (string?)e.Attribute(Chave) == chave);
+
+        var estilos = Ler(Ordem[1]);
+        var etiqueta = Estilos(estilos).Single(e => (string?)e.Attribute(Chave) == "PmvniEtiquetaSituacaoStyle");
+        Assert.Contains("ContornoDoBotao", etiqueta.ToString());
+
+        foreach (var arquivo in Directory.EnumerateFiles(App, "*.cs", SearchOption.AllDirectories))
+        {
+            var caminho = Path.GetRelativePath(App, arquivo).Replace('\\', '/');
+            if (caminho.StartsWith("obj/") || caminho.StartsWith("bin/") || caminho == "Interface/PartesDoMotor.cs") continue;
+            var codigo = File.ReadAllText(arquivo);
+            Assert.DoesNotMatch(@"\bnew\s+(?:MenuFlyout|Flyout)\b", codigo);
+        }
+
+        foreach (var janela in new[] { "Figuras/JanelaFigura.cs", "Figuras/JanelaPrancha.cs", "Despachos/JanelaAprovacao.cs",
+            "Impressao/JanelaImpressao.cs", "Sites/JanelaPopupSite.cs", "MainWindow.Bci.cs", "Correio/Composicao/Compositor.cs" })
+            Assert.Contains("JanelaDoMotor.", File.ReadAllText(Path.Combine(App, janela)));
+    }
 }

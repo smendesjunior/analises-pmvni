@@ -137,6 +137,10 @@
   <Thickness x:Key="PmvniBordaDireita">0,0,1,0</Thickness>
   <Thickness x:Key="PmvniBordaHorizontal">0,1,0,1</Thickness>
   <Thickness x:Key="PmvniBorda">1</Thickness>
+  <StaticResource x:Key="PmvniBordaBotao" ResourceKey="PmvniBorda"/>
+  <StaticResource x:Key="PmvniEspessuraBordaMenu" ResourceKey="PmvniBorda"/>
+  <StaticResource x:Key="PmvniEspessuraBordaFlutuante" ResourceKey="PmvniBorda"/>
+  <StaticResource x:Key="PmvniElevacaoMenu" ResourceKey="PmvniElevacaoFlutuante"/>
   <Thickness x:Key="PmvniBordaEsquerda">1,0,0,0</Thickness>
   <Thickness x:Key="PmvniBordaSemTopo">1,0,1,1</Thickness>
   <Thickness x:Key="PmvniBordaFoco">1.5</Thickness>
@@ -172,6 +176,50 @@
   <CornerRadius x:Key="PmvniRaioSeloTrilhoInterno">8.8</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMedalhao">9</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSeloTrilhoExterno">9.8</CornerRadius>
+
+  <!-- Bases centrais de superfícies: cartões, painéis, menus e janelas flutuantes herdam daqui. -->
+  <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
+    <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoCartao}"/>
+  </Style>
+  <Style x:Key="PmvniSuperficieCartao" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+  <Style x:Key="PmvniSuperficieCartaoElevado" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
+    <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoCartao}"/>
+  </Style>
+  <Style x:Key="PmvniSuperficiePainel" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+  <Style x:Key="PmvniSuperficieMenu" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniSuperficieFlutuante" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoFlutuante}"/>
+  </Style>
+  <Style x:Key="PmvniPainelFlutuante" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficiePainel}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoPainel}"/>
+  </Style>
 
   <!-- Não impor altura fixa a um botão que representa uma linha ou um cartão. -->
   <Style x:Key="PmvniBaseButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -235,12 +283,27 @@
   <Style TargetType="HyperlinkButton" BasedOn="{StaticResource PmvniBaseHyperlinkButton}"/>
   <Style x:Key="PmvniBaseSplitButton" TargetType="SplitButton">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoSplit}"/>
   </Style>
   <Style TargetType="SplitButton" BasedOn="{StaticResource PmvniBaseSplitButton}"/>
+  <Style x:Key="PmvniBaseToggleSplitButton" TargetType="ToggleSplitButton">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoSplit}"/>
+  </Style>
+  <Style TargetType="ToggleSplitButton" BasedOn="{StaticResource PmvniBaseToggleSplitButton}"/>
   <Style x:Key="PmvniBaseRepeatButton" TargetType="RepeatButton">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoRepeat}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
@@ -250,6 +313,8 @@
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+    <Setter Property="local:Movimento.AmpliarAoApontar" Value="False"/>
   </Style>
   <Style TargetType="CheckBox" BasedOn="{StaticResource PmvniBaseCheckBox}"/>
   <Style x:Key="PmvniBaseRadioButton" TargetType="RadioButton">
@@ -257,6 +322,8 @@
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+    <Setter Property="local:Movimento.AmpliarAoApontar" Value="False"/>
   </Style>
   <Style TargetType="RadioButton" BasedOn="{StaticResource PmvniBaseRadioButton}"/>
   <Style x:Key="PmvniBaseTextBox" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
@@ -507,7 +574,9 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
   </Style>
   <Style TargetType="ToolTip" BasedOn="{StaticResource PmvniBaseToolTip}"/>
   <Style x:Key="PmvniBaseContentDialog" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
@@ -516,11 +585,13 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaFlutuante}"/>
   </Style>
   <Style x:Key="PmvniBaseFlyoutPresenter" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
   </Style>
@@ -528,6 +599,7 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="Padding" Value="{StaticResource PmvniRecuoMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
@@ -535,6 +607,7 @@
   <Style x:Key="PmvniBaseCommandBarOverflowPresenter" TargetType="CommandBarOverflowPresenter" BasedOn="{StaticResource DefaultCommandBarOverflowPresenterStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="Padding" Value="{StaticResource PmvniRecuoMaisComandos}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
@@ -656,6 +729,7 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
@@ -665,6 +739,7 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniEspessuraBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
@@ -687,7 +762,11 @@
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
   </Style>
   <Style TargetType="TeachingTip" BasedOn="{StaticResource PmvniBaseTeachingTip}"/>
   <Style x:Key="PmvniBaseScrollViewer" TargetType="ScrollViewer">

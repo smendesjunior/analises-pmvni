@@ -102,7 +102,7 @@ internal sealed class DisposicaoDaFigura
         raio = Numero("Raio (px)", 0, 32, 11);
         foreach (var t in new[] { "Contínuo", "Tracejado", "Pontilhado" }) traco.Items.Add(t);
         traco.SelectionChanged += (_, _) => Redesenhar();
-        cor.Flyout = new Flyout { ShouldConstrainToRootBounds = true, Content = paleta };
+        cor.Flyout = PartesDoMotor.CriarFlyout(paleta);
         paleta.ColorChanged += (_, e) =>
         {
             if (carregando) return;

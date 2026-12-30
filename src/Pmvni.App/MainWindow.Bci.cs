@@ -490,7 +490,8 @@ public sealed partial class MainWindow
             var janela = new Window { Title = "Boletim cadastral " + inscricao };
             var web = new WebView2();
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "PDF do boletim cadastral");
-            janela.Content = web;
+            var raizBoletim = new Grid { Children = { web } };
+            JanelaDoMotor.Configurar(janela, raizBoletim, Raiz.ActualTheme, mica: false, fundoPadrao: false, acompanharTemaDe: Raiz);
             janela.Closed += (_, _) => { janelaFechada = true; web.Close(); };
             GuardarJanelaSolta(janela);
             janela.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 1100));

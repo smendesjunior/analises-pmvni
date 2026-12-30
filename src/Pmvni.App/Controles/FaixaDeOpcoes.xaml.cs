@@ -744,7 +744,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Button b;
         if (c.Tipo == TipoComando.Menu && c.Itens is { Count: > 0 } itens)
         {
-            var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+            var menu = PartesDoMotor.CriarMenu(Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft);
             menu.Opened += (_, _) => AoAbrirPopup?.Invoke();
             menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             foreach (var i in itens)

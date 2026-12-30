@@ -91,13 +91,9 @@ internal sealed partial class JanelaFigura : Window
         this.figuraId = figuraId;
         proximoVinculo.Tag = itemInicial;
         proximoVinculo.IsChecked = itemInicial is not null;
-        MainWindow.AplicarIconeDaJanela(this);
         Title = "Editar figura — Editor de Relatórios PMVNI";
         Montar();
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
-        Content = raiz;
-        Baloes.Instalar(this);
-        raiz.RequestedTheme = host.TemaAtual;
+        JanelaDoMotor.Configurar(this, raiz, host.TemaAtual);
         sessao.Revisao.Registrado += AoRegistrar;
         sessao.TravaMudou += AoMudarTrava;
         AppWindow.Closing += (janela, e) =>

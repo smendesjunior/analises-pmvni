@@ -37,7 +37,7 @@ public sealed partial class PainelDeEscrita
         var sinal = Icone(fundo ? Glifos.MarcaTexto : Glifos.CorDaFonte);
         var grade = new StackPanel { Spacing = 1, Children = { sinal, amostra } };
         var botao = new Button { Content = grade, Style = (Style)Resources["AcaoDeFormato"], AllowFocusOnInteraction = false };
-        var menu = new Flyout { ShouldConstrainToRootBounds = true };
+        var menu = PartesDoMotor.CriarFlyout();
         botao.Flyout = menu;
         Color? atual = null;
         Color Atual()

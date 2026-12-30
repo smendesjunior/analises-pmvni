@@ -103,7 +103,17 @@ public static class PartesDoMotor
 
     // A janela externa do WinUI separa o menu do fundo que o pincel precisa desfocar.
     // O submenu acompanha o modo do pai. Configure antes da primeira abertura.
-    internal static MenuFlyout CriarMenu() => new() { ShouldConstrainToRootBounds = true };
+    internal static MenuFlyout CriarMenu(FlyoutPlacementMode? posicao = null) => posicao is { } p
+        ? new() { ShouldConstrainToRootBounds = true, Placement = p }
+        : new() { ShouldConstrainToRootBounds = true };
+
+    internal static Flyout CriarFlyout(UIElement? conteudo = null, FlyoutPlacementMode? posicao = null)
+    {
+        var flyout = new Flyout { ShouldConstrainToRootBounds = true };
+        if (conteudo is not null) flyout.Content = conteudo;
+        if (posicao is { } p) flyout.Placement = p;
+        return flyout;
+    }
 
     internal static void ManterNaJanela(Popup popup)
     {
@@ -159,7 +169,7 @@ public static class PartesDoMotor
                     {
                         switch (c.Name)
                         {
-                            case "PrimaryButton" or "SecondaryButton" when dono is SplitButton:
+                            case "PrimaryButton" or "SecondaryButton" when dono is SplitButton or ToggleSplitButton:
                                 Ajustar(c);
                                 break;
                             case "PrimaryButton" or "SecondaryButton" or "CloseButton":
@@ -220,7 +230,12 @@ public static class PartesDoMotor
             return;
         }
         Visitar(dono);
-        if (dono is ContentDialog dialogo) VisualDialogos.AlinharRodape(dialogo);
+        if (dono is ContentDialog dialogo)
+        {
+            if (!dialogo.Resources.ContainsKey("OverlayCornerRadius")) VisualDialogos.Preparar(dialogo);
+            VisualDialogos.AlinharRodape(dialogo);
+            Movimento.AnimarDialogo(dialogo);
+        }
     }
 
     static void Ajustar(Control c, string? raio = null)

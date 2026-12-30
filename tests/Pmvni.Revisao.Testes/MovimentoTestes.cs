@@ -69,19 +69,19 @@ public class MovimentoTestes
     }
 
     [Fact]
-    public void menu_tem_uma_unica_entrada_que_respeita_a_opacidade_do_modelo()
+    public void menu_tem_uma_unica_entrada_suave_que_respeita_a_opacidade_do_modelo()
     {
         var motor = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
         var menu = motor[motor.IndexOf("static void AnimarMenu(", StringComparison.Ordinal)..
-            motor.IndexOf("public static readonly DependencyProperty ItemMenuProperty", StringComparison.Ordinal)];
+            motor.IndexOf("internal static void AnimarDialogo(", StringComparison.Ordinal)];
         var reserva = menu.IndexOf("if (!PodeEntrar(alvo, Ritmo.Revelar)) return;", StringComparison.Ordinal);
         Assert.InRange(reserva, 0, menu.IndexOf("alvo.StartAnimation(", StringComparison.Ordinal));
         Assert.DoesNotContain("GetElementVisual", menu);
-        Assert.DoesNotContain("nameof(UIElement.Scale)", menu);
-        Assert.DoesNotContain("Deslocar(", menu);
         Assert.Contains("nameof(UIElement.Opacity)", menu);
         Assert.Contains("Ritmo.OpacidadeMenu * (float)alvo.Opacity", menu);
-        Assert.DoesNotContain("Entrar(alvo, 0,", menu);
+        Assert.Contains("CreateSpringVector3Animation()", menu);
+        Assert.Contains("nameof(UIElement.Scale)", menu);
+        Assert.Contains("Deslocar(alvo, 0, Ritmo.DeslocamentoMenu", menu);
     }
 
     [Fact]
@@ -101,14 +101,39 @@ public class MovimentoTestes
     }
 
     [Fact]
-    public void inverter_um_clique_nao_repete_a_compressao_nem_forca_um_segundo_pico()
+    public void inverter_um_clique_nao_repete_a_compressao_e_solta_com_mola_do_compositor()
     {
         var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
-        var escala = movimento[movimento.IndexOf("static Vector3KeyFrameAnimation EscalaDoBotao(", StringComparison.Ordinal)..
-            movimento.IndexOf("static CompositionEasingFunction Curva(", StringComparison.Ordinal)];
+        var escala = movimento[movimento.IndexOf("static ICompositionAnimationBase EscalaDoBotao(", StringComparison.Ordinal)..
+            movimento.IndexOf("sealed class EstadoDeslize", StringComparison.Ordinal)];
         Assert.Contains("InsertExpressionKeyFrame(0, \"this.StartingValue\")", escala);
         Assert.Contains("InsertKeyFrame(1,", escala);
         Assert.Equal(2, escala.Split("InsertKeyFrame(").Length);
+        Assert.Contains("CreateSpringVector3Animation()", escala);
+        Assert.DoesNotContain("InitialValue =", escala);
+    }
+
+    [Fact]
+    public void selecao_dialogos_glifos_e_dicas_usam_molas_e_compositor_sem_storyboard_legado()
+    {
+        var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        Assert.Contains("internal static void DeslizarPara(", movimento);
+        Assert.Contains("internal static void AnimarDialogo(", movimento);
+        Assert.Contains("internal static void TrocarConteudo(", movimento);
+        var trilho = File.ReadAllText(Path.Combine(App, "Controles", "Trilho.xaml.cs"));
+        Assert.Contains("Movimento.DeslizarPara(DestaqueDaSelecao", trilho);
+        Assert.Contains("Movimento.CurvaPadrao(c)", trilho);
+        var pastas = File.ReadAllText(Path.Combine(App, "Correio", "PaginaCorreio.MovimentoPastas.cs"));
+        Assert.Contains("Movimento.DeslizarPara(DestaqueDaPasta", pastas);
+        var voceSabia = File.ReadAllText(Path.Combine(App, "MainWindow.VoceSabia.cs"));
+        Assert.Contains("Movimento.TrocarConteudo(", voceSabia);
+        Assert.DoesNotContain("DoubleAnimation", voceSabia);
+        Assert.DoesNotContain("Storyboard", voceSabia);
+        var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
+        Assert.Contains("Movimento.JanelaFlutuante(molduraGeral", pesquisa);
+        var motorHtml = File.ReadAllText(Path.Combine(App, "Interface", "MotorInterface.cs"));
+        Assert.Contains("@starting-style", motorHtml);
+        Assert.Contains("--pmvni-curva-mola", motorHtml);
     }
 
     [Fact]

@@ -316,7 +316,7 @@ public sealed partial class MainWindow
             situacaoDoMapa.Tag = codigo;
             situacaoDoMapa.Content = MapaDaJanela.NomeDaSituacao(codigo).ToUpper(Formatos.Cultura);
             situacaoDoMapa.IsEnabled = editavel;
-            var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+            var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedLeft);
             foreach (var (c, nome) in MapaDoRelatorio.Situacoes)
             {
                 var item = new ToggleMenuFlyoutItem { Text = nome, IsChecked = c == codigo, IsEnabled = editavel };

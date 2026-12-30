@@ -263,6 +263,7 @@ internal sealed class Baloes
         if (flutuante && (hwndFlutuante == 0 || !BalaoWin.IsWindow(hwndFlutuante)))
             visiveisAntesDeAbrir = BalaoWin.VisiveisDaThread(janelaDona);
         ativo.IsOpen = true;
+        Movimento.AnimarSuperficieMenu(cartao);
         if (flutuante)
         {
             PrepararJanelaFlutuante();

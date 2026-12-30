@@ -49,10 +49,30 @@ public class RaiosDoMotorTestes
         Assert.Equal(quantidade, paineis.Count);
         foreach (var painel in paineis)
         {
-            var borda = painel.Attribute("Style") is { } estilo
-                ? int.Parse(Recurso("Estilos.xaml", estilo.Value.Split(' ')[1].TrimEnd('}')).Elements()
-                    .Single(e => (string?)e.Attribute("Property") == "BorderThickness").Attribute("Value")!.Value)
-                : 0;
+            int ResolverBorda(string? nomeEstilo)
+            {
+                if (nomeEstilo is null) return 0;
+                var dicionarios = new[] { "Estilos.xaml", "Interface/Motor.xaml" }
+                    .SelectMany(a => XDocument.Load(Path.Combine(app, a)).Root!.Elements())
+                    .Where(e => e.Attribute(x + "Key") is not null)
+                    .ToDictionary(e => e.Attribute(x + "Key")!.Value);
+                var atual = dicionarios[nomeEstilo];
+                while (true)
+                {
+                    var setter = atual.Elements().SingleOrDefault(e => (string?)e.Attribute("Property") == "BorderThickness");
+                    if (setter is not null)
+                    {
+                        var valor = setter.Attribute("Value")!.Value;
+                        if (valor.StartsWith("{StaticResource ", StringComparison.Ordinal))
+                            valor = dicionarios[valor[16..^1]].Value;
+                        return int.Parse(valor);
+                    }
+                    var origem = (string?)atual.Attribute("BasedOn");
+                    if (origem is null || !origem.StartsWith("{StaticResource ", StringComparison.Ordinal)) return 0;
+                    atual = dicionarios[origem[16..^1]];
+                }
+            }
+            var borda = ResolverBorda(painel.Attribute("Style")?.Value.Split(' ')[1].TrimEnd('}'));
             var esperado = GeometriaDoMotor.RaioExterno(interno, (int)painel.Attribute("Padding")!, borda);
             Assert.Equal(esperado, raios[^1]);
             if (raios.Length == 4) Assert.Equal(esperado, raios[2]);

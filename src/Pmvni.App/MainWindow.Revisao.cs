@@ -872,7 +872,7 @@ public sealed partial class MainWindow
         if (item.Ref is not { } id || sessao?.Revisao.Projeto.Item(id) is null) return;
         await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(id)));
         if (ItemSelecionado is not { } it || it.Id != id) return;
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedRight);
         var efetiva = SituacaoEfetiva(it);
         foreach (var c in Faixas.OrdemSituacoes)
         {
@@ -903,7 +903,7 @@ public sealed partial class MainWindow
         if (sessao?.Revisao.Projeto is not { } p) return;
         var efetiva = LinhaSelecionada is { } linha ? TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha))
             : ItemSelecionado is { } it ? SituacaoEfetiva(it) : null;
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = PartesDoMotor.CriarMenu(FlyoutPlacementMode.BottomEdgeAlignedLeft);
         foreach (var c in Faixas.OrdemSituacoes)
         {
             var comando = ComandosApp.ComandoDaSituacao(c);
@@ -982,7 +982,7 @@ public sealed partial class MainWindow
         var restaurar = new Button { Content = "Restaurar item", IsEnabled = Editavel };
         IconeDeAcao.SetGlifo(restaurar, Glifos.Restaurar);
         Dicas.Aplicar(restaurar, "Restaurar item", "Traz este item excluído de volta para o relatório.", motivo: Editavel ? null : MotivoRevisaoIndisponivel());
-        var flyout = new Flyout { ShouldConstrainToRootBounds = true, Content = painel };
+        var flyout = PartesDoMotor.CriarFlyout(painel);
         restaurar.Click += async (_, _) => { flyout.Hide(); await TentarAsync(() => AplicarAsync(new Restaurar(id))); };
         painel.Children.Add(restaurar);
         UltimoFlyoutExcluido = flyout;
@@ -1024,7 +1024,7 @@ public sealed partial class MainWindow
         if (apoio.Length > 0) painel.Children.Add(CartoesDePainel.Apoio(apoio));
         var mostrar = new Button { Content = acao, IsEnabled = Editavel };
         IconeDeAcao.SetGlifo(mostrar, Glifos.Restaurar);
-        var flyout = new Flyout { ShouldConstrainToRootBounds = true, Content = painel };
+        var flyout = PartesDoMotor.CriarFlyout(painel);
         mostrar.Click += async (_, _) => { flyout.Hide(); await TentarAsync(() => AplicarAsync(comando)); };
         painel.Children.Add(mostrar);
         UltimoFlyoutExcluido = flyout;

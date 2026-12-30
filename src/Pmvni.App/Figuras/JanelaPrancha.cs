@@ -128,13 +128,9 @@ internal sealed class JanelaPrancha : Window
                 else if (vincular.IsChecked != true && caixaTitulo.Text == titulo) caixaTitulo.Text = "Recorte da prancha";
             }
         }
-        MainWindow.AplicarIconeDaJanela(this);
         Title = "Inserir região da prancha — Editor de Relatórios PMVNI";
         Montar();
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
-        Content = raiz;
-        Baloes.Instalar(this);
-        raiz.RequestedTheme = host.TemaAtual;
+        JanelaDoMotor.Configurar(this, raiz, host.TemaAtual);
         sessao.TravaMudou += AoMudarTrava;
         AppWindow.Closing += (_, e) =>
         {

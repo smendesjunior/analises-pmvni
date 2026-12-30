@@ -1637,7 +1637,7 @@ public sealed partial class MainWindow
         var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = Tipografia.Glifo16 });
         conteudo.Children.Add(new TextBlock { Text = "Adicionar esquadria" });
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = PartesDoMotor.CriarMenu(Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft);
         var b = new DropDownButton { Content = conteudo, Flyout = menu, HorizontalAlignment = HorizontalAlignment.Left };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, "Adicionar esquadria");
         Dicas.Aplicar(b, "Adicionar esquadria", "Acrescenta uma janela ou uma porta; ajuste as medidas e valide.");
@@ -1708,7 +1708,7 @@ public sealed partial class MainWindow
         formulario.Children.Add(CartoesDePainel.Campo("Pavimento", pavimento));
         formulario.Children.Add(CartoesDePainel.Apoio("Mínimo exigido = área do piso ÷ divisor. Depois de criar, acrescente as janelas e as portas."));
         formulario.Children.Add(criar);
-        var flyout = new Flyout { ShouldConstrainToRootBounds = true, Content = formulario, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Left };
+        var flyout = PartesDoMotor.CriarFlyout(formulario, Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Left);
         botao.Flyout = flyout;
         flyout.Opened += (_, _) => nomeAmb.Focus(FocusState.Programmatic);
 

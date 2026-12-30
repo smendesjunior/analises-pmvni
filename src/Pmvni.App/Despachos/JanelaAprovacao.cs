@@ -90,14 +90,9 @@ internal sealed class JanelaAprovacao : Window
         this.lote = lote;
         this.titular = titular;
         this.desenhar = desenhar;
-        MainWindow.AplicarIconeDaJanela(this);
         Title = "Emitir processo aprovado";
-        raiz.RequestedTheme = tema;
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
-        Content = raiz;
-        Baloes.Instalar(this);
+        JanelaDoMotor.Configurar(this, raiz, tema);
         var estilos = Application.Current.Resources;
-        raiz.Style = (Style)estilos["PmvniFundoJanelaStyle"];
         estado.Style = orientacao.Style = zoom.Style = (Style)estilos["PmvniSecondaryTextStyle"];
         AutomationProperties.SetLiveSetting(estado, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(orientacao, AutomationLiveSetting.Polite);

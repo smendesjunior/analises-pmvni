@@ -354,22 +354,12 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     }
 
     // O título conserva os comandos do rascunho e uma área livre para arrastar.
-    static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
+    static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel, FrameworkElement? dono)
     {
         painel.IntegrarTitulo(janela);
-        var moldura = MolduraFlutuante.Acompanhar(janela, painel, () => painel.RaioDaBase);
-        var barra = AppWindowTitleBar.IsCustomizationSupported() ? janela.AppWindow.TitleBar : null;
-        MaterialFlutuante.Acompanhar(janela, painel, (acrilico, altoContraste) =>
-        {
-            painel.MaterialDeEscrita(acrilico, altoContraste);
-            moldura();
-            if (barra == null) return;
-            var tema = altoContraste ? TitleBarTheme.Legacy :
-                painel.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
-            if (barra.PreferredTheme != tema) barra.PreferredTheme = tema;
-            barra.ButtonBackgroundColor = barra.ButtonInactiveBackgroundColor =
-                altoContraste ? null : Microsoft.UI.Colors.Transparent;
-        });
+        JanelaDoMotor.ConfigurarFlutuante(janela, painel, () => painel.RaioDaBase,
+            (acrilico, altoContraste) => painel.MaterialDeEscrita(acrilico, altoContraste),
+            acompanharTemaDe: dono);
     }
 
     async Task AbrirJanelaAsync(Espaco espaco, CancellationToken ct)
@@ -380,23 +370,13 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             var painel = espaco.Painel ?? await CriarPainelAsync(espaco, false, ct);
             var janela = new Window { Title = "Escrever e-mail — Editor de Relatórios PMVNI" };
             espaco.Janela = janela;
-            MainWindow.AplicarIconeDaJanela(janela);
             espaco.Painel = painel;
             if (espaco.Suporte != null) espaco.Suporte.Child = null;
             espaco.Suporte = null;
             bool expandiu = linha == espaco;
             if (expandiu) linha = null;
             painel.ModoJanela();
-            if (principal.Content is FrameworkElement dono)
-            {
-                painel.RequestedTheme = dono.ActualTheme;
-                void Tema(FrameworkElement origem, object _) => painel.RequestedTheme = origem.ActualTheme;
-                dono.ActualThemeChanged += Tema;
-                janela.Closed += (_, _) => dono.ActualThemeChanged -= Tema;
-            }
-            janela.Content = painel;
-            AcompanharBarraDeEscrita(janela, painel);
-            Baloes.Instalar(janela);
+            AcompanharBarraDeEscrita(janela, painel, principal.Content as FrameworkElement);
             var tela = DisplayArea.GetFromWindowId(principal.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
             var escala = (principal.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
             int w = Math.Min(tela.Width, (int)Math.Round(850 * escala));

@@ -26,8 +26,7 @@ public sealed partial class Trilho : UserControl
     readonly HashSet<Modulo> pressionados = new();
     /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
     readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
-    readonly Vector3Transition transicaoDaSelecao = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
-    readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(85) };
+    readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) };
     readonly RectangleGeometry recorteDaSelecao = new();
     InsetClip? recorteDaLista;
     CompositionScopedBatch? lote;
@@ -178,7 +177,7 @@ public sealed partial class Trilho : UserControl
         var visual = ElementCompositionPreview.GetElementVisual(Lista);
         var c = visual.Compositor;
         var tempo = TimeSpan.FromMilliseconds(Math.Max(1, transicao.Duracao));
-        var curva = c.CreateCubicBezierEasingFunction(new(1f / 3, 0), new(2f / 3, 1));
+        var curva = Movimento.CurvaPadrao(c);
         var de = (float)transicao.Abertura;
         var ate = transicao.Abrindo ? 1f : 0f;
         var curso = (float)(LarguraAberta - 24 - Alternar.Width);
@@ -323,7 +322,7 @@ public sealed partial class Trilho : UserControl
 
     void PintarAlternador()
     {
-        FundoAlternar.BackgroundTransition = Movimento.Permitido && ActualTheme != ElementTheme.Dark ? transicaoDoFundo : null;
+        FundoAlternar.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
         FundoAlternar.Style = Estilo(Alternar.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle" :
             Alternar.IsPointerOver ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle");
     }
@@ -558,11 +557,7 @@ public sealed partial class Trilho : UserControl
             DestaqueDaSelecao.Height = botao.ActualHeight;
         }
         if (recorteDaSelecao.Rect != recorte) recorteDaSelecao.Rect = recorte;
-        if (DestaqueDaSelecao.Translation != translacao)
-        {
-            DestaqueDaSelecao.TranslationTransition = animar && visivel ? transicaoDaSelecao : null;
-            DestaqueDaSelecao.Translation = translacao;
-        }
+        Movimento.DeslizarPara(DestaqueDaSelecao, translacao, animar && visivel);
         DestaqueDaSelecao.Visibility = Visibility.Visible;
     }
 
@@ -585,7 +580,7 @@ public sealed partial class Trilho : UserControl
         };
         var estilo = Estilo(chave);
         if (i.Fundo.Style == estilo) return;
-        i.Fundo.BackgroundTransition = Movimento.Permitido && ActualTheme != ElementTheme.Dark ? transicaoDoFundo : null;
+        i.Fundo.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
         i.Fundo.Style = estilo;
     }
 }

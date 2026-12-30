@@ -101,7 +101,11 @@ public static partial class Movimento
             // Os itens usam o modelo nativo. Só interpolar o fundo se a raiz
             // der suporte a isso, sem animar a posição dos rótulos.
             if (alvo is Control && RaizDoModelo(alvo) is { } raiz) alvo = raiz;
-            var fundo = animar && alvo.ActualTheme != ElementTheme.Dark
+            // No tema escuro, só evite BrushTransition quando o repouso é Transparent (#00FFFFFF),
+            // que interpolaria pelo branco sem alfa. Superfícies opacas ou #00385C49 transicionam limpas.
+            var fundoAtual = alvo is Border b ? b.Background : alvo is Grid g ? g.Background : null;
+            bool brancoTransparente = fundoAtual is SolidColorBrush { Color: { A: 0, R: 255, G: 255, B: 255 } };
+            var fundo = animar && (alvo.ActualTheme != ElementTheme.Dark || !brancoTransparente)
                 ? new BrushTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Fundo) } : null;
             if (alvo is Border borda) borda.BackgroundTransition = fundo;
             else if (alvo is Grid grade) grade.BackgroundTransition = fundo;

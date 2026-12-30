@@ -652,11 +652,8 @@ public sealed partial class MainWindow
             Text = "O resumo automático é tirado do próprio texto do artigo. O seu fica guardado com os dados da lei; o PDF não muda.",
             Style = EstiloLeitura("PmvniAjusteAjuda"), Width = 360,
         };
-        var flyout = new Flyout
-        {
-            ShouldConstrainToRootBounds = true,
-            Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } },
-        };
+        var flyout = PartesDoMotor.CriarFlyout(
+            new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } });
         string? anterior = null;
         flyout.Opening += (_, _) =>
         {

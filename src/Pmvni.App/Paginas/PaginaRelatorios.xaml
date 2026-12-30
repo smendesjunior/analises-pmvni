@@ -232,10 +232,7 @@
                 <Border Background="{ThemeResource PmvniContrasteSobrePapel}"/>
               </Grid>
             </Border>
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"
-                    BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniBordaMenu}">
-              <Border.Shadow><ThemeShadow/></Border.Shadow>
-            </Border>
+            <Border Grid.RowSpan="3" Style="{StaticResource PmvniSuperficieFlutuante}" CornerRadius="{StaticResource PmvniRaioJanelaGrupo}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}"/>
 
             <local:AlcaDeLargura x:Name="AlcaGrupo" x:FieldModifier="internal" Borda="Left" HorizontalAlignment="Left"
                                  Grid.RowSpan="3" Padding="1,0,0,0" Chave="relatorios.grupo" Minimo="320" Maximo="960" Canvas.ZIndex="11"

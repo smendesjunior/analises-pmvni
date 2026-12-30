@@ -80,14 +80,27 @@ public sealed class IconeDeModulo : UserControl
         if (!animar)
         {
             visual.StopAnimation(nameof(visual.Opacity));
+            visual.StopAnimation(nameof(visual.Scale));
             visual.Opacity = destino;
+            visual.Scale = System.Numerics.Vector3.One;
             return;
         }
-        var transicao = visual.Compositor.CreateScalarKeyFrameAnimation();
+        var c = visual.Compositor;
+        var transicao = c.CreateScalarKeyFrameAnimation();
         transicao.InsertExpressionKeyFrame(0f, "this.StartingValue");
-        transicao.InsertKeyFrame(1f, destino);
+        transicao.InsertKeyFrame(1f, destino, Movimento.CurvaPadrao(c));
         transicao.Duration = DuracaoDaTransicao;
         visual.StartAnimation(nameof(visual.Opacity), transicao);
+        if (destino >= 1f)
+        {
+            visual.CenterPoint = new System.Numerics.Vector3(12f, 12f, 0f);
+            var mola = c.CreateSpringVector3Animation();
+            mola.InitialValue = new System.Numerics.Vector3(.88f, .88f, 1f);
+            mola.FinalValue = System.Numerics.Vector3.One;
+            mola.DampingRatio = Ritmo.AmortecimentoBotao;
+            mola.Period = TimeSpan.FromMilliseconds(Ritmo.PeriodoBotao);
+            visual.StartAnimation(nameof(visual.Scale), mola);
+        }
     }
 
     // As formas mantêm os motivos dos ícones dos módulos, desenhados em uma grade de 24 DIP.

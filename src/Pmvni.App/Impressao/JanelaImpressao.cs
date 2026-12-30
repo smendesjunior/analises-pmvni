@@ -25,13 +25,9 @@ internal sealed class JanelaImpressao : Window
         this.arquivo = arquivo;
         this.pastaTemporaria = pastaTemporaria;
         endereco = new Uri(arquivo);
-        MainWindow.AplicarIconeDaJanela(this);
         Title = "Imprimir — " + titulo;
         Montar(titulo);
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
-        Content = raiz;
-        Baloes.Instalar(this);
-        raiz.RequestedTheme = tema;
+        JanelaDoMotor.Configurar(this, raiz, tema);
         Closed += (_, _) => { fechada = true; ApagarTemporario(); };
         try { AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 900)); } catch (Exception) { /* tamanho inicial é só conveniência */ }
     }

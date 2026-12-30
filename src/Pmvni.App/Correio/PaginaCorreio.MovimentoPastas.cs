@@ -9,9 +9,8 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    // Como no trilho de módulos, o destaque circula atrás das linhas. Os alvos
-    // de teclado, clique, arrastar e soltar continuam nas posições originais.
-    readonly Vector3Transition transicaoDaPasta = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
+    // Como no trilho de módulos, o destaque circula atrás das linhas em mola suave.
+    // Os alvos de teclado, clique, arrastar e soltar continuam nas posições originais.
     ScrollViewer? rolagemDasPastas;
     LinhaPastaEmail? grupoEmAbertura;
     Border? pastaSobPonteiro;
@@ -221,12 +220,8 @@ public sealed partial class PaginaCorreio
         if (RecorteDasPastas.Rect != recorte) RecorteDasPastas.Rect = recorte;
         if (DestaqueDaPasta.Width != fundo.ActualWidth) DestaqueDaPasta.Width = fundo.ActualWidth;
         if (DestaqueDaPasta.Height != fundo.ActualHeight) DestaqueDaPasta.Height = fundo.ActualHeight;
-        if (DestaqueDaPasta.Translation != destino)
-        {
-            bool deslizar = animar && Movimento.Permitido && DestaqueDaPasta.Visibility == Visibility.Visible;
-            DestaqueDaPasta.TranslationTransition = deslizar ? transicaoDaPasta : null;
-            DestaqueDaPasta.Translation = destino;
-        }
+        bool deslizar = animar && Movimento.Permitido && DestaqueDaPasta.Visibility == Visibility.Visible;
+        Movimento.DeslizarPara(DestaqueDaPasta, destino, deslizar);
         DestaqueDaPasta.Visibility = Visibility.Visible;
     }
 }

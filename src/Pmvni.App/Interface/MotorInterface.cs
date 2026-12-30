@@ -123,7 +123,7 @@ internal static class MotorInterface
         RaioCss("cartao", RaioCartao);
         RaioCss("amostra", FormasDoMotor.Botao(RaioMarcador));
         RaioCss("reto", RaioReto);
-        css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;"));
+        css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;--pmvni-abrir:{Ritmo.Abrir}ms;--pmvni-fechar:{Ritmo.Fechar}ms;--pmvni-fundo:{Ritmo.Fundo}ms;"));
         // Os WebViews têm superfície própria. Uma camada por painel, com reserva sólida
         // se a preferência do Windows ou o navegador impedir a composição.
         css.Append("--pmvni-vidro:light-dark(#f5f5f5,#252525);--pmvni-desfoque:none;");
@@ -196,32 +196,43 @@ internal static class MotorInterface
     static byte[] AplicarEstilos(string arquivo, string html)
     {
         var css = FormattableString.Invariant(
-            $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
+            $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-curva-mola:cubic-bezier({Ritmo.SaltoX1},{Ritmo.SaltoY1},{Ritmo.SaltoX2},{Ritmo.SaltoY2});--pmvni-curva-pressao:cubic-bezier({Ritmo.PressaoX1},{Ritmo.PressaoY1},{Ritmo.PressaoX2},{Ritmo.PressaoY2});--pmvni-curva-saida:cubic-bezier({Ritmo.SaidaX1},{Ritmo.SaidaY1},{Ritmo.SaidaX2},{Ritmo.SaidaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
         css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
         if (Movimento.Permitido)
             css += FormattableString.Invariant($$"""
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  /* A escala não refaz o layout. A cor assume o estado de destino já no primeiro quadro. */
+                  /* Escala e opacidade rodam no compositor da GPU sem refazer layout. */
                   button:enabled:not(:where(#mesa *,[contenteditable=true] *)) {
                     transform-origin:center;
-                    transition:scale {{Ritmo.Soltar}}ms var(--pmvni-curva)
+                    transition:scale {{Ritmo.SaltoBotao}}ms var(--pmvni-curva-mola),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),color {{Ritmo.Fundo}}ms var(--pmvni-curva)
                   }
                   @media (hover:hover) {
                     button:enabled:hover:not(:active):not(:where(#mesa *,[contenteditable=true] *)) {
                       scale:{{1 + Ritmo.AmpliacaoMaxima}};
-                      transition:scale {{Ritmo.SaltoBotao}}ms cubic-bezier({{Ritmo.SaltoX1}},{{Ritmo.SaltoY1}},{{Ritmo.SaltoX2}},{{Ritmo.SaltoY2}})
+                      transition:scale {{Ritmo.SaltoBotao}}ms var(--pmvni-curva-mola),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),color {{Ritmo.Fundo}}ms var(--pmvni-curva)
                     }
                   }
                   button:enabled:active:not(:where(#mesa *,[contenteditable=true] *)) {
                     scale:{{1 - Ritmo.RecuoMaximo}};
-                    transition:scale var(--pmvni-pressionar) var(--pmvni-curva)
+                    transition:scale var(--pmvni-pressionar) var(--pmvni-curva-pressao)
+                  }
+                  :is(input,select,textarea):not(:where(#mesa *,[contenteditable=true] *)) {
+                    transition:border-color {{Ritmo.Fundo}}ms var(--pmvni-curva),background-color {{Ritmo.Fundo}}ms var(--pmvni-curva),box-shadow {{Ritmo.Sobre}}ms var(--pmvni-curva)
+                  }
+                  .popup,[role=tooltip],dialog[open] {
+                    transform-origin:top center;
+                    transition:opacity {{Ritmo.Revelar}}ms var(--pmvni-curva),transform {{Ritmo.Menu}}ms var(--pmvni-curva);
+                  }
+                  @starting-style {
+                    .popup,[role=tooltip] { opacity:0; transform:translateY({{Ritmo.DeslocamentoMenu}}px) scale({{Ritmo.EscalaMenu}}) }
+                    dialog[open] { opacity:0; transform:translateY({{Ritmo.DeslocamentoFlutuante}}px) scale({{Ritmo.EscalaFlutuanteAbrir}}) }
                   }
                 }
                 """);
-        else if (arquivo == "despacho.html")
+        else
             css += """
                 @media screen {
-                  header,header *,#revisarComIa .contorno::before,.popup,#busca,dialog {
+                  :where(button,input,select,textarea,.popup,[role=tooltip],dialog,aside,#busca,#lateral,header,header *,#revisarComIa .contorno::before):not(:where(#mesa *,[contenteditable=true] *)) {
                     animation:none !important; transition:none !important
                   }
                 }
@@ -235,20 +246,43 @@ internal static class MotorInterface
     }
 }
 
-/// <summary>Milissegundos de interface. O tempo das operações vem dos próprios serviços.</summary>
+/// <summary>Milissegundos, curvas e parâmetros de mola do motor de movimento.
+/// Inspirado em física de mola amortecida (SwiftUI / animations.dev / transitions.dev):
+/// entradas rápidas com desaceleração suave, saídas mais curtas e zero impacto no layout.</summary>
 internal static class Ritmo
 {
-    internal const int Pressionar = 90, Soltar = 165, Sobre = 135, SaltoBotao = 210;
-    internal const int Menu = 210, Revelar = 155, Glifo = 135, Dica = 140;
-    internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
-    internal const int Abrir = 235, Fechar = 165, Destino = 80;
-    internal const int Fundo = 83, AcenderBrilho = 160, ApagarBrilho = 220;
+    internal const int Pressionar = 85, Soltar = 165, Sobre = 135, SaltoBotao = 200;
+    internal const int Menu = 195, Revelar = 150, Glifo = 140, Dica = 140;
+    internal const int Faixa = 175, Aba = 185, Lateral = 215, Painel = 195;
+    internal const int Abrir = 225, Fechar = 145, Destino = 85;
+    internal const int Fundo = 110, AcenderBrilho = 160, ApagarBrilho = 220;
+
     internal const float OpacidadeConteudo = .72f, DuracaoRelativaOpacidade = .85f;
-    internal const float RecuoMaximo = .035f, RecuoBordas = 3f;
+    internal const float RecuoMaximo = .038f, RecuoBordas = 3.5f;
     internal const float AmpliacaoMaxima = .025f, AmpliacaoBordas = 3f;
-    internal const float SaltoX1 = .24f, SaltoY1 = .65f, SaltoX2 = .32f, SaltoY2 = 1.16f;
+    // Curva CSS para WebViews (mola suave ao apontar, expo ease-out para entradas e saída rápida).
+    internal const float SaltoX1 = .22f, SaltoY1 = 1.16f, SaltoX2 = .36f, SaltoY2 = 1f;
+    internal const float CurvaX1 = .16f, CurvaY1 = 1f, CurvaX2 = .30f, CurvaY2 = 1f;
+    internal const float PressaoX1 = .20f, PressaoY1 = 0f, PressaoX2 = 0f, PressaoY2 = 1f;
+    internal const float SaidaX1 = .40f, SaidaY1 = 0f, SaidaX2 = 1f, SaidaY2 = 1f;
+
+    // Parâmetros das molas nativas do compositor (DampingRatio entre 0,66 e 0,88 = orgânico sem exagero).
+    internal const float AmortecimentoBotao = .72f, AmortecimentoRepouso = .85f;
+    internal const int PeriodoBotao = 46, PeriodoRepouso = 42;
+    internal const float AmortecimentoSelecao = .78f;
+    internal const int PeriodoSelecao = 50;
+    internal const float AmortecimentoMenu = .86f;
+    internal const int PeriodoMenu = 44;
+    internal const float AmortecimentoFlutuante = .84f;
+    internal const int PeriodoFlutuante = 50;
+    internal const float AmortecimentoGlifo = .66f;
+    internal const int PeriodoGlifo = 42;
+
     // Reserva de espaço do modelo da faixa, independente da escala animada.
     internal const float PicoMaximo = .045f, PicoBordas = 4f;
-    internal const float OpacidadeMenu = .72f, OpacidadeDestino = .40f;
-    internal const float CurvaX1 = .22f, CurvaY1 = .08f, CurvaX2 = .24f, CurvaY2 = 1;
+    internal const float EscalaMenu = .965f, DeslocamentoMenu = -5f;
+    internal const float EscalaFlutuanteAbrir = .955f, EscalaFlutuanteFechar = .975f;
+    internal const float DeslocamentoFlutuante = 8f, EscalaGlifo = .74f;
+    internal const float DeslocamentoFaixa = 4f, DeslocamentoAba = 8f, DeslocamentoLateral = 12f, DeslocamentoPainel = 8f, DeslocamentoSuspenso = -5f;
+    internal const float OpacidadeMenu = .15f, OpacidadeDestino = .40f;
 }

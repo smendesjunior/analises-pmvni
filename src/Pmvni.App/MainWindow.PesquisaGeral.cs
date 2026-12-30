@@ -208,7 +208,7 @@ public sealed partial class MainWindow
         esperaGeral.Stop();
         pesquisaGeralCts?.Cancel();
         if (!ListaGeralAberta) return;
-        molduraGeral.Visibility = Visibility.Collapsed;
+        Movimento.JanelaFlutuante(molduraGeral, mostrar: false);
         selecionadoGeral = -1;
         pressionandoLinhaGeral = false;
     }
@@ -401,10 +401,7 @@ public sealed partial class MainWindow
         molduraGeral.RequestedTheme = Raiz.ActualTheme;
         PosicionarListaGeral();
         if (!ListaGeralAberta)
-        {
-            molduraGeral.Visibility = Visibility.Visible;
-            Movimento.Suspenso(molduraGeral);
-        }
+            Movimento.JanelaFlutuante(molduraGeral, mostrar: true);
     }
 
     void PosicionarListaGeral()

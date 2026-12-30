@@ -3,7 +3,6 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Pmvni.App;
 
@@ -16,11 +15,9 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     static readonly TimeSpan IntervaloDasDicas = TimeSpan.FromSeconds(30);
-    static readonly Duration DuracaoDoFade = new(TimeSpan.FromMilliseconds(220));
 
     SequenciaDeDicas? sequenciaDeDicas;
     System.Threading.Timer? relogioDasDicas;
-    Storyboard? fadeDaDica;
     DispatcherQueueTimer? rolagemAutomatica;
     long ultimoQuadro;
     double posicaoDica;
@@ -200,36 +197,15 @@ public sealed partial class MainWindow
         }
         trocandoDica = true;
         inicioDaTroca = DateTime.UtcNow;
-        var sumir = Fade(1, 0);
-        sumir.Completed += (_, _) =>
-        {
-            if (fechada) return;
-            MostrarDica(proxima);
-            var aparecer = Fade(0, 1);
-            aparecer.Completed += (_, _) => trocandoDica = false;
-            fadeDaDica = aparecer;
-            aparecer.Begin();
-        };
-        fadeDaDica = sumir;
-        sumir.Begin();
+        Movimento.TrocarConteudo(TextoVoceSabia,
+            () => { if (!fechada) MostrarDica(proxima); },
+            () => trocandoDica = false);
     }
 
     void EncerrarFade()
     {
-        try { fadeDaDica?.Stop(); } catch (Exception) { }
-        fadeDaDica = null;
         TextoVoceSabia.Opacity = 1;
         trocandoDica = false;
-    }
-
-    Storyboard Fade(double de, double para)
-    {
-        var animacao = new DoubleAnimation { From = de, To = para, Duration = DuracaoDoFade, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        Storyboard.SetTarget(animacao, TextoVoceSabia);
-        Storyboard.SetTargetProperty(animacao, "Opacity");
-        var quadro = new Storyboard();
-        quadro.Children.Add(animacao);
-        return quadro;
     }
 
     bool JanelaDesenhada() =>
