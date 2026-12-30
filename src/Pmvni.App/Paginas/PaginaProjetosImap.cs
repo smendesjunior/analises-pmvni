@@ -31,23 +31,31 @@ internal sealed partial class PaginaProjetosImap : UserControl
     readonly StackPanel anos = new() { Orientation = Orientation.Horizontal, Spacing = 9, Padding = new Thickness(5, 3, 5, 6) };
     readonly Button numero = new() { Style = Estilo("PmvniOrdenacaoProcessos") };
     readonly Button nome = new() { Style = Estilo("PmvniOrdenacaoProcessos") };
-    readonly ListView processos = Lista("Processos", "Processos com projetos aprovados");
-    readonly ListView vias = Lista("Vias", "Vias do processo selecionado");
+    readonly ListView processos = Lista("Processos", "Meus processos");
+    readonly ListView vias = Lista("Vias", "Projetos aprovados e despachos do processo selecionado");
+    readonly ListView despachos = Lista("Despachos", "Despachos do processo selecionado");
+    readonly SelectorBar abas = new() { Padding = MotorInterface.SemRecuo, MinHeight = 36, Visibility = Visibility.Collapsed };
+    readonly SelectorBarItem abaVias = new() { Text = "Projeto aprovado" };
+    readonly SelectorBarItem abaDespachos = new() { Text = "Despachos" };
     readonly TextBlock quantidade = Texto("", "PmvniSecondaryTextStyle");
     readonly TextBlock titulo = Texto("", "PmvniAjusteTitulo");
     readonly TextBlock detalhe = Texto("", "PmvniSecondaryTextStyle");
     readonly TextBlock vazio = Texto("", "PmvniSecondaryTextStyle");
+    readonly TextBlock vazioDespachos = Texto("", "PmvniSecondaryTextStyle");
+    readonly TextBlock totalVias = Texto("", "PmvniSecondaryTextStyle");
+    readonly TextBlock totalDespachos = Texto("", "PmvniSecondaryTextStyle");
     readonly ComboBox compacto = new() { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolha o processo" };
     Grupo[] grupos = [];
     int? ano;
-    bool ocupado, sincronizando, porNome, estreito, crescente;
+    bool ocupado, sincronizando, porNome, estreito, crescente, alternando;
+    Via? Selecionada => vias.SelectedItem as Via ?? despachos.SelectedItem as Via;
 
     public PaginaProjetosImap()
     {
-        var cabecalho = Texto("Projetos aprovados", "PmvniTituloPaginaStyle");
+        var cabecalho = Texto("Processos aprovados", "PmvniTituloPaginaStyle");
         AutomationProperties.SetHeadingLevel(cabecalho, AutomationHeadingLevel.Level1);
         TopoDaFaixa.Children.Add(cabecalho);
-        TopoDaFaixa.Children.Add(Texto("Pasta de projetos aprovados da conta de e-mail", "PmvniSecondaryTextStyle"));
+        TopoDaFaixa.Children.Add(Texto("Projetos aprovados e despachos da conta de e-mail", "PmvniSecondaryTextStyle"));
         Button Comando(string id, string rotulo, string glifo, string dica, Action executar, bool destaque = false)
         {
             var botao = new Button { Content = rotulo };
@@ -61,17 +69,19 @@ internal sealed partial class PaginaProjetosImap : UserControl
         }
         Comando("Voltar", "Retornar", Glifos.Voltar, "Volta a Relatórios.", () => Voltar?.Invoke());
         atualizar = Comando("Atualizar", "Atualizar", Glifos.Atualizar, "Atualiza a lista da pasta de e-mail.", () => Atualizar?.Invoke());
-        abrir = Comando("Abrir", "Abrir PDF", Glifos.Abrir, "Abre a via selecionada.", () => Acionar(Abrir), true);
-        salvar = Comando("Salvar", "Salvar cópia…", Glifos.SalvarComo, "Escolhe onde salvar esta via.", () => Acionar(Salvar));
+        abrir = Comando("Abrir", "Abrir PDF", Glifos.Abrir, "Abre o PDF selecionado.", () => Acionar(Abrir), true);
+        salvar = Comando("Salvar", "Salvar cópia…", Glifos.SalvarComo, "Escolhe onde salvar o PDF selecionado.", () => Acionar(Salvar));
 
         Identificar(pesquisa, "Busca", "Pesquisar número ou nome");
         Identificar(numero, "Numero", "Ordenar por processo");
         Identificar(nome, "Nome", "Ordenar por requerente");
         Identificar(compacto, "Seletor", "Processo selecionado");
-        Identificar(aviso, "Aviso", "Aviso de projetos aprovados");
+        Identificar(aviso, "Aviso", "Aviso de processos aprovados");
+        Identificar(abas, "Abas", "Arquivos do processo");
         AutomationProperties.SetLiveSetting(andamento, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(quantidade, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(vazio, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(vazioDespachos, AutomationLiveSetting.Polite);
         aviso.Closed += (_, _) =>
         {
             if (aviso.IsOpen) return;
@@ -83,33 +93,59 @@ internal sealed partial class PaginaProjetosImap : UserControl
         nome.Click += (_, _) => Ordenar(true);
         processos.SelectionChanged += (_, _) => Escolher(processos);
         compacto.SelectionChanged += (_, _) => Escolher(compacto);
-        vias.SelectionChanged += (_, _) => Comandos();
-        vias.ContextRequested += AoPedirMenu;
-        vias.KeyDown += (_, e) =>
+        processos.ContainerContentChanging += PrepararLinha;
+        abas.Items.Add(abaVias);
+        abas.Items.Add(abaDespachos);
+        abas.SelectedItem = abaVias;
+        abas.SelectionChanged += (_, _) =>
         {
-            if (e.Key != VirtualKey.Enter || e.OriginalSource is Button) return;
-            e.Handled = true;
-            Acionar(Abrir);
+            if (alternando) return;
+            var lista = abas.SelectedItem == abaDespachos ? despachos : vias;
+            Selecionar(lista.SelectedItem as Via ?? lista.Items.FirstOrDefault() as Via);
         };
-        vias.DoubleTapped += (_, e) =>
-        {
-            if (Linha(e.OriginalSource, ignorarBotao: true) is not { } linha || ViaNaLinha(linha) is not Via via) return;
-            e.Handled = true;
-            vias.SelectedItem = via;
-            Acionar(Abrir);
-        };
-        processos.ContainerContentChanging += (_, e) =>
-        {
-            if (!e.InRecycleQueue && e.Item is Grupo grupo)
-                PrepararLinha(e, LinhaProcesso(grupo), grupo.ToString());
-        };
-        vias.ContainerContentChanging += (_, e) =>
-        {
-            if (!e.InRecycleQueue && e.Item is Via via)
-                PrepararLinha(e, LinhaArquivo(via), via.ToString());
-        };
+        LigarLista(vias);
+        LigarLista(despachos);
         Content = MontarPagina();
         Mostrar([]);
+    }
+
+    void LigarLista(ListView lista)
+    {
+        lista.SelectionChanged += (_, _) =>
+        {
+            if (alternando) return;
+            if (lista.SelectedItem is Via via) Selecionar(via);
+            else Comandos();
+        };
+        lista.ContextRequested += AoPedirMenu;
+        lista.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter || e.OriginalSource is Button || lista.SelectedItem is not Via) return;
+            e.Handled = true;
+            Acionar(Abrir);
+        };
+        lista.DoubleTapped += (_, e) =>
+        {
+            if (Linha(e.OriginalSource, ignorarBotao: true) is not { } linha || ViaNaLinha(lista, linha) is not Via via) return;
+            e.Handled = true;
+            Selecionar(via);
+            Acionar(Abrir);
+        };
+        lista.ContainerContentChanging += PrepararLinha;
+    }
+
+    // A faixa trabalha com um PDF de cada vez, inclusive ao trocar de aba ou de largura.
+    void Selecionar(Via? via)
+    {
+        alternando = true;
+        try
+        {
+            vias.SelectedItem = via?.Item.Despacho == false ? via : null;
+            despachos.SelectedItem = via?.Item.Despacho == true ? via : null;
+            if (via is not null) abas.SelectedItem = via.Item.Despacho ? abaDespachos : abaVias;
+        }
+        finally { alternando = false; }
+        Comandos();
     }
 
     public void Mostrar(IReadOnlyList<ProjetoImap> itens)
@@ -130,14 +166,14 @@ internal sealed partial class PaginaProjetosImap : UserControl
         anel.IsActive = ocupado;
         anel.Visibility = andamento.Visibility = ocupado ? Visibility.Visible : Visibility.Collapsed;
         atualizar.IsEnabled = !ocupado;
-        vias.IsEnabled = !ocupado;
+        vias.IsEnabled = despachos.IsEnabled = !ocupado;
         Comandos();
     }
 
     public void Avisar(string texto)
     {
         Ocupado("");
-        aviso.Title = "Projetos aprovados";
+        aviso.Title = "Processos aprovados";
         aviso.Message = texto;
         aviso.Visibility = Visibility.Visible;
         aviso.IsOpen = true;
@@ -146,13 +182,14 @@ internal sealed partial class PaginaProjetosImap : UserControl
 
     void Comandos()
     {
-        abrir.IsEnabled = salvar.IsEnabled = !ocupado && vias.SelectedItem is Via;
+        abrir.IsEnabled = salvar.IsEnabled = !ocupado && Selecionada is not null;
         vazio.Visibility = vias.Items.Count == 0 && !ocupado && !aviso.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        vazioDespachos.Visibility = despachos.Items.Count == 0 && !ocupado && !aviso.IsOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void Acionar(Action<ProjetoImap>? acao)
     {
-        if (!ocupado && vias.SelectedItem is Via via) acao?.Invoke(via.Item);
+        if (!ocupado && Selecionada is Via via) acao?.Invoke(via.Item);
     }
 
     void MontarAnos()
@@ -223,15 +260,27 @@ internal sealed partial class PaginaProjetosImap : UserControl
 
     void MostrarVias(Grupo? grupo)
     {
-        var anterior = (vias.SelectedItem as Via)?.Item;
+        static string Contagem(int n) => n == 1 ? "1 arquivo" : $"{n:N0} arquivos";
+        var anterior = Selecionada?.Item;
         Via[] documentos = grupo?.Vias ?? [];
-        titulo.Text = grupo?.ToString() ?? "Pranchas";
-        detalhe.Text = documentos.Length == 1 ? "1 arquivo" : $"{documentos.Length:N0} arquivos";
-        vazio.Text = grupos.Length == 0 ? "Nenhum PDF na pasta Projetos aprovados." : "Nenhum processo encontrado. Confira o nome ou o ano selecionado.";
-        vias.ItemsSource = documentos;
-        vias.SelectedItem = documentos.FirstOrDefault(v => anterior is not null && v.Item.Validade == anterior.Validade &&
-            v.Item.Uid == anterior.Uid && v.Item.Hash == anterior.Hash) ?? documentos.FirstOrDefault();
-        Comandos();
+        Via[] etapas = grupo?.Despachos ?? [];
+        titulo.Text = grupo?.ToString() ?? (grupos.Length == 0 ? "Nenhum processo no e-mail" : "Nenhum processo encontrado");
+        detalhe.Text = Contagem(documentos.Length + etapas.Length);
+        totalVias.Text = Contagem(documentos.Length);
+        totalDespachos.Text = Contagem(etapas.Length);
+        vazio.Text = "Nenhum projeto aprovado.";
+        vazioDespachos.Text = "Nenhum despacho.";
+        alternando = true;
+        try
+        {
+            vias.SelectedItem = despachos.SelectedItem = null;
+            vias.ItemsSource = documentos;
+            despachos.ItemsSource = etapas;
+        }
+        finally { alternando = false; }
+        Selecionar(documentos.Concat(etapas).FirstOrDefault(v => anterior is not null && v.Item.Pasta == anterior.Pasta &&
+            v.Item.Validade == anterior.Validade && v.Item.Uid == anterior.Uid && v.Item.Hash == anterior.Hash)
+            ?? documentos.FirstOrDefault() ?? etapas.FirstOrDefault());
     }
 
     static ListViewItem? Linha(object origem, bool ignorarBotao = false)
@@ -244,19 +293,19 @@ internal sealed partial class PaginaProjetosImap : UserControl
         return null;
     }
 
-    Via? ViaNaLinha(ListViewItem linha)
+    static Via? ViaNaLinha(ListView lista, ListViewItem linha)
     {
-        int indice = vias.IndexFromContainer(linha);
-        return indice >= 0 && indice < vias.Items.Count ? vias.Items[indice] as Via : null;
+        int indice = lista.IndexFromContainer(linha);
+        return indice >= 0 && indice < lista.Items.Count ? lista.Items[indice] as Via : null;
     }
 
     void AoPedirMenu(UIElement sender, ContextRequestedEventArgs e)
     {
-        if (ocupado) return;
+        if (ocupado || sender is not ListView lista) return;
         var alvo = Linha(e.OriginalSource);
         // Apenas a tecla de menu pode usar o foco da lista. Clique em área vazia não age sobre a seleção antiga.
-        if (alvo is null && vias.SelectedIndex >= 0 && !e.TryGetPosition(vias, out _)) alvo = vias.ContainerFromIndex(vias.SelectedIndex) as ListViewItem;
-        if (alvo is null || ViaNaLinha(alvo) is not Via via) return;
+        if (alvo is null && lista.SelectedIndex >= 0 && !e.TryGetPosition(lista, out _)) alvo = lista.ContainerFromIndex(lista.SelectedIndex) as ListViewItem;
+        if (alvo is null || ViaNaLinha(lista, alvo) is not Via via) return;
         e.Handled = true;
         var menu = MenuDaVia(via);
         if (e.TryGetPosition(alvo, out var ponto)) menu.ShowAt(alvo, new FlyoutShowOptions { Position = ponto });
@@ -265,7 +314,7 @@ internal sealed partial class PaginaProjetosImap : UserControl
 
     MenuFlyout MenuDaVia(Via via)
     {
-        vias.SelectedItem = via;
+        Selecionar(via);
         var menu = PartesDoMotor.CriarMenu();
         void Entrada(string rotulo, string glifo, Action<ProjetoImap>? executar)
         {
@@ -273,7 +322,7 @@ internal sealed partial class PaginaProjetosImap : UserControl
             item.Click += (_, _) =>
             {
                 // O menu captura a via exata. Uma atualização da pasta invalida os comandos do menu antigo.
-                if (!ocupado && ReferenceEquals(vias.SelectedItem, via)) executar?.Invoke(via.Item);
+                if (!ocupado && ReferenceEquals(Selecionada, via)) executar?.Invoke(via.Item);
             };
             menu.Items.Add(item);
         }

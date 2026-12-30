@@ -1090,6 +1090,9 @@
     <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
+  <DataTemplate x:Key="PmvniConteudoItemProcesso">
+    <Border HorizontalAlignment="Stretch"/>
+  </DataTemplate>
   <Style x:Key="PmvniItemProcesso" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Padding" Value="0"/>

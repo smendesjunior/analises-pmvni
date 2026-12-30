@@ -120,7 +120,9 @@ public static class AssinaturaPdf
                     var largura = direita - esquerda;
                     if (largura < 72) continue;
                     // A última linha de traços do documento é a da assinatura (a de mais baixo na última página que tiver uma).
-                    local = new LocalAssinatura(pagina.Number - 1, esquerda, topo + FolgaDaLinhaPt, largura, largura * AlturaPorLargura);
+                    var baseDoSelo = topo + FolgaDaLinhaPt;
+                    var altura = AlturaDisponivel(pagina, baseDoSelo, largura * AlturaPorLargura);
+                    local = new LocalAssinatura(pagina.Number - 1, esquerda, baseDoSelo, largura, altura);
                 }
             }
         }
@@ -129,6 +131,20 @@ public static class AssinaturaPdf
             throw new AssinaturaDigitalException("O PDF do despacho não pôde ser lido para a assinatura digital (" + MensagensDeErro.ParaUsuario(e) + ").");
         }
         return local ?? throw new AssinaturaDigitalException(SemLinha);
+    }
+
+    // Se só a assinatura passa à folha seguinte, a área acima da linha pode alcançar o brasão.
+    // A faixa do cabeçalho pode ser imagem (Word) ou desenho vetorial (LibreOffice).
+    static double AlturaDisponivel(UglyToad.PdfPig.Content.Page pagina, double baseDoSelo, double altura)
+    {
+        var topo = baseDoSelo + altura;
+        if (topo <= pagina.Height * 2 / 3) return altura;
+        var elementos = pagina.GetImages().Select(i => i.BoundingBox)
+            .Concat(pagina.Paths.Where(p => p.IsFilled).Select(p => p.GetBoundingRectangle()).OfType<UglyToad.PdfPig.Core.PdfRectangle>());
+        var limite = elementos.Where(r => r.Width > pagina.Width * 0.8 && r.Bottom > pagina.Height * 2 / 3 &&
+                r.Bottom < topo && r.Bottom > baseDoSelo + LayoutDespacho.FolgaCabecalhoPt)
+            .Select(r => r.Bottom - LayoutDespacho.FolgaCabecalhoPt - baseDoSelo).DefaultIfEmpty(altura).Min();
+        return limite;
     }
 
     /// <summary>Assina o PDF com o certificado, com a aparência visível no lugar de <see cref="Localizar"/>. O que impede (certificado

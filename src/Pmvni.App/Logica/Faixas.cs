@@ -518,8 +518,8 @@ public static class Faixas
             new(ComandosApp.RelatoriosComparar, "Comparar projetos", Glifos.Comparar),
             new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", Glifos.EmitirProcessoAprovado,
                 Descricao: "Emitir processo aprovado: carimbar e assinar as pranchas aprovadas"),
-            new(ComandosApp.ProjetosAprovados, "Projetos aprovados", Glifos.Pasta,
-                Descricao: "Consultar pranchas e PDFs na pasta de e-mail IMAP"),
+            new(ComandosApp.ProjetosAprovados, "Processos aprovados", Glifos.Pasta,
+                Descricao: "Consultar projetos aprovados e despachos em PDF na pasta de email IMAP"),
         ]
         : [];
 

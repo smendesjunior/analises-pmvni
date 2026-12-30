@@ -111,10 +111,10 @@ public sealed partial class MainWindow
             }
             var total = emissao.Itens.Count;
             if (!await Perguntas.Atual.ConfirmarAsync("Arquivar a primeira via e registrar o QR?",
-                "Quem tiver o QR poderá ver a petição, o profissional, o requerente, a data e quem aprovou. O PDF será guardado em Projetos aprovados na conta de e-mail institucional, sem envio de mensagem.\n\nO código ficará com coassinatura pendente. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.",
+                "Quem tiver o QR poderá ver a petição, o profissional, o requerente, a data e quem aprovou. O PDF será arquivado em PROJETO APROVADO na pasta do processo no e-mail institucional.\n\nO código ficará com coassinatura pendente. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF.",
                 "Arquivar e registrar", "Aguardar"))
             {
-                MostrarMensagem(InfoBarSeverity.Warning, "QR ainda sem registro", $"PDFs salvos em {emissao.Pasta}. Para registrar, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.");
+                MostrarMensagem(InfoBarSeverity.Warning, "QR ainda sem registro", $"PDFs salvos em {emissao.Pasta}. Para registrar, use Ajustes › Profissional e assinatura › Atualizar QR de PDF.");
                 return;
             }
             int enviados = 0;
@@ -125,7 +125,8 @@ public sealed partial class MainWindow
                 {
                     var pdf = await File.ReadAllBytesAsync(item.Destino);
                     var via = await RegistroProjeto.ArquivarImapAsync(TransporteDrive, pdf, chave,
-                        conta.ArquivarProjetoAsync, vidaCorreio.Token);
+                        (via, nome, arquivo, ct) => GuardarPranchaAsync(conta, via, nome, arquivo, item.Origem, ct),
+                        vidaCorreio.Token);
                     enviados++;
                     if (total == 1) await MostrarRegistroAsync(via);
                 }
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
             catch (Exception erro)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Publicação incompleta",
-                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados com uma assinatura. {erro.Message} Para tentar novamente, use Atualizar QR de PDF assinado nos Ajustes.");
+                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados com uma assinatura. {erro.Message} Para tentar novamente, use Atualizar QR de PDF nos Ajustes.");
                 return;
             }
             MostrarMensagem(InfoBarSeverity.Success, "Registro parcial", $"{total} PDF(s) em {emissao.Pasta}. Coassinatura pendente.");

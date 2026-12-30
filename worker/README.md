@@ -1,6 +1,6 @@
-# Consulta de autenticidade de projetos
+# Secretaria de Obras e Serviços Públicos | Verificador de autenticidade
 
-Cada PDF recebe um código único. Ao ler o QR do carimbo, a página pública mostra diretamente a situação desse código no registro da Secretaria. A consulta dispensa selecionar ou enviar um arquivo. O PDF permanece privado. O Editor arquiva as novas emissões na pasta **Projetos aprovados** da conta institucional por IMAP.
+Cada PDF recebe um código único. O QR abre diretamente o resultado. Também é possível colar o código na [página de consulta](https://validador-obras.arquiteturavni.workers.dev/). O PDF fica no arquivo privado da Secretaria e a consulta dispensa o envio de arquivos.
 
 **Dados públicos opcionais.** Quem tiver o QR ou o link poderá consultar o número da petição, o profissional responsável, o requerente, a data da aprovação e o aprovador, quando esses dados constarem do registro. Confira esses campos antes de publicar. Códigos antigos continuam funcionando no mesmo endereço, mesmo quando o registro informa apenas a situação das assinaturas.
 
@@ -8,7 +8,7 @@ Cada PDF recebe um código único. Ao ler o QR do carimbo, a página pública mo
 | --- | --- |
 | **Código não verificado** | A consulta foi concluída e o código ainda não consta no registro. Se a emissão for recente, aguarde a atualização e consulte novamente. |
 | **Código registrado** | A primeira via foi registrada com uma assinatura. A coassinatura está pendente. |
-| **Código verificado** | O registro do mesmo código foi atualizado com duas assinaturas. |
+| **Código verificado** | A prancha tem as duas assinaturas registradas ou a Secretaria registrou o despacho. Para despachos, confira a data e o emitente. |
 | **Demonstração** | O QR de amostra é sempre identificado como demonstração, sem valor oficial. |
 | **Consulta indisponível** | O serviço falhou ao consultar o registro. A situação do código continua desconhecida. Tente novamente mais tarde. |
 
@@ -18,14 +18,22 @@ Cada PDF recebe um código único. Ao ler o QR do carimbo, a página pública mo
 
 1. Em **Ajustes › E-mail**, confirme que a conta `aprovacao.projetos@vendanova.es.gov.br` está ativa. O endereço da conta e o usuário IMAP devem corresponder a essa caixa. O Editor reutiliza a autenticação do módulo E-mail. Uma identidade alternativa de outra conta não dá acesso ao arquivo.
 2. Em **Ajustes › Profissional e assinatura › Configurar QR…**, informe a chave de publicação de 64 caracteres hexadecimais recebida por canal privado e clique em **Salvar**. O Editor protege a chave com DPAPI para o usuário atual do Windows. As estações que atualizam os mesmos códigos devem usar a mesma chave.
-3. Abra **Relatórios › Projetos aprovados** para consultar as vias arquivadas e baixar o PDF desejado. O Editor cria a pasta **Projetos aprovados** na primeira gravação, se necessário. Cada via fica como anexo de uma mensagem privada sem destinatários. O arquivamento usa IMAP, sem envio por SMTP.
+3. Abra **Relatórios › Processos aprovados**. Pesquise pelo número ou requerente e escolha o processo. Clique com o botão direito numa via para abrir, salvar uma cópia, copiar o arquivo ou o nome, preparar um e-mail ou mover a via para a lixeira. Antes de enviar uma mensagem, confira os destinatários e o anexo.
+
+O Editor organiza a pasta **PROCESSOS** por ano e processo. Na primeira gravação, reproduz a estrutura da pasta correspondente no computador ou na rede, sem copiar os demais arquivos. As pranchas ficam em **PROJETO › PROJETO APROVADO** e os despachos em **DESPACHOS › etapa**. As etapas antigas que ficavam na raiz do processo são agrupadas em DESPACHOS. Cada PDF é arquivado por IMAP como anexo de uma mensagem privada sem destinatários. A retenção depende da conta institucional. Mover o anexo para a lixeira não revoga o registro público.
+
+## Emissão de despachos
+
+Antes de assinar, o Editor coloca um QR de 14 mm na margem direita de cada página do PDF, centralizado no eixo do brasão e 3 mm acima da inscrição lateral. O DOCX continua editável. O código começa com `D-` e identifica uma única emissão. A página pública informa a data do despacho e quem o emitiu. Confira os dados em **Ajustes › Profissional e assinatura** antes de emitir.
+
+Depois de gravar o despacho na pasta do processo, o Editor arquiva e confere o anexo no IMAP e registra o código. Se o registro ficar pendente, conserve o arquivo original. No mesmo perfil do Windows, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione o PDF exato. A pendência é protegida localmente. Uma cópia modificada ou reimpressa não corresponde à emissão.
 
 ## Emissão e coassinatura
 
 1. Clique em **Emitir projeto aprovado** e selecione os PDFs. O Editor abre as pranchas diretamente para edição. Posicione o carimbo em cada PDF. A data do alvará e o número da petição são opcionais.
 2. Clique em **Conferir pranchas** para revisar a prévia antes de assinar. O Editor gera um identificador próprio para cada PDF e inclui o QR automaticamente. Dois PDFs do mesmo processo recebem códigos diferentes. Confira as marcações e os dados públicos, clique em **Escolher pasta…** e confirme a emissão.
-3. Escolha **Arquivar e registrar** para guardar a primeira via assinada na pasta institucional por IMAP. O Editor relê o anexo para conferir a cópia e só então publica o registro do código. Se escolher **Aguardar**, os PDFs ficam salvos localmente. Para concluir o registro depois, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…** e selecione a primeira via.
-4. Coassine o mesmo PDF de forma incremental, sem reimprimir, otimizar ou recomprimir. Em **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…**, selecione a via com as duas assinaturas. O código permanece o mesmo. A checagem local confere a integridade CMS e a continuidade das revisões. Não valida a cadeia de confiança, o cargo nem a habilitação do titular. Confira os signatários e o resultado no ITI.
+3. Escolha **Arquivar e registrar** para guardar a primeira via assinada na pasta institucional por IMAP. O Editor relê o anexo para conferir a cópia e só então publica o registro do código. Se escolher **Aguardar**, os PDFs ficam salvos localmente. Para concluir o registro depois, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione a primeira via.
+4. Coassine o mesmo PDF de forma incremental, sem reimprimir, otimizar ou recomprimir. Em **Ajustes › Profissional e assinatura › Atualizar QR de PDF…**, selecione a via com as duas assinaturas. O código permanece o mesmo. A checagem local confere a integridade CMS e a continuidade das revisões. Não valida a cadeia de confiança, o cargo nem a habilitação do titular. Confira os signatários e o resultado no ITI.
 5. Se a gravação ou a conferência do anexo falhar, o Editor interrompe a publicação. Se o registro público falhar depois da gravação privada, repita a atualização com o mesmo PDF. O Editor confere a cópia já arquivada antes de tentar registrar o código novamente. O Editor recusa QR ilegível ou incompatível. Em caso de dúvida, recupere a via digital original.
 
 **Nome do PDF arquivado.** O Editor usa o número do processo, a data da aprovação e o requerente. Por exemplo, a via do processo `12345/2026` pode ser salva como `12345-2026 - 2026-12-30 - Nome do Requerente.pdf`. Campos ausentes aparecem como `Processo não informado`, `Data não informada` ou `Requerente não informado`. O identificador privado fica fora do nome do arquivo.
@@ -34,13 +42,13 @@ O carimbo mantém a proporção 1024 × 850 do SVG. O QR fica à direita do camp
 
 ## Projetos anteriores no Google Drive
 
-O Google Drive continua atendendo apenas às emissões que já usavam esse arquivo. Para atualizar uma delas, selecione a via assinada em **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…**. O Editor identifica a origem pelo identificador assinado da primeira via. O QR antigo permanece o mesmo. Não é preciso transferir esses PDFs para a pasta IMAP.
+O Google Drive continua atendendo apenas às emissões que já usavam esse arquivo. Para atualizar uma delas, selecione a via assinada em **Ajustes › Profissional e assinatura › Atualizar QR de PDF…**. O Editor identifica a origem pelo identificador assinado da primeira via. O QR antigo permanece o mesmo. Não é preciso transferir esses PDFs para a pasta IMAP.
 
 Preserve a conta, o projeto Google com a API Drive ativa e o ID da pasta privada original. O cadastro OAuth usa o escopo [drive.file](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Se o Google solicitar nova autorização, abra **Ajustes › Profissional e assinatura › Configurar QR… › Drive anterior…** e reconecte a mesma conta à pasta original. Mantenha a pasta e os arquivos privados.
 
 ## Operação do Worker
 
-O código de consulta é um HMAC truncado a 128 bits. O identificador privado permanece nos metadados da primeira revisão assinada do PDF. O Worker recebe o hash, a contagem de assinaturas, uma prova HMAC de publicação e os dados públicos opcionais da primeira via. O identificador do arquivo, as credenciais, o certificado e o documento permanecem privados. O KV mantém o registro por código e etapa. A segunda etapa tem precedência e a propagação pode levar algum tempo. Não há rota de download. A consulta da amostra é identificada como demonstração.
+Nas pranchas, o código de consulta é um HMAC truncado a 128 bits. Nos despachos, é um valor aleatório de 128 bits com o prefixo `D-`, registrado separadamente. O identificador privado permanece nos metadados da primeira revisão assinada do PDF. O Worker recebe o hash, a contagem de assinaturas, uma prova HMAC de publicação e os dados públicos opcionais da primeira via. O identificador do arquivo, as credenciais, o certificado e o documento permanecem privados. O KV mantém o registro por código e etapa. A segunda etapa tem precedência e a propagação pode levar algum tempo. Não há rota de download. A consulta da amostra é identificada como demonstração.
 
 Para manter a instalação existente, preserve o domínio, o namespace e o segredo. Use a conta institucional no Wrangler. Na pasta `worker`, execute `npm test` e `npx wrangler deploy`. Não recrie o namespace nem altere o segredo em atualizações comuns.
 
@@ -49,6 +57,7 @@ Em ambiente novo, configure o namespace com `npx wrangler kv namespace create PM
 Para testar a integração local com certificados fictícios e transporte simulado, execute na raiz do repositório
 
 ```powershell
-dotnet test tests/Pmvni.Revisao.Testes -p:Platform=x64 --filter "FullyQualifiedName~AutenticidadeTestes|FullyQualifiedName~RegistroProjetoTestes|FullyQualifiedName~DriveProjetosTestes|FullyQualifiedName~NomePdfAprovadoTestes"
+dotnet test tests/Pmvni.Revisao.Testes -p:Platform=x64 --filter "FullyQualifiedName~AutenticidadeTestes|FullyQualifiedName~RegistroProjetoTestes|FullyQualifiedName~DriveProjetosTestes|FullyQualifiedName~NomePdfAprovadoTestes|FullyQualifiedName~DestinoArquivoImapTestes|FullyQualifiedName~QrDoDespacho"
+dotnet test tests/Pmvni.Correio.Testes -p:Platform=x64 --filter "FullyQualifiedName~ProjetosImapTestes"
 node --test worker/test/consulta.test.js
 ```

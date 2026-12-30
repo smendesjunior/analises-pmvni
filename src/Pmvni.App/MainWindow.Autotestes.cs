@@ -744,6 +744,23 @@ public sealed partial class MainWindow
         var botao = barra.PrimaryCommands.OfType<AppBarToggleButton>().Single();
         var primeiro = barra.PrimaryCommands.OfType<AppBarButton>().Single();
         var icone = (FontIcon)botao.Icon;
+        static void ConferirMaisComandos(Button mais)
+        {
+            var fundo = NosDe(mais).OfType<ContentPresenter>().Single(p => p.Name == "ContentPresenter");
+            var alvo = MotorInterface.Altura;
+            var lado = alvo - 2 * GeometriaDoMotor.MargemDoRealce.Top;
+            bool Centralizado(FrameworkElement parte)
+            {
+                var centro = parte.TransformToVisual(mais).TransformPoint(new(parte.ActualWidth / 2, parte.ActualHeight / 2));
+                return Math.Abs(centro.X - mais.ActualWidth / 2) <= 1 && Math.Abs(centro.Y - mais.ActualHeight / 2) <= 1;
+            }
+            if (Math.Abs(mais.ActualWidth - alvo) > 1 || Math.Abs(mais.ActualHeight - alvo) > 1 ||
+                Math.Abs(fundo.ActualWidth - lado) > 1 || Math.Abs(fundo.ActualHeight - lado) > 1 ||
+                fundo.CornerRadius.TopLeft != MedidasDaPilula.Raio(lado, lado, MotorInterface.Raio.TopLeft) ||
+                !Centralizado(fundo) || mais.Content is not FontIcon pontos || pontos.Glyph != Glifos.MaisOpcoes ||
+                pontos.ActualHeight < Tipografia.Glifo16 - 1 || !Centralizado(pontos))
+                throw new InvalidOperationException($"Mais comandos fora do centro ou deformado. Botão {mais.ActualWidth} × {mais.ActualHeight}, realce {fundo.ActualWidth} × {fundo.ActualHeight}.");
+        }
         static void ConferirRealce(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase comando)
         {
             var largura = comando.ActualWidth;
@@ -798,7 +815,9 @@ public sealed partial class MainWindow
             barra.Width = GeometriaDoMotor.LarguraComando * 1.5;
             await Conferir(() => botao.IsInOverflow && icone.Glyph == marcas.Glifo &&
                 botao.LabelPosition == CommandBarLabelPosition.Default, "entrada no menu");
-            ConferirRealce(NosDe(barra).OfType<Button>().Single(b => b.Name == "MoreButton"));
+            var mais = NosDe(barra).OfType<Button>().Single(b => b.Name == "MoreButton");
+            ConferirMaisComandos(mais);
+            ConferirRealce(mais);
             barra.IsOpen = true;
             await Conferir(() => botao.IsInOverflow && botao.ActualWidth > GeometriaDoMotor.LarguraComando &&
                 TextoVisivel("OverflowTextLabel"), "rótulo do menu");

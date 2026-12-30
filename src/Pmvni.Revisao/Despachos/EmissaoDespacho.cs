@@ -34,13 +34,13 @@ public static class EmissaoDespacho
         "O DOCX não é mais o que o editor gravou (não confere com o recibo); o PDF não é gerado por aqui. Gere um novo despacho.";
     const int TentativasDeNome = 100;
 
-    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, CancellationToken ct) =>
-        Preparar(d, m, pastaTrabalho, conv, null, ct);
+    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, CancellationToken ct, string? urlQr = null) =>
+        Preparar(d, m, pastaTrabalho, conv, null, ct, urlQr);
 
     /// <summary>Com <paramref name="assinador"/>, o PDF gerado é assinado digitalmente (assinatura visível acima da linha de assinatura)
     /// antes da conferência: é o PDF assinado que se confere e que vai para a pasta do processo. Se a assinatura falhar, o motivo vem em
     /// <see cref="Preparacao.Erros"/> e nada pode ser gravado. Sem PDF (sem LibreOffice, conversão que falhou), nada é assinado.</summary>
-    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
+    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr = null)
     {
         ArgumentNullException.ThrowIfNull(d);
         ArgumentNullException.ThrowIfNull(m);
@@ -75,7 +75,7 @@ public static class EmissaoDespacho
         erros = ValidacaoDespacho.Comparar(modelo, relido, d.TamanhosDoEditor, d.FontesDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
         if (erros.Count > 0 || !relido.AsSpan().SequenceEqual(docx)) return Erro(erros.Count > 0 ? erros.ToArray() : new[] { DocxMudou });
 
-        return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct);
+        return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct, urlQr);
     }
 
     static string Trabalho(Exception e) => "Não foi possível gravar o despacho na pasta de trabalho (" + MensagensDeErro.ParaUsuario(e) + ").";
@@ -88,7 +88,7 @@ public static class EmissaoDespacho
         or "Verdana-BoldItalic" or "Verdana,Bold" or "Verdana,Italic" or "Verdana,BoldItalic";
 
     /// <summary>Converte <paramref name="caminhoDocx"/> e confere: o DOCX não mudou (sha), o PDF abre no leitor mínimo e usa a Verdana.</summary>
-    static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
+    static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr)
     {
         var sha = RegistroModelos.Sha(docx);
         var fontePdf = caminhoDocx;
@@ -140,12 +140,27 @@ public static class EmissaoDespacho
         if (!fontes.Any(EhVerdana))
             return SemPdf("SEM_VERDANA", "O PDF saiu sem a fonte Verdana (fontes: " + (fontes.Count == 0 ? "nenhuma" : string.Join(", ", fontes))
                                          + "); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", fontes);
-        if (assinador is null) return new Preparacao(pastaTrabalho, docx, r.Pdf, info.Paginas, fontes, null, null, Array.Empty<string>());
+        Preparacao NaoAssinado(string motivo) => new(pastaTrabalho, docx, null, null, fontes, null, null, new[] { motivo });
+        // O QR faz parte da via conferida e da revisão coberta pela assinatura. O DOCX permanece intacto.
+        var pdf = r.Pdf;
+        if (urlQr is not null)
+        {
+            try
+            {
+                pdf = QrDoDespacho.Aplicar(pdf, urlQr, ct, LayoutDespacho.Ler(docx));
+                if (InfoPdf.Ler(pdf).Paginas != info.Paginas)
+                    return NaoAssinado("O PDF com QR não tem as mesmas páginas do PDF gerado.");
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                return NaoAssinado("Não foi possível inserir o QR do despacho. " + MensagensDeErro.ParaUsuario(e));
+            }
+        }
+        if (assinador is null) return new Preparacao(pastaTrabalho, docx, pdf, info.Paginas, fontes, null, null, Array.Empty<string>());
 
         // Assinatura digital: o PDF assinado é o que se confere e o que se grava; se ela falhar, nada pode ser gravado.
-        Preparacao NaoAssinado(string motivo) => new(pastaTrabalho, docx, null, null, fontes, null, null, new[] { motivo });
         PdfAssinado assinado;
-        try { assinado = assinador.Assinar(r.Pdf, docx, ct); }
+        try { assinado = assinador.Assinar(pdf, docx, ct); }
         catch (AssinaturaDigitalException e) { return NaoAssinado(e.Message); }
         ct.ThrowIfCancellationRequested();
         InfoPdf depois;
@@ -320,11 +335,11 @@ public static class EmissaoDespacho
     }
 
     /// <summary>Gerar PDF depois: só para um despacho do editor (com recibo) que ficou sem PDF. Converte uma cópia do DOCX gravado.</summary>
-    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, CancellationToken ct) =>
-        PrepararPdf(docxGravado, pastaTrabalho, conv, null, ct);
+    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, CancellationToken ct, string? urlQr = null) =>
+        PrepararPdf(docxGravado, pastaTrabalho, conv, null, ct, urlQr);
 
-    /// <summary>Com <paramref name="assinador"/>, o PDF sai assinado digitalmente, como em <see cref="Preparar(DespachoFinal, ModeloDespacho, string, IConversorPdf, IAssinadorPdf?, CancellationToken)"/>.</summary>
-    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
+    /// <summary>Com <paramref name="assinador"/>, o PDF sai assinado digitalmente, como em <see cref="Preparar(DespachoFinal, ModeloDespacho, string, IConversorPdf, IAssinadorPdf?, CancellationToken, string?)"/>.</summary>
+    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr = null)
     {
         ArgumentNullException.ThrowIfNull(docxGravado);
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
@@ -342,7 +357,7 @@ public static class EmissaoDespacho
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Erro(Trabalho(e)); }
         if (!ConfereComRecibo(recibo, docxGravado, bytes)) return Erro(DocxNaoConfere);
-        return Converter(pastaTrabalho, copia, bytes, conv, assinador, ct);
+        return Converter(pastaTrabalho, copia, bytes, conv, assinador, ct, urlQr);
     }
 
     /// <summary>Grava o PDF de <see cref="PrepararPdf"/> ao lado do DOCX (<c>&lt;base&gt;.pdf</c>, sem sobrescrever) e regrava o recibo por

@@ -76,35 +76,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 if (aoAbrirPopup is not null) { overflow.Opened -= AoAbrir; overflow.Opened += AoAbrir; }
                 if (aoFecharPopup is not null) { overflow.Closed -= AoFechar; overflow.Closed += AoFechar; }
             }
-            if (Descendente(presente, "MoreButton") is not Button mais) return;
-            PrepararRealceNaBarra(mais);
-            mais.Height = MotorInterface.Altura;
-            mais.Width = GeometriaDoMotor.LarguraComando;
-            mais.CornerRadius = MotorInterface.Raio;
-            mais.VerticalAlignment = VerticalAlignment.Center;
-            mais.Padding = MotorInterface.SemRecuo;
-            mais.HorizontalContentAlignment = HorizontalAlignment.Center;
-            mais.VerticalContentAlignment = VerticalAlignment.Center;
-            // O botão mantém a área de clique da faixa. O realce das reticências
-            // é quadrado e centralizado, independente da largura reservada pelo WinUI.
-            if (Descendente(mais, "ContentPresenter") is ContentPresenter fundo)
-            {
-                var lado = mais.Height - 2 * GeometriaDoMotor.MargemDoRealce.Top;
-                fundo.Margin = MotorInterface.SemRecuo;
-                fundo.Width = fundo.Height = lado;
-                fundo.HorizontalAlignment = HorizontalAlignment.Center;
-                fundo.VerticalAlignment = VerticalAlignment.Center;
-                fundo.CornerRadius = new(MedidasDaPilula.Raio(lado, lado, mais.CornerRadius.TopLeft));
-            }
-            if (Descendente(mais, "EllipsisIcon") is FontIcon elipse)
-            {
-                elipse.Style = (Style)Application.Current.Resources["PmvniIconeAcao"];
-                elipse.Glyph = Glifos.MaisOpcoes;
-                elipse.Height = elipse.FontSize = Tipografia.Glifo16;
-                elipse.VerticalAlignment = VerticalAlignment.Center;
-            }
-            AutomationProperties.SetName(mais, "Mais comandos");
-            Dicas.Aplicar(mais, "Mais comandos", "Mostra os demais comandos da faixa.");
         };
     }
 

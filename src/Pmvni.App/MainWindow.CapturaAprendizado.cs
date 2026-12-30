@@ -51,23 +51,51 @@ public sealed partial class MainWindow
             new($"teste{grupo}", $"{processo} - 2026-12-30 - {nome}.pdf", n, new string((char)('a' + uid), 64),
                 new string(grupo, 64), uid, 9, 823_000 + uid, new DateTimeOffset(2026, 12, 30, 10, (int)uid, 0, TimeSpan.FromHours(-3)));
         MostrarProjetosImap(true, [Exemplo(1,1,"3210-2026","Marina do Vale",'b'),Exemplo(2,2,"3210-2026","Marina do Vale",'b'),
-            Exemplo(3,1,"2814-2026","Renata Nunes",'d'), Exemplo(4,1,"1729-2025","José da Silva",'e')]);
+            Exemplo(3,1,"2814-2026","Renata Nunes",'d'), Exemplo(4,1,"1729-2025","José da Silva",'e'),
+            Exemplo(5,1,"3210-2026","Marina do Vale",'f') with
+            {
+                Id = "pmvni_desp_teste", Processo = "3210-2026 - Marina do Vale", AnoProcesso = 2026,
+                Etapa = "DESPACHO 01 - 2026-12-30", Nome = "DESPACHO_APROVACAO_3210_2026.pdf",
+                Pasta = "PROCESSOS/2026/3210-2026 - Marina do Vale/DESPACHOS/DESPACHO 01 - 2026-12-30"
+            }]);
         await Task.Delay(450);
         var painelImap = PaginaDeProjetosImap;
+        Raiz.UpdateLayout();
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "projetos-aprovados.png"));
+        // Integrar transfere o título e os comandos para o cartão da faixa. TopoDaFaixa fica vazio.
+        static bool VisivelImap(FrameworkElement elemento) => elemento.IsLoaded && elemento.ActualWidth > 0 &&
+            elemento.ActualHeight > 0 && Trabalhando.VisivelDeFato(elemento);
+        await Aguardar(() =>
+        {
+            if (!projetosImapAbertos || !VisivelImap(painelImap) || !VisivelImap(Faixa.CartaoFaixa) ||
+                !Faixa.TemTitulo || !ReferenceEquals(Faixa.Definicao, Faixas.ProjetosAprovados)) return false;
+            var topo = NosDe(Faixa.CartaoFaixa).OfType<FrameworkElement>().ToArray();
+            var botoes = topo.OfType<Button>().Where(VisivelImap)
+                .Select(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(b)).ToHashSet(StringComparer.Ordinal);
+            return topo.OfType<TextBlock>().Any(t => t.Text == "Processos aprovados" && VisivelImap(t)) &&
+                botoes.IsSupersetOf(["ProjetosImapVoltar", "ProjetosImapAtualizar", "ProjetosImapAbrir", "ProjetosImapSalvar"]);
+        }, "Relatórios abre Processos aprovados com faixa própria");
         T ControleImap<T>(string id) where T:FrameworkElement => NosDe(painelImap).OfType<T>().Single(x =>
             Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(x) == "ProjetosImap" + id);
         var buscaImap = ControleImap<TextBox>("Busca");
         var viasImap = ControleImap<ListView>("Vias");
-        Conferir(projetosImapAbertos && painelImap.ActualWidth > 0 && painelImap.TopoDaFaixa.ActualHeight > 0,
-            "Relatórios abre Projetos aprovados com faixa própria");
-        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "projetos-aprovados.png"));
+        var despachosImap = ControleImap<ListView>("Despachos");
+        var processosImap = ControleImap<ListView>("Processos");
+        static bool TextoNaLista(ListView lista, string texto) => NosDe(lista).OfType<TextBlock>()
+            .Any(t => t.Text == texto && VisivelImap(t));
+        await Aguardar(() => TextoNaLista(viasImap, "3210-2026 - 2026-12-30 - Marina do Vale.pdf") &&
+            (!VisivelImap(processosImap) || TextoNaLista(processosImap, "Marina do Vale")) &&
+            (!VisivelImap(despachosImap) || TextoNaLista(despachosImap, "DESPACHO_APROVACAO_3210_2026.pdf")),
+            "As linhas visíveis mostram o requerente e os nomes dos PDFs");
         buscaImap.Text = "3210";
         await Aguardar(() => viasImap.Items.Count == 2, "Primeira via e coassinatura agrupadas por processo");
+        await Aguardar(() => despachosImap.Items.Count == 1, "Despacho do mesmo processo na coluna própria");
         buscaImap.Text = "Renata";
-        await Aguardar(() => viasImap.Items.Count == 1, "Filtro de projetos por requerente");
+        await Aguardar(() => viasImap.Items.Count == 1 && despachosImap.Items.Count == 0 &&
+            TextoNaLista(viasImap, "2814-2026 - 2026-12-30 - Renata Nunes.pdf"), "Filtro de projetos por requerente");
         buscaImap.Text = "";
         MostrarProjetosImap(false);
-        Conferir(!projetosImapAbertos, "Voltar de Projetos aprovados preserva a página de Relatórios");
+        Conferir(!projetosImapAbertos, "Voltar de Processos aprovados preserva a página de Relatórios");
 
         ArmazemDeVereditos.Apagar(raiz);
         ArmazemDeVereditos.DefinirUsarLicoes(raiz, true);

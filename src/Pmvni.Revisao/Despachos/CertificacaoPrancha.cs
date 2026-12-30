@@ -252,6 +252,11 @@ public static class CertificacaoPrancha
         logo.Elements.SetInteger("/BitsPerComponent", 8);
         logo.Elements.SetInteger("/Width", 1771);
         logo.Elements.SetInteger("/Height", 578);
+        // Descartar o papel branco do JPEG, inclusive as pequenas variações da compressão.
+        // A máscara vale apenas para o logotipo do rodapé, sem afetar a prancha ou o QR.
+        logo.Elements["/Mask"] = new PdfArray(doc, [
+            new PdfInteger(244), new PdfInteger(255), new PdfInteger(244),
+            new PdfInteger(255), new PdfInteger(244), new PdfInteger(255)]);
         logo.CreateStream(dados.ToArray());
         return logo;
     }
@@ -283,7 +288,7 @@ public static class CertificacaoPrancha
         var objetos = pagina.Resources.Elements.GetDictionary("/XObject");
         if (objetos is null) pagina.Resources.Elements["/XObject"] = objetos = new PdfDictionary(doc);
         objetos.Elements[id] = logo.Reference!;
-        var desenho = FormattableString.Invariant($"q {eixoX.X - origem.X:0.########} {eixoX.Y - origem.Y:0.########} {eixoY.X - origem.X:0.########} {eixoY.Y - origem.Y:0.########} {origem.X:0.########} {origem.Y:0.########} cm 1 g 0 0 360 28 re f q 65 0 0 21.21 2 3.395 cm {id} Do Q 0 g BT {id} 7 Tf 72 16 Td (ASSINATURA DIGITAL, {agora:dd/MM/yyyy HH:mm:ss}. PROJETO APROVADO EM {agora:dd/MM/yyyy}.) Tj 0 -8 Td (NÃO DEVE SER DESCARACTERIZADO OU ADULTERADO APÓS APROVADO.) Tj ET Q");
+        var desenho = FormattableString.Invariant($"q {eixoX.X - origem.X:0.########} {eixoX.Y - origem.Y:0.########} {eixoY.X - origem.X:0.########} {eixoY.Y - origem.Y:0.########} {origem.X:0.########} {origem.Y:0.########} cm q 65 0 0 21.21 2 3.395 cm {id} Do Q 0 g BT {id} 7 Tf 72 16 Td (ASSINATURA DIGITAL, {agora:dd/MM/yyyy HH:mm:ss}. PROJETO APROVADO EM {agora:dd/MM/yyyy}.) Tj 0 -8 Td (NÃO DEVE SER DESCARACTERIZADO OU ADULTERADO APÓS APROVADO.) Tj ET Q");
         pagina.Contents.AppendContent().CreateStream(Encoding.Latin1.GetBytes(desenho));
         return new PdfRectangle(new PdfSharp.Drawing.XRect(Math.Min(origem.X, oposto.X), Math.Min(origem.Y, oposto.Y),
             Math.Abs(oposto.X - origem.X), Math.Abs(oposto.Y - origem.Y)));

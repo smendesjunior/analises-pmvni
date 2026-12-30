@@ -101,8 +101,35 @@ public class RegistroProjetoTestes
         Assert.Equal(0, worker.Chamadas);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DespachoTemCodigoProprioESomenteDataEEmitenteNoRegistro(bool assinado)
+    {
+        var chave = RandomNumberGenerator.GetBytes(32);
+        var url = RegistroProjeto.NovaUrlDespacho();
+        var via = RegistroProjeto.ViaDespacho(url, new string('a', 64), assinado);
+        Assert.True(RegistroProjeto.EhDespacho(via.Id));
+        Assert.True(RegistroProjeto.UsaImap(via.Id));
+        Assert.NotEqual(url, RegistroProjeto.NovaUrlDespacho());
+        Assert.Throws<InvalidDataException>(() =>
+            RegistroProjeto.ViaDespacho(AutenticidadeProjeto.Url(chave, RegistroProjeto.ReservarImap()), via.Hash, assinado));
+
+        using var worker = new Verificador(chave, new { data = "2026-12-30", emitente = "Maria Silva" });
+        using var http = new HttpClient(worker);
+        var data = new DateOnly(2026, 12, 30);
+        Assert.Throws<InvalidDataException>(() =>
+        {
+            _ = RegistroProjeto.PublicarDespachoAsync(http, via with { Id = RegistroProjeto.ReservarImap() }, chave, data, "Maria");
+        });
+        Assert.Equal(0, worker.Chamadas);
+        worker.ConfirmarArquivo(via);
+        await RegistroProjeto.PublicarDespachoAsync(http, via, chave, data, "Maria Silva:00000000000");
+        Assert.Equal(1, worker.Chamadas);
+    }
+
     // Cada PUT consome exatamente uma confirmação do arquivo privado, depois de concluída a gravação.
-    sealed class Verificador(byte[] chave, DadosRegistroPrancha? campos) : HttpMessageHandler
+    sealed class Verificador(byte[] chave, object? campos) : HttpMessageHandler
     {
         ViaConferida? confirmada;
         public int Chamadas { get; private set; }

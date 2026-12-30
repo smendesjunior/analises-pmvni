@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     void MostrarEstadoDrive()
     {
         PaginaDeAjustes.EstadoDriveProjetos.Text = File.Exists(ArquivoChave)
-            ? "QR configurado. As novas vias ficam em Projetos aprovados na conta de e-mail institucional. O Drive atende às emissões anteriores."
+            ? "QR configurado. As novas vias e os despachos ficam em Processos aprovados. O Drive atende às emissões anteriores."
             : "Configure a chave de publicação do QR. Para arquivar as vias, ative a conta institucional em E-mail.";
     }
 
@@ -48,7 +48,7 @@ public sealed partial class MainWindow
             PlaceholderText = File.Exists(ArquivoChave) ? "Configurada neste computador" : "64 caracteres hexadecimais",
             MaxLength = 64 };
         var painel = new StackPanel { Spacing = 12 };
-        painel.Children.Add(VisualDialogos.Texto("Os novos PDFs são arquivados em Projetos aprovados na conta aprovacao.projetos@vendanova.es.gov.br. Use a conta cadastrada em Ajustes › E-mail."));
+        painel.Children.Add(VisualDialogos.Texto("Os novos PDFs são arquivados em PROCESSOS na conta aprovacao.projetos@vendanova.es.gov.br. Use a conta cadastrada em Ajustes › E-mail."));
         painel.Children.Add(chave);
         painel.Children.Add(VisualDialogos.Texto("A chave é a mesma das emissões anteriores. O Google Drive só é necessário para atualizar as vias antigas."));
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Projetos aprovados e QR Code", Content = painel,
@@ -169,6 +169,7 @@ public sealed partial class MainWindow
         if (arquivo == null) return;
         var chave = ChavePublicacao();
         var bytes = await File.ReadAllBytesAsync(arquivo);
+        if (await RetomarRegistroDespachoAsync(bytes, chave)) return;
         var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
         var resumo = via.Assinaturas == 1
             ? "O registro ficará parcial até o envio da via coassinada. O QR continuará o mesmo."
@@ -183,7 +184,8 @@ public sealed partial class MainWindow
         {
             var conta = await AbrirContaProjetosAsync();
             await MostrarRegistroAsync(await RegistroProjeto.ArquivarImapAsync(TransporteDrive, bytes, chave,
-                conta.ArquivarProjetoAsync, vidaCorreio.Token));
+                (conferida, nome, pdf, ct) => GuardarPranchaAsync(conta, conferida, nome, pdf, arquivo, ct),
+                vidaCorreio.Token));
             return;
         }
         var drive = await AbrirDriveAsync() ?? throw new InvalidOperationException("Para esta emissão anterior, conecte o Drive em Configurar QR › Drive anterior.");

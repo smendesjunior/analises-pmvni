@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -101,6 +102,38 @@ public static class PartesDoMotor
             if (item is AppBarButton or AppBarToggleButton) Ajustar((Control)item);
     }
 
+    static void AjustarMaisComandos(Button mais)
+    {
+        Movimento.SetAmpliarAoApontar(mais, true);
+        mais.Width = mais.Height = MotorInterface.Altura;
+        mais.VerticalAlignment = VerticalAlignment.Center;
+        mais.Padding = MotorInterface.SemRecuo;
+        mais.HorizontalContentAlignment = HorizontalAlignment.Center;
+        mais.VerticalContentAlignment = VerticalAlignment.Center;
+        if (mais.Content is FontIcon elipse)
+        {
+            elipse.Style = (Style)Application.Current.Resources["PmvniIconeAcao"];
+            elipse.Glyph = Glifos.MaisOpcoes;
+            elipse.Height = elipse.FontSize = Tipografia.Glifo16;
+            elipse.HorizontalAlignment = HorizontalAlignment.Center;
+            elipse.VerticalAlignment = VerticalAlignment.Center;
+        }
+        AutomationProperties.SetName(mais, "Mais comandos");
+        Dicas.Aplicar(mais, "Mais comandos", "Mostra os demais comandos da faixa.");
+
+        // O realce e o foco nativos usam o mesmo apresentador. A margem assimétrica
+        // do WinUI achataria o círculo, mesmo com o botão quadrado.
+        if (VisualTreeHelper.GetChildrenCount(mais) == 0 ||
+            VisualTreeHelper.GetChild(mais, 0) is not FrameworkElement modelo ||
+            modelo.FindName("ContentPresenter") is not ContentPresenter fundo) return;
+        var lado = mais.Height - 2 * GeometriaDoMotor.MargemDoRealce.Top;
+        fundo.Margin = MotorInterface.SemRecuo;
+        fundo.Width = fundo.Height = lado;
+        fundo.HorizontalAlignment = HorizontalAlignment.Center;
+        fundo.VerticalAlignment = VerticalAlignment.Center;
+        fundo.CornerRadius = new(MedidasDaPilula.Raio(lado, lado, mais.CornerRadius.TopLeft));
+    }
+
     static void AoTrocarTema(FrameworkElement dono, object _) =>
         dono.DispatcherQueue.TryEnqueue(() => { if (dono.IsLoaded) Aplicar(dono); });
 
@@ -139,6 +172,11 @@ public static class PartesDoMotor
 
     static void Aplicar(FrameworkElement dono)
     {
+        if (dono is Button { Name: "MoreButton" } mais)
+        {
+            AjustarMaisComandos(mais);
+            return;
+        }
         if (dono is Control campo && campo.CornerRadius.TopLeft > 0)
         {
             if (campo is TextBox {AcceptsReturn:true} or RichEditBox) campo.CornerRadius=new(12);
@@ -206,6 +244,9 @@ public static class PartesDoMotor
                                 break;
                             case "MoreButton":
                                 Ajustar(c, "PmvniRaioBotaoMais");
+                                // A barra e o próprio botão podem ganhar o modelo em momentos
+                                // diferentes, por exemplo ao reduzir a largura pela primeira vez.
+                                if (dono is CommandBar && c is Button) SetIntegrar(c, true);
                                 break;
                             case "PopupUpSpinButton" or "PopupDownSpinButton":
                             case "UpButton" or "DownButton" when dono is TimePickerFlyoutPresenter or DatePickerFlyoutPresenter:

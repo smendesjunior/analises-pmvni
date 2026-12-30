@@ -10,6 +10,55 @@ public sealed class ProjetosImapTestes
     static readonly byte[] Pdf = "%PDF-1.7\n%arquivo ficticio\n%%EOF"u8.ToArray();
     static readonly string Hash = Convert.ToHexStringLower(SHA256.HashData(Pdf));
     static readonly ViaConferida Via = new(RegistroProjeto.ReservarImap(), "https://example.invalid/", 1, Hash, Hash);
+    const string Processo = "00002345789-2026 - Sra. Fictícia";
+    static readonly DestinoArquivoImap Destino = new(["PROCESSOS", "2026", Processo, "PROJETO", "PROJETO APROVADO"],
+        [["PROCESSOS", "2026", Processo, "DOCUMENTOS"], ["PROCESSOS", "2026", Processo, "DESPACHOS"]]);
+
+    [Theory]
+    [InlineData("", '/')]
+    [InlineData("INBOX.", '.')]
+    public void Identifica_ano_pasta_e_etapa_com_delimitador_da_conta(string prefixo, char delimitador)
+    {
+        var arvore = PastaArquivoImap.Validar(Destino, false, delimitador);
+        var caminho = prefixo + string.Join(delimitador, arvore[^1]);
+        var projeto = Assert.IsType<PastaArquivoImap>(PastaArquivoImap.Identificar(caminho, prefixo, delimitador));
+        Assert.Equal(Processo, projeto.Processo);
+        Assert.Equal(2026, projeto.Ano);
+        Assert.Empty(projeto.Etapa);
+        Assert.Equal(caminho, projeto.Caminho);
+        Assert.Null(PastaArquivoImap.Identificar(prefixo + string.Join(delimitador, arvore[0]), prefixo, delimitador));
+        const string etapa = "DESPACHO 01 - 2026-12-30";
+        var despacho = new DestinoArquivoImap(["PROCESSOS", "2026", Processo, "DESPACHOS", etapa], Destino.Estrutura);
+        var alvo = PastaArquivoImap.Validar(despacho, true, delimitador)[^1];
+        var pasta = PastaArquivoImap.Identificar(prefixo + string.Join(delimitador, alvo), prefixo, delimitador);
+        Assert.Equal(etapa, pasta?.Etapa);
+        Assert.Equal(Processo, pasta?.Processo);
+        Assert.NotNull(PastaArquivoImap.Identificar(prefixo + "Projetos aprovados", prefixo, delimitador));
+        Assert.Null(PastaArquivoImap.Identificar("Equipes" + delimitador + caminho, prefixo, delimitador));
+    }
+
+    [Fact]
+    public void Estrutura_nao_pode_invadir_outro_processo_nem_alterar_o_tipo_de_arquivo()
+    {
+        var outra = new DestinoArquivoImap(Destino.Pasta, [["PROCESSOS", "2026", "OUTRO", "PROJETO"]]);
+        Assert.Throws<InvalidDataException>(() => PastaArquivoImap.Validar(outra, false, '/'));
+        Assert.Throws<InvalidDataException>(() => PastaArquivoImap.Validar(Destino, true, '/'));
+        Assert.Throws<InvalidDataException>(() => PastaArquivoImap.Validar(Destino, false, '\0'));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Despacho_usa_um_hash_com_ou_sem_assinatura(int assinaturas)
+    {
+        var via = Via with { Id = "pmvni_desp_" + Guid.NewGuid().ToString("N"), Assinaturas = assinaturas };
+        var item = MensagemProjetoImap.Preparar(via, "Despacho.pdf", Pdf);
+        using var mensagem = MensagemProjetoImap.Criar(item, Pdf);
+        Assert.True(item.Despacho);
+        Assert.Equal(item with { Uid = 3, Validade = 4 }, MensagemProjetoImap.Ler(mensagem.Headers, 3, 4, item.Data));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(via with { Assinaturas = 2 }, item.Nome, Pdf));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(Via with { Assinaturas = 0 }, item.Nome, Pdf));
+    }
 
     [Fact]
     public void Registro_mime_tem_um_pdf_sem_destinatarios_e_cabecalhos_para_listar()
@@ -84,7 +133,7 @@ public sealed class ProjetosImapTestes
             await using var sessao = new CorreioMailKit(c, (_, _) => throw new Exception("Não deve pedir credenciais."));
             await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.ListarProjetosAsync(default));
             await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.BaixarProjetoAsync(item, default));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.ArquivarProjetoAsync(Via, item.Nome, Pdf, default));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.ArquivarProjetoAsync(Via, item.Nome, Pdf, Destino, default));
             await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.MoverProjetoParaLixeiraAsync(item, default));
         }
     }

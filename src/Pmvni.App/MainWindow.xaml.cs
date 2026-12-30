@@ -1404,7 +1404,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             new(ComandosApp.RelatoriosComparar, "Comparar projetos", "Comparar dois projetos e dizer se estão iguais.", "relatorio-comparar"),
             // 2026-12-06: saiu da aba Arquivo da faixa; o comando é o mesmo (Faixas.CartoesDaTelaInicial o mantém na busca).
             new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", "Carimbar e assinar cópias das pranchas aprovadas.", "relatorio-emitir-aprovado"),
-            new(ComandosApp.ProjetosAprovados, "Projetos aprovados", "Consultar as pranchas emitidas e salvar uma cópia.", "despacho-aprovacao"),
+            new(ComandosApp.ProjetosAprovados, "Processos aprovados", "Consultar projetos aprovados e despachos.", "despacho-retirada"),
         ], maxColunas: 3, larguraMinima: 200, vertical: true);
         R.TextoVazio.MostrarRecentes();
         R.TextoVazio.DefinirRecentes([]);

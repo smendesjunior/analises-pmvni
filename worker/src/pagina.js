@@ -1,6 +1,8 @@
 import {marca} from './marca.js';
 
 const estados = {
+  inicio:['verde','Consultar documento','Leia o QR Code da prancha ou do despacho para abrir o resultado. Se já tem o código, cole-o abaixo.','qr'],
+  despacho:['verde','Código verificado','O código corresponde a um despacho registrado pela Secretaria.','check'],
   verificado:['verde','Código verificado','O registro desta aprovação foi confirmado com duas assinaturas.','check'],
   parcial:['ouro','Código registrado','Uma assinatura registrada. A coassinatura está pendente.','clock'],
   ausente:['vermelho','Código não verificado','O código não foi encontrado. Se a emissão é recente, aguarde um minuto e atualize a consulta.','x'],
@@ -30,6 +32,10 @@ function detalhes(dados) {
   const {peticao, profissional, requerente, data, aprovador} = dados;
   const campo = (id, rotulo, valor) => `<div class="campo"><dt>${icone(id)}${rotulo}</dt>
     <dd>${valor ? escapar(valor) : '<span>Não informado</span>'}</dd></div>`;
+  if ('emitente' in dados) return `<section class="detalhes" aria-labelledby="titulo-dados">
+    <h2 id="titulo-dados">Dados do despacho</h2><dl class="despacho">
+    ${campo('calendario','Data do despacho',data.split('-').reverse().join('/'))}
+    ${campo('assinatura','Emitido por',dados.emitente)}</dl></section>`;
   return `<section class="detalhes" aria-labelledby="titulo-dados"><h2 id="titulo-dados">Dados da aprovação</h2>
     <dl>${campo('projeto','Nº da petição',peticao)}${campo('calendario','Data da aprovação',data.split('-').reverse().join('/'))}
     ${campo('pessoa','Requerente ou proprietário',requerente)}${campo('tecnico','Profissional responsável',profissional)}
@@ -40,13 +46,14 @@ export function pagina(headers, status, estado, tag, dados) {
   const [cor,titulo,descricao,simbolo] = estados[estado];
   const nonce = crypto.randomUUID().replaceAll('-','');
   const politica = headers['Content-Security-Policy']+"; img-src data:; style-src 'nonce-"+nonce+"'";
+  const inicio = estado === 'inicio';
   const exemplo = estado === 'demonstracao';
   if (exemplo) dados = {peticao:'0000/2026',profissional:'Ana Exemplo',requerente:'João Exemplo',data:'2026-12-30',aprovador:'Equipe de demonstração'};
-  const consultar = tag && estado !== 'verificado' && !exemplo;
-  const codigo = tag.match(/.{8}/g)?.join('<wbr> ');
+  const consultar = tag && (status !== 200 || estado === 'parcial');
+  const codigo = (tag.startsWith('D-') ? 'D-' : '') + tag.slice(-32).match(/.{8}/g)?.join('<wbr> ');
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#e9e9ec"><title>${titulo} · Prefeitura de Venda Nova do Imigrante</title>
+<meta name="theme-color" content="#e9e9ec"><title>Secretaria de Obras e Serviços Públicos | Verificador de autenticidade</title>
 <style nonce="${nonce}">
 *{box-sizing:border-box}
 :root{color-scheme:light;--texto:#202126;--apoio:#545861;--linha:#161c2b22;--verde:#1f6347}
@@ -81,7 +88,7 @@ h1{font-size:clamp(23px,4vw,31px);font-weight:660;letter-spacing:-.85px;line-hei
 h2{font-size:20px;line-height:1.3;letter-spacing:-.5px;font-weight:630;margin-bottom:5px}
 dl{display:grid;grid-template-columns:1fr 1fr;column-gap:26px}
 .campo{min-width:0;padding:15px 0;border-bottom:1px solid #262b3719}
-.campo:last-child{grid-column:1/-1;border:0;padding-bottom:2px}
+.despacho .campo{grid-column:1/-1}.campo:last-child{grid-column:1/-1;border:0;padding-bottom:2px}
 dt,.codigo>span,footer,a{display:flex;align-items:center;gap:8px}
 dt,.codigo>span{font-size:13px;color:var(--apoio)}
 dd{margin:4px 0 0 27px;font-size:17px;font-weight:560;letter-spacing:-.25px;overflow-wrap:anywhere;line-height:1.32}
@@ -91,6 +98,15 @@ svg{flex:none}
 code{color:#343841;font:500 14px/1.6 Consolas,"Courier New",monospace;letter-spacing:.45px;user-select:all}
 a{display:inline-flex;margin-top:13px;background:#ffffffc9;color:#282932;border:1px solid var(--linha);
  border-radius:30px;text-decoration:none;padding:7px 14px;font-size:14px;font-weight:550}
+form{padding:19px 24px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.entrada{display:flex;gap:8px;flex-wrap:wrap}
+.entrada input,.entrada button{font:inherit;min-width:0;border:1px solid var(--linha);border-radius:24px;padding:10px 16px}
+.entrada input{flex:1 1 275px;width:100%;background:#fff;color:var(--texto)}
+.entrada button{flex:1 0 auto;background:linear-gradient(140deg,#ffffff1a,transparent 55%),var(--verde);
+ color:#fff;font-weight:600;box-shadow:0 2px 5px #132c221f,inset 0 1px #ffffff40;cursor:pointer}
+.entrada button:hover{background:#164e37}
+.entrada :focus-visible{outline:2px solid var(--verde);outline-offset:2px}
 a:hover{background:#e4e5e7}a:focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
 footer{padding:15px 17px 0;gap:9px;color:var(--apoio);font-size:13px;align-items:flex-start}
 @media(max-width:625px){
@@ -110,15 +126,18 @@ footer{padding:15px 17px 0;gap:9px;color:var(--apoio);font-size:13px;align-items
 </style></head>
 <body><main class="${cor}">
 <header><img src="${marca}" width="1771" height="578" alt="Prefeitura Municipal de Venda Nova do Imigrante, Espírito Santo">
-<div class="marca"><strong>Verificação de projetos</strong><span>Secretaria de Obras e Serviços Públicos</span></div></header>
+<div class="marca"><span>Secretaria de Obras e Serviços Públicos</span><strong>Verificador de autenticidade</strong></div></header>
 <article class="documento">
 <section class="situacao" aria-labelledby="resultado"><div class="selo">${icone(simbolo)}</div><div>
 <h1 id="resultado">${titulo}</h1><p>${descricao}</p>
 ${consultar ? `<a href="/${tag}">${icone('refresh')}Atualizar consulta</a>` : ''}</div></section>
-${status === 200 ? detalhes(dados) : ''}
+${inicio ? `<form action="/consultar" method="get">
+<label for="codigo">Código de verificação</label><div class="entrada">
+<input id="codigo" name="codigo" placeholder="Informe o código do documento" required maxlength="48" autocapitalize="characters" spellcheck="false" autocomplete="off">
+<button type="submit">Verificar código</button></div></form>` : status === 200 ? detalhes(dados) : ''}
 ${tag ? `<div class="codigo"><span>${icone('qr')}Código de verificação</span><code>${codigo}</code></div>` : ''}
 </article>
-<footer>${icone('info')}<p>${status === 200 ? 'Esta consulta confirma o registro do código. Compare os dados com a prancha. A integridade do PDF e a validade das assinaturas exigem conferência do arquivo original.' : 'A consulta é feita pelo código do QR. Nenhum arquivo ou dado pessoal é solicitado.'}</p></footer>
+<footer>${icone('info')}<p>${inicio ? 'O PDF permanece privado. A consulta exibe somente os dados registrados na emissão.' : exemplo ? 'Exemplo de verificação. Nenhum documento oficial está vinculado a este código.' : status === 200 ? 'Esta consulta confirma o registro do código. Compare os dados com o documento. A integridade do PDF e a validade das assinaturas exigem conferência do arquivo original.' : 'A consulta é feita pelo código do QR. Nenhum arquivo ou dado pessoal é solicitado.'}</p></footer>
 </main></body></html>`;
-  return new Response(html, {status, headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':politica}});
+  return new Response(html, {status, headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':inicio ? politica.replace("form-action 'none'", "form-action 'self'") : politica}});
 }

@@ -286,8 +286,10 @@ public class PesquisaGeralTestes
         }
         Assert.Contains(Achados("emitir aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
         Assert.Contains(Achados("processo aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
-        Assert.Contains(Achados("projetos aprovados", itens), i => (i.Dado as string) == ComandosApp.ProjetosAprovados);
-        Assert.Contains(Achados("pasta imap", itens), i => (i.Dado as string) == ComandosApp.ProjetosAprovados);
+        var arquivo = itens.Single(i => (i.Dado as string) == ComandosApp.ProjetosAprovados);
+        Assert.Equal("Processos aprovados", arquivo.Titulo);
+        foreach (var termo in new[] { "processos aprovados", "processos no e-mail", "processos no email", "projetos aprovados", "despachos", "despachos no e-mail", "pasta imap" })
+            Assert.Contains(arquivo, Achados(termo, itens));
         Assert.Contains(Achados("comparar projetos", itens), i => (i.Dado as string) == ComandosApp.RelatoriosComparar);
     }
 

@@ -1353,6 +1353,9 @@ public sealed partial class MainWindow
         EscolherDespachoNaLista(l => string.Equals(Path.GetFullPath(l.Despacho.Pasta), Path.GetFullPath(e.Pasta), StringComparison.OrdinalIgnoreCase));
         await tarefaDoRecibo;
         AtualizarComandos();
+        if (e.Pdf is not null && p.Pdf is not null && s.UrlQr is not null &&
+            !Autoteste.Ativo && Argumentos.Atual.Captura is null)
+            await RegistrarDespachoGravadoAsync(s, e, p, aviso);
         return e;
     }
 

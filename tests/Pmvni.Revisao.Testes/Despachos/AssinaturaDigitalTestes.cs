@@ -451,19 +451,25 @@ public sealed class AssinaturaDigitalTestes
             Assert.Single(Regex.Matches(pagina.Text, "ASSINATURA DIGITAL, "));
             Assert.Contains($"PROJETO APROVADO EM {Quando:dd/MM/yyyy}.", pagina.Text);
             Assert.Contains("OU ADULTERADO APÓS APROVADO.", pagina.Text);
-            Assert.Single(pagina.GetImages(), imagem => imagem.WidthInSamples == 1771 && imagem.HeightInSamples == 578);
-            // Medir a faixa desenhada na página visível, com a rotação já aplicada pelo leitor.
+            var logo = Assert.Single(pagina.GetImages(), imagem => imagem.WidthInSamples == 1771 && imagem.HeightInSamples == 578);
+            // O rodapé é transparente. Medir pela marca, já na orientação visível da página.
             var unidade = (pagina.Number - 1) % 2 + 1;
             var larguraVisivel = (unidade == 1 ? 500 : 700) * unidade;
             var mmPorUnidade = larguraVisivel / pagina.Width * 25.4 / 72;
             var fundos = pagina.Paths.Where(p => p.IsFilled).Select(p => p.GetBoundingRectangle());
-            var faixa = Assert.Single(fundos, r => r.HasValue && r.Value.Width > r.Value.Height * 10
+            Assert.DoesNotContain(fundos, r => r.HasValue && r.Value.Width > r.Value.Height * 10
                 && Math.Abs(r.Value.Right - pagina.Width) * mmPorUnidade < 0.01);
-            Assert.Equal(9, faixa!.Value.Height * mmPorUnidade, 2);
-            Assert.Equal(0.5, faixa.Value.Bottom * mmPorUnidade, 2);
-            Assert.Equal(9.5, faixa.Value.Top * mmPorUnidade, 2);
+            var altura = logo.BoundingBox.Height * mmPorUnidade * 28 / 21.21;
+            var margem = logo.BoundingBox.Bottom * mmPorUnidade - 3.395 * altura / 28;
+            Assert.Equal(9, altura, 2);
+            Assert.Equal(0.5, margem, 2);
+            Assert.Equal(9.5, margem + altura, 2);
         }
         using var estrutura = PdfReader.Open(new MemoryStream(assinada), PdfDocumentOpenMode.Import);
+        var marca = Assert.Single(estrutura.Internals.GetAllObjects().OfType<PdfDictionary>(),
+            obj => obj.Elements.GetName("/Subtype") == "/Image" && obj.Elements.GetInteger("/Width") == 1771);
+        var mascara = marca.Elements.GetArray("/Mask")!;
+        Assert.Equal(new[] { 244, 255, 244, 255, 244, 255 }, Enumerable.Range(0, 6).Select(i => mascara.Elements.GetInteger(i)));
         var catalogo = estrutura.Internals.Catalog;
         Assert.False(catalogo.Elements.ContainsKey("/Perms"));
         var campos = catalogo.Elements.GetDictionary("/AcroForm")!.Elements.GetArray("/Fields")!;

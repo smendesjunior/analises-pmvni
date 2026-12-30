@@ -31,6 +31,23 @@ function campos(d) {
   return {peticao, profissional, requerente, data, aprovador};
 }
 
+function camposDespacho(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).length !== 2) return null;
+  const {data, emitente} = d;
+  if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data) ||
+      !Number.isFinite(Date.parse(data)) || new Date(data).toISOString().slice(0,10) !== data ||
+      typeof emitente !== 'string' || !/^[\p{L}\p{M} .&'’-]{0,160}$/u.test(emitente)) return null;
+  return {data,emitente};
+}
+
+function lerDespacho(valor) {
+  if (valor == null) return null;
+  const registro = JSON.parse(valor);
+  const dados = camposDespacho(registro.dados);
+  if (!hash.test(registro.digest) || !dados || !/^[01]$/.test(registro.count)) throw new Error('Registro de despacho incompleto');
+  return {digest:registro.digest, count:registro.count, dados};
+}
+
 function ler(valor) {
   if (valor == null) return null;
   // O KV pré-existente guarda apenas o hash de cada revisão.
@@ -42,6 +59,7 @@ function ler(valor) {
 }
 
 async function registrar(request, env, tag) {
+  const despacho = tag.startsWith('D-');
   const digest = request.headers.get('x-pmvni-hash') || '';
   const count = request.headers.get('x-pmvni-count') || '';
   const proof = request.headers.get('x-pmvni-proof') || '';
@@ -52,15 +70,24 @@ async function registrar(request, env, tag) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(env.HMAC_SECRET),
     {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
   const mensagem = 'registro:'+tag+':'+count+':'+digest+(payload === null ? '' : ':'+payload);
-  if (!hash.test(digest) || !/^[12]$/.test(count) || !equal(proof, await mac(key, mensagem))) return reply(403);
+  if (!hash.test(digest) || !(despacho ? /^[01]$/ : /^[12]$/).test(count) || !equal(proof, await mac(key, mensagem))) return reply(403);
 
   let dados = null;
   if (payload !== null) {
     try {
       const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
-      dados = campos(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+      dados = (despacho ? camposDespacho : campos)(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
     } catch { return reply(400); }
     if (!dados) return reply(400);
+  }
+  if (despacho) {
+    if (!dados) return reply(400);
+    const nome = tag+':despacho';
+    const existente = lerDespacho(await env.PMVNI_HASHES.get(nome));
+    const registro = {digest,count,dados};
+    if (existente && JSON.stringify(existente) !== JSON.stringify(registro)) return reply(409);
+    if (!existente) await env.PMVNI_HASHES.put(nome, JSON.stringify(registro));
+    return reply(200,digest);
   }
   // Uma chave por etapa. A coassinatura não pode mudar os dados da primeira via.
   const name = tag+':'+count;
@@ -81,7 +108,13 @@ export default {
     const exibir = (status, estado, dados) => pagina(headers, status, estado, tag, dados);
     try {
       const url = new URL(request.url);
-      const path = /^\/([0-9A-F]{32})$/.exec(url.pathname);
+      if (request.method === 'GET' && url.pathname === '/' && !url.search) return exibir(200, 'inicio');
+      if (request.method === 'GET' && url.pathname === '/consultar') {
+        const codigo = (url.searchParams.get('codigo') || '').replace(/\s+/g,'').toUpperCase();
+        if (url.searchParams.size !== 1 || !/^(?:D-)?[0-9A-F]{32}$/.test(codigo)) return exibir(400,'invalido');
+        return new Response(null,{status:303,headers:{...headers,Location:'/'+codigo}});
+      }
+      const path = /^\/((?:D-)?[0-9A-F]{32})$/.exec(url.pathname);
       if (!path) return request.method === 'GET' ? exibir(404, 'invalido') : reply(404);
       tag = path[1];
       if (url.searchParams.has('_format') || url.searchParams.has('_secretCode') ||
@@ -91,6 +124,10 @@ export default {
       if (!hash.test(env.HMAC_SECRET)) return exibir(503, 'indisponivel');
       if (request.method === 'PUT') return await registrar(request, env, tag);
       if (request.method !== 'GET') return reply(405);
+      if (tag.startsWith('D-')) {
+        const despacho = lerDespacho(await env.PMVNI_HASHES.get(tag+':despacho'));
+        return despacho ? exibir(200, 'despacho', despacho.dados) : exibir(404, 'ausente');
+      }
       const final = ler(await env.PMVNI_HASHES.get(tag+':2'));
       const atual = final || ler(await env.PMVNI_HASHES.get(tag+':1'));
       if (!atual) return exibir(404, 'ausente');

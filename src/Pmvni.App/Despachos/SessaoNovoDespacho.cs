@@ -67,6 +67,7 @@ internal sealed class SessaoNovoDespacho
 
     public PassoNovoDespacho Passo { get; set; } = PassoNovoDespacho.Origem;
     public Preparacao? Preparacao { get; private set; }
+    public string? UrlQr { get; private set; }
     public SortedSet<int> Conferidas { get; } = new();
     public bool Preparando => preparo is not null;
 
@@ -288,14 +289,16 @@ internal sealed class SessaoNovoDespacho
             throw new InvalidOperationException(string.Join(Environment.NewLine, problemas));
         var f = Rascunho.Congelar(Textos);
         var modelo = Modelo;
-        return await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.Preparar(f, modelo, pasta, conv, assinador, ct), f);
+        var url = UrlQr = RegistroProjeto.NovaUrlDespacho();
+        return await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.Preparar(f, modelo, pasta, conv, assinador, ct, url), f);
     }
 
     /// <summary>Gerar PDF: converte uma cópia do DOCX gravado (que tem de conferir com o recibo), assinada como no Novo despacho.</summary>
     public Task<Preparacao> PrepararPdfAsync(IConversorPdf conv, IAssinadorPdf? assinador = null)
     {
         var docx = DocxGravado ?? throw new InvalidOperationException("Não é um Gerar PDF.");
-        return PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.PrepararPdf(docx, pasta, conv, assinador, ct), null);
+        var url = UrlQr = RegistroProjeto.NovaUrlDespacho();
+        return PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.PrepararPdf(docx, pasta, conv, assinador, ct, url), null);
     }
 
     async Task<Preparacao> PrepararNaPastaAsync(Func<string, CancellationToken, Preparacao> preparar, DespachoFinal? f)

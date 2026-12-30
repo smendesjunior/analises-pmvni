@@ -49,7 +49,7 @@ test('A leitura entrega o resultado do código legado sem solicitar arquivo nem 
   assert.equal(r.headers.get('cache-control'),'no-store');
   assert.match(r.headers.get('content-security-policy'),/default-src 'none'/);
   assert.match(r.headers.get('x-robots-tag'),/noindex/);
-  for (const p of ['', 'pdf/'+id, 'v/'+id, id+'0', 'x'.repeat(32)])
+  for (const p of ['pdf/'+id, 'v/'+id, id+'0', 'x'.repeat(32)])
     assert.equal((await consulta(p)).status,404);
   assert.equal((await consulta(id+'?_format=application/validador-iti+json&_secretCode=x')).status,403);
   assert.equal((await consulta(id,{headers:{accept:'application/validador-iti+json'}})).status,403);
@@ -97,4 +97,40 @@ test('Erro no serviço nunca vira código inválido e uma amostra jamais passa p
   assert.equal(await titulo(await consulta()),'Consulta indisponível');
   delete env.HMAC_SECRET;
   assert.equal((await consulta()).status,503);
+});
+
+test('Despachos têm código, registro e campos próprios, sem fluxo de coassinatura de pranchas',async () => {
+  const {consulta,publicar} = ambiente();
+  const tag = 'D-'+id, emissao = {data:'2026-12-28',emitente:'João da Silva'};
+  assert.equal((await publicar(1,a,dados)).status,200);
+  assert.equal((await consulta(tag)).status,404);
+  assert.equal((await publicar(2,b,emissao,tag)).status,403);
+  assert.equal((await publicar(1,b,dados,tag)).status,400);
+  assert.equal((await publicar(1,b,emissao,tag)).status,200);
+  assert.equal((await publicar(1,b,emissao,tag)).status,200);
+  assert.equal((await publicar(1,a,emissao,tag)).status,409);
+  assert.equal((await publicar(1,b,{...emissao,emitente:'Outro Nome'},tag)).status,409);
+  const html = await (await consulta(tag)).text();
+  for (const trecho of ['<title>Secretaria de Obras e Serviços Públicos | Verificador de autenticidade</title>',
+    'Código verificado','Dados do despacho','Data do despacho','28/12/2026','Emitido por','João da Silva','D-ABABABAB'])
+      assert.ok(html.includes(trecho),trecho);
+  assert.doesNotMatch(html,/coassinatura|Dados da aprovação|Profissional responsável|petição|requerente|<input|<form|<script/i);
+  assert.equal(await titulo(await consulta()),'Código registrado');
+  assert.equal((await publicar(0,b,emissao,'D-'+segundo)).status,200);
+  assert.equal(await titulo(await consulta('D-'+segundo)),'Código verificado');
+});
+
+test('Página inicial aceita somente códigos e direciona para o mesmo resultado do QR',async () => {
+  const {consulta} = ambiente();
+  const home = await consulta('');
+  assert.equal(home.status,200);
+  assert.match(home.headers.get('content-security-policy'),/form-action 'self'/);
+  const html = await home.text();
+  assert.ok(html.includes('Verificar código') && !html.includes('type="file"'));
+  for (const prefixo of ['', 'D-']) {
+    const resposta = await consulta('consultar?codigo='+prefixo+id.toLowerCase().match(/.{8}/g).join('+'));
+    assert.equal(resposta.status,303);
+    assert.equal(resposta.headers.get('location'),'/'+prefixo+id);
+  }
+  assert.equal((await consulta('consultar?codigo=teste')).status,400);
 });

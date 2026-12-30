@@ -8,7 +8,7 @@ namespace Pmvni.Revisao.Testes;
 public class FaixasTestes
 {
     [Fact]
-    public void PaginasDeAnaliseEProjetosAprovadosNaoOferecemComandosDaFolha()
+    public void PaginasDeAnaliseEProcessosNoEmailNaoOferecemComandosDaFolha()
     {
         Assert.True(Faixas.FormularioAnalise.AcoesDaPagina);
         Assert.False(Faixas.MonitorAnalise.AcoesDaPagina);
