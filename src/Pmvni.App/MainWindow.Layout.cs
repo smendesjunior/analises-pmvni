@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         Observar(CabecalhoEsquerdo, pesquisa);
         Observar(GrupoOcorrencias, pesquisa);
         Observar(GrupoHistorico, pesquisa);
+        Observar(GrupoAparencia, pesquisa);
         GrupoHistorico.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => filaDeLayout.Solicitar(largura));
         Observar(MolduraAnalise, pesquisa);
         BotaoAnalise.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => filaDeLayout.Solicitar(largura));
@@ -123,7 +124,7 @@ public sealed partial class MainWindow
     FrameworkElement[]? controlesDaBarraDeTitulo;
     FrameworkElement[] ControlesDoTitulo => controlesDaBarraDeTitulo ??=
         [BlocoProcesso, BlocoCad, SeloGravacao, BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-         BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];
+         BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia, BotaoAparencia];
 
     void AtualizarRegioesDaBarraDeTitulo()
     {
@@ -160,7 +161,9 @@ public sealed partial class MainWindow
         if (largura <= 0) return;
         RotuloDesfazer.Visibility = RotuloRefazer.Visibility = largura >= 1240 ? Visibility.Visible : Visibility.Collapsed;
         double Largura(FrameworkElement e) => e.Visibility == Visibility.Visible ? e.ActualWidth + e.Margin.Left + e.Margin.Right : 0;
-        var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias);
+        GrupoAparencia.Visibility = largura >= 930 ? Visibility.Visible : Visibility.Collapsed;
+        var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias)
+            + (GrupoAparencia.Visibility == Visibility.Visible ? Largura(GrupoAparencia) + 12 : 0);
         var botoesDaJanelaEFolgas = MargemSistemaEsquerda.Width.Value + MargemSistemaDireita.Width.Value + 84;
         var sobra = largura - ocupado - botoesDaJanelaEFolgas;
         // Sem espaço para a caixa (2026-11-17: "Próxima" cortado na borda): primeiro os rótulos de Anterior/Próxima saem (ficam os ícones,

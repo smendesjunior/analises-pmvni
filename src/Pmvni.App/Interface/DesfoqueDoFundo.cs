@@ -14,8 +14,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 {
     // A tinta é aplicada depois do filtro. Menus deixam passar mais cor que o painel
     // do mapa e dispersam a amostra sobre uma área maior, para não revelar letras.
-    internal const int RaioMenu = 29;
-    internal const int SaturacaoMenu = 145;
+    internal static int RaioMenu => AparenciaDoMotor.Raio;
+    internal const int SaturacaoMenu = 68;
     // RGBA compartilhado com os menus HTML do motor.
     internal const string MenuClaro = "ffffff1a";
     internal const string MenuEscuro = "10101073";
@@ -25,7 +25,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     Windows.UI.Color CorMenu()
     {
         var rgba = Convert.ToUInt32(TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark ? MenuEscuro : MenuClaro, 16);
-        return Windows.UI.Color.FromArgb((byte)rgba, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+        byte alfa = (byte)Math.Round(255 * AparenciaDoMotor.Tinta((byte)rgba / 255d));
+        return Windows.UI.Color.FromArgb(alfa, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
     }
     // No claro, letras escuras virariam manchas cinza. No escuro, a média em
     // sRGB apaga marcas claras. Misture a luz antes de aplicar a tinta da IA.
@@ -34,6 +35,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 
     CompositionEffectFactory? fabrica;
     CompositionBrush? fundo;
+    CompositionColorBrush? tinta;
     CompositionVisualSurface? recorte;
     Control? painel;
     internal bool AmostraDaJanelaAtiva => recorte is { SourceVisual: not null, SourceSize.X: > 0, SourceSize.Y: > 0 };
@@ -95,6 +97,19 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 
     protected override void OnConnected()
     {
+        AparenciaDoMotor.Mudou += Atualizar;
+        Atualizar();
+    }
+
+    void Atualizar()
+    {
+        if (!Movimento.TransparenciaPermitida) { Liberar(); return; }
+        if (CompositionBrush is CompositionEffectBrush atual)
+        {
+            atual.Properties.InsertScalar("Vidro.BlurAmount", RaioMenu);
+            if (tinta != null) tinta.Color = CorMenu();
+            return;
+        }
         if (CompositionBrush != null || !Movimento.TransparenciaPermitida) return;
         try
         {
@@ -115,23 +130,30 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
                 using var filtro = new GaussianBlurEffect
                 {
                     Source = menu ? luz : entrada,
-                    BlurAmount = menu ? RaioMenu : 18,
+                    Name = "Vidro",
+                    BlurAmount = RaioMenu,
                     BorderMode = EffectBorderMode.Hard,
                     Optimization = EffectOptimization.Speed
                 };
-                if (!menu) fabrica = compositor.CreateEffectFactory(filtro);
+                if (!menu) fabrica = compositor.CreateEffectFactory(filtro, new[] { "Vidro.BlurAmount" });
                 else
                 {
                     using var srgb = Gama(filtro, 1 / 2.2f);
                     using var cores = new SaturationEffect { Source = srgb, Saturation = SaturacaoMenu / 100f };
-                    using var tinta = new ColorSourceEffect { Color = CorMenu() };
-                    using var vidro = new CompositeEffect { Sources = { cores, tinta } };
-                    fabrica = compositor.CreateEffectFactory(vidro);
+                    var cor = new CompositionEffectSourceParameter("Tinta");
+                    using var vidro = new CompositeEffect { Sources = { cores, cor } };
+                    fabrica = compositor.CreateEffectFactory(vidro, new[] { "Vidro.BlurAmount" });
                 }
             }
             fundo = ObterFundo(compositor);
             var pincel = fabrica.CreateBrush();
             pincel.SetSourceParameter("Fundo", fundo);
+            pincel.Properties.InsertScalar("Vidro.BlurAmount", RaioMenu);
+            if (TemaMenu != ElementTheme.Default)
+            {
+                tinta = compositor.CreateColorBrush(CorMenu());
+                pincel.SetSourceParameter("Tinta", tinta);
+            }
             CompositionBrush = pincel;
         }
         catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException
@@ -143,7 +165,11 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         }
     }
 
-    protected override void OnDisconnected() => Liberar();
+    protected override void OnDisconnected()
+    {
+        AparenciaDoMotor.Mudou -= Atualizar;
+        Liberar();
+    }
 
     void Liberar()
     {
@@ -152,6 +178,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         pincel?.Dispose();
         fundo?.Dispose();
         fundo = null;
+        tinta?.Dispose();
+        tinta = null;
         if (painel != null) painel.LayoutUpdated -= Posicionar;
         recorte?.Dispose();
         recorte = null;

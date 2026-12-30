@@ -92,6 +92,12 @@ public sealed partial class Ajustes
     /// <summary>2026-12-02: a largura de cada painel lateral ajustada pela alça (chave da AlcaDeLargura → DIPs).</summary>
     public Dictionary<string, double> LargurasPaineis { get; } = new(StringComparer.Ordinal);
     public string Tema { get; set; } = "sistema";
+    public bool MicaAlt { get; set; } = true;
+    public bool Animacoes { get; set; } = true;
+    public bool Transparencia { get; set; } = true;
+    public int Vidro { get; set; } = VidroPadrao;
+    public int Desfoque { get; set; } = DesfoquePadrao;
+    internal const int VidroPadrao = 100, DesfoquePadrao = 20, DesfoqueMaximo = 48;
     public int IntervaloAutosaveS { get; set; } = 30;
     public bool MarcasRevisao { get; set; } = true;
     public List<string> Recentes { get; } = new();
@@ -249,6 +255,11 @@ public sealed partial class Ajustes
     {
         var p = new Ajustes();
         Tema = p.Tema;
+        MicaAlt = p.MicaAlt;
+        Animacoes = p.Animacoes;
+        Transparencia = p.Transparencia;
+        Vidro = p.Vidro;
+        Desfoque = p.Desfoque;
         IntervaloAutosaveS = p.IntervaloAutosaveS;
         MarcasRevisao = p.MarcasRevisao;
         PastaProcessos = null;
@@ -478,6 +489,8 @@ public sealed partial class Ajustes
             foreach (var (chave, valor) in larguras)
                 if (valor is JsonValue lv && lv.TryGetValue<double>(out var largura) && largura is >= 80 and <= 2000) a.LargurasPaineis[chave] = largura;
         if (Texto(j, "tema") is { } t && Temas.Contains(t)) a.Tema = t;
+        if (Inteiro(j, "vidro") is int vidro && vidro is >= 0 and <= 100) a.Vidro = vidro;
+        if (Inteiro(j, "desfoque") is int raio && raio is >= 0 and <= DesfoqueMaximo) a.Desfoque = raio;
         if (j["intervalo_autosave_s"] is JsonValue iv && iv.TryGetValue<int>(out var s) && Intervalos.Contains(s)) a.IntervaloAutosaveS = s;
         if (j["marcas_revisao"] is JsonValue mv && mv.TryGetValue<bool>(out var marcas)) a.MarcasRevisao = marcas;
         if (j["recentes_limpos_utc"] is JsonValue corte && corte.TryGetValue<long>(out var instante)
@@ -580,6 +593,11 @@ public sealed partial class Ajustes
             ["aba_por_modulo"] = abas,
             ["larguras_paineis"] = larguras,
             ["tema"] = Tema,
+            ["mica_alt"] = MicaAlt,
+            ["animacoes"] = Animacoes,
+            ["transparencia"] = Transparencia,
+            ["vidro"] = Vidro,
+            ["desfoque"] = Desfoque,
             ["intervalo_autosave_s"] = IntervaloAutosaveS,
             ["marcas_revisao"] = MarcasRevisao,
             ["recentes_limpos_utc"] = RecentesLimposEmUtc,
@@ -840,6 +858,9 @@ public sealed partial class Ajustes
     {
         string Escolha(string chave, IReadOnlyList<string> opcoes, string atual) => Texto(j, chave) is { } s && opcoes.Contains(s) ? s : atual;
         bool Logico(JsonObject o, string chave, bool atual) => o[chave] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : atual;
+        a.MicaAlt = Logico(j, "mica_alt", a.MicaAlt);
+        a.Animacoes = Logico(j, "animacoes", a.Animacoes);
+        a.Transparencia = Logico(j, "transparencia", a.Transparencia);
         a.AbrirEm = Escolha("abrir_em", OpcoesAbrirEm, a.AbrirEm);
         a.LembrarJanela = Logico(j, "lembrar_janela", a.LembrarJanela);
         a.AnteciparSites = Logico(j, "antecipar_sites", a.AnteciparSites);

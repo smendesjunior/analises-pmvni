@@ -25,6 +25,7 @@ internal static class JanelaDoMotor
         if (!ReferenceEquals(janela.Content, raiz))
             janela.Content = raiz;
         Baloes.Instalar(janela);
+        AparenciaDoMotor.Acompanhar(janela, raiz);
         if (acompanharTemaDe is not null)
         {
             void AoMudarTema(FrameworkElement origem, object _) => raiz.RequestedTheme = origem.ActualTheme;
@@ -61,5 +62,6 @@ internal static class JanelaDoMotor
                 altoContraste ? null : Microsoft.UI.Colors.Transparent;
         });
         Baloes.Instalar(janela);
+        AparenciaDoMotor.Acompanhar(janela, painel);
     }
 }

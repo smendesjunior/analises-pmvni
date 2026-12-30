@@ -1,0 +1,109 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Composition.SystemBackdrops;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    // --captura com PMVNI_CAPTURA_APENAS=aparencia. Usa os próprios controles e um perfil descartável.
+    async Task ConferirAparenciaAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")))
+            throw new InvalidOperationException("A captura requer perfil de teste.");
+        var fase = new FaseDoAnel();
+        var anel = new AnelDoMonitor(fase);
+        var mini = new ProgressRing { Width = 20, Height = 20, IsActive = true };
+        var cartao = new Border
+        {
+            Style = (Style)Application.Current.Resources["PmvniSuperficieCartao"],
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(18),
+            Child = new StackPanel { Spacing = 8, Children = { anel, mini } }
+        };
+        Grid.SetRowSpan(cartao, Raiz.RowDefinitions.Count);
+        Grid.SetColumnSpan(cartao, Raiz.ColumnDefinitions.Count);
+        Canvas.SetZIndex(cartao, 100);
+        Raiz.Children.Add(cartao);
+        var secundaria = new Window();
+        var raizSecundaria = new Grid();
+        JanelaDoMotor.Configurar(secundaria, raizSecundaria, Raiz.ActualTheme);
+        App.MostrarJanela(secundaria);
+        try
+        {
+            foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
+            {
+                Raiz.RequestedTheme = tema;
+                anel.Mostrar(88, "88%", "Análise pausada", false, true, false, "", "");
+                await Task.Delay(600);
+                if (!NosDe(mini).OfType<ArcoDoMotor>().Any())
+                    throw new InvalidOperationException("O ProgressRing não recebeu o modelo do motor.");
+                if (raizSecundaria.ActualTheme != tema || secundaria.SystemBackdrop is not MicaBackdrop { Kind: MicaKind.BaseAlt })
+                    throw new InvalidOperationException("A janela secundária não acompanhou o tema.");
+                var inicio = fase.Onda;
+                await Task.Delay(220);
+                if (Movimento.Permitido && fase.Onda == inicio) throw new InvalidOperationException("A malha não se moveu.");
+                await CapturaXaml.CapturarXamlAsync(cartao, Path.Combine(pasta, $"resumo-{tema}.png"));
+                anel.Flyout.ShowAt(anel);
+                await Task.Delay(500);
+                if (!anel.Ampliacao.IsLoaded || !fase.Ampliado || fase.Exibido != 88)
+                    throw new InvalidOperationException("A ampliação perdeu o estado de pausa.");
+                await CapturaXaml.CapturarXamlAsync(anel.Ampliacao, Path.Combine(pasta, $"pausa-{tema}.png"));
+                anel.Mostrar(null, "—", "Preparando documentos", true, false, false, "", "");
+                await Task.Delay(250);
+                await CapturaXaml.CapturarXamlAsync(anel.Ampliacao, Path.Combine(pasta, $"indeterminado-{tema}.png"));
+                anel.Mostrar(93, "93%", "Em andamento", true, false, false, "", "");
+                await Task.Delay(450);
+                anel.Flyout.Hide();
+                await Task.Delay(350);
+                if (fase.Ampliado || fase.Alvo != 93) throw new InvalidOperationException("A redução perdeu a medição.");
+                var painel = CriarPainelAparencia();
+                painel.ShowAt(BotaoAparencia);
+                await Task.Delay(600);
+                var conteudo = (FrameworkElement)painel.Content;
+                await CapturaXaml.CapturarXamlAsync(conteudo, Path.Combine(pasta, $"painel-{tema}.png"));
+                var reguas = NosDe(conteudo).OfType<Slider>().ToArray();
+                if (reguas.Length != 2 || reguas[0].Value != 100 || reguas[1].Value != 20)
+                    throw new InvalidOperationException("Padrões de vidro inesperados.");
+                reguas[0].Value = 53;
+                reguas[1].Value = 31;
+                var opcoes = NosDe(conteudo).OfType<ToggleSwitch>().ToArray();
+                opcoes[1].IsOn = false;
+                var fundo = NosDe(conteudo).OfType<ComboBox>().First();
+                fundo.SelectedIndex = 0;
+                await Task.Delay(300);
+                if (AparenciaDoMotor.Vidro != 53 || DesfoqueDoFundo.RaioMenu != 31 || Movimento.Permitido || AparenciaDoMotor.MicaAlt)
+                    throw new InvalidOperationException("O painel não atualizou o motor aberto.");
+                if (secundaria.SystemBackdrop is not MicaBackdrop { Kind: MicaKind.Base } ||
+                    SystemBackdrop is not MicaBackdrop { Kind: MicaKind.Base })
+                    throw new InvalidOperationException("A mudança de Mica não alcançou as duas janelas.");
+                var depois = new Border { Style = cartao.Style };
+                raizSecundaria.Children.Add(depois);
+                await Task.Delay(100);
+                if (cartao.Background is not SolidColorBrush antes || depois.Background is not SolidColorBrush novo ||
+                    Math.Abs(antes.Color.A - 255 * AparenciaDoMotor.Tinta(tema == ElementTheme.Dark ? .57 : .31)) > 1 ||
+                    antes.Color.A != novo.Color.A)
+                    throw new InvalidOperationException("A tinta divergiu entre cartão existente e cartão novo.");
+                raizSecundaria.Children.Remove(depois);
+                var parado = fase.Onda;
+                await Task.Delay(220);
+                if (fase.Onda != parado) throw new InvalidOperationException("A animação não parou.");
+                var restaurar = NosDe(conteudo).OfType<Button>().First(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(b) == "RestaurarAparencia");
+                new ButtonAutomationPeer(restaurar).Invoke();
+                await Task.Delay(400);
+                if (AparenciaDoMotor.Vidro != 100 || AparenciaDoMotor.Raio != 20 || !AparenciaDoMotor.MicaAlt)
+                    throw new InvalidOperationException("Falha ao restaurar o perfil.");
+                painel.Hide();
+                await Task.Delay(250);
+            }
+        }
+        finally
+        {
+            Raiz.Children.Remove(cartao);
+            secundaria.Close();
+        }
+        await File.WriteAllTextAsync(Path.Combine(pasta, "aparencia.ok"), "Claro, escuro, perfil, pausa, retomada e ampliação.");
+    }
+}

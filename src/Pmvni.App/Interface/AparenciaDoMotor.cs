@@ -1,0 +1,119 @@
+using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI.ViewManagement;
+
+namespace Pmvni.App;
+
+// Um perfil por processo. As janelas auxiliares nunca leem ou gravam o arquivo de ajustes.
+internal static class AparenciaDoMotor
+{
+    internal static bool Animacoes { get; private set; } = true;
+    internal static bool Transparencia { get; private set; } = true;
+    internal static bool MicaAlt { get; private set; } = true;
+    internal static int Vidro { get; private set; } = Ajustes.VidroPadrao;
+    internal static int Raio { get; private set; } = Ajustes.DesfoquePadrao;
+    internal static event Action? Mudou;
+    static readonly UISettings sistema = new();
+    static FrameworkElement? origem;
+    static bool agendado;
+
+    // A escala atua somente na tinta. Mesmo no máximo o vidro conserva a difusão.
+    internal static double Tinta(double minima) =>
+        Movimento.TransparenciaPermitida ? 1 - (1 - minima) * Vidro / 100d : 1;
+
+    internal static void Definir(Ajustes a)
+    {
+        Animacoes = a.Animacoes;
+        Transparencia = a.Transparencia;
+        MicaAlt = a.MicaAlt;
+        Vidro = Math.Clamp(a.Vidro, 0, 100);
+        Raio = Math.Clamp(a.Desfoque, 0, Ajustes.DesfoqueMaximo);
+        if (origem == null) Aplicar();
+        else Solicitar();
+    }
+
+    static void Solicitar()
+    {
+        if (agendado || origem == null) return;
+        agendado = origem.DispatcherQueue.TryEnqueue(Aplicar);
+    }
+
+    static void Aplicar()
+    {
+        agendado = false;
+        foreach (var d in Application.Current.Resources.MergedDictionaries)
+        {
+            foreach (var nome in new[] { "Light", "Dark" })
+            {
+                if (!d.ThemeDictionaries.TryGetValue(nome, out var t) || t is not ResourceDictionary tema ||
+                    !tema.ContainsKey("VidroCorreio")) continue;
+                bool escuro = nome == "Dark";
+                foreach (var chave in new[] { "VidroCorreio", "PmvniAcrilicoFlutuante" })
+                    if (tema[chave] is AcrylicBrush tinta)
+                    {
+                        tinta.AlwaysUseFallback = !Movimento.TransparenciaPermitida;
+                        tinta.TintOpacity = Tinta(escuro ? .102 : .034);
+                        tinta.TintLuminosityOpacity = Tinta(escuro ? .247 : .136);
+                    }
+                // Os cartões dividem a superfície de fundo. Não amostrar e filtrar
+                // repetidamente o mesmo pixel em cada linha da lista.
+                void Superficie(string chave, double minima)
+                {
+                    if (tema.TryGetValue(chave, out var recurso) && recurso is SolidColorBrush b)
+                    {
+                        var cor = b.Color;
+                        cor.A = (byte)Math.Round(255 * Tinta(minima));
+                        if (b.Color != cor) b.Color = cor;
+                    }
+                }
+                Superficie("CardBackgroundFillColorDefaultBrush", escuro ? .57 : .31);
+                Superficie("PmvniCartaoSobreVidro", escuro ? .38 : .31);
+                Superficie("PmvniSuperficieSuave", escuro ? .44 : .25);
+                Superficie("PmvniFundoPesquisa", escuro ? .75 : .61);
+                Superficie("PmvniBaseDaFaixa", escuro ? .34 : .10);
+            }
+        }
+        Mudou?.Invoke();
+    }
+
+    internal static void Acompanhar(Window janela, FrameworkElement raiz, bool principal = false)
+    {
+        void Fundo()
+        {
+            if (janela.SystemBackdrop is MicaBackdrop mica)
+            {
+                var tipo = MicaAlt ? MicaKind.BaseAlt : MicaKind.Base;
+                if (mica.Kind != tipo) mica.Kind = tipo;
+            }
+        }
+        var fila = raiz.DispatcherQueue;
+        void Preferencia(UISettings _, object args) => fila.TryEnqueue(Solicitar);
+        void Tema(FrameworkElement _, object args)
+        {
+            if (!principal && origem != null) raiz.RequestedTheme = origem.ActualTheme;
+        }
+        if (principal)
+        {
+            origem = raiz;
+            sistema.ColorValuesChanged += Preferencia;
+            sistema.AdvancedEffectsEnabledChanged += Preferencia;
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) sistema.AnimationsEnabledChanged += Preferencia;
+        }
+        else if (origem != null) origem.ActualThemeChanged += Tema;
+        Mudou += Fundo;
+        Fundo();
+        janela.Closed += (_, _) =>
+        {
+            Mudou -= Fundo;
+            if (!principal && origem != null) origem.ActualThemeChanged -= Tema;
+            if (principal)
+            {
+                sistema.ColorValuesChanged -= Preferencia;
+                sistema.AdvancedEffectsEnabledChanged -= Preferencia;
+                if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) sistema.AnimationsEnabledChanged -= Preferencia;
+                origem = null;
+            }
+        };
+    }
+}

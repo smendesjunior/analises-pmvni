@@ -61,6 +61,7 @@ public static partial class Movimento
             catch (System.Runtime.InteropServices.COMException) { }
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 Preferencias.AnimationsEnabledChanged += AoMudarPreferencia;
+            AparenciaDoMotor.Mudou += Atualizar;
         }
 
         public void Incluir(FrameworkElement alvo)
@@ -83,6 +84,7 @@ public static partial class Movimento
             catch (System.Runtime.InteropServices.COMException) { }
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 Preferencias.AnimationsEnabledChanged -= AoMudarPreferencia;
+            AparenciaDoMotor.Mudou -= Atualizar;
             return true;
         }
 

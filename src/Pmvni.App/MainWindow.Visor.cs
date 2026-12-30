@@ -839,6 +839,7 @@ public sealed partial class MainWindow
         try
         {
             await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+            MotorInterface.Acompanhar(web);
             await DicasWeb.InstalarAsync(web.CoreWebView2!);
         }
         catch { I.HostVisor.Children.Remove(web); web.Close(); throw; }

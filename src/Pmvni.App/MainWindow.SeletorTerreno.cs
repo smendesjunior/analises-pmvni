@@ -363,6 +363,7 @@ public sealed partial class MainWindow
                     if (tokenBusca.IsCancellationRequested) return;
                     hostMapa.Children.Insert(0, web);
                     await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+                    MotorInterface.Acompanhar(web);
                     if (tokenBusca.IsCancellationRequested) return;
                     core = web.CoreWebView2!;
                     await AplicarTemaWebViewAsync(core, Raiz.ActualTheme == ElementTheme.Dark);

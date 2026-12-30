@@ -17,6 +17,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
     {
         internal Task Trabalho { get; set; } = Task.CompletedTask;
         internal SemaphoreSlim Catalogo { get; } = new(1, 1);
+        internal long UltimaConsultaEtiquetas;
         internal Channel<bool> AtualizarEtiquetas { get; } = Channel.CreateBounded<bool>(1);
         internal Channel<bool> ReverProcessos { get; } = Channel.CreateBounded<bool>(1);
     }

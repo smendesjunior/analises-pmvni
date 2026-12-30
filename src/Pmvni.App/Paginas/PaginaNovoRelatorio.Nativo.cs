@@ -339,6 +339,8 @@ public sealed partial class PaginaNovoRelatorio
 
     // ── Cabeçalho fixo: anel, situação, tempos e trilha das etapas ──
 
+    readonly FaseDoAnel faseDoMonitor = new();
+
     UIElement CabecalhoDeSituacao((string Decorrido, string Previsao) relogio, string? dicaPrevisao)
     {
         var incompleta = etapasMostradas.Any(e => FaltaConferirEtapa(e.Nome, e.Estado));
@@ -348,12 +350,6 @@ public sealed partial class PaginaNovoRelatorio
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
         var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = MotorInterface.TopoCartao };
-        var cor = incompleta ? Windows.UI.Color.FromArgb(52, 228, 158, 32) : Windows.UI.Color.FromArgb(52, 47, 160, 95);
-        topo.Background = new RadialGradientBrush
-        {
-            Center = new Point(0, 0), GradientOrigin = new Point(0, 0), RadiusX = 0.6, RadiusY = 1.5,
-            GradientStops = { new() { Color = cor, Offset = 0 }, new() { Color = Windows.UI.Color.FromArgb(0, cor.R, cor.G, cor.B), Offset = 1 } },
-        };
         // Se os tempos disputarem espaço com a situação, a dupla passa para baixo do anel.
         var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 350 };
         var progresso = new Grid { ColumnSpacing = 20 };
@@ -362,52 +358,19 @@ public sealed partial class PaginaNovoRelatorio
         linha.Children.Add(progresso);
         topo.Children.Add(linha);
 
-        var anel = new Grid { Width = 92, Height = 92, VerticalAlignment = VerticalAlignment.Center };
-        var aro = new ProgressRing
+        var anel = new AnelDoMonitor(faseDoMonitor);
+        Id(anel.Percentual, "percent");
+        void MostrarAnel()
         {
-            Width = anel.Width,
-            Height = anel.Height,
-            IsActive = BarraResumoEtapas.IsActive,
-            IsIndeterminate = BarraResumoEtapas.IsIndeterminate,
-            Maximum = 100,
-            Value = BarraResumoEtapas.Value,
-            Foreground = Estilo<Brush>(incompleta ? "SystemFillColorCautionBrush" : "MnVerde"),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-        };
-        Trabalhando.SetAutomatico(aro, false);
-        AutomationProperties.SetAccessibilityView(aro, AccessibilityView.Raw);
-        anel.Children.Add(aro);
-        var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var percentual = Id(Texto(string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text, "MnPercentual"), "percent");
-        if (incompleta) percentual.Foreground = aro.Foreground;
-        centro.Children.Add(percentual);
-        atualizarCamposCabecalho.Add(() =>
-        {
-            aro.IsActive = BarraResumoEtapas.IsActive;
-            aro.IsIndeterminate = BarraResumoEtapas.IsIndeterminate;
-            if (aro.Value != BarraResumoEtapas.Value) aro.Value = BarraResumoEtapas.Value;
-            var texto = string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text;
-            if (percentual.Text != texto)
-            {
-                percentual.Text = texto;
-                AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
-            }
-        });
-        if (RotuloEstimado.Visibility == Visibility.Visible)
-        {
-            var est = Texto("estimado", "MnLegenda");
-            est.HorizontalAlignment = HorizontalAlignment.Center;
-            centro.Children.Add(est);
+            bool pausa = resultadoPlugin == "pausada";
+            string origem = RotuloEstimado.Visibility == Visibility.Visible ? "estimado" :
+                MonitorChatGpt is not null ? "do fluxo" : "";
+            anel.Mostrar(BarraResumoEtapas.IsActive && !BarraResumoEtapas.IsIndeterminate ? BarraResumoEtapas.Value : null,
+                TextoPercentual.Text, TituloStatus.Text, emCurso && execucaoAtivaNaBarra && !pausa, pausa,
+                incompleta || falhaNoResumo, origem, AutomationProperties.GetHelpText(BarraResumoEtapas));
         }
-        if (MonitorChatGpt is not null)
-        {
-            var rotuloPlano = Texto("do fluxo", "MnLegenda");
-            rotuloPlano.HorizontalAlignment = HorizontalAlignment.Center;
-            centro.Children.Add(rotuloPlano);
-        }
-        anel.Children.Add(centro);
-        ToolTipService.SetToolTip(anel, AutomationProperties.GetHelpText(BarraResumoEtapas));
-        AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
+        MostrarAnel();
+        atualizarCamposCabecalho.Add(MostrarAnel);
         progresso.Children.Add(anel);
 
         var info = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
@@ -987,7 +950,9 @@ public sealed partial class PaginaNovoRelatorio
 
         var guia = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         var anel = new Grid { Width = 52, Height = 52 };
-        var arco = Anel(52, 5, [(p.Valor ?? 0, "MnArcoVerde")]);
+        var arco = new AnelDeProgresso(52);
+        var ativa = estado == EstadoEtapa.Agora && emCurso && execucaoAtivaNaBarra;
+        arco.Mostrar(p.Valor, ativa);
         anel.Children.Add(arco);
         var pct = Id(Texto(TextoPercentualEtapa(p), "MnVerdeForte"), "stagePercent");
         pct.FontSize = Tipografia.Legenda;
@@ -1005,7 +970,7 @@ public sealed partial class PaginaNovoRelatorio
             var progresso = PercentualDaEtapa(nome, estado);
             if (progresso == p) return;
             AtualizarTexto(pct, TextoPercentualEtapa(progresso));
-            if (p.Valor != progresso.Valor) AtualizarArcos(arco, 52, 5, [(progresso.Valor ?? 0, "MnArcoVerde")]);
+            if (p.Valor != progresso.Valor) arco.Mostrar(progresso.Valor, ativa);
             p = progresso;
         });
         situacao.Children.Add(Texto("Resultados recebidos nesta etapa", "MnLegenda"));
@@ -1470,7 +1435,9 @@ public sealed partial class PaginaNovoRelatorio
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         var anel = new Grid { Width = 112, Height = 112 };
-        anel.Children.Add(Anel(112, 9, [(percentual ?? 0, "MnArcoVerde")]));
+        var cache = new AnelDeProgresso(112);
+        cache.Mostrar(percentual);
+        anel.Children.Add(cache);
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var pct = Id(Texto(percentual is { } v ? $"{v.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor"), "cachePercent");
         pct.HorizontalAlignment = HorizontalAlignment.Center;

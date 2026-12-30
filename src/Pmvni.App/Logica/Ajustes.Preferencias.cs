@@ -16,6 +16,11 @@ public sealed partial class Ajustes
     static readonly Dictionary<string, OpcaoPortatil> Portateis = new(StringComparer.Ordinal)
     {
         ["tema"] = new("Tema", (a, p) => a.Tema = p.Tema),
+        ["mica_alt"] = new("Fundo Mica Alt", (a, p) => a.MicaAlt = p.MicaAlt),
+        ["animacoes"] = new("Animações", (a, p) => a.Animacoes = p.Animacoes),
+        ["transparencia"] = new("Transparência", (a, p) => a.Transparencia = p.Transparencia),
+        ["vidro"] = new("Transparência do vidro", (a, p) => a.Vidro = p.Vidro),
+        ["desfoque"] = new("Desfoque", (a, p) => a.Desfoque = p.Desfoque),
         ["abrir_em"] = new("Módulo inicial", (a, p) => a.AbrirEm = p.AbrirEm, true),
         ["lembrar_janela"] = new("Lembrar posição e tamanho", (a, p) => a.LembrarJanela = p.LembrarJanela, true),
         ["antecipar_sites"] = new("Pré-carregar sites", (a, p) => a.AnteciparSites = p.AnteciparSites, true),
@@ -174,6 +179,8 @@ public sealed partial class Ajustes
             return chave switch
             {
                 "tema" => TextosTema.De(texto),
+                "vidro" => texto + "%",
+                "desfoque" => texto + " px",
                 "intervalo_autosave_s" => texto + " s",
                 "recuperacao_dias" => texto + " dias",
                 "abrir_em" => texto == "ultimo" ? "Último usado" : Modulos.Rotulo(Enum.Parse<Modulo>(texto)),

@@ -7,14 +7,30 @@ public sealed partial class CentralCorreio
         if (ciclos.TryGetValue(id, out var ciclo)) ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
     }
 
+    // O IDLE da Entrada não sinaliza alterações no diário de etiquetas de outro PC.
+    // A página aberta já o consulta mais frequentemente. Sem a página, ler apenas
+    // o catálogo da conta conectada, sem buscar mensagens ou manter outro leitor.
+    internal TimeSpan IntervaloCatalogo { get; init; } = TimeSpan.FromMinutes(1);
+
     async Task AcompanharEtiquetasAsync(CicloConta ciclo, CancellationToken ct)
     {
         if (ciclo.Remoto is not ICatalogoRemoto) return;
         var id = ciclo.Remoto.Conta.Id;
         try
         {
-            await foreach (var _ in ciclo.AtualizarEtiquetas.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            while (!ct.IsCancellationRequested)
             {
+                using (var espera = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    espera.CancelAfter(IntervaloCatalogo);
+                    try { await ciclo.AtualizarEtiquetas.Reader.ReadAsync(espera.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        var ultima = Interlocked.Read(ref ciclo.UltimaConsultaEtiquetas);
+                        if (ultima != 0 && Environment.TickCount64 - ultima < IntervaloCatalogo.TotalMilliseconds) continue;
+                    }
+                    catch (System.Threading.Channels.ChannelClosedException) { return; }
+                }
                 // Uma estação sem edições também precisa ler o catálogo publicado pelas demais.
                 if (AvisoAtual(id)?.Online != true) continue;
                 try
@@ -52,6 +68,7 @@ public sealed partial class CentralCorreio
                 if (!ReferenceEquals(ciclo.Remoto, Sessao(id))) throw new OperationCanceledException();
                 var baseLocal = Opcoes;
                 var dados = await CatalogoCompartilhado.SincronizarAsync(baseLocal, id, servidor, ct, anunciadas).ConfigureAwait(false);
+                Interlocked.Exchange(ref ciclo.UltimaConsultaEtiquetas, Environment.TickCount64);
                 if (ReferenceEquals(dados, baseLocal)) return false;
                 await gravacao.WaitAsync(ct).ConfigureAwait(false);
                 try

@@ -56,6 +56,7 @@ public sealed class PreferenciasEditorTestes
             Tema = "escuro", AbrirEm = "Cad", LembrarJanela = true, AnteciparSites = true, IniciarCorreio = false,
             IniciarWhatsApp = false, VisualWhatsApp = false, FaixaRotulos = "icones", TrilhoExpandido = true,
             AvisosLayout = "faixas", ZoomInicial = "largura", ListaSecoes = "confortavel", LembrarPaineis = true,
+            MicaAlt = false, Animacoes = false, Transparencia = false, Vidro = 68, Desfoque = 17,
             MarcasRevisao = false, IntervaloAutosaveS = 60, RecuperacaoDias = 90, RecentesMax = 20,
             ProcessosOrdem = "data", ArquivosExibicao = "miniaturas", ArquivosAgrupar = "tipo", ArquivosOrdenar = "data",
             ArquivosDecrescente = true, DespachosAgrupar = "processo", DespachosOrdem = "antigos", DespachoAbrirPdf = true,
@@ -84,7 +85,9 @@ public sealed class PreferenciasEditorTestes
         var antes = File.ReadAllBytes(perfil);
         var plano = atual.PrepararImportacao(lido);
         Assert.True(plano.AoReabrir);
-        Assert.Equal(36, plano.Quantidade);
+        Assert.Equal(41, plano.Quantidade);
+        Assert.Contains("Transparência do vidro", plano.Resumo);
+        Assert.Contains("Desfoque", plano.Resumo);
         Assert.Contains("Acompanhar o Windows → Escuro", plano.Resumo);
         Assert.Contains("reabrir", plano.Resumo);
         Assert.DoesNotContain("local", plano.Resumo);

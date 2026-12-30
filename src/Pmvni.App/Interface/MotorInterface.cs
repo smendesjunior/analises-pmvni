@@ -99,12 +99,13 @@ internal static class MotorInterface
         </svg>
         """;
 
-    static readonly string VidroWeb = $$"""
+    static string Alfa(double minimo) => ((byte)Math.Round(255 * AparenciaDoMotor.Tinta(minimo))).ToString("x2");
+    static string VidroWeb => $$"""
         @supports (backdrop-filter:blur(1px)) {
           @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
             :root:has(#pmvni-base-amostra){--pmvni-base-amostra:url(#pmvni-base-amostra)}
-            :root{--pmvni-vidro:light-dark(#ffffff5f,#10101091);--pmvni-desfoque:blur(18px) saturate(120%) var(--pmvni-base-amostra,)}
-            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#{{DesfoqueDoFundo.MenuClaro}},#{{DesfoqueDoFundo.MenuEscuro}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
+            :root{--pmvni-vidro:light-dark(#ffffff{{Alfa(.31)}},#101010{{Alfa(.57)}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
+            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(.102)}},#101010{{Alfa(.45)}})}
             #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#101010,#ffffff)}
           }
         }
@@ -145,7 +146,6 @@ internal static class MotorInterface
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
             @media (forced-colors:active){:root{--pmvni-sombra:none;--pmvni-vidro:Canvas}}
             """);
-        if (Movimento.TransparenciaPermitida) css.Append(VidroWeb);
 
         // Só os itens de lista, segmentos e amostras diferem da ação comum.
         // O raio único também alcança essas variantes.
@@ -198,6 +198,19 @@ internal static class MotorInterface
         var css = FormattableString.Invariant(
             $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-curva-mola:cubic-bezier({Ritmo.SaltoX1},{Ritmo.SaltoY1},{Ritmo.SaltoX2},{Ritmo.SaltoY2});--pmvni-curva-pressao:cubic-bezier({Ritmo.PressaoX1},{Ritmo.PressaoY1},{Ritmo.PressaoX2},{Ritmo.PressaoY2});--pmvni-curva-saida:cubic-bezier({Ritmo.SaidaX1},{Ritmo.SaidaY1},{Ritmo.SaidaX2},{Ritmo.SaidaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
         css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
+        css += ControlesHtml(arquivo);
+        var inicio = html.IndexOf("</style>", StringComparison.OrdinalIgnoreCase);
+        if (inicio < 0) throw new InvalidDataException($"Faltam os estilos de {arquivo}.");
+        string perfil = $"<style id=\"pmvni-perfil\" media=\"screen\">{PerfilWeb()}</style>";
+        if (arquivo is "despacho.html" or "pdf.html") perfil += BaseDaAmostra;
+        html = html.Insert(inicio + "</style>".Length, perfil);
+        return Encoding.UTF8.GetBytes(html.Insert(inicio, css));
+    }
+
+    static string PerfilWeb()
+    {
+        var css = Movimento.TransparenciaPermitida ? VidroWeb :
+            ":root,.popup,[role=tooltip]{--pmvni-vidro:Canvas;--pmvni-desfoque:none}";
         if (Movimento.Permitido)
             css += FormattableString.Invariant($$"""
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
@@ -237,12 +250,34 @@ internal static class MotorInterface
                   }
                 }
                 """;
-        css += ControlesHtml(arquivo);
-        var inicio = html.IndexOf("</style>", StringComparison.OrdinalIgnoreCase);
-        if (inicio < 0) throw new InvalidDataException($"Faltam os estilos de {arquivo}.");
-        if (arquivo is "despacho.html" or "pdf.html")
-            html = html.Insert(inicio + "</style>".Length, BaseDaAmostra);
-        return Encoding.UTF8.GetBytes(html.Insert(inicio, css));
+        return css;
+    }
+
+    // Somente documentos internos com a folha de estilo instalada pelo motor.
+    // Trocar o texto da folha preserva foco, histórico, seleção, câmera e zoom.
+    internal static void Acompanhar(Microsoft.UI.Xaml.Controls.WebView2 web)
+    {
+        async void Atualizar()
+        {
+            if (!web.IsLoaded || web.CoreWebView2 is not { } core || !core.Settings.IsScriptEnabled) return;
+            string css = System.Text.Json.JsonSerializer.Serialize(PerfilWeb());
+            try
+            {
+                await core.ExecuteScriptAsync("(()=>{const e=document.querySelector('style#pmvni-perfil');if(e)e.textContent=" + css + "})()");
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                // O visor foi fechado ou navegou durante a troca de aparência.
+            }
+        }
+        void Ligar()
+        {
+            AparenciaDoMotor.Mudou -= Atualizar;
+            AparenciaDoMotor.Mudou += Atualizar;
+        }
+        web.Loaded += (_, _) => { Ligar(); Atualizar(); };
+        web.Unloaded += (_, _) => AparenciaDoMotor.Mudou -= Atualizar;
+        if (web.IsLoaded) Ligar();
     }
 }
 
@@ -267,8 +302,8 @@ internal static class Ritmo
     internal const float SaidaX1 = .40f, SaidaY1 = 0f, SaidaX2 = 1f, SaidaY2 = 1f;
 
     // Parâmetros das molas nativas do compositor (DampingRatio entre 0,66 e 0,88 = orgânico sem exagero).
-    internal const float AmortecimentoBotao = .72f, AmortecimentoRepouso = .85f;
-    internal const int PeriodoBotao = 46, PeriodoRepouso = 42;
+    internal const float AmortecimentoBotao = .74f, AmortecimentoRepouso = .88f;
+    internal const int PeriodoBotao = 114, PeriodoRepouso = 98;
     internal const float AmortecimentoSelecao = .78f;
     internal const int PeriodoSelecao = 50;
     internal const float AmortecimentoMenu = .86f;

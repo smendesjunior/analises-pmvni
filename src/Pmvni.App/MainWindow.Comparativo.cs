@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         if (c.Dialogo is not null) return;
         var texto = VisualDialogos.Texto(c.Linha, "PmvniAjusteTitulo");
         var painel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(Raiz.ActualWidth - 112, 0, 420) };
-        painel.Children.Add(new ProgressBar { IsIndeterminate = true });
+        painel.Children.Add(new ProgressRing { Width = 44, Height = 44, IsActive = true, IsIndeterminate = true });
         painel.Children.Add(texto);
         painel.Children.Add(new TextBlock
         {

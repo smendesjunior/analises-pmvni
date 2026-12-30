@@ -87,6 +87,7 @@ public sealed partial class PaginaNovoDespacho
         {
             var ambiente = await FabricaWebView2.CriarAmbienteAsync();
             await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+            MotorInterface.Acompanhar(DocumentoEditavel);
             var web = DocumentoEditavel.CoreWebView2;
             await MainWindow.AplicarTemaWebViewAsync(web, ActualTheme == ElementTheme.Dark);
             // Com o controlador InPrivate pronto, aplique o fundo também à superfície nativa.

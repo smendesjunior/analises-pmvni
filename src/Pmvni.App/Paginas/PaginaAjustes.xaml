@@ -160,6 +160,18 @@
             <TextBlock TextAlignment="Left" Text="Aparência" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="Vidro e movimento" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="ResumoVidro" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <Button x:Name="AjustarVidro" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Tema}" Content="Aparência e movimento" AutomationProperties.AutomationId="AjustarVidro"/>
+                </Grid>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -973,7 +985,7 @@
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock x:Name="TituloResumoKit" x:FieldModifier="internal" Text="Verificando o kit…" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TextoResumoKit" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
-                    <ProgressBar x:Name="BarraKit" x:FieldModifier="internal" IsIndeterminate="True" Visibility="Collapsed" Margin="0,8,0,0"/>
+                    <ProgressRing x:Name="BarraKit" x:FieldModifier="internal" IsActive="False" Width="28" Height="28" HorizontalAlignment="Left" Visibility="Collapsed" Margin="0,8,0,0"/>
                   </StackPanel>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

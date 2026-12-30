@@ -106,6 +106,10 @@ public sealed partial class MainWindow
 
     async Task CapturarFaixasAsync(string pasta)
     {
+        if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_TEMA") is "escuro")
+            Raiz.RequestedTheme = ElementTheme.Dark;
+        else if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_TEMA") is "claro")
+            Raiz.RequestedTheme = ElementTheme.Light;
         // Os seletores são montados com os modelos e plugins do laboratório. A
         // captura isolada não depende de conta, CLI nem cache da estação.
         if (Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ") is { Length: > 0 } kit &&

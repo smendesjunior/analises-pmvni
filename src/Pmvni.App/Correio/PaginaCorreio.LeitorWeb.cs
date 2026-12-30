@@ -23,6 +23,7 @@ public sealed partial class PaginaCorreio
         var opcoes = FabricaWebView2.OpcoesController(ambiente);
         opcoes.ProfileName = "LeituraEmail";
         await web.EnsureCoreWebView2Async(ambiente, opcoes);
+        MotorInterface.Acompanhar(web);
         ct.ThrowIfCancellationRequested();
         var core = web.CoreWebView2;
         core.Settings.AreHostObjectsAllowed = false;

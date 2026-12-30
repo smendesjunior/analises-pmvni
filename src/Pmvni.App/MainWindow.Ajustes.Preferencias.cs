@@ -55,6 +55,7 @@ public sealed partial class MainWindow
         try
         {
             if (plano.Muda("tema")) AplicarTemaDosAjustes();
+            AparenciaDoMotor.Definir(ajustes);
             if (plano.Muda("visual_whatsapp")) ConfigurarVisualWhatsApp();
             if (plano.Muda("intervalo_autosave_s")) ReiniciarAutosave();
             SincronizarAjustes();

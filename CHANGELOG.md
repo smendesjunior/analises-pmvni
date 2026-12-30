@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.0.0
+
+- Os 16 módulos compartilham as preferências de aparência. Escolha Mica ou Mica Alt, ajuste transparência e desfoque e ligue ou desligue as animações pelo cabeçalho ou em Ajustes. Os padrões são Mica Alt, 100% e 20 px.
+- O monitor de análise ganhou um anel que pode ser ampliado com clique ou Enter. A malha desacelera na pausa, o ponto preserva a medição e Esc fecha a ampliação. Indicadores compactos acompanham as esperas e as pílulas. Os gráficos de cotas continuam mostrando a comparação entre leituras.
+- Despachos preserva a seleção e sua direção quando o texto é redistribuído nas páginas. O E-mail consulta as mudanças de etiquetas nas contas conectadas mesmo quando outra página está aberta.
+- O carimbo de aprovação mantém a arte original em SVG e recebe o QR antes da assinatura. A consulta pública compara localmente o SHA-256 do PDF e oferece a verificação manual pelo ITI. A referência pode ser atualizada com coassinatura incremental.
+- Em Ajustes, na seção Profissional e assinatura, conecte a pasta privada do Google Drive por OAuth para guardar os projetos aprovados.
+
 ## 9.3.13
 
 - O motor central da interface passa a unificar todas as superfícies (botões, cartões, painéis, menus, flyouts, balões, diálogos e janelas auxiliares/flutuantes) em bases compartilhadas, fábricas centrais de menus e um configurador único de janelas.

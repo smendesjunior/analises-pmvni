@@ -340,6 +340,7 @@ public sealed partial class MainWindow
             webPdf=web;
             AreaPdf.Children.Add(web);
             await web.EnsureCoreWebView2Async(ambiente,FabricaWebView2.OpcoesController(ambiente));
+            MotorInterface.Acompanhar(web);
             AtualizarMemoriaWeb();
             TemaPdf();
             var core=web.CoreWebView2;

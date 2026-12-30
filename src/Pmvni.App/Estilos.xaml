@@ -181,6 +181,11 @@
     <Setter Property="Padding" Value="12,0"/>
     <Setter Property="VerticalAlignment" Value="Stretch"/>
   </Style>
+  <Style x:Key="PmvniBotaoAparencia" TargetType="Button" BasedOn="{StaticResource PmvniBotaoGrupoCabecalhoStyle}">
+    <Setter Property="Padding" Value="{StaticResource PmvniSemRecuo}"/>
+    <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  </Style>
   <Style x:Key="PmvniDivisoriaGrupoCabecalho" TargetType="Border">
     <Setter Property="Width" Value="1"/>
     <Setter Property="Margin" Value="0,7"/>

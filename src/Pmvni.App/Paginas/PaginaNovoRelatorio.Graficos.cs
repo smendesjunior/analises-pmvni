@@ -63,10 +63,21 @@ public sealed partial class PaginaNovoRelatorio
         var amostra = LegendaGrafico($"{percentual:0.#}%", estilo);
         amostra.HorizontalAlignment = HorizontalAlignment.Center;
         amostra.VerticalAlignment = VerticalAlignment.Center;
-        var anel = new ProgressRing { IsIndeterminate = false, IsActive = true, Value = percentual,
-            Minimum = 0, Maximum = 100, Width = 82, Height = 82, Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
-        anel.SetBinding(Control.ForegroundProperty, new Binding { Source = amostra, Path = new PropertyPath("Foreground") });
-        Trabalhando.SetAutomatico(anel, false);
+        FrameworkElement anel;
+        if (estilo == "MonitorRotuloSucesso")
+        {
+            var medicao = new AnelDeProgresso(82);
+            medicao.Mostrar(percentual);
+            anel = medicao;
+        }
+        else
+        {
+            var comparacao = new ProgressRing { IsIndeterminate = false, IsActive = true, Value = percentual,
+                Minimum = 0, Maximum = 100, Width = 82, Height = 82 };
+            comparacao.SetBinding(Control.ForegroundProperty, new Binding { Source = amostra, Path = new PropertyPath("Foreground") });
+            Trabalhando.SetAutomatico(comparacao, false);
+            anel = comparacao;
+        }
         AutomationProperties.SetName(anel, $"{rotulo} · {amostra.Text}");
         grade.Children.Add(anel);
         grade.Children.Add(amostra);

@@ -11,6 +11,25 @@ namespace Pmvni.Revisao.Testes;
 public class AjustesTestes
 {
     [Fact]
+    public void perfil_visual_conserva_valores_extremos_e_restaura_vidro_integral()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-vidro");
+        var caminho = Path.Combine(pasta, Ajustes.NomeArquivo);
+        File.WriteAllText(caminho, """{"tema":"escuro","vidro":101,"desfoque":-1,"animacoes":"não"}""");
+        var a = Ajustes.Carregar(pasta);
+        Assert.Equal("escuro", a.Tema);
+        Assert.Equal((true, true, true, 100, 20), (a.MicaAlt, a.Animacoes, a.Transparencia, a.Vidro, a.Desfoque));
+        a.MicaAlt = a.Animacoes = a.Transparencia = false;
+        a.Vidro = 0;
+        a.Desfoque = 48;
+        a.Salvar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        Assert.Equal((false, false, false, 0, 48), (b.MicaAlt, b.Animacoes, b.Transparencia, b.Vidro, b.Desfoque));
+        b.RestaurarPadrao();
+        Assert.Equal((true, true, true, 100, 20), (b.MicaAlt, b.Animacoes, b.Transparencia, b.Vidro, b.Desfoque));
+    }
+
+    [Fact]
     public void captura_com_perfil_proprio_nao_herda_processos_nem_bases_da_estacao()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-captura");

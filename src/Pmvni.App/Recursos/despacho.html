@@ -2471,6 +2471,37 @@ SOFTWARE.
       }
       return el;
     }
+    // Só o número de caracteres não distingue o fim de um parágrafo do começo
+    // do próximo, nem identifica a direção de uma seleção feita pelo teclado.
+    function guardarPontas(campo, sel) {
+      if (!sel.rangeCount || !campo.contains(sel.anchorNode) || !campo.contains(sel.focusNode)) return null;
+      function ponta(no, pos) {
+        const caminho = [];
+        for (let filho = no; filho !== campo; filho = filho.parentNode)
+          caminho.unshift(Array.prototype.indexOf.call(filho.parentNode.childNodes, filho));
+        return { caminho, pos, tipo: no.nodeType, valor: no.nodeValue };
+      }
+      const a = ponta(sel.anchorNode, sel.anchorOffset), b = ponta(sel.focusNode, sel.focusOffset);
+      const texto = campo.textContent, limites = medirSelecao(campo);
+      const invertida = !sel.isCollapsed && sel.focusNode === sel.getRangeAt(0).startContainer &&
+        sel.focusOffset === sel.getRangeAt(0).startOffset;
+      return destino => {
+        if (destino.textContent !== texto) return false;
+        function localizar(p) {
+          let no = destino;
+          for (const indice of p.caminho) no = no?.childNodes[indice];
+          if (no?.nodeType !== p.tipo || no.nodeValue !== p.valor) return null;
+          return p.pos <= (no.nodeType === 3 ? no.length : no.childNodes.length) ? no : null;
+        }
+        const inicio = localizar(a), fim = localizar(b);
+        if (inicio && fim) sel.setBaseAndExtent(inicio, a.pos, fim, b.pos);
+        else {
+          reporSelecao(destino, limites);
+          if (invertida) sel.setBaseAndExtent(sel.focusNode, sel.focusOffset, sel.anchorNode, sel.anchorOffset);
+        }
+        return true;
+      };
+    }
     function desenhar(d) {
       if ($('#edicaoFrase').open) $('#edicaoFrase').close();
       campoEmPreenchimento = null;
@@ -2481,6 +2512,7 @@ SOFTWARE.
         key = d.chaveRenomeada && ativo?.dataset.chave === d.chaveAnterior ? d.chaveRenomeada : ativo?.dataset.chave;
       const manterFoco = ativo && document.activeElement === ativo;
       const sel = getSelection();
+      const restaurar = manterFoco && guardarPontas(ativo, sel);
       let offset = null,
         sufixo = '';
       if (manterFoco && sel.rangeCount && ativo.contains(sel.focusNode)) {
@@ -2529,7 +2561,7 @@ SOFTWARE.
             // texto que vinha depois dele e nunca além do fim. Sem isso ele caía no começo do campo.
             const novo = s.textContent;
             let restante = Math.min(novo.length, novo.endsWith(sufixo) ? novo.length - sufixo.length : (offset ?? 0));
-            while (walker.nextNode()) {
+            if (!restaurar || !restaurar(s)) while (walker.nextNode()) {
               if (restante <= walker.currentNode.length) {
                 sel.collapse(walker.currentNode, restante);
                 break;

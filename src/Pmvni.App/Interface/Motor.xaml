@@ -405,7 +405,7 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:Movimento.ItemMenu" Value="True"/>
   </Style>
-  <Style x:Key="PmvniBaseSlider" TargetType="Slider">
+  <Style x:Key="PmvniBaseSlider" TargetType="Slider" BasedOn="{StaticResource DefaultSliderStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
@@ -417,6 +417,13 @@
   </Style>
   <Style TargetType="ProgressBar" BasedOn="{StaticResource PmvniBaseProgressBar}"/>
   <Style x:Key="PmvniBaseProgressRing" TargetType="ProgressRing">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressRing">
+          <local:ArcoDoMotor/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="Foreground" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
@@ -806,7 +813,7 @@
   </Style>
   <!-- Cabeçalhos são texto livre. A pílula é reservada aos identificadores e estados. -->
   <Style x:Key="PmvniTituloLivre" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
-    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>

@@ -86,8 +86,8 @@ internal static class MaterialFlutuante
                 }
                 // A camada de escrita já tem preenchimento próprio sobre o vidro.
                 acrilico.TintColor = escuro ? Windows.UI.Color.FromArgb(255, 28, 28, 28) : Windows.UI.Color.FromArgb(255, 255, 255, 255);
-                acrilico.TintOpacity = escuro ? .102f : .034f;
-                acrilico.LuminosityOpacity = escuro ? .247f : .136f;
+                acrilico.TintOpacity = (float)AparenciaDoMotor.Tinta(escuro ? .102 : .034);
+                acrilico.LuminosityOpacity = (float)AparenciaDoMotor.Tinta(escuro ? .247 : .136);
                 acrilico.FallbackColor = escuro ? Windows.UI.Color.FromArgb(255, 37, 37, 37) : Windows.UI.Color.FromArgb(255, 245, 245, 245);
             }
             catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException or InvalidCastException or NotSupportedException)
@@ -109,12 +109,14 @@ internal static class MaterialFlutuante
         void Contraste(Windows.UI.ViewManagement.UISettings _, object evento) => fila.TryEnqueue(Atualizar);
         Atualizar();
         janela.Activated += Ativada;
+        AparenciaDoMotor.Mudou += Atualizar;
         painel.ActualThemeChanged += Tema;
         try { cores.ColorValuesChanged += Contraste; cores.AdvancedEffectsEnabledChanged += Contraste; }
         catch (System.Runtime.InteropServices.COMException) { }
         janela.Closed += (_, _) =>
         {
             encerrada = true;
+            AparenciaDoMotor.Mudou -= Atualizar;
             janela.Activated -= Ativada;
             LiberarMaterial();
             painel.ActualThemeChanged -= Tema;

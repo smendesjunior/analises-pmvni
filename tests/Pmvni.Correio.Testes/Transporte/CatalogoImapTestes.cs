@@ -89,7 +89,8 @@ public sealed class CatalogoImapTestes
         await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
         var pc1 = lab.Sessao();
         await using var pc2 = lab.Sessao();
-        await using var central = new CentralCorreio(new(Path.Combine(lab.Raiz, "Nativo")), (_, _) => pc1);
+        await using var central = new CentralCorreio(new(Path.Combine(lab.Raiz, "Nativo")), (_, _) => pc1)
+            { IntervaloCatalogo = TimeSpan.FromMilliseconds(500) };
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var ct = prazo.Token;
         await central.SalvarContaAsync(pc1.Conta, new("teste", "teste"), ct);
@@ -101,7 +102,7 @@ public sealed class CatalogoImapTestes
         Assert.Equal(cor.Cor, Assert.Single(segunda.Etiquetas).Cor);
         segunda = CatalogoCompartilhado.Editar(segunda, segunda.Etiquetas[0] with { Cor = "#454545" }, somenteCor: true);
         await CatalogoCompartilhado.SincronizarAsync(segunda, "caixa", pc2, ct);
-        central.SolicitarCatalogo(pc1.Conta.Id);
+        // Nenhuma ação local, nova mensagem ou reabertura da caixa no primeiro PC.
         while (central.Opcoes.Etiquetas[0].Cor != "#454545") await Task.Delay(50, ct);
         var dados = await lab.EstatisticasAsync();
         Assert.Equal(2, dados["APPEND"]);

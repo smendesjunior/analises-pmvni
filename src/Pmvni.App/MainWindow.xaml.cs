@@ -127,7 +127,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     public MainWindow()
     {
+        ajustes = CarregarAjustes();
+        AparenciaDoMotor.Definir(ajustes);
         InitializeComponent();
+        AparenciaDoMotor.Acompanhar(this, Raiz, principal: true);
         // Nesta Window os x:Bind dos glifos só seriam inicializados na primeira ativação.
         // Também desenhe os comandos se a janela abrir em segundo plano, sem tomar o foco.
         Bindings.Initialize();
@@ -152,7 +155,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         filaDeLayout = new(() => !fechada && DispatcherQueue.TryEnqueue(AplicarLayoutPendente));
         ObservarLayoutDaJanela();
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
-        ajustes = CarregarAjustes();
         if ((Autoteste.Ativo || Argumentos.Atual.Captura is not null) &&
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)))
             ajustes.IsolarFontesDeTeste(PastaDados.Raiz);
@@ -524,11 +526,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     return;
                 }
                 if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos"
-                    or "aprendizado" or "cabecalho" or "movimento")
+                    or "aprendizado" or "cabecalho" or "movimento" or "aparencia")
                 {
                     try
                     {
-                        if (cenarioJanela == "movimento") await MedirMovimentoAsync(pastaCaptura);
+                        if (cenarioJanela == "aparencia") await ConferirAparenciaAsync(pastaCaptura);
+                        else if (cenarioJanela == "movimento") await MedirMovimentoAsync(pastaCaptura);
                         else if (cenarioJanela == "cabecalho") await ConferirCabecalhoAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);

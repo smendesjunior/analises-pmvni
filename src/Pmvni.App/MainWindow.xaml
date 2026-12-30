@@ -253,6 +253,13 @@
             </Button>
           </StackPanel>
         </Border>
+        <Border x:Name="GrupoAparencia" Style="{StaticResource PmvniGrupoCabecalho}">
+          <Button x:Name="BotaoAparencia" Style="{StaticResource PmvniBotaoAparencia}"
+                  AutomationProperties.Name="Aparência e movimento" AutomationProperties.AutomationId="AparenciaRapida"
+                  ToolTipService.ToolTip="Aparência e movimento" Click="AbrirAparencia">
+            <FontIcon Glyph="{x:Bind local:Glifos.Tema}" Style="{StaticResource PmvniIconeAcao}"/>
+          </Button>
+        </Border>
         </StackPanel>
         </Grid>
       </StackPanel>
@@ -264,7 +271,7 @@
             BorderThickness="{StaticResource PmvniBorda}" IsHitTestVisible="False">
       <Border.Style>
         <Style TargetType="Border">
-          <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}"/>
+          <Setter Property="Background" Value="{ThemeResource PmvniBaseDaFaixa}"/>
         </Style>
       </Border.Style>
     </Border>

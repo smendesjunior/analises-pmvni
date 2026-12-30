@@ -177,6 +177,7 @@ public sealed partial class MainWindow
         try
         {
             await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+            MotorInterface.Acompanhar(web);
             var core = web.CoreWebView2;
             await DicasWeb.InstalarAsync(core);
             core.Settings.AreHostObjectsAllowed = false;

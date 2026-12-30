@@ -126,7 +126,7 @@ public class MotorInterfaceTestes
         Assert.True((double)Valor("PmvniRaioCartao") > (double)Valor("ControlCornerRadius"));
         Assert.DoesNotContain("PmvniCabecalhoPilula", Ler("Paginas/PaginaNovoRelatorio.xaml").ToString());
         Assert.Contains("PmvniPesoNegrito", Valor("PmvniTituloLivre").ToString());
-        Assert.Contains("PmvniTonalTexto", Valor("PmvniTituloLivre").ToString());
+        Assert.Contains("TextFillColorPrimaryBrush", Valor("PmvniTituloLivre").ToString());
         foreach (var nome in new[] { "MenuFlyoutItem", "MenuFlyoutSubItem", "RadioMenuFlyoutItem", "ToggleMenuFlyoutItem" })
             Assert.Contains(Valor("PmvniBase" + nome).Elements(), s =>
                 (string?)s.Attribute("Property") == "local:Movimento.ItemMenu" && (string?)s.Attribute("Value") == "True");

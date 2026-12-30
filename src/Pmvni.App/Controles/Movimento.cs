@@ -19,8 +19,8 @@ public static partial class Movimento
 {
     static readonly UISettings Preferencias = new();
     static readonly AccessibilitySettings Acessibilidade = new();
-    internal static bool Permitido => !Autoteste.Ativo && Preferencias.AnimationsEnabled && !Acessibilidade.HighContrast;
-    internal static bool TransparenciaPermitida => Preferencias.AdvancedEffectsEnabled && !Acessibilidade.HighContrast;
+    internal static bool Permitido => AparenciaDoMotor.Animacoes && !Autoteste.Ativo && Preferencias.AnimationsEnabled && !Acessibilidade.HighContrast;
+    internal static bool TransparenciaPermitida => AparenciaDoMotor.Transparencia && Preferencias.AdvancedEffectsEnabled && !Acessibilidade.HighContrast;
 
     // O compositor aplica o mesmo roteiro a vários controles, cada qual com seu próprio
     // StartingValue. Nunca guardar o elemento ou alterar um roteiro depois de publicado.
@@ -368,8 +368,18 @@ public static partial class Movimento
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
-    static bool AceitaEscala(FrameworkElement botao) =>
-        botao is not AppBarButton { IsInOverflow: true } and not AppBarToggleButton { IsInOverflow: true };
+    static bool AceitaEscala(FrameworkElement botao)
+    {
+        if (botao is AppBarButton { IsInOverflow: true } or AppBarToggleButton { IsInOverflow: true }) return false;
+        // Um botão interno (fechar uma aba, por exemplo) já acompanha a escala
+        // do comando externo. Não multiplicar as duas molas no mesmo gesto.
+        for (var p = VisualTreeHelper.GetParent(botao); p != null; p = VisualTreeHelper.GetParent(p))
+        {
+            if (p is ButtonBase or SelectorBarItem && GetPressao(p)) return false;
+            if (p is ScrollViewer or Popup) break;
+        }
+        return true;
+    }
 
     internal static bool AplicarEscalaBotao(FrameworkElement elemento, bool pressionado, bool sobre)
     {

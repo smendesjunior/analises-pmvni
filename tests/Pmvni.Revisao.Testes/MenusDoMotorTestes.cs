@@ -100,9 +100,22 @@ public class MenusDoMotorTestes
         var cores = Ler("Recursos/IconesModulos.xaml");
         var claro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
         var escuro = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == "Dark");
-        foreach (var item in new[] { "AccentButtonBackground", "AccentButtonForeground", "AccentButtonBorderBrush", "ToggleSwitchFillOn" })
+        foreach (var item in new[] { "AccentButtonBackground", "AccentButtonForeground", "AccentButtonBorderBrush" })
             foreach (var estado in new[] { "", "PointerOver", "Pressed" })
                 Assert.Equal(Recurso(claro, item + estado).Attribute("Color")!.Value, Recurso(escuro, item + estado).Attribute("Color")!.Value);
+        foreach (var estado in new[] { "", "PointerOver", "Pressed" })
+        {
+            // No interruptor neutro, o contraste inverte com a polaridade do tema.
+            foreach (var tema in new[] { claro, escuro })
+            {
+                var baseOn = Recurso(tema, "ToggleSwitchFillOn" + estado).Attribute("Color")!.Value;
+                var pino = Recurso(tema, "ToggleSwitchKnobFillOn" + estado).Attribute("Color")!.Value;
+                int r = Convert.ToInt32(baseOn[1..3], 16);
+                Assert.InRange(Math.Abs(r - Convert.ToInt32(baseOn[3..5], 16)), 0, 9);
+                Assert.InRange(Math.Abs(r - Convert.ToInt32(baseOn[5..7], 16)), 0, 9);
+                Assert.True(Math.Abs(r - Convert.ToInt32(pino[1..3], 16)) > 140);
+            }
+        }
         foreach (var item in new[] { "PmvniTonalTexto", "PmvniTonalFundo", "PmvniTonalBorda", "PmvniTonalFundoSobre" })
         {
             var rgb = Recurso(escuro, item).Attribute("Color")!.Value[^6..];

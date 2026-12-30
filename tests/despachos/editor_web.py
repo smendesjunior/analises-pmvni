@@ -1529,6 +1529,30 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual({"texto": esperado[:2], "negrito": True}, ts[0])
                 self.assertEqual(esperado, self.js("getSelection().toString()"))
 
+    def test_redesenho_preserva_a_selecao_invertida_na_continuacao(self):
+        for z in (1, 1.4, .75):
+            with self.subTest(zoom=z):
+                self.js("""z => {
+                    const p = structuredClone(dados.paragrafos[0]);
+                    p.trechos[0].texto = 'Conferir planta e corte. '.repeat(600);
+                    receber({...dados, versao:dados.versao+1, paragrafos:[p]});
+                    definirZoom(z);
+                    area.scrollTop = 1280*z;
+                }""", z)
+                self.page.mouse.click(520, 410)
+                self.page.keyboard.press("Shift+ArrowLeft")
+                self.page.keyboard.press("Shift+ArrowLeft")
+                ler = """() => {
+                    const s=getSelection();
+                    return [s.toString(), s.anchorOffset, s.focusOffset, paginaDe(retCursor().top),
+                            document.activeElement === buscar('texto'), area.scrollTop];
+                }"""
+                antes = self.js(ler)
+                self.assertEqual([2, True], antes[3:5])
+                self.assertGreater(antes[1], antes[2])
+                self.js("receber({...dados, versao:dados.versao+1})")
+                self.assertEqual(antes, self.js(ler))
+
     def test_digitacao_na_continuacao_do_paragrafo_mantem_a_pagina_e_o_cursor(self):
         for fator in (1, 1.4, 0.75):
             with self.subTest(zoom=fator):

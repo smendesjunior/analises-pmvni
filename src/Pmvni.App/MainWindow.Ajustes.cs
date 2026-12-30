@@ -76,6 +76,7 @@ public sealed partial class MainWindow
             foreach (var (valor, texto) in itens) c.Items.Add(new ComboBoxItem { Content = texto, Tag = valor });
         }
         Preencher(p.CaixaTema, Ajustes.Temas.Select(t => ((object)t, TextosTema.De(t))));
+        p.AjustarVidro.Click += AbrirAparencia;
         Preencher(p.CaixaAbrirEm, Ajustes.OpcoesAbrirEm.Select(valor =>
             ((object)valor, valor == "ultimo" ? "Último usado" : Modulos.Rotulo(Enum.Parse<Modulo>(valor)))));
         Preencher(p.CaixaRotulosFaixa, TextosRotulos.Select(x => ((object)x.Valor, x.Texto)));
@@ -317,6 +318,7 @@ public sealed partial class MainWindow
         {
             var p = PaginaDeAjustes;
             EscolherPreferencia(p.CaixaTema, ajustes.Tema);
+            AtualizarResumoVidro();
             EscolherPreferencia(p.CaixaAbrirEm, ajustes.AbrirEm);
             EscolherPreferencia(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
             EscolherPreferencia(p.CaixaAvisosLayout, ajustes.AvisosLayout);
@@ -511,6 +513,7 @@ public sealed partial class MainWindow
         if (PaginaDeAjustes.CategoriaPronta(CategoriasAjustes.Modulos)) PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
         if (tinhaKit) AplicarPastaKit(qgisAnterior);
         AplicarTemaDosAjustes();
+        AparenciaDoMotor.Definir(ajustes);
         ConfigurarVisualWhatsApp();
         ReiniciarAutosave();
         AplicarLargura(Raiz.ActualWidth);
@@ -803,6 +806,7 @@ public sealed partial class MainWindow
         p.IconeResumoKit.Glyph = glifo;
         p.TituloResumoKit.Text = titulo ?? "";
         p.TextoResumoKit.Text = texto ?? "";
+        p.BarraKit.IsActive = trabalhando;
         p.BarraKit.Visibility = trabalhando ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -858,7 +862,9 @@ public sealed partial class MainWindow
             cartao.Children.Add(detalhe);
 
             var andamento = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
-            andamento.Children.Add(new ProgressBar { IsIndeterminate = true });
+            var indicador = new ProgressRing { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left };
+            Trabalhando.AnelSegueQuadro(andamento, indicador);
+            andamento.Children.Add(indicador);
             var textoAndamento = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] };
             andamento.Children.Add(textoAndamento);
             Grid.SetRow(andamento, 2);
