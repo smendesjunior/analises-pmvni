@@ -85,6 +85,10 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}"/>
   </Style>
 
+  <Style x:Key="PmvniTextoAnel" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+  </Style>
+
   <Style x:Key="PmvniTextoForte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>

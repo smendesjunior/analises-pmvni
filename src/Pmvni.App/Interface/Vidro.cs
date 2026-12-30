@@ -19,9 +19,10 @@ internal static class Vidro
     internal static void Iniciar(Func<string,double> m,Func<string,SolidColorBrush> c,Func<bool> a){medida=m;cor=c;animar=a;}
     internal static double N(string k,double v)=>medida?.Invoke(k)??v;
     internal static SolidColorBrush C(string k)=>cor?.Invoke(k)??new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-    internal static void Tipo(TextBlock t,double n,ushort peso=400,bool titulo=false){
+    internal static void Tipo(TextBlock t,double n,ushort peso=400,bool titulo=false,bool corDoEstilo=false){
         t.FontFamily=new(titulo?"Segoe UI Variable Display, Segoe UI":"Segoe UI Variable Text, Segoe UI");t.FontSize=n;
-        t.FontWeight=new(){Weight=peso};t.Foreground=C(titulo?"TomTitulo":"Texto");
+        t.FontWeight=new(){Weight=peso};
+        if (!corDoEstilo) t.Foreground=C(titulo?"TomTitulo":"Texto");
     }
     internal static LinearGradientBrush Borda(){
         var b=new LinearGradientBrush{StartPoint=new(.5,0),EndPoint=new(.5,1)};

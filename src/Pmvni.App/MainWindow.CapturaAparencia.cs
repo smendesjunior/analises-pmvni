@@ -42,6 +42,12 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("O ProgressRing não recebeu o modelo do motor.");
                 if (raizSecundaria.ActualTheme != tema || secundaria.SystemBackdrop is not null)
                     throw new InvalidOperationException("A janela secundária não acompanhou o tema.");
+                // O texto precisa acompanhar o tema mesmo antes do próximo evento de progresso.
+                if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                    foreach (var texto in new[] { anel.Percentual, anel.Legenda })
+                        if (texto.Foreground is not SolidColorBrush tinta || tinta.Color.A < 180 ||
+                            (tinta.Color.R + tinta.Color.G + tinta.Color.B > 3 * 128) != (tema == ElementTheme.Dark))
+                            throw new InvalidOperationException($"O texto do anel perdeu contraste no tema {tema}.");
                 var inicio = fase.Onda;
                 await Task.Delay(220);
                 if (Movimento.Permitido && fase.Onda == inicio) throw new InvalidOperationException("A malha não se moveu.");

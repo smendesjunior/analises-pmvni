@@ -14,6 +14,7 @@ internal sealed partial class AnelDoMonitor : Grid
     readonly TextBlock percentual, detalhe;
     readonly Grid moldura;
     internal TextBlock Percentual => percentual;
+    internal TextBlock Legenda => detalhe;
     internal void FocoAnelUI(bool ativo){
         normal.AmpliarUI(ativo);
     }
@@ -57,8 +58,8 @@ internal sealed partial class AnelDoMonitor : Grid
 
     void AjustarUI(){
         var k=Math.Clamp(normal.Width/200,.62,1.06);
-        Vidro.Tipo(percentual,(percentual.Text.Length<=4?Vidro.N("FontePorcentagem",37):27)*k,620,true);
-        Vidro.Tipo(detalhe,Math.Max(10,Vidro.N("FonteStatus",12)*k),550);
+        Vidro.Tipo(percentual,(percentual.Text.Length<=4?Vidro.N("FontePorcentagem",37):27)*k,620,true,corDoEstilo: true);
+        Vidro.Tipo(detalhe,Math.Max(10,Vidro.N("FonteStatus",12)*k),550,corDoEstilo: true);
     }
     static Grid Montar(AnelDeProgresso desenho, out TextBlock valor, out TextBlock legenda)
     {
@@ -69,7 +70,7 @@ internal sealed partial class AnelDoMonitor : Grid
         {
             var t = new TextBlock
             {
-                Style = (Style)Application.Current.Resources["PmvniTextoCorpo"],
+                Style = (Style)Application.Current.Resources["PmvniTextoAnel"],
                 TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
                 FontSize = tamanho, FontWeight = FontWeights.SemiBold
             };
