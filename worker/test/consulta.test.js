@@ -4,56 +4,97 @@ import {createHmac} from 'node:crypto';
 import worker from '../src/index.js';
 
 const key = '34'.repeat(32);
-const id = 'AB'.repeat(16);
-const url = 'https://example.test/'+id;
-const dados = new Map();
-const env = {HMAC_SECRET:key, PMVNI_HASHES:dados};
-dados.put = dados.set;
-const consulta = (endereco=url, init={}) => worker.fetch(new Request(endereco,init),env);
-function publicar(n, digest, segredo=key) {
-  const proof = createHmac('sha256',segredo).update('registro:'+id+':'+n+':'+digest).digest('hex');
-  return consulta(url,{method:'PUT',headers:{'x-pmvni-count':String(n),'x-pmvni-hash':digest,'x-pmvni-proof':proof}});
+const id = 'AB'.repeat(16), segundo = 'CD'.repeat(16);
+const base = 'https://example.test/';
+const a = 'a'.repeat(64), b = 'b'.repeat(64);
+const dados = {peticao:'12345/2026',profissional:'Luís Santos',requerente:'Rios & Costa Ltda',
+  data:'2026-12-30',aprovador:'Ana Marques'};
+const codificar = d => Buffer.from(JSON.stringify(d)).toString('base64');
+function ambiente() {
+  const kv = new Map();
+  kv.put = kv.set;
+  const env = {HMAC_SECRET:key,PMVNI_HASHES:kv};
+  const consulta = (tag=id, init={}) => worker.fetch(new Request(base+tag,init),env);
+  function publicar(n, digest, campos=null, tag=id, segredo=key, alterar={}) {
+    const payload = campos && codificar(campos);
+    const msg = 'registro:'+tag+':'+n+':'+digest+(payload ? ':'+payload : '');
+    const proof = createHmac('sha256',segredo).update(msg).digest('hex');
+    const headers = {'x-pmvni-count':String(n),'x-pmvni-hash':digest,'x-pmvni-proof':proof};
+    if (payload) headers['x-pmvni-dados'] = payload;
+    return consulta(tag,{method:'PUT',headers:{...headers,...alterar}});
+  }
+  return {kv,env,consulta,publicar};
 }
-test('Apenas a via vigente, sem entrega de arquivo ou rebaixamento por repetição', async () => {
-  const a = 'a'.repeat(64), b = 'b'.repeat(64);
-  assert.equal((await consulta()).status,404);
-  assert.equal((await publicar(1,a,'invalido')).status,403);
-  assert.equal(dados.size,0);
+const titulo = async r => (await r.text()).match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1];
+
+test('A leitura entrega o resultado do código legado sem solicitar arquivo nem expor o hash',async () => {
+  const {consulta,publicar,kv} = ambiente();
+  const ausente = await consulta();
+  assert.equal(ausente.status,404);
+  assert.equal(await titulo(ausente),'Código não verificado');
+  assert.equal((await publicar(1,a,null,id,'invalido')).status,403);
+  assert.equal(kv.size,0);
   assert.equal((await publicar(1,a)).status,200);
-  assert.match(await (await consulta()).text(),/coassinatura pendente/);
+  assert.match(await (await consulta()).text(),/coassinatura está pendente/);
   assert.equal((await publicar(2,b)).status,200);
   assert.equal((await publicar(2,a)).status,409);
   assert.equal((await publicar(1,a)).status,200);
   const r = await consulta();
-  const body=await r.text();
-  assert.ok(body.includes(b) && !body.includes(a));
-  assert.doesNotMatch(body,/drive\.google|googleapis|fetch\(|\/pdf\//);
+  const body = await r.text();
+  assert.equal(kv.get(id+':2'),b);
+  assert.match(body,/Código verificado/);
+  assert.match(body,/antes da inclusão/);
+  assert.ok(!body.includes(a) && !body.includes(b) && !body.includes(key));
+  assert.doesNotMatch(body,/drive\.google|googleapis|fetch\(|\/pdf\/|<input|<form|<script/i);
   assert.equal(r.headers.get('cache-control'),'no-store');
   assert.match(r.headers.get('content-security-policy'),/default-src 'none'/);
-  for (const p of ['/', '/pdf/'+id, '/v/'+id, '/'+id+'0'])
-    assert.equal((await consulta('https://example.test'+p)).status,404);
-  assert.equal((await consulta(url+'?_format=application/validador-iti+json&_secretCode=x')).status,403);
-  assert.equal((await consulta(url,{headers:{accept:'application/validador-iti+json'}})).status,403);
-  assert.equal((await consulta(url,{method:'DELETE'})).status,405);
+  assert.match(r.headers.get('x-robots-tag'),/noindex/);
+  for (const p of ['', 'pdf/'+id, 'v/'+id, id+'0', 'x'.repeat(32)])
+    assert.equal((await consulta(p)).status,404);
+  assert.equal((await consulta(id+'?_format=application/validador-iti+json&_secretCode=x')).status,403);
+  assert.equal((await consulta(id,{headers:{accept:'application/validador-iti+json'}})).status,403);
+  assert.equal((await consulta(id+'?teste=x')).status,400);
+  assert.equal((await consulta(id,{method:'DELETE'})).status,405);
+  assert.equal((await consulta(id,{method:'PUT',body:'%PDF'})).status,413);
 });
-import {runInNewContext} from 'node:vm';
-import {createHash} from 'node:crypto';
 
-test('A comparação local identifica a troca de um byte e limpa a resposta ao cancelar', async () => {
-  const pdf = new TextEncoder().encode('%PDF-1.7\nTeste\n%%EOF');
-  const hash = createHash('sha256').update(pdf).digest('hex');
-  const local = new Map([[id+':1',hash]]);
-  const html = await (await worker.fetch(new Request(url), {...env,PMVNI_HASHES:local})).text();
-  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
-  const input={files:[new Blob([pdf])]}, output={removeAttribute(){},toggleAttribute(){}};
-  runInNewContext(script,{crypto,document:{querySelector:s=>s==='input'?input:output}});
-  await input.onchange();
-  assert.match(output.textContent,/idêntico/);
-  pdf[11]^=1;
-  input.files=[new Blob([pdf])];
-  await input.onchange();
-  assert.match(output.textContent,/diferente/);
-  input.files=[];
-  await input.onchange();
-  assert.equal(output.textContent,'');
+test('Cada PDF mantém os cinco dados e o estado do próprio código ao receber coassinatura',async () => {
+  const {consulta,publicar} = ambiente();
+  assert.equal(await (await publicar(1,a,dados)).text(),a);
+  assert.equal(await titulo(await consulta()),'Código registrado');
+  assert.equal((await publicar(1,b,{...dados,peticao:'999/2026'},segundo)).status,200);
+  assert.equal((await publicar(2,b,dados)).status,200);
+  assert.equal((await publicar(1,a,dados)).status,200);
+  const body = await (await consulta()).text();
+  for (const texto of ['Código verificado','12345/2026','Rios &amp; Costa Ltda','30/12/2026','Luís Santos','Ana Marques','duas assinaturas'])
+    assert.ok(body.includes(texto),texto);
+  assert.ok(!body.includes('999/2026'));
+  assert.equal(await titulo(await consulta(segundo)),'Código registrado');
+  assert.ok(!(await (await consulta(segundo)).text()).includes('12345/2026'));
+  assert.equal((await publicar(2,b,{...dados,profissional:'Rui Nunes'})).status,409);
+});
+
+test('Dados públicos não podem ser substituídos ou ampliados fora do conjunto autorizado',async () => {
+  const {publicar,kv} = ambiente();
+  assert.equal((await publicar(1,a,dados,id,key,{'x-pmvni-dados':codificar({...dados,peticao:'88/2026'})})).status,403);
+  for (const invalido of [{aprovador:'<img>'},{cpf:'00000000000'},{data:'2026-02-30'},{requerente:'Ana:00000000000'},
+    {profissional:'Ana\nSilva'},{peticao:'A'.repeat(81)},{requerente:'X'.repeat(161)}])
+    assert.equal((await publicar(1,a,{...dados,...invalido})).status,400);
+  assert.equal(kv.size,0);
+  assert.equal((await publicar(1,a,dados)).status,200);
+  assert.equal((await publicar(2,b,{...dados,aprovador:'Nova Pessoa'})).status,409);
+});
+
+test('Erro no serviço nunca vira código inválido e uma amostra jamais passa por emissão',async () => {
+  const {consulta,kv,env} = ambiente();
+  const demo = '15AD1B2DEF768B58A975290BA113D592';
+  kv.set(demo+':2',a);
+  assert.equal(await titulo(await consulta(demo)),'Demonstração');
+  kv.set(id+':2','ilegível');
+  kv.set(id+':1',a);
+  assert.equal((await consulta()).status,503);
+  kv.get = () => {throw Error('interno');};
+  assert.equal(await titulo(await consulta()),'Consulta indisponível');
+  delete env.HMAC_SECRET;
+  assert.equal((await consulta()).status,503);
 });

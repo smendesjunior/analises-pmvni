@@ -274,11 +274,10 @@ public class PesquisaGeralTestes
     [Fact]
     public void cartoes_da_tela_inicial_entram_na_busca_e_emitir_aprovado_saiu_da_faixa()
     {
-        Assert.DoesNotContain(Faixas.Comandos(Faixas.Para(Modulo.Relatorios)), c => c.Id == ComandosApp.EmitirProcessoAprovado);
         foreach (var m in Faixas.Disponiveis)
-            Assert.DoesNotContain(Faixas.Comandos(Faixas.Para(m)), c => c.Id == ComandosApp.EmitirProcessoAprovado);
+            Assert.DoesNotContain(Faixas.Comandos(Faixas.Para(m)), c => c.Id is ComandosApp.EmitirProcessoAprovado or ComandosApp.ProjetosAprovados);
         var itens = PesquisaGeral.Funcoes();
-        foreach (var id in new[] { ComandosApp.EmitirProcessoAprovado, ComandosApp.RelatoriosComparar })
+        foreach (var id in new[] { ComandosApp.EmitirProcessoAprovado, ComandosApp.ProjetosAprovados, ComandosApp.RelatoriosComparar })
         {
             var item = itens.Single(f => (f.Dado as string) == id);
             Assert.Equal(TipoResultadoGeral.Funcao, item.Tipo);
@@ -287,6 +286,8 @@ public class PesquisaGeralTestes
         }
         Assert.Contains(Achados("emitir aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
         Assert.Contains(Achados("processo aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
+        Assert.Contains(Achados("projetos aprovados", itens), i => (i.Dado as string) == ComandosApp.ProjetosAprovados);
+        Assert.Contains(Achados("pasta imap", itens), i => (i.Dado as string) == ComandosApp.ProjetosAprovados);
         Assert.Contains(Achados("comparar projetos", itens), i => (i.Dado as string) == ComandosApp.RelatoriosComparar);
     }
 

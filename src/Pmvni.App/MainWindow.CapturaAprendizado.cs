@@ -45,6 +45,30 @@ public sealed partial class MainWindow
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, nome));
         }
 
+        // Exercita a tela real sem acessar o servidor IMAP ou abrir arquivos do usuário.
+        await MudarModuloAsync(Modulo.Relatorios);
+        Pmvni.Correio.ProjetoImap Exemplo(uint uid, int n, string processo, string nome, char grupo) =>
+            new($"teste{grupo}", $"{processo} - 2026-12-30 - {nome}.pdf", n, new string((char)('a' + uid), 64),
+                new string(grupo, 64), uid, 9, 823_000 + uid, new DateTimeOffset(2026, 12, 30, 10, (int)uid, 0, TimeSpan.FromHours(-3)));
+        MostrarProjetosImap(true, [Exemplo(1,1,"3210-2026","Marina do Vale",'b'),Exemplo(2,2,"3210-2026","Marina do Vale",'b'),
+            Exemplo(3,1,"2814-2026","Renata Nunes",'d'), Exemplo(4,1,"1729-2025","José da Silva",'e')]);
+        await Task.Delay(450);
+        var painelImap = PaginaDeProjetosImap;
+        T ControleImap<T>(string id) where T:FrameworkElement => NosDe(painelImap).OfType<T>().Single(x =>
+            Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(x) == "ProjetosImap" + id);
+        var buscaImap = ControleImap<TextBox>("Busca");
+        var viasImap = ControleImap<ListView>("Vias");
+        Conferir(projetosImapAbertos && painelImap.ActualWidth > 0 && painelImap.TopoDaFaixa.ActualHeight > 0,
+            "Relatórios abre Projetos aprovados com faixa própria");
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "projetos-aprovados.png"));
+        buscaImap.Text = "3210";
+        await Aguardar(() => viasImap.Items.Count == 2, "Primeira via e coassinatura agrupadas por processo");
+        buscaImap.Text = "Renata";
+        await Aguardar(() => viasImap.Items.Count == 1, "Filtro de projetos por requerente");
+        buscaImap.Text = "";
+        MostrarProjetosImap(false);
+        Conferir(!projetosImapAbertos, "Voltar de Projetos aprovados preserva a página de Relatórios");
+
         ArmazemDeVereditos.Apagar(raiz);
         ArmazemDeVereditos.DefinirUsarLicoes(raiz, true);
         await MudarModuloAsync(Modulo.Ajustes);

@@ -281,7 +281,7 @@ public sealed partial class MainWindow
         }
         catch(Exception e){ MostrarLateralPdf(); StatusPdf.Text=e.Message; }
     }
-    async Task AbrirDocumentoPdfAsync(string? caminho=null)
+    async Task AbrirDocumentoPdfAsync(string? caminho=null, byte[]? anexo=null)
     {
         if (abrindoPdf) return;
         abrindoPdf=true;
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
             if (string.IsNullOrEmpty(caminho)) return;
             if (!string.Equals(Path.GetExtension(caminho),".pdf",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Escolha um arquivo PDF.");
             StatusPdf.Text="Abrindo a prancha…";
-            var dados = await File.ReadAllBytesAsync(caminho);
+            var dados = anexo ?? await File.ReadAllBytesAsync(caminho);
             var hash = await Task.Run(()=>Convert.ToHexString(SHA256.HashData(dados)));
             try { await PrepararPdfAsync(); }
             catch
@@ -412,9 +412,13 @@ public sealed partial class MainWindow
                 case "choose": await AbrirDocumentoPdfAsync();break;
                 case "opened":
                     prontoPdf=true;
-                    preferenciasPdf.Recentes.Remove(caminhoPdf);
-                    preferenciasPdf.Recentes.Insert(0,caminhoPdf);
-                    preferenciasPdf.Recentes=preferenciasPdf.Recentes.Take(12).ToList();
+                    // Anexos IMAP abertos em memória não têm caminho local para reabrir.
+                    if (Path.IsPathFullyQualified(caminhoPdf))
+                    {
+                        preferenciasPdf.Recentes.Remove(caminhoPdf);
+                        preferenciasPdf.Recentes.Insert(0,caminhoPdf);
+                        preferenciasPdf.Recentes=preferenciasPdf.Recentes.Take(12).ToList();
+                    }
                     StatusPdf.Text="Arraste para selecionar. Ctrl adiciona outra região.";
                     AtualizarModeloPdf();SalvarPdf();break;
                 case "referenceResult":

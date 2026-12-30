@@ -112,6 +112,11 @@ internal sealed class PranchaAprovacao
     internal byte[] Original { get; }
     internal string? HashDaEntrada { get; private init; }
     internal string Peticao { get; set; }
+    internal string Profissional { get; set; } = "";
+    internal string Requerente { get; set; } = "";
+    // A edição preserva o que foi digitado. A conferência e a emissão mostram só os nomes publicáveis.
+    internal string ProfissionalPublico => LeitorDadosPrancha.NomeSeguro(Profissional);
+    internal string RequerentePublico => LeitorDadosPrancha.NomeSeguro(Requerente);
     static readonly string[] FormatosAlvara = ["d/M/yyyy", "ddMMyyyy", "d M yyyy", "d-M-yyyy", "d.M.yyyy"];
 
     // Só normaliza datas completas. Uma entrada inválida permanece disponível para correção.
@@ -148,9 +153,12 @@ internal sealed class PranchaAprovacao
     {
         var entrada = File.ReadAllBytes(caminho);
         var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
-        return new(caminho, baseComRodape, PeticaoDaPrancha.Identificar(caminho) ?? "",
-            CarimboAprovado.DimensoesVisiveis(baseComRodape))
+        var dados = LeitorDadosPrancha.Ler(entrada);
+        var peticao = string.IsNullOrWhiteSpace(dados.Peticao) ? PeticaoDaPrancha.Identificar(caminho) ?? "" : dados.Peticao;
+        return new(caminho, baseComRodape, peticao, CarimboAprovado.DimensoesVisiveis(baseComRodape))
         {
+            Profissional = dados.Profissional,
+            Requerente = dados.Requerente,
             HashDaEntrada = Convert.ToHexStringLower(SHA256.HashData(entrada))
         };
     }
@@ -163,6 +171,8 @@ internal sealed class PranchaAprovacao
         var carimbos = Quantidade(Folhas.Length - faltantes.Length, "carimbo", "carimbos");
         var notas = Quantidade(Folhas.Sum(f => f.Escolhidas.Count), "observação", "observações");
         var identificacao = string.IsNullOrWhiteSpace(Peticao) ? Nome : $"{Nome} · petição {Peticao.Trim()}";
+        if (ProfissionalPublico is { Length: > 0 } profissional) identificacao += $"\nProfissional: {profissional}";
+        if (RequerentePublico is { Length: > 0 } requerente) identificacao += $"\nRequerente ou proprietário: {requerente}";
         var resumo = $"{identificacao}\n{folhas}, {carimbos} e {notas}";
         return faltantes.Length == 0 ? resumo : resumo + (faltantes.Length == 1 ? "\nFolha" : "\nFolhas") +
             " sem carimbo — " + string.Join(", ", faltantes);
@@ -211,7 +221,11 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
             if (!destinos.Add(destino))
                 throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
             itens.Add(new CopiaAprovacao(destino, previas[arquivo], CopiaAprovacao.EstadoDoDestino(destino),
-                arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes(), arquivo.Alvara, arquivo.Url, arquivo.IdDrive));
+                arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes(), arquivo.Alvara, arquivo.Url, arquivo.IdDrive)
+            {
+                Profissional = arquivo.ProfissionalPublico,
+                Requerente = arquivo.RequerentePublico,
+            });
         }
         return new EmissaoAprovacao(pasta, itens);
     }
@@ -221,6 +235,8 @@ internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDi
     string Origem, string? HashDaEntrada, string Peticao, MarcacaoAprovacao[] Marcas,
     DateOnly? Alvara = null, string? Url = null, string? IdDrive = null)
 {
+    internal string Profissional { get; init; } = "";
+    internal string Requerente { get; init; } = "";
     internal bool Substituir => Anterior is not null;
     internal int Pagina => Marcas[^1].Pagina;
 
@@ -244,7 +260,8 @@ internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDi
         if (Convert.ToHexStringLower(SHA256.HashData(entrada)) != HashDaEntrada)
             throw new IOException($"A prancha {Path.GetFileName(Origem)} mudou durante a revisão. Abra a versão atual e confira as marcações.");
         var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
-        var definitiva = CarimboAprovado.DesenharLote(baseComRodape, Marcas, Peticao, signatario, quando, mostrarCertificado, matricula, Alvara, Url, IdDrive);
+        var definitiva = CarimboAprovado.DesenharLote(baseComRodape, Marcas, Peticao, signatario, quando,
+            mostrarCertificado, matricula, Alvara, Url, IdDrive, profissional: Profissional, requerente: Requerente);
         return CarimboAprovado.Assinar(definitiva, Pagina, signatario, quando).Pdf;
     }
 }

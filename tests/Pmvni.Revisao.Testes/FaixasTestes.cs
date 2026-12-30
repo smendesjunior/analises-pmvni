@@ -8,12 +8,14 @@ namespace Pmvni.Revisao.Testes;
 public class FaixasTestes
 {
     [Fact]
-    public void FormularioEMonitorNaoOferecemComandosDaFolha()
+    public void PaginasDeAnaliseEProjetosAprovadosNaoOferecemComandosDaFolha()
     {
         Assert.True(Faixas.FormularioAnalise.AcoesDaPagina);
         Assert.False(Faixas.MonitorAnalise.AcoesDaPagina);
-        foreach (var faixa in new[] { Faixas.FormularioAnalise, Faixas.MonitorAnalise })
+        Assert.False(Faixas.ProjetosAprovados.AcoesDaPagina);
+        foreach (var faixa in new[] { Faixas.FormularioAnalise, Faixas.MonitorAnalise, Faixas.ProjetosAprovados })
         {
+            Assert.Equal(Modulo.Relatorios, faixa.Modulo);
             Assert.Null(faixa.Primario);
             Assert.Null(faixa.Secundario);
             Assert.Empty(faixa.Abas[0].Comandos);

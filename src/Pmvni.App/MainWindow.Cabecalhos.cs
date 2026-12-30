@@ -26,7 +26,8 @@ public sealed partial class MainWindow
     {
         if (moduloAtual == Modulo.Relatorios)
         {
-            var faixa = !novoRelatorioAberto ? Faixas.Para(Modulo.Relatorios)
+            var faixa = projetosImapAbertos ? Faixas.ProjetosAprovados
+                : !novoRelatorioAberto ? Faixas.Para(Modulo.Relatorios)
                 : NR.MonitorNativo.Visibility == Visibility.Visible ? Faixas.MonitorAnalise : Faixas.FormularioAnalise;
             if (!ReferenceEquals(Faixa.Definicao, faixa)) Faixa.Montar(faixa, faixa.AbaPadrao);
         }
@@ -37,6 +38,7 @@ public sealed partial class MainWindow
     // Só apresentar cabeçalhos já montados, sem criar a página que está saindo.
     Grid? TopoSelecionado() => moduloAtual switch
     {
+        Modulo.Relatorios when projetosImapAbertos => projetosImapCriados?.TopoDaFaixa,
         Modulo.Relatorios when novoRelatorioCriado?.Visibility == Visibility.Visible =>
             novoRelatorioCriado.MonitorNativo.Visibility == Visibility.Visible
                 ? novoRelatorioCriado.TopoMonitor : novoRelatorioCriado.TopoDaFaixa,

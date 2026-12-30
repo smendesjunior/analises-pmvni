@@ -1,5 +1,8 @@
+import {pagina} from './pagina.js';
+
 const encoder = new TextEncoder();
 const hash = /^[0-9a-f]{64}$/;
+const amostra = '15AD1B2DEF768B58A975290BA113D592';
 const headers = {
   'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer',
   'X-Content-Type-Options':'nosniff', 'X-Robots-Tag':'noindex, nofollow',
@@ -17,84 +20,85 @@ function equal(a,b) {
   return diff === 0;
 }
 
+function campos(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d) || Object.keys(d).length !== 5) return null;
+  const {peticao, profissional, requerente, data, aprovador} = d;
+  if (typeof peticao !== 'string' || !/^[\p{L}\p{N} ./_-]{0,80}$/u.test(peticao) ||
+      typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data) ||
+      !Number.isFinite(Date.parse(data)) || new Date(data).toISOString().slice(0,10) !== data) return null;
+  for (const nome of [profissional, requerente, aprovador])
+    if (typeof nome !== 'string' || !/^[\p{L}\p{M} .&'’-]{0,160}$/u.test(nome)) return null;
+  return {peticao, profissional, requerente, data, aprovador};
+}
+
+function ler(valor) {
+  if (valor == null) return null;
+  // O KV pré-existente guarda apenas o hash de cada revisão.
+  if (hash.test(valor)) return {digest:valor, dados:null};
+  const registro = JSON.parse(valor);
+  const dados = campos(registro.dados);
+  if (!hash.test(registro.digest) || !dados) throw new Error('Registro incompleto');
+  return {digest:registro.digest, dados};
+}
+
+async function registrar(request, env, tag) {
+  const digest = request.headers.get('x-pmvni-hash') || '';
+  const count = request.headers.get('x-pmvni-count') || '';
+  const proof = request.headers.get('x-pmvni-proof') || '';
+  const payload = request.headers.get('x-pmvni-dados');
+  const tamanho = request.headers.get('content-length');
+  if ((request.body !== null && tamanho !== '0') || Number(tamanho) > 0) return reply(413);
+  if (payload !== null && (!payload || payload.length > 8192)) return reply(400);
+  const key = await crypto.subtle.importKey('raw', encoder.encode(env.HMAC_SECRET),
+    {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
+  const mensagem = 'registro:'+tag+':'+count+':'+digest+(payload === null ? '' : ':'+payload);
+  if (!hash.test(digest) || !/^[12]$/.test(count) || !equal(proof, await mac(key, mensagem))) return reply(403);
+
+  let dados = null;
+  if (payload !== null) {
+    try {
+      const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
+      dados = campos(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+    } catch { return reply(400); }
+    if (!dados) return reply(400);
+  }
+  // Uma chave por etapa. A coassinatura não pode mudar os dados da primeira via.
+  const name = tag+':'+count;
+  const old = ler(await env.PMVNI_HASHES.get(name));
+  if (old && old.digest !== digest) return reply(409);
+  if (dados) {
+    const outra = ler(await env.PMVNI_HASHES.get(tag+(count === '2' ? ':1' : ':2')));
+    if ([old, outra].some(r => r?.dados && JSON.stringify(r.dados) !== JSON.stringify(dados))) return reply(409);
+  }
+  if (!old || (!old.dados && dados))
+    await env.PMVNI_HASHES.put(name, dados ? JSON.stringify({digest,dados}) : digest);
+  return reply(200, digest);
+}
+
 export default {
   async fetch(request, env) {
+    let tag = '';
+    const exibir = (status, estado, dados) => pagina(headers, status, estado, tag, dados);
     try {
       const url = new URL(request.url);
       const path = /^\/([0-9A-F]{32})$/.exec(url.pathname);
-      if (!path) return reply(404);
-      if (!/^[0-9a-f]{64}$/.test(env.HMAC_SECRET)) return reply(503);
-      const key = await crypto.subtle.importKey('raw', encoder.encode(env.HMAC_SECRET),
-        {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
-      const tag = path[1];
+      if (!path) return request.method === 'GET' ? exibir(404, 'invalido') : reply(404);
+      tag = path[1];
       if (url.searchParams.has('_format') || url.searchParams.has('_secretCode') ||
           request.headers.get('accept')?.includes('application/validador-iti+json'))
-        return reply(403, 'Use o envio manual no VALIDAR. O arquivo é privado.');
+        return reply(403, 'Arquivo privado. Consulte o registro pelo QR.');
       if (url.search) return reply(400);
-      if (request.method === 'PUT') {
-        const digest = request.headers.get('x-pmvni-hash') || '';
-        const count = request.headers.get('x-pmvni-count') || '';
-        const proof = request.headers.get('x-pmvni-proof') || '';
-        if (Number(request.headers.get('content-length')) > 0) return reply(413);
-        if (!hash.test(digest) || !/^[12]$/.test(count) ||
-            !equal(proof, await mac(key,'registro:'+tag+':'+count+':'+digest))) return reply(403);
-        // Uma chave por etapa. Repetir uma publicação parcial não substitui a coassinatura.
-        const name = tag+':'+count;
-        const old = await env.PMVNI_HASHES.get(name);
-        if (old && old !== digest) return reply(409);
-        if (!old) await env.PMVNI_HASHES.put(name, digest);
-        return reply(200, digest);
-      }
+      if (!hash.test(env.HMAC_SECRET)) return exibir(503, 'indisponivel');
+      if (request.method === 'PUT') return await registrar(request, env, tag);
       if (request.method !== 'GET') return reply(405);
-      const final = await env.PMVNI_HASHES.get(tag+':2');
-      const digest = final || await env.PMVNI_HASHES.get(tag+':1');
-      if (!digest) return page(404, '', false);
-      if (!hash.test(digest)) return reply(503);
-      return page(200, digest, !!final, tag === '15AD1B2DEF768B58A975290BA113D592');
-    } catch { return reply(503, 'Consulta indisponível. Tente novamente.'); }
+      const final = ler(await env.PMVNI_HASHES.get(tag+':2'));
+      const atual = final || ler(await env.PMVNI_HASHES.get(tag+':1'));
+      if (!atual) return exibir(404, 'ausente');
+      if (tag === amostra) return exibir(200, 'demonstracao');
+      const dados = atual.dados ?? (final ? ler(await env.PMVNI_HASHES.get(tag+':1'))?.dados : null);
+      return exibir(200, final ? 'verificado' : 'parcial', dados);
+    } catch {
+      return request.method === 'GET' ? exibir(503, 'indisponivel') : reply(503);
+    }
   }
 };
-
-function page(status, digest, final, amostra) {
-  const nonce = crypto.randomUUID();
-  const policy = headers['Content-Security-Policy']+"; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"'";
-  const info = amostra ? 'Demonstração sem valor oficial · certificado fictício' : final ? 'Duas assinaturas registradas' : 'Uma assinatura registrada · coassinatura pendente';
-  return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Conferir projeto | Venda Nova do Imigrante</title>
-<style nonce="${nonce}">
-*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#21382e;font:1rem/1.55 system-ui,sans-serif}
-header{background:#064728;color:white;border-bottom:4px solid #e9bc41}header div,main{max-width:38rem;margin:auto;padding:1.6rem}
-header strong,small{display:block}h1{font-size:1.85rem;letter-spacing:-.04em;line-height:1.18;color:#064728}
-section{background:white;border:1px solid #dce3de;padding:1.25rem;border-radius:.7rem;margin:1.6rem 0}
-label,output{display:block;font-weight:650}input{max-width:100%;margin:1rem 0;font:inherit}
-input::file-selector-button{background:#065427;color:white;border:0;border-radius:.4rem;padding:.8rem 1rem;cursor:pointer}
-a{color:#00563c;font-weight:600}code{overflow-wrap:anywhere}output[data-erro]{color:#962f15}
-</style><header><div><strong>Prefeitura de Venda Nova do Imigrante</strong><small>Secretaria de Obras e Serviços Públicos</small></div></header>
-<main><h1>Conferir projeto aprovado</h1>
-${digest ? `<p>${info}</p>
-<section><label for="arquivo">Selecione o PDF para comparar</label>
-<input type="file" id="arquivo" accept=".pdf,application/pdf"><output id="resultado" aria-live="polite"></output>
-<small>A comparação acontece neste dispositivo. Seu arquivo permanece aqui.</small></section>
-<details><summary>SHA-256 da via registrada</summary><code>${digest}</code></details>
-<script nonce="${nonce}">
-const input=document.querySelector('input'), result=document.querySelector('output');
-input.onchange=async()=>{
-  const file=input.files[0];
-  result.removeAttribute('data-erro');
-  result.textContent=file?'Comparando…':'';
-  if (!file) return;
-  try{
-    const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
-    const actual=Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,'0')).join('');
-    if(input.files[0]!==file)return;
-    const same=actual==='${digest}';
-    result.toggleAttribute('data-erro',!same);
-    result.textContent=same?'O PDF é idêntico à via registrada.':'O PDF é diferente da via registrada. Confira se recebeu a última versão.';
-  }catch{if(input.files[0]===file)result.textContent='Não foi possível comparar. Tente em um computador.'}
-};
-</script>` : '<p>Registro ainda não disponível. Aguarde a publicação ou consulte a Secretaria.</p>'}
-<h2>Assinaturas digitais</h2><p>O QR sozinho não comprova a autenticidade da prancha impressa. Para conferir a validade das assinaturas, envie o PDF manualmente ao ITI.</p>
-<a rel="noreferrer" href="https://validar.iti.gov.br/">Abrir o VALIDAR do ITI ↗</a></main></html>`,
-    {status, headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy}});
-}

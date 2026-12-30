@@ -25,6 +25,7 @@ public static class DicasComandos
         [ComandosApp.ArquivoSalvar] = "Grava as alterações do relatório no arquivo .rpmvni.",
         [ComandosApp.ArquivoSalvarComo] = "Grava o relatório num arquivo novo, com outro nome ou em outra pasta.",
         [ComandosApp.EmitirProcessoAprovado] = "Abre os PDFs para posicionar o carimbo e emitir as pranchas com QR.",
+        [ComandosApp.ProjetosAprovados] = "Abre a pasta de projetos aprovados para consultar as pranchas e salvar uma cópia.",
         [ComandosApp.ArquivoExportarPdf] = "Gera o PDF do relatório, com as mesmas folhas mostradas na tela.",
         [ComandosApp.ArquivoFechar] = "Fecha o relatório aberto.",
         [ComandosApp.ArquivoDescartar] = "Fecha o relatório sem gravar as alterações feitas desde a última gravação.",

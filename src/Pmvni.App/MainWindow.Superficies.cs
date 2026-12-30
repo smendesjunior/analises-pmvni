@@ -46,7 +46,7 @@ public sealed partial class MainWindow
         Faixa.AcertarFaixa();MolduraBarras.Background=moduloAtual==Modulo.Despachos&&PaginaNovoDespachoVisivel?null:Cor("Painel");AroExterno.Opacity=MolduraBarras.Opacity;
         var inicial=moduloAtual switch{
             Modulo.Despachos=>novo is null,
-            Modulo.Relatorios=>!novoRelatorioAberto&&R.TextoVazio.Visibility==Visibility.Visible,
+            Modulo.Relatorios=>!FolhasOcultas&&R.TextoVazio.Visibility==Visibility.Visible,
             Modulo.Pdf=>VazioPdf.Visibility==Visibility.Visible,
             _=>false
         };

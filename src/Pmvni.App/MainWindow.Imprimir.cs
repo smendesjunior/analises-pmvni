@@ -41,6 +41,7 @@ public sealed partial class MainWindow
     {
         string? motivo = moduloAtual switch
         {
+            Modulo.Relatorios when projetosImapAbertos => "Volte às folhas do relatório para imprimir.",
             Modulo.Relatorios => ComandosImpressao.MotivoRelatorio(pronto, temRelatorio, novoRelatorioAberto, podeExportar, motivoExportacao),
             Modulo.Legislacao when P.ConsultaVisivel => "Volte ao acervo para imprimir a lei anexada.",
             Modulo.Legislacao => ComandosImpressao.MotivoLegislacao(leiAberta is not null && leitorPdf is not null),

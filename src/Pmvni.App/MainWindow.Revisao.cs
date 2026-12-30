@@ -407,7 +407,7 @@ public sealed partial class MainWindow
         // Ctrl+1 … Ctrl+5 (lista de atalhos): "Ir para Relatórios" etc.
         if (Modulos.DoComando(id) is { } m) return "Ir para " + Modulos.Rotulo(m);
         var f = Faixa.Rotulo(id);
-        return f.Length > 0 ? f : id;
+        return f.Length > 0 ? f : Faixas.CartoesDaTelaInicial(moduloAtual).FirstOrDefault(c => c.Id == id)?.Rotulo ?? id;
     }
 
     static readonly IReadOnlyDictionary<string, string> RotulosForaDaFaixa = new Dictionary<string, string>(StringComparer.Ordinal)

@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         AjustarMemoriaWeb(webGemini, ativo == Modulo.Gemini);
         AjustarMemoriaWeb(webCad, ativo == Modulo.Cad);
         AjustarMemoriaWeb(webPdf, ativo == Modulo.Pdf);
-        AjustarMemoriaWeb(R.Navegador, ativo == Modulo.Relatorios && !novoRelatorioAberto && (sessao is not null || ocupado));
+        AjustarMemoriaWeb(R.Navegador, ativo == Modulo.Relatorios && !FolhasOcultas && (sessao is not null || ocupado));
         if (novoDespachoCriado is { } n)
             AjustarMemoriaWeb(n.DocumentoEditavel, ativo == Modulo.Despachos && n.DocumentoEditavel.Visibility == Visibility.Visible);
         if (legislacaoCriada is { } p)

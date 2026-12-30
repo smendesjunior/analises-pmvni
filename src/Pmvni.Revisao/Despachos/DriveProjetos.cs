@@ -127,8 +127,8 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
         var (atual, etag) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos, aceitarAusente:true);
         if (atual.ValueKind == JsonValueKind.Undefined)
         {
-            var nome = Regex.Replace(string.IsNullOrWhiteSpace(peticao) ? via.Id : peticao.Trim(), "[^A-Za-z0-9_-]", "_");
-            await Criar(via.Id, $"PMVNI_Peticao_{nome}.pdf", pdf, via.Hash, via.PrimeiroHash);
+            var nome = NomePdfAprovado.Montar(via.Dados?.Peticao ?? peticao, via.Dados?.Data, via.Dados?.Requerente);
+            await Criar(via.Id, nome, pdf, via.Hash, via.PrimeiroHash);
         }
         else
         {
@@ -163,15 +163,7 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
                 ConferirHash(gravado, via.Hash);
             }
         }
-        // Este pedido não recebe o token Google, o PDF, o fileId, nem o nome do processo.
-        var tag = via.Url[AutenticidadeProjeto.Base.Length..];
-        using var registro = new HttpRequestMessage(HttpMethod.Put, via.Url);
-        registro.Headers.Add("X-PMVNI-Hash", via.Hash);
-        registro.Headers.Add("X-PMVNI-Count", via.Assinaturas.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        registro.Headers.Add("X-PMVNI-Proof", AutenticidadeProjeto.Hmac(chave, $"registro:{tag}:{via.Assinaturas}:{via.Hash}"));
-        using var resposta = await http.SendAsync(registro);
-        if (!resposta.IsSuccessStatusCode || await resposta.Content.ReadAsStringAsync() != via.Hash)
-            throw new IOException("PDF privado salvo no Drive. Registro do hash pendente. Repita com a mesma via assinada.");
+        await RegistroProjeto.PublicarAsync(http, via, chave);
         return via;
     }
 }

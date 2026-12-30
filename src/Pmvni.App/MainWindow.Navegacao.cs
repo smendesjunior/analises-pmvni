@@ -4,7 +4,7 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
-    readonly record struct PaginaVisitada(Modulo Modulo, bool NovoRelatorio, TipoDespacho? Despacho, string? Categoria);
+    readonly record struct PaginaVisitada(Modulo Modulo, bool NovoRelatorio, bool ProjetosAprovados, TipoDespacho? Despacho, string? Categoria);
     readonly List<PaginaVisitada> paginasVisitadas = [];
     PaginaVisitada? paginaDaFaixa;
     int paginaVisitada = -1;
@@ -15,6 +15,7 @@ public sealed partial class MainWindow
 
     // A conversão de um DOCX em PDF é transitória, sem modelo para reabrir como Novo despacho.
     PaginaVisitada DestinoAtual() => new(moduloAtual, moduloAtual == Modulo.Relatorios && novoRelatorioAberto,
+        moduloAtual == Modulo.Relatorios && projetosImapAbertos,
         moduloAtual == Modulo.Despachos && novo is { SoPdf: false } despacho ? despacho.Tipo : null,
         moduloAtual == Modulo.Ajustes ? PaginaDeAjustes.CategoriaAtual : null);
 
@@ -70,6 +71,7 @@ public sealed partial class MainWindow
                 if (destino.NovoRelatorio) await NovoRelatorioAsync();
                 else FecharPaginaNovoRelatorio();
             }
+            if (destino.Modulo == Modulo.Relatorios) MostrarProjetosImap(destino.ProjetosAprovados);
             if (destino.Modulo == Modulo.Despachos && destino.Despacho != novo?.Tipo)
             {
                 if (destino.Despacho is { } tipo) await NovoDespachoAsync(tipo);

@@ -4,6 +4,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 10.1.3
 
+- A leitura do QR mostra o estado do registro e a situação da coassinatura diretamente no celular, sem pedir o arquivo. Códigos anteriores continuam válidos para consulta.
+- Nas novas pranchas, confira a petição, o profissional e o requerente sugeridos pelo Editor antes da emissão. Junto com a data e o responsável pela aprovação, esses dados ficam disponíveis para quem tiver o QR. O PDF continua privado.
+- Em Relatórios, Projetos aprovados mostra as vias arquivadas na pasta da conta institucional de e-mail. Pesquise por processo ou requerente, filtre por ano e abra ou salve cada via. Clique com o botão direito para copiar, preparar um e-mail ou mover uma via para a lixeira. O arquivo leva o processo, a data de aprovação e o requerente no nome. O Drive continua disponível para as emissões anteriores.
 - Em Configurações, a barra lateral mostra o nome completo das categorias. O contorno superior voltou a aparecer e a seleção de Sistema tem o mesmo recuo inferior e lateral.
 
 ## 10.1.2

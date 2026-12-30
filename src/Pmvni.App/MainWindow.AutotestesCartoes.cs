@@ -32,7 +32,8 @@ public sealed partial class MainWindow
             await ConferirCartoesAsync(R.TextoVazio,
             [
                 ComandosApp.RelatoriosNovo, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoImportar,
-                ComandosApp.RelatoriosComparar, ComandosApp.EmitirProcessoAprovado, "recente:" + recente,
+                ComandosApp.RelatoriosComparar, ComandosApp.EmitirProcessoAprovado, ComandosApp.ProjetosAprovados,
+                "recente:" + recente,
             ]);
         }
         finally

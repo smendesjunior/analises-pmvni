@@ -20,15 +20,18 @@ public class DriveProjetosTestes
     {
         using var pasta = Ambiente.PastaDeTeste("drive-qr");
         using var certificado = CertificadoDigital.AbrirArquivo(
-            AssinaturaFicticia.GravarPfx(pasta, AssinaturaFicticia.Pfx()), AssinaturaFicticia.Senha);
+            AssinaturaFicticia.GravarPfx(pasta, AssinaturaFicticia.Pfx("Maria Silva:00000000000")), AssinaturaFicticia.Senha);
         var chave = RandomNumberGenerator.GetBytes(32);
         var origem = Path.Combine(pasta, "teste.pdf");
         File.WriteAllBytes(origem, AssinaturaFicticia.Pdf(1, comLinha: false).Bytes);
         var agora = DateTimeOffset.Now;
+        var dia = agora.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var a = PranchaAprovacao.Abrir(origem, agora);
         a.IdDrive = Id;
         a.Url = AutenticidadeProjeto.Url(chave, Id);
         a.Peticao = comEtag ? "123/2026" : "";
+        a.Profissional = "João Pereira · CREA 12345";
+        a.Requerente = $"José da Silva - CPF {CpfFicticio.Formatado}";
         a.DataAlvara = "31/02/2026";
         a.Folhas[0].TemCarimbo = true;
         var lote = new LoteAprovacao([a]);
@@ -38,7 +41,10 @@ public class DriveProjetosTestes
         var item = lote.PrepararEmissao(pasta, new Dictionary<PranchaAprovacao, byte[]> { [a] = [] }).Itens.Single();
         var primeira = item.Assinar(certificado, agora, true, null);
         var segunda = CoassinaturaFicticia.Acrescentar(primeira);
-        using var servidor = new Transporte(primeira, segunda, chave, comEtag);
+        var dados = new DadosRegistroPrancha(a.Peticao, "João Pereira", "José da Silva", dia, "Maria Silva");
+        Assert.Equal(dados, AutenticidadeProjeto.Conferir(primeira, chave).Dados);
+        Assert.Equal(dados, AutenticidadeProjeto.Conferir(segunda, chave).Dados);
+        using var servidor = new Transporte(primeira, segunda, chave, comEtag, dados);
         using var http = new HttpClient(servidor);
         var drive = new DriveProjetos(http, "acesso-teste", Pasta);
         servidor.Compartilhada = true;
@@ -64,7 +70,7 @@ public class DriveProjetosTestes
         Assert.Equal([Hash(primeira), Hash(segunda), Hash(segunda)], servidor.Registros);
     }
 
-    sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave, bool comEtag) : HttpMessageHandler
+    sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave, bool comEtag, DadosRegistroPrancha dados) : HttpMessageHandler
     {
         public bool Compartilhada, HashIncorreto, VersaoInstavel;
         public int Envios;
@@ -87,7 +93,15 @@ public class DriveProjetosTestes
                 var hash = pedido.Headers.GetValues("X-PMVNI-Hash").Single();
                 var n = pedido.Headers.GetValues("X-PMVNI-Count").Single();
                 Assert.Equal(Envios.ToString(), n);
-                Assert.Equal(AutenticidadeProjeto.Hmac(chave, $"registro:{uri.AbsolutePath[1..]}:{n}:{hash}"),
+                var campos = pedido.Headers.GetValues("X-PMVNI-Dados").Single();
+                var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(campos));
+                Assert.Equal(dados, JsonSerializer.Deserialize<DadosRegistroPrancha>(json, JsonSerializerOptions.Web));
+                Assert.DoesNotContain(Id, json);
+                Assert.DoesNotContain("00000000000", json);
+                Assert.DoesNotContain("CPF", json);
+                Assert.DoesNotContain("CREA", json);
+                Assert.Equal(5, JsonSerializer.Deserialize<JsonElement>(json).EnumerateObject().Count());
+                Assert.Equal(AutenticidadeProjeto.Hmac(chave, $"registro:{uri.AbsolutePath[1..]}:{n}:{hash}:{campos}"),
                     pedido.Headers.GetValues("X-PMVNI-Proof").Single());
                 Registros.Add(hash);
                 return new(HttpStatusCode.OK) { Content = new StringContent(hash) };
@@ -103,7 +117,7 @@ public class DriveProjetosTestes
                 var partes = Assert.IsType<MultipartContent>(pedido.Content).ToArray();
                 var meta = await partes[0].ReadFromJsonAsync<JsonElement>(ct);
                 Assert.Equal(Id, meta.GetProperty("id").GetString());
-                Assert.Equal(comEtag ? "PMVNI_Peticao_123_2026.pdf" : $"PMVNI_Peticao_{Id}.pdf",
+                Assert.Equal((comEtag ? "123-2026" : "Processo não informado") + $" - {dados.Data} - José da Silva.pdf",
                     meta.GetProperty("name").GetString());
                 Assert.Equal(Pasta, meta.GetProperty("parents")[0].GetString());
                 Assert.Equal(Hash(primeira), meta.GetProperty("appProperties").GetProperty("primeiraVia").GetString());

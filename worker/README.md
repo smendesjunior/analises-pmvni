@@ -1,19 +1,46 @@
 # Consulta de autenticidade de projetos
 
-O QR abre uma consulta pública por código opaco. O navegador calcula o SHA-256 do PDF selecionado e compara com a via vigente. O arquivo fica no dispositivo. Abrir o QR sem selecionar o arquivo não comprova a autenticidade da prancha impressa. Para verificar assinaturas ICP-Brasil, use o envio manual em [VALIDAR](https://validar.iti.gov.br/). A integração automática do [guia do ITI](https://validar.iti.gov.br/guia-desenvolvedor.html) depende de acesso ao PDF, que a Secretaria mantém privado.
+Cada PDF recebe um código único. Ao ler o QR do carimbo, a página pública mostra diretamente a situação desse código no registro da Secretaria. A consulta dispensa selecionar ou enviar um arquivo. O PDF permanece privado. O Editor arquiva as novas emissões na pasta **Projetos aprovados** da conta institucional por IMAP.
+
+**Dados públicos opcionais.** Quem tiver o QR ou o link poderá consultar o número da petição, o profissional responsável, o requerente, a data da aprovação e o aprovador, quando esses dados constarem do registro. Confira esses campos antes de publicar. Códigos antigos continuam funcionando no mesmo endereço, mesmo quando o registro informa apenas a situação das assinaturas.
+
+| Resultado da consulta | Significado |
+| --- | --- |
+| **Código não verificado** | A consulta foi concluída e o código ainda não consta no registro. Se a emissão for recente, aguarde a atualização e consulte novamente. |
+| **Código registrado** | A primeira via foi registrada com uma assinatura. A coassinatura está pendente. |
+| **Código verificado** | O registro do mesmo código foi atualizado com duas assinaturas. |
+| **Demonstração** | O QR de amostra é sempre identificado como demonstração, sem valor oficial. |
+| **Consulta indisponível** | O serviço falhou ao consultar o registro. A situação do código continua desconhecida. Tente novamente mais tarde. |
+
+**Alcance da consulta.** O resultado confirma apenas a situação do código no registro. Uma cópia alterada pode exibir o mesmo QR. A consulta não comprova a integridade do PDF ou da prancha impressa nem a validade jurídica das assinaturas. Para conferir assinaturas ICP-Brasil, use o PDF original no [VALIDAR](https://validar.iti.gov.br/). A integração automática descrita no [guia do ITI](https://validar.iti.gov.br/guia-desenvolvedor.html) depende de acesso ao PDF, que a Secretaria mantém privado.
 
 ## Estação do Editor
 
-1. Em **Profissional e assinatura**, conecte a conta da Secretaria no navegador. O aplicativo usa o cadastro OAuth de computador da estação ou um JSON escolhido no diálogo. Ative a API Drive no projeto Google. O escopo [drive.file](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) limita os arquivos acessíveis ao aplicativo.
-2. Informe o ID da subpasta privada criada pelo Editor. Na primeira configuração, se a pasta original não estiver acessível, crie **Documentos do Editor PMVNI** pelo próprio diálogo e mova-a no Drive para dentro da pasta privada de autenticação. Nas estações seguintes, use o mesmo projeto Google e o mesmo ID. Não compartilhe a pasta nem os arquivos.
-3. Configure a chave de publicação do Worker por canal privado. A chave e a renovação OAuth são protegidas com DPAPI para o usuário atual do Windows. Desconectar apaga a autorização local, preservando a chave. Revogue o acesso na conta Google se necessário. Quando o Google exigir nova autorização, reconecte usando a mesma pasta.
-4. Em **Emitir processo aprovado**, escolha **Emitir com QR e enviar a primeira via**. Cada PDF tem um ID reservado, sem arquivo provisório. A arte vetorial mantém a proporção 1024 × 850 do SVG fornecido. Apenas o grupo de exemplo `qr-code-slot` é removido da base PDF. O Editor desenha o QR real antes da assinatura, na caixa original de 58 × 58 unidades em (64, 748). Para papel, amplie o conjunto se necessário e confira uma impressão antes da tiragem.
-5. A primeira via pode ficar pendente de publicação. Para concluir, coassine o arquivo de forma incremental, sem reimprimir, otimizar ou recomprimir. Use **Publicar ou atualizar PDF assinado**. A checagem local confere a integridade CMS e a continuidade das revisões. Não valida a cadeia de confiança, o cargo nem a habilitação do titular. Confira os signatários e o resultado no ITI.
-6. Se o registro falhar depois do envio privado, repita com o mesmo PDF. A atualização preserva o ID e exige a primeira via correspondente. O Editor recusa QR ilegível ou incompatível. Em caso de dúvida, recupere a via digital original. **Enviar outros arquivos privados** arquiva anexos sem registrar um QR.
+1. Em **Ajustes › E-mail**, confirme que a conta `aprovacao.projetos@vendanova.es.gov.br` está ativa. O endereço da conta e o usuário IMAP devem corresponder a essa caixa. O Editor reutiliza a autenticação do módulo E-mail. Uma identidade alternativa de outra conta não dá acesso ao arquivo.
+2. Em **Ajustes › Profissional e assinatura › Configurar QR…**, informe a chave de publicação de 64 caracteres hexadecimais recebida por canal privado e clique em **Salvar**. O Editor protege a chave com DPAPI para o usuário atual do Windows. As estações que atualizam os mesmos códigos devem usar a mesma chave.
+3. Abra **Relatórios › Projetos aprovados** para consultar as vias arquivadas e baixar o PDF desejado. O Editor cria a pasta **Projetos aprovados** na primeira gravação, se necessário. Cada via fica como anexo de uma mensagem privada sem destinatários. O arquivamento usa IMAP, sem envio por SMTP.
+
+## Emissão e coassinatura
+
+1. Clique em **Emitir projeto aprovado** e selecione os PDFs. O Editor abre as pranchas diretamente para edição. Posicione o carimbo em cada PDF. A data do alvará e o número da petição são opcionais.
+2. Clique em **Conferir pranchas** para revisar a prévia antes de assinar. O Editor gera um identificador próprio para cada PDF e inclui o QR automaticamente. Dois PDFs do mesmo processo recebem códigos diferentes. Confira as marcações e os dados públicos, clique em **Escolher pasta…** e confirme a emissão.
+3. Escolha **Arquivar e registrar** para guardar a primeira via assinada na pasta institucional por IMAP. O Editor relê o anexo para conferir a cópia e só então publica o registro do código. Se escolher **Aguardar**, os PDFs ficam salvos localmente. Para concluir o registro depois, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…** e selecione a primeira via.
+4. Coassine o mesmo PDF de forma incremental, sem reimprimir, otimizar ou recomprimir. Em **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…**, selecione a via com as duas assinaturas. O código permanece o mesmo. A checagem local confere a integridade CMS e a continuidade das revisões. Não valida a cadeia de confiança, o cargo nem a habilitação do titular. Confira os signatários e o resultado no ITI.
+5. Se a gravação ou a conferência do anexo falhar, o Editor interrompe a publicação. Se o registro público falhar depois da gravação privada, repita a atualização com o mesmo PDF. O Editor confere a cópia já arquivada antes de tentar registrar o código novamente. O Editor recusa QR ilegível ou incompatível. Em caso de dúvida, recupere a via digital original.
+
+**Nome do PDF arquivado.** O Editor usa o número do processo, a data da aprovação e o requerente. Por exemplo, a via do processo `12345/2026` pode ser salva como `12345-2026 - 2026-12-30 - Nome do Requerente.pdf`. Campos ausentes aparecem como `Processo não informado`, `Data não informada` ou `Requerente não informado`. O identificador privado fica fora do nome do arquivo.
+
+O carimbo mantém a proporção 1024 × 850 do SVG. O QR fica à direita do campo **Petição**, sob a faixa **APROVADO**, e mede cerca de **12,52 mm de lado** na escala padrão, incluindo a margem branca. O QR acompanha a escala do carimbo. Para uso em papel, confira a leitura em uma impressão de teste antes da tiragem e amplie o conjunto se necessário.
+
+## Projetos anteriores no Google Drive
+
+O Google Drive continua atendendo apenas às emissões que já usavam esse arquivo. Para atualizar uma delas, selecione a via assinada em **Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado…**. O Editor identifica a origem pelo identificador assinado da primeira via. O QR antigo permanece o mesmo. Não é preciso transferir esses PDFs para a pasta IMAP.
+
+Preserve a conta, o projeto Google com a API Drive ativa e o ID da pasta privada original. O cadastro OAuth usa o escopo [drive.file](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Se o Google solicitar nova autorização, abra **Ajustes › Profissional e assinatura › Configurar QR… › Drive anterior…** e reconecte a mesma conta à pasta original. Mantenha a pasta e os arquivos privados.
 
 ## Operação do Worker
 
-O código de consulta é um HMAC truncado a 128 bits. O ID do Drive permanece nos metadados da primeira revisão assinada do PDF. O Worker não recebe ID, credenciais Google, petição, nomes nem documento. Recebe o hash, a contagem de assinaturas e uma prova HMAC de publicação. O KV mantém uma entrada por código e etapa. A segunda tem precedência e a propagação pode levar algum tempo. Não há rota de download. A consulta da amostra é identificada como demonstração.
+O código de consulta é um HMAC truncado a 128 bits. O identificador privado permanece nos metadados da primeira revisão assinada do PDF. O Worker recebe o hash, a contagem de assinaturas, uma prova HMAC de publicação e os dados públicos opcionais da primeira via. O identificador do arquivo, as credenciais, o certificado e o documento permanecem privados. O KV mantém o registro por código e etapa. A segunda etapa tem precedência e a propagação pode levar algum tempo. Não há rota de download. A consulta da amostra é identificada como demonstração.
 
 Para manter a instalação existente, preserve o domínio, o namespace e o segredo. Use a conta institucional no Wrangler. Na pasta `worker`, execute `npm test` e `npx wrangler deploy`. Não recrie o namespace nem altere o segredo em atualizações comuns.
 
@@ -22,6 +49,6 @@ Em ambiente novo, configure o namespace com `npx wrangler kv namespace create PM
 Para testar a integração local com certificados fictícios e transporte simulado, execute na raiz do repositório
 
 ```powershell
-dotnet test tests/Pmvni.Revisao.Testes -p:Platform=x64 --filter "FullyQualifiedName~AutenticidadeTestes|FullyQualifiedName~DriveProjetosTestes"
+dotnet test tests/Pmvni.Revisao.Testes -p:Platform=x64 --filter "FullyQualifiedName~AutenticidadeTestes|FullyQualifiedName~RegistroProjetoTestes|FullyQualifiedName~DriveProjetosTestes|FullyQualifiedName~NomePdfAprovadoTestes"
 node --test worker/test/consulta.test.js
 ```

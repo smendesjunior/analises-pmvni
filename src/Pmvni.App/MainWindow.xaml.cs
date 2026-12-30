@@ -50,7 +50,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     bool mudandoCaixaFolha;
     string textoEstado = "";
     string tituloDaSessao = TituloPadrao;
-    bool NaTelaDasFolhas => ComandosApp.NaTelaDasFolhas(moduloAtual, novoRelatorioAberto);
+    bool FolhasOcultas => novoRelatorioAberto || projetosImapAbertos;
+    bool NaTelaDasFolhas => ComandosApp.NaTelaDasFolhas(moduloAtual, FolhasOcultas);
 
     PaginaRelatorios R => Relatorios;
 
@@ -1013,7 +1014,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
         var ocultarMoldura = moduloAtual switch
         {
-            Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
+            Modulo.Relatorios => !FolhasOcultas && R.TextoVazio.Visibility == Visibility.Collapsed,
             Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
             Modulo.Pdf => VazioPdf.Visibility != Visibility.Visible,
             _ => false,
@@ -1171,6 +1172,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         manipuladores[ComandosApp.ArquivoSalvar] = SalvarAsync;
         manipuladores[ComandosApp.ArquivoSalvarComo] = SalvarComoAsync;
         manipuladores[ComandosApp.EmitirProcessoAprovado] = EmitirProcessoAprovadoAsync;
+        manipuladores[ComandosApp.ProjetosAprovados] = AbrirProjetosImapAsync;
         manipuladores[ComandosApp.ArquivoExportarPdf] = ExportarPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoFechar] = async () => await FecharSessaoAsync();
         manipuladores[ComandosApp.ArquivoDescartar] = DescartarRascunhoDoRelatorioAsync;
@@ -1203,7 +1205,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) também não; em Imóveis a tecla vai ao Salvar PDF… do imóvel (Atalhos.MapaImoveis).
         if (moduloAtual != Modulo.Relatorios && ComandosApp.SoNoModuloRelatorios(id)) return;
         // A pesquisa geral e a fila também podem entregar um comando depois que as folhas saíram da tela.
-        if (novoRelatorioAberto && ComandosApp.RequerFolhasVisiveis(id))
+        if (FolhasOcultas && ComandosApp.RequerFolhasVisiveis(id))
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Comando do relatório", "Volte às folhas do relatório para usar este comando.");
             return;
@@ -1241,7 +1243,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 k.Invoked += async (_, a) =>
                 {
                     // A mesma tecla vale o comando do módulo à vista (Ctrl+0: largura das folhas ou da lei; Ctrl+C só no leitor).
-                    if (Atalhos.Comando(atalho, moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo) is not { } id || TeclaDoControleComFoco(id)) { a.Handled = false; return; }
+                    if (Atalhos.Comando(atalho, moduloAtual, FolhasOcultas, entradaEscolhida?.Tipo) is not { } id || TeclaDoControleComFoco(id)) { a.Handled = false; return; }
                     a.Handled = true;
                     await ExecutarComandoAsync(id);
                 };
@@ -1289,9 +1291,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AtualizarComandosDoAcompanhamento();
         var pronto = visualizacaoDisponivel && !ocupado;
         var temRelatorio = pronto && sessao?.Atual is not null;
-        var folhas = temRelatorio && !novoRelatorioAberto;     // a página Novo relatório esconde as folhas: os comandos delas ficam desabilitados
+        var folhas = temRelatorio && !FolhasOcultas;
         // Um verde à vista: com o Novo relatório ou o Novo despacho aberto, o verde é o botão do fluxo (Analisar, Gerar e conferir, Gravar).
-        Faixa.DestacarPrimario(!(moduloAtual == Modulo.Relatorios && novoRelatorioAberto) && !(moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel));
+        Faixa.DestacarPrimario(!(moduloAtual == Modulo.Relatorios && FolhasOcultas) && !(moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel));
         Faixa.Habilitar(ComandosApp.ArquivoImportar, pronto);
         var site = SiteAtual;
         Faixa.Habilitar(ComandosApp.SiteVoltar, site?.CanGoBack == true);
@@ -1311,10 +1313,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, ocupado ? "Aguarde a operação em andamento terminar." : "");
         // 2026-11-28 (UI-04): a emissão não depende do relatório, mas espera a operação em andamento (como Abrir e Importar).
         Faixa.Habilitar(ComandosApp.EmitirProcessoAprovado, pronto);
+        Faixa.Habilitar(ComandosApp.ProjetosAprovados, pronto);
+        R.TextoVazio.HabilitarAcao(ComandosApp.ProjetosAprovados, pronto ? null
+            : ocupado ? "Aguarde a operação em andamento terminar." : "Aguarde a abertura do Editor.");
         if (!desatualizada) R.AvisoDesatualizado.IsOpen = false;
         else if (!R.AvisoDesatualizado.IsOpen) R.AvisoDesatualizado.AbrirAviso();
-        Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && !novoRelatorioAberto && sessao is not null);
-        Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && !novoRelatorioAberto && sessao is { TemAlteracoesNaoGravadas: true });
+        Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && !FolhasOcultas && sessao is not null);
+        Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && !FolhasOcultas && sessao is { TemAlteracoesNaoGravadas: true });
         Faixa.DefinirDica(ComandosApp.ArquivoDescartar, sessao is { TemAlteracoesNaoGravadas: false } ? "Não há alterações desde a última gravação." : "");
         Faixa.Habilitar(ComandosApp.ArquivoRecentes, pronto && haRecentes);
         AtualizarPesquisaHabilitada(folhas);
@@ -1322,7 +1327,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Habilitar(ComandosApp.ExibirMais, folhas && zoom < PassosZoom[^1] - 0.001);
         Faixa.Habilitar(ComandosApp.ExibirLargura, folhas);
         Faixa.Habilitar(ComandosApp.ExibirPagina, folhas);
-        Faixa.Habilitar(ComandosApp.ExibirPainel, !novoRelatorioAberto);
+        Faixa.Habilitar(ComandosApp.ExibirPainel, !FolhasOcultas);
         Faixa.Ligar(ComandosApp.ExibirPainel, PainelVisivel);
         AtualizarComandosRevisao(folhas);
         AtualizarComandosPastas(pronto);
@@ -1336,7 +1341,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         R.BotaoLargura.IsEnabled = R.BotaoPagina.IsEnabled = folhas;
         // Desabilitado diz o motivo (M6); habilitado, o atalho.
         const string voltarAsFolhas = "Volte às folhas do relatório para usar este comando.";
-        var motivoFolhas = novoRelatorioAberto ? voltarAsFolhas
+        var motivoFolhas = FolhasOcultas ? voltarAsFolhas
             : ocupado ? "Aguarde a operação em andamento terminar."
             : !temRelatorio ? "Abra ou importe um relatório para usar este comando." : null;
         var motivoMenos = motivoFolhas ?? (R.BotaoMenos.IsEnabled ? null : "O zoom já está no mínimo.");
@@ -1399,6 +1404,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             new(ComandosApp.RelatoriosComparar, "Comparar projetos", "Comparar dois projetos e dizer se estão iguais.", "relatorio-comparar"),
             // 2026-12-06: saiu da aba Arquivo da faixa; o comando é o mesmo (Faixas.CartoesDaTelaInicial o mantém na busca).
             new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", "Carimbar e assinar cópias das pranchas aprovadas.", "relatorio-emitir-aprovado"),
+            new(ComandosApp.ProjetosAprovados, "Projetos aprovados", "Consultar as pranchas emitidas e salvar uma cópia.", "despacho-aprovacao"),
         ], maxColunas: 3, larguraMinima: 200, vertical: true);
         R.TextoVazio.MostrarRecentes();
         R.TextoVazio.DefinirRecentes([]);
@@ -2160,7 +2166,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var lista = new StackPanel { Spacing = 9, MinWidth = Math.Clamp(Raiz.ActualWidth - 128, 0, 390) };
         // Só os atalhos que fazem algo (todos, desde a pesquisa da Tarefa 11) no módulo à vista: fora de Relatórios, os do relatório
         // (Delete, Ctrl+Z, zoom, Ctrl+E…) não fazem nada (2026-11-28, UI-11).
-        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo).Where(a => manipuladores.ContainsKey(a.Value)))
+        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual, FolhasOcultas, entradaEscolhida?.Tipo).Where(a => manipuladores.ContainsKey(a.Value)))
         {
             var rotulo = moduloAtual == Modulo.Correio && id == ComandosApp.PesquisaFocar
                 ? "Pesquisar mensagens no e-mail" : RotuloDoComando(id);
@@ -2247,6 +2253,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Modulo.Processos => PaginaDeProcessos.AvisoMensagem,
         Modulo.Legislacao => PaginaDeLegislacao.AvisoMensagem,
         Modulo.Despachos => novo is not null ? PaginaDeNovoDespacho.AvisoMensagem : PaginaDeDespachos.AvisoMensagem,
+        Modulo.Relatorios when projetosImapAbertos => AvisoDaPagina,
         Modulo.Relatorios when novoRelatorioAberto => PaginaDeNovoRelatorio.AvisoMensagem,
         Modulo.Relatorios => R.AvisoMensagem,
         Modulo.Imoveis => I.Aviso,

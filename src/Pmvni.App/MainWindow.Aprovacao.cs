@@ -55,7 +55,6 @@ public sealed partial class MainWindow
 
     async Task EditarPranchasComQrAsync(List<PranchaAprovacao> entradas)
     {
-        DriveProjetos? drive = null;
         byte[]? chave = null;
         CertificadoAberto? signatario = null;
         var agora = AgoraDaAssinatura();
@@ -64,11 +63,7 @@ public sealed partial class MainWindow
         var matricula = pessoal ? ajustes.ProfissionalMatricula : null;
         async Task<string> PrepararQrAsync()
         {
-            const string orientar = "Configure a conta, a pasta privada e a chave do QR em Ajustes › Profissional e assinatura › Google Drive.";
-            if (!File.Exists(ArquivoChave) || !CofreDrive().Existe("drive"))
-                throw new InvalidOperationException(orientar);
             chave ??= ChavePublicacao();
-            drive ??= await AbrirDriveAsync() ?? throw new InvalidOperationException(orientar);
             if (signatario == null)
             {
                 var (certificado, desistir) = await PrepararAssinaturaAsync();
@@ -86,7 +81,7 @@ public sealed partial class MainWindow
             }
             foreach (var entrada in entradas)
             {
-                entrada.IdDrive ??= await drive.ReservarAsync();
+                entrada.IdDrive ??= RegistroProjeto.ReservarImap();
                 entrada.Url = AutenticidadeProjeto.Url(chave, entrada.IdDrive);
             }
             agora = AgoraDaAssinatura();
@@ -96,10 +91,11 @@ public sealed partial class MainWindow
         {
             var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, "",
                 (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
-                    signatario!, agora, mostrarCertificado, matricula, arquivo.Alvara, arquivo.Url, arquivo.IdDrive),
+                    signatario!, agora, mostrarCertificado, matricula, arquivo.Alvara, arquivo.Url, arquivo.IdDrive,
+                    profissional: arquivo.ProfissionalPublico, requerente: arquivo.RequerentePublico),
                 prepararQr: PrepararQrAsync, origem: this);
             if (emissao is null) return;
-            if (signatario == null || drive == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
+            if (signatario == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
                 throw new InvalidOperationException("A emissão exige um QR para cada prancha.");
             var relogio = AgoraDaAssinatura;
             try
@@ -114,21 +110,22 @@ public sealed partial class MainWindow
                 throw;
             }
             var total = emissao.Itens.Count;
-            if (!await Perguntas.Atual.ConfirmarAsync("Enviar a primeira via ao Drive?",
-                "Há uma assinatura por PDF. O registro ficará parcial até a coassinatura. Para enviar depois, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.",
-                "Enviar e registrar", "Aguardar"))
+            if (!await Perguntas.Atual.ConfirmarAsync("Arquivar a primeira via e registrar o QR?",
+                "Quem tiver o QR poderá ver a petição, o profissional, o requerente, a data e quem aprovou. O PDF será guardado em Projetos aprovados na conta de e-mail institucional, sem envio de mensagem.\n\nO código ficará com coassinatura pendente. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.",
+                "Arquivar e registrar", "Aguardar"))
             {
-                MostrarMensagem(InfoBarSeverity.Warning, "Registro do QR pendente", $"PDFs salvos em {emissao.Pasta}. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.");
+                MostrarMensagem(InfoBarSeverity.Warning, "QR ainda sem registro", $"PDFs salvos em {emissao.Pasta}. Para registrar, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.");
                 return;
             }
             int enviados = 0;
             try
             {
-                drive = await AbrirDriveAsync() ?? throw new InvalidOperationException("Reconecte a conta.");
+                var conta = await AbrirContaProjetosAsync();
                 foreach (var item in emissao.Itens)
                 {
                     var pdf = await File.ReadAllBytesAsync(item.Destino);
-                    var via = await drive.PublicarAsync(pdf, chave, item.Peticao);
+                    var via = await RegistroProjeto.ArquivarImapAsync(TransporteDrive, pdf, chave,
+                        conta.ArquivarProjetoAsync, vidaCorreio.Token);
                     enviados++;
                     if (total == 1) await MostrarRegistroAsync(via);
                 }
@@ -136,10 +133,10 @@ public sealed partial class MainWindow
             catch (Exception erro)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Publicação incompleta",
-                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} registros confirmados. {erro.Message} Confira a conexão do Drive em Ajustes.");
+                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados com uma assinatura. {erro.Message} Para tentar novamente, use Atualizar QR de PDF assinado nos Ajustes.");
                 return;
             }
-            MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{total} PDF(s) para coassinatura em {emissao.Pasta}.");
+            MostrarMensagem(InfoBarSeverity.Success, "Registro parcial", $"{total} PDF(s) em {emissao.Pasta}. Coassinatura pendente.");
             NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
                 ? "A prancha aprovada foi gravada em PDF."
                 : $"{total} pranchas aprovadas foram gravadas em PDF.");

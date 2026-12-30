@@ -10,6 +10,7 @@ public static partial class ComandosApp
     public const string ArquivoSalvar = "arquivo.salvar";
     public const string ArquivoSalvarComo = "arquivo.salvarComo";
     public const string EmitirProcessoAprovado = "relatorios.emitirProcessoAprovado";
+    public const string ProjetosAprovados = "relatorios.projetosAprovados";
     public const string ArquivoExportarPdf = "arquivo.exportarPdf";
     public const string ArquivoFechar = "arquivo.fechar";
     /// <summary>Fecha o relatório sem gravar as alterações feitas desde a última gravação (2026-12-11), depois de confirmar.</summary>

@@ -60,6 +60,51 @@ public class AutenticidadeTestes
         Assert.InRange(cy + lado / 2, 502, 503.5);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("TESTE-123")]
+    public void Cada_pdf_tem_qr_proprio_que_permanece_apos_coassinatura(string peticao)
+    {
+        using var pasta = Ambiente.PastaDeTeste("qr-por-pdf");
+        using var certificado = CertificadoDigital.AbrirArquivo(
+            AssinaturaFicticia.GravarPfx(pasta, AssinaturaFicticia.Pfx()), AssinaturaFicticia.Senha);
+        var chave = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var quando = DateTimeOffset.Now;
+        var primeiro = AssinaturaFicticia.Pdf(1, comLinha: false).Bytes;
+        var segundo = AssinaturaFicticia.Pdf(2, comLinha: false).Bytes;
+        const string idA = "reservaTesteA", idB = "reservaTesteB";
+
+        byte[] Emitir(byte[] original, string id, string url)
+        {
+            var previa = CarimboAprovado.DesenharLote(original, [new(0, true, 200, 350, null, [])],
+                peticao, certificado, quando, url: url, idDrive: id);
+            return CarimboAprovado.Assinar(previa, 0, certificado, quando).Pdf;
+        }
+
+        ViaConferida ConferirVias(byte[] original, string id)
+        {
+            var url = AutenticidadeProjeto.Url(chave, id);
+            var pdf = Emitir(original, id, url);
+            var via = AutenticidadeProjeto.Conferir(pdf, chave);
+            Assert.Equal(id, via.Id);
+            Assert.Equal(url, via.Url);
+            var final = AutenticidadeProjeto.Conferir(CoassinaturaFicticia.Acrescentar(pdf), chave);
+            Assert.Equal(2, final.Assinaturas);
+            Assert.Equal(via.Id, final.Id);
+            Assert.Equal(via.Url, final.Url);
+            Assert.Equal(via.Hash, final.PrimeiroHash);
+            return final;
+        }
+
+        var a = ConferirVias(primeiro, idA);
+        var b = ConferirVias(segundo, idB);
+        Assert.NotEqual(a.Url, b.Url);
+        Assert.NotEqual(a.PrimeiroHash, b.PrimeiroHash);
+        // Mesmo assinado, o segundo documento não pode usar o QR da primeira reserva.
+        var trocado = Emitir(segundo, idB, a.Url);
+        Assert.Throws<InvalidDataException>(() => AutenticidadeProjeto.Conferir(trocado, chave));
+    }
+
     [Fact]
     public void CarimboComQrAntesDaAssinatura()
     {

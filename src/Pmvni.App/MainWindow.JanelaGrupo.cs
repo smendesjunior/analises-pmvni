@@ -193,7 +193,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandoJanelaGrupo()
     {
-        var motivo = novoRelatorioAberto ? "Volte às folhas do relatório para usar este comando."
+        var motivo = FolhasOcultas ? "Volte às folhas do relatório para usar este comando."
             : sessao?.Atual is null ? "Abra ou importe um relatório para usar este comando."
             : JanelaGrupoAberta || HaGrupoParaJanela ? ""
             : MotivoJanelaGrupoSemSelecao;

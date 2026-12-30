@@ -8,7 +8,10 @@ using ZXing;
 
 namespace Pmvni.Revisao;
 
-public sealed record ViaConferida(string Id, string Url, int Assinaturas, string PrimeiroHash, string Hash);
+public sealed record ViaConferida(string Id, string Url, int Assinaturas, string PrimeiroHash, string Hash)
+{
+    public DadosRegistroPrancha? Dados { get; init; }
+}
 
 /// <summary>A comprovação de integridade CMS não substitui a avaliação da cadeia ICP pelo ITI.</summary>
 public static class AutenticidadeProjeto
@@ -39,7 +42,10 @@ public static class AutenticidadeProjeto
         if (lidos.Length != 1 || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(url), Encoding.UTF8.GetBytes(lidos[0])))
             throw new InvalidDataException("O QR não corresponde à emissão. Confira a via original e a chave desta estação.");
         var primeiro = Convert.ToHexStringLower(SHA256.HashData(pdf.AsSpan(0, fins[0])));
-        return new(id, url, fins.Length, primeiro, fins.Length == 1 ? primeiro : Convert.ToHexStringLower(SHA256.HashData(pdf)));
+        return new(id, url, fins.Length, primeiro, fins.Length == 1 ? primeiro : Convert.ToHexStringLower(SHA256.HashData(pdf)))
+        {
+            Dados = DadosRegistroPrancha.Ler(doc)
+        };
     }
 
     static IEnumerable<string> LerCodigos(PdfDocument doc)

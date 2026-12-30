@@ -1,0 +1,91 @@
+using System.Security.Cryptography;
+using MimeKit;
+using Pmvni.Correio.Transporte;
+using Pmvni.Revisao;
+
+namespace Pmvni.Correio.Testes.Transporte;
+
+public sealed class ProjetosImapTestes
+{
+    static readonly byte[] Pdf = "%PDF-1.7\n%arquivo ficticio\n%%EOF"u8.ToArray();
+    static readonly string Hash = Convert.ToHexStringLower(SHA256.HashData(Pdf));
+    static readonly ViaConferida Via = new(RegistroProjeto.ReservarImap(), "https://example.invalid/", 1, Hash, Hash);
+
+    [Fact]
+    public void Registro_mime_tem_um_pdf_sem_destinatarios_e_cabecalhos_para_listar()
+    {
+        var nome = "1123-2026 - 2026-12-30 - Requerente João do Espírito Santo " + new string('Á', 145) + ".pdf";
+        var item = MensagemProjetoImap.Preparar(Via, nome, Pdf);
+        using var registro = MensagemProjetoImap.Criar(item, Pdf);
+        using var formato = new MemoryStream();
+        registro.WriteTo(formato);
+        formato.Position = 0;
+        using var mensagem = MimeMessage.Load(formato);
+        Assert.Empty(mensagem.To);
+        Assert.Empty(mensagem.Cc);
+        Assert.Empty(mensagem.Bcc);
+        Assert.DoesNotContain(item.Id, mensagem.Subject);
+        Assert.Equal(item with { Uid = 12, Validade = 30 }, MensagemProjetoImap.Ler(mensagem.Headers, 12, 30, item.Data));
+        var anexo = Assert.IsType<MimePart>(Assert.Single(mensagem.Attachments));
+        Assert.Equal(nome, anexo.FileName);
+        Assert.Equal("application/pdf", anexo.ContentType.MimeType);
+        using var dados = new MemoryStream();
+        anexo.Content!.DecodeTo(dados);
+        Assert.Equal(Pdf, dados.ToArray());
+        MensagemProjetoImap.ConferirPdf(item, dados.ToArray());
+        var alterado = dados.ToArray();
+        alterado[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.ConferirPdf(item, alterado));
+    }
+
+    [Fact]
+    public void Recusa_cabecalhos_duplicados_mensagem_comum_nome_inseguro_ou_via_trocada()
+    {
+        var item = MensagemProjetoImap.Preparar(Via, "Ensaio", Pdf);
+        using var mensagem = MensagemProjetoImap.Criar(item, Pdf);
+        Assert.Equal("Ensaio.pdf", item.Nome);
+        Assert.Null(MensagemProjetoImap.Ler(new HeaderList(), 7, 1, item.Data));
+        Assert.Null(MensagemProjetoImap.Ler(mensagem.Headers, 7, 0, item.Data));
+        mensagem.Headers.Add(HeaderId.Received, "from exemplo.invalid");
+        Assert.Null(MensagemProjetoImap.Ler(mensagem.Headers, 7, 1, item.Data));
+        mensagem.Headers.Remove(HeaderId.Received);
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(Via with { Id = "reservaDrive123" }, "teste.pdf", Pdf));
+        mensagem.Headers.Add(MensagemProjetoImap.Projeto, "outroProjeto123");
+        Assert.Null(MensagemProjetoImap.Ler(mensagem.Headers, 7, 1, item.Data));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(Via, "../arquivo.pdf", Pdf));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Preparar(Via, "arquivo.pdf", [.. Pdf, 10]));
+    }
+
+    [Fact]
+    public void Mantem_as_duas_vias_sem_repetir_gravacao_nem_permitir_conflito_ou_rebaixamento()
+    {
+        var primeira = MensagemProjetoImap.Preparar(Via, "Ensaio", Pdf) with { Uid = 1, Validade = 2 };
+        byte[] dupla = [.. Pdf, 10, 32];
+        var segunda = MensagemProjetoImap.Preparar(Via with
+            { Assinaturas = 2, Hash = Convert.ToHexStringLower(SHA256.HashData(dupla)) }, "Ensaio final", dupla);
+        Assert.Null(MensagemProjetoImap.Existente([primeira], segunda));
+        Assert.Equal(primeira, MensagemProjetoImap.Existente([primeira], primeira with { Nome = "renomeado.pdf" }));
+        Assert.Equal(segunda, MensagemProjetoImap.Existente([primeira, segunda], segunda));
+        Assert.Throws<InvalidOperationException>(() => MensagemProjetoImap.Existente([primeira, segunda], primeira));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([primeira], segunda with { PrimeiroHash = new string('b', 64) }));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([segunda], segunda with { Hash = new string('c', 64) }));
+    }
+
+    [Fact]
+    public async Task Nenhuma_operacao_aceita_alias_ou_login_de_outra_conta()
+    {
+        const string outro = "teste@laboratorio.invalid";
+        var conta = new Conta("offline", outro, new("imap.invalid", 993, outro), new("smtp.invalid", 465, outro))
+            { Identidades = [new("Alias", MensagemProjetoImap.Conta)] };
+        var item = MensagemProjetoImap.Preparar(Via, "Teste", Pdf);
+        foreach (var c in new[] { conta, conta with { Endereco = MensagemProjetoImap.Conta },
+                     conta with { Imap = conta.Imap with { Usuario = MensagemProjetoImap.Conta } } })
+        {
+            await using var sessao = new CorreioMailKit(c, (_, _) => throw new Exception("Não deve pedir credenciais."));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.ListarProjetosAsync(default));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.BaixarProjetoAsync(item, default));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.ArquivarProjetoAsync(Via, item.Nome, Pdf, default));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sessao.MoverProjetoParaLixeiraAsync(item, default));
+        }
+    }
+}

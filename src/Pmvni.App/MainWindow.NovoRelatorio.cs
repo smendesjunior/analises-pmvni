@@ -271,6 +271,7 @@ public sealed partial class MainWindow
         var aberto = origem == Modulo.Relatorios ? sessao?.Caminho : null;
         if (moduloAtual != Modulo.Relatorios) await MudarModuloAsync(Modulo.Relatorios);
         if (moduloAtual != Modulo.Relatorios) return false;
+        OcultarProjetosImap();
         novoRelatorioAberto = true;
         AtualizarPaginasDeRelatorios();
         RegistrarPaginaVisitada();
@@ -297,22 +298,25 @@ public sealed partial class MainWindow
 
     void FecharPaginaNovoRelatorio()
     {
-        if (!novoRelatorioAberto) return;
+        if (!FolhasOcultas) return;
+        OcultarProjetosImap();
         novoRelatorioAberto = false;
         AtualizarPaginasDeRelatorios();
         RegistrarPaginaVisitada();
         AtualizarComandos();
     }
 
-    /// <summary>Relatórios mostra as folhas ou, com a página aberta, a página Novo relatório no lugar delas.</summary>
+    /// <summary>Exibe apenas uma página de Relatórios, mantendo as demais em memória.</summary>
     void AtualizarPaginasDeRelatorios()
     {
         if (fechada) return;
         var relatorios = moduloAtual == Modulo.Relatorios;
-        R.Visibility = relatorios && !novoRelatorioAberto ? Visibility.Visible : Visibility.Collapsed;
+        if (!relatorios) OcultarProjetosImap();
+        R.Visibility = NaTelaDasFolhas ? Visibility.Visible : Visibility.Collapsed;
         SincronizarRelogioRevisao();
-        if (relatorios && novoRelatorioAberto) NR.Visibility = Visibility.Visible;
+        if (relatorios && novoRelatorioAberto && !projetosImapAbertos) NR.Visibility = Visibility.Visible;
         else if (novoRelatorioCriado is { } pagina) pagina.Visibility = Visibility.Collapsed;
+        if (projetosImapCriados is { } projetos) projetos.Visibility = projetosImapAbertos ? Visibility.Visible : Visibility.Collapsed;
         AtualizarMolduraDasPaginas();
     }
 

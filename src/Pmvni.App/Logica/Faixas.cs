@@ -87,6 +87,7 @@ public static class Faixas
     // O formulário também usa VagaExtra (Retomar e Descartar). O monitor tem ações próprias.
     internal static readonly DefinicaoFaixa FormularioAnalise = new(Modulo.Relatorios, [new(NomePaginaInicial, []), Ajuda], AcoesDaPagina: true);
     internal static readonly DefinicaoFaixa MonitorAnalise = new(Modulo.Relatorios, [new(NomePaginaInicial, []), Ajuda]);
+    internal static readonly DefinicaoFaixa ProjetosAprovados = new(Modulo.Relatorios, [new(NomePaginaInicial, []), Ajuda]);
 
     static readonly DefinicaoFaixa Relatorios = new(Modulo.Relatorios,
     [
@@ -517,6 +518,8 @@ public static class Faixas
             new(ComandosApp.RelatoriosComparar, "Comparar projetos", Glifos.Comparar),
             new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", Glifos.EmitirProcessoAprovado,
                 Descricao: "Emitir processo aprovado: carimbar e assinar as pranchas aprovadas"),
+            new(ComandosApp.ProjetosAprovados, "Projetos aprovados", Glifos.Pasta,
+                Descricao: "Consultar pranchas e PDFs na pasta de e-mail IMAP"),
         ]
         : [];
 

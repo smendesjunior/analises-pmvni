@@ -69,11 +69,15 @@ internal sealed class JanelaAprovacao : Window
     readonly TextBlock zoom = new() { Text = "100%" };
     readonly Button mostrarMiniaturas, anterior, proxima, conferir, emitir, editar, posicionar, girar, adicionarNotas, desfazer, refazer;
     readonly PainelMiniaturas miniaturas = new("aprovacao.miniaturas");
-    readonly ComboBox seletor = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Bottom };
-    readonly TextBox alvara = new() { Width = 130, PlaceholderText = "dd/mm/aaaa" };
-    readonly TextBox peticao = new() { Width = 155, PlaceholderText = "Número/ano" };
+    readonly ComboBox seletor = new() { Header = "Folha e arquivo", HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly TextBox alvara = new() { Header = "Data do alvará", PlaceholderText = "dd/mm/aaaa" };
+    readonly TextBox peticao = new() { Header = "Petição", PlaceholderText = "Número/ano", MaxLength = 80 };
+    readonly TextBox profissional = new() { Header = "Profissional", PlaceholderText = "Apenas o nome", MaxLength = 160 };
+    readonly TextBox requerente = new() { Header = "Requerente ou proprietário", PlaceholderText = "Apenas o nome", MaxLength = 160 };
+    readonly TextBlock resumoQr = new() { TextWrapping = TextWrapping.Wrap };
     readonly LoteAprovacao lote;
     string titular;
+    string NomeDoAnalista => DadosRegistroPrancha.NomeAprovador(titular);
     Func<Task<string>>? prepararQr;
     readonly Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar;
     readonly TaskCompletionSource<EmissaoAprovacao?> fim = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,8 +178,8 @@ internal sealed class JanelaAprovacao : Window
             var atalho = new KeyboardAccelerator { Key = tecla, Modifiers = modificadores };
             atalho.Invoked += async (_, e) =>
             {
-                // O campo Petição e as caixas do diálogo mantêm o histórico de texto nativo.
-                if (carregando || EmRevisao || peticao.FocusState != FocusState.Unfocused || alvara.FocusState != FocusState.Unfocused ||
+                // Os campos da prancha e as caixas do diálogo mantêm o histórico de texto nativo.
+                if (carregando || EmRevisao || FocusManager.GetFocusedElement(raiz.XamlRoot) is TextBox ||
                     !(repetir ? refazer : desfazer).IsEnabled) return;
                 e.Handled = true;
                 await ExecutarAsync(() => AlterarMarcas(repetir ? Atual.Refazer : Atual.Desfazer));
@@ -228,6 +232,8 @@ internal sealed class JanelaAprovacao : Window
         vista.ViewChanged += (_, _) => { zoom.Text = vista.ZoomFactor.ToString("P0"); PosicionarAlcas(); };
         AutomationProperties.SetName(seletor, "Ir para a folha");
         AutomationProperties.SetName(peticao, "Petição deste PDF, opcional");
+        AutomationProperties.SetName(profissional, "Profissional deste PDF, opcional");
+        AutomationProperties.SetName(requerente, "Requerente ou proprietário deste PDF, opcional");
         foreach (var item in lote.Folhas)
             seletor.Items.Add(new ComboBoxItem { Content = Rotulo(item) });
         seletor.SelectionChanged += async (_, _) =>
@@ -242,28 +248,47 @@ internal sealed class JanelaAprovacao : Window
                 await ExecutarAsync(() => NavegarAsync(destino));
         };
         var recuo = MotorInterface.RecuoEditor.Bottom;
-        var cabecalho = new Grid { ColumnSpacing = 10, Padding = new Thickness(recuo) };
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition());
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        cabecalho.Children.Add(seletor);
-        var campoPeticao = CampoOpcional("Petição", peticao, 1);
-        var campoAlvara = CampoOpcional("Data do alvará", alvara, 2);
-        StackPanel CampoOpcional(string nome, TextBox caixa, int coluna)
+        var cabecalho = new Grid { ColumnSpacing = 8 };
+        // O seletor precisa de mais espaço que o número e a data. Ao estreitar, mantenha a ordem de tabulação.
+        for (int i = 0; i < 16; i++) cabecalho.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < 5; i++) cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Control[] campos = [seletor, alvara, peticao, profissional, requerente];
+        foreach (var campo in campos)
         {
-            caixa.HorizontalAlignment = HorizontalAlignment.Left;
-            var campo = new StackPanel { Spacing = cabecalho.ColumnSpacing, Orientation = Orientation.Horizontal,
-                Children = { PainelPrancha.Titulo($"{nome} (opcional)"), caixa } };
-            Grid.SetColumn(campo, coluna);
+            campo.VerticalAlignment = VerticalAlignment.Bottom;
+            campo.Margin = new Thickness(0, 0, 0, 6);
             cabecalho.Children.Add(campo);
-            return campo;
         }
-        // Preserve espaço para o seletor de folhas em monitores menores e ao abrir as miniaturas.
+        void DistribuirCampos(double largura)
+        {
+            int[] espacos = largura switch
+            {
+                >= 1080 => [5, 2, 2, 3, 4],
+                >= 640 => [8, 4, 4, 8, 8],
+                >= 420 => [16, 8, 8, 8, 8],
+                _ => [16, 16, 16, 16, 16]
+            };
+            int posicao = 0;
+            for (int i = 0; i < campos.Length; i++)
+            {
+                Grid.SetRow(campos[i], posicao / 16);
+                Grid.SetColumn(campos[i], posicao % 16);
+                Grid.SetColumnSpan(campos[i], espacos[i]);
+                posicao += espacos[i];
+            }
+        }
+        DistribuirCampos(1080);
         cabecalho.SizeChanged += (_, e) =>
         {
-            var estreito = e.NewSize.Width < 860;
-            campoPeticao.Orientation = campoAlvara.Orientation = estreito ? Orientation.Vertical : Orientation.Horizontal;
-            campoPeticao.Spacing = campoAlvara.Spacing = estreito ? 4 : cabecalho.ColumnSpacing;
+            if (e.NewSize.Width != e.PreviousSize.Width) DistribuirCampos(e.NewSize.Width);
+        };
+        resumoQr.Style = (Style)estilos["PmvniSecondaryTextStyle"];
+        var painelDados = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel { Padding = new Thickness(recuo), Children = { cabecalho, resumoQr } }
         };
         AutomationProperties.SetName(alvara, "Data de emissão do alvará deste PDF, opcional");
         alvara.TextChanging += (_, _) =>
@@ -276,7 +301,8 @@ internal sealed class JanelaAprovacao : Window
         quadro.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         quadro.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         quadro.RowDefinitions.Add(new RowDefinition());
-        quadro.Children.Add(cabecalho);
+        quadro.SizeChanged += (_, e) => painelDados.MaxHeight = Math.Clamp(e.NewSize.Height * .4, 90, 240);
+        quadro.Children.Add(painelDados);
         // A conferência precisa exibir também erros, que a área de avisos das páginas filtra.
         pendencia.Margin = new Thickness(recuo, 0, recuo, recuo);
         pendencia.Closed += (_, _) =>
@@ -659,11 +685,14 @@ internal sealed class JanelaAprovacao : Window
             if (!EmRevisao)
             {
                 Atual.Arquivo.Peticao = peticao.Text.Trim();
+                Atual.Arquivo.Profissional = profissional.Text.Trim();
+                Atual.Arquivo.Requerente = requerente.Text.Trim();
                 Atual.Arquivo.DataAlvara = alvara.Text;
                 if (alvara.Text != Atual.Arquivo.DataAlvara) alvara.Text = Atual.Arquivo.DataAlvara;
             }
             conferir.IsEnabled = emitir.IsEnabled = false;
-            miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = seletor.IsEnabled = alvara.IsEnabled = peticao.IsEnabled = false;
+            miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = seletor.IsEnabled = false;
+            alvara.IsEnabled = peticao.IsEnabled = profissional.IsEnabled = requerente.IsEnabled = false;
             await acao();
         }
         catch (Exception e)
@@ -709,9 +738,10 @@ internal sealed class JanelaAprovacao : Window
         conferir.Visibility = posicionar.Visibility = girar.Visibility = adicionarNotas.Visibility = desfazer.Visibility = refazer.Visibility =
             EmRevisao ? Visibility.Collapsed : Visibility.Visible;
         editar.Visibility = emitir.Visibility = EmRevisao ? Visibility.Visible : Visibility.Collapsed;
-        alvara.IsReadOnly = peticao.IsReadOnly = EmRevisao;
+        alvara.IsReadOnly = peticao.IsReadOnly = profissional.IsReadOnly = requerente.IsReadOnly = EmRevisao;
         conferir.IsEnabled = posicionar.IsEnabled = adicionarNotas.IsEnabled = editar.IsEnabled = emitir.IsEnabled =
-            seletor.IsEnabled = alvara.IsEnabled = peticao.IsEnabled = pronta;
+            seletor.IsEnabled = pronta;
+        alvara.IsEnabled = peticao.IsEnabled = profissional.IsEnabled = requerente.IsEnabled = pronta;
         girar.IsEnabled = pronta && !EmRevisao && Atual.TemCarimbo;
         desfazer.IsEnabled = pronta && !EmRevisao && Atual.PodeDesfazer;
         refazer.IsEnabled = pronta && !EmRevisao && Atual.PodeRefazer;
@@ -910,6 +940,14 @@ internal sealed class JanelaAprovacao : Window
                 prepararQr is not null ? "Editar pranchas · Aprovação com QR — " : "Emitir processo aprovado — ") + item.Arquivo.Nome;
             peticao.Text = item.Arquivo.Peticao;
             alvara.Text = item.Arquivo.DataAlvara;
+            profissional.Text = EmRevisao ? item.Arquivo.ProfissionalPublico : item.Arquivo.Profissional;
+            requerente.Text = EmRevisao ? item.Arquivo.RequerentePublico : item.Arquivo.Requerente;
+            resumoQr.Text = EmRevisao
+                ? "O QR exibirá a petição e os nomes preenchidos, com a data de aprovação definida na emissão. " +
+                    (NomeDoAnalista is { Length: > 0 } nome ? $"Analista signatário · {nome}." : "O certificado não informa um nome publicável.")
+                : "Campos opcionais. O QR exibirá a petição, o profissional e o requerente ou proprietário, a data de aprovação (emissão) e o nome do analista signatário.";
+            if (EmRevisao && (profissional.Text != item.Arquivo.Profissional || requerente.Text != item.Arquivo.Requerente))
+                resumoQr.Text += " Alguns dados foram omitidos. Para corrigir, volte à edição e informe apenas os nomes.";
             PreencherNotas();
             folha.Width = pagina.Width = item.Largura * DipPorPonto;
             folha.Height = pagina.Height = item.Altura * DipPorPonto;
@@ -989,7 +1027,7 @@ internal sealed class JanelaAprovacao : Window
             }
         }
         await ExibirAsync(0, resultado);
-        MostrarAviso(InfoBarSeverity.Success, "Prévia pronta", "Confira as pranchas antes de escolher a pasta de destino.");
+        MostrarAviso(InfoBarSeverity.Success, "Prévia pronta", "Confira as pranchas e os dados públicos de cada PDF antes de escolher a pasta de destino.");
     }
 
     Task EmitirAsync() => EmitirAsync(null);
@@ -1013,9 +1051,10 @@ internal sealed class JanelaAprovacao : Window
         if (fechada || !ReferenceEquals(conferidas, previas)) return;
         var substituir = emissao.Itens.Where(i => i.Substituir).Select(i => Path.GetFileName(i.Destino)).ToArray();
         var resumo = string.Join("\n\n", lote.Arquivos.Select(a => a.Resumo()));
-        var texto = $"{pasta}\n\n{resumo}\n\nPrimeira assinatura de {titular}. A data e a hora da prévia serão atualizadas no momento da assinatura. Os PDFs ficarão disponíveis para coassinatura.";
+        var assinatura = NomeDoAnalista is { Length: > 0 } nome ? $"Primeira assinatura de {nome}." : "Primeira assinatura com o certificado selecionado.";
+        var texto = $"{pasta}\n\n{resumo}\n\n{assinatura} A data e a hora da prévia serão atualizadas no momento da assinatura. Os PDFs ficarão disponíveis para coassinatura.";
         if (emissao.Itens.Any(i => i.Url != null))
-            texto += "\n\nVocê poderá enviar a via ao Drive privado. O QR compara o arquivo pelo hash. Para imprimir, use alta resolução ou amplie o carimbo inteiro e teste a leitura.";
+            texto += "\n\nConfira os dados antes de assinar. A consulta pública do QR mostrará a petição e os nomes informados em cada PDF, a data da emissão e o nome do analista signatário. O site consulta o registro sem pedir o PDF e não verifica a integridade da cópia. Para imprimir, use alta resolução e teste a leitura.";
         if (substituir.Length > 0)
             texto += "\n\nAs cópias abaixo serão substituídas.\n" + string.Join("\n", substituir);
         var dialogo = new ContentDialog
@@ -1079,7 +1118,7 @@ internal sealed class JanelaAprovacao : Window
             bool conferiu = false;
             await SelecionarAsync(new LoteAprovacao([entrada]), tema, "",
                 (a, marcas) => CarimboAprovado.DesenharLote(a.Original, marcas, a.Peticao, analista,
-                    DateTimeOffset.Now, alvara: a.Alvara, url: a.Url),
+                    DateTimeOffset.Now, alvara: a.Alvara, url: a.Url, profissional: a.ProfissionalPublico, requerente: a.RequerentePublico),
                 async janela =>
                 {
                     if (janela.pagina.Source is null || janela.lote.Folhas.Length != 2 || preparos != 0 ||
@@ -1265,13 +1304,20 @@ internal sealed class JanelaAprovacao : Window
             }
             var primeira = janela.Atual.ParaPdf();
             var zoomPrimeira = janela.vista.ZoomFactor;
+            janela.profissional.Text = "Ana Duarte";
+            janela.requerente.Text = "Lucas Maia";
             await EscolherMiniatura(1);
             if (janela.indice != 1 || janela.Atual.Marcada) throw new InvalidOperationException("A segunda folha herdou marcas.");
+            if (janela.profissional.Text != "Ana Duarte" || janela.requerente.Text != "Lucas Maia")
+                throw new InvalidOperationException("A troca de folha perdeu os dados públicos do mesmo PDF.");
             if (janela.vista.ZoomFactor != zoomPrimeira) throw new InvalidOperationException("A troca entre folhas do mesmo PDF alterou o zoom.");
             janela.modo = Colocacao.Selo; janela.Posicionar(80, 80, true);
             janela.Atual.Escolhidas = [new("Anotação da segunda folha.", "")];
             await EscolherMiniatura(2);
             if (janela.indice != 2 || janela.Atual.Pagina != 0) throw new InvalidOperationException("Não avançou ao segundo PDF.");
+            if (janela.profissional.Text != "" || janela.requerente.Text != "")
+                throw new InvalidOperationException("O segundo PDF herdou os nomes do primeiro.");
+            janela.requerente.Text = "Marina Leal";
             // ChangeView pode concluir no próximo ciclo de composição, mesmo sem animação.
             for (var i = 0; i < 40 && janela.vista.ZoomFactor != 1f; i++) await Task.Delay(50);
             if (janela.peticao.Text != "00043/2026" || janela.vista.ZoomFactor != 1f)
@@ -1321,7 +1367,9 @@ internal sealed class JanelaAprovacao : Window
             await ConferirImagemAsync();
             if (janela.miniaturas.IndiceSelecionado != 0) throw new InvalidOperationException("A conferência não voltou à primeira miniatura.");
             await EscolherMiniatura(2);
-            if (!janela.EmRevisao || !janela.peticao.IsReadOnly) throw new InvalidOperationException("As miniaturas saíram do modo de conferência.");
+            if (!janela.EmRevisao || !janela.peticao.IsReadOnly || !janela.profissional.IsReadOnly || !janela.requerente.IsReadOnly ||
+                janela.profissional.Text != "" || janela.requerente.Text != "Marina Leal")
+                throw new InvalidOperationException("A conferência não preservou os dados públicos do segundo PDF.");
             if (janela.girar.IsEnabled || janela.desfazer.IsEnabled || janela.refazer.IsEnabled || janela.Atual.RotacaoSelo != 90)
                 throw new InvalidOperationException("A conferência perdeu o giro ou permitiu mudar as marcas.");
             await Gravar(janela.raiz, "aprovacao-12-giro-conferido.png");
@@ -1391,6 +1439,10 @@ internal sealed class JanelaAprovacao : Window
         {
             if (emissao.Itens[1].Marcas.Single().RotacaoCarimbo != 90 || emissao.Itens[0].Marcas.Any(m => m.RotacaoCarimbo != 0))
                 throw new InvalidOperationException("A emissão não preservou a rotação de cada folha.");
+            if (emissao.Itens[0].Profissional != "Ana Duarte" || emissao.Itens[0].Requerente != "Lucas Maia" ||
+                emissao.Itens[1].Profissional != "" || emissao.Itens[1].Requerente != "Marina Leal")
+                throw new InvalidOperationException("A emissão não preservou os dados públicos individuais dos PDFs.");
+            relato.Add("Nomes por PDF mantidos entre folhas e separados entre arquivos até a confirmação.");
             relato.Add("Giro individual de 90° no segundo PDF, Desfazer e Refazer, tamanho, arraste e conferência verificados.");
             var marca = lote.Folhas[0].ParaPdf();
             var desenhada = emissao.Itens[0].Desenhada;

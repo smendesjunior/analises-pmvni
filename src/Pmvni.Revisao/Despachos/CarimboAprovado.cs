@@ -94,7 +94,8 @@ public static class CarimboAprovado
     /// <summary>Desenha o conjunto de uma vez sobre a base, sem assinar. Uma falha descarta a prévia inteira.</summary>
     public static byte[] DesenharLote(byte[] prancha, IReadOnlyList<MarcacaoAprovacao> marcas, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado = true, string? matricula = null,
-        DateOnly? alvara = null, string? url = null, string? idDrive = null)
+        DateOnly? alvara = null, string? url = null, string? idDrive = null,
+        string? profissional = null, string? requerente = null)
     {
         ArgumentNullException.ThrowIfNull(marcas);
         if (marcas.Count == 0) throw new ArgumentException("Selecione um carimbo ou observações.");
@@ -107,7 +108,11 @@ public static class CarimboAprovado
         using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")
             ?? throw new InvalidOperationException("Arte do carimbo ausente no aplicativo.");
         using var modelo = XPdfForm.FromStream(arte);
-        if (idDrive != null) doc.Info.Elements.SetString("/PMVNIProjeto", idDrive);
+        if (idDrive != null)
+        {
+            doc.Info.Elements.SetString("/PMVNIProjeto", idDrive);
+            DadosRegistroPrancha.Gravar(doc, peticao, profissional, requerente, emissao, analista.Info.Titular);
+        }
         using var png = url is null ? null : new MemoryStream(GerarQr(url), writable: false);
         using var qr = png is null ? null : XImage.FromStream(png);
         if (qr != null) qr.Interpolate = false;

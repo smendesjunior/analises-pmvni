@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     void IniciarAssinatura()
     {
         var p = PaginaDeAjustes;
-        p.BotaoDriveProjetos.Click += async (_, _) => await NaFilaAsync(() => AcaoDriveAsync(ConfigurarDriveProjetosAsync));
+        p.BotaoDriveProjetos.Click += async (_, _) => await NaFilaAsync(() => AcaoDriveAsync(ConfigurarQrProjetosAsync));
         p.BotaoAtualizarQr.Click += async (_, _) => await NaFilaAsync(() => AcaoDriveAsync(AtualizarViaAsync));
         MostrarEstadoDrive();
         p.BotaoCriarCertificado.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(CriarCertificadoAsync));
