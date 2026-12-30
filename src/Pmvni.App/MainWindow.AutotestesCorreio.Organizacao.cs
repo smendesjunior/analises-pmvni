@@ -97,7 +97,7 @@ public sealed partial class MainWindow
                 if (item.Mensagem.Lida != lida ||
                     lista.ContainerFromItem(item) is not ListViewItem { ContentTemplateRoot: Grid raiz } ||
                     raiz.FindName("AutorNaLista") is not TextBlock autor ||
-                    autor.FontWeight.Weight != (lida ? 400 : 700))
+                    autor.FontWeight.Weight != (lida ? Tipografia.PesoNormal : Tipografia.PesoForte).Weight)
                     throw new InvalidOperationException("O remetente da mesma mensagem precisa acompanhar a mudança de leitura.");
                 return item;
             }

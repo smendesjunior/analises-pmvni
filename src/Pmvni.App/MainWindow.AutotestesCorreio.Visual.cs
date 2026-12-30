@@ -109,12 +109,21 @@ public sealed partial class MainWindow
                 var pastas = (Grid)pagina.FindName("Lateral");
                 if (pastas.Visibility == Visibility.Visible && Movimento.TransparenciaPermitida)
                 {
-                    if (pastas.Background is not AcrylicBrush lateral || moldura.Background is not AcrylicBrush painel ||
-                        lateral.TintColor != painel.TintColor || lateral.TintOpacity != painel.TintOpacity ||
-                        lateral.TintLuminosityOpacity != painel.TintLuminosityOpacity ||
-                        lateral.TintColor.R != lateral.TintColor.G || lateral.TintColor.G != lateral.TintColor.B ||
-                        (lateral.TintColor.R < 128) != (Raiz.ActualTheme == ElementTheme.Dark))
-                        throw new InvalidOperationException($"Pastas e lista perderam o acrílico neutro do tema em {nome}.");
+                    // O motor diferencia o painel de pastas do cartão da lista. Ambos seguem a paleta
+                    // da janela corrente. O acrílico é reservado aos menus e às janelas flutuantes.
+                    void ConferirFundo(FrameworkElement parte, Brush atual, string chave)
+                    {
+                        if (AparenciaDoMotor.Pincel(parte, chave) is not LinearGradientBrush esperado ||
+                            atual is not LinearGradientBrush vidro || vidro.GradientStops.Count < 2 ||
+                            parte.ActualTheme != Raiz.ActualTheme || vidro.StartPoint != esperado.StartPoint ||
+                            vidro.EndPoint != esperado.EndPoint ||
+                            !vidro.GradientStops.Select(p => (p.Offset, p.Color)).SequenceEqual(
+                                esperado.GradientStops.Select(p => (p.Offset, p.Color))) ||
+                            vidro.GradientStops.Any(p => p.Color.A == 0 || (p.Color.R < 128) != (Raiz.ActualTheme == ElementTheme.Dark)))
+                            throw new InvalidOperationException($"{parte.Name} perdeu o fundo {chave} do tema em {nome}.");
+                    }
+                    ConferirFundo(pastas, pastas.Background, "PmvniVidroPainel");
+                    ConferirFundo(moldura, moldura.Background, "PmvniVidroCartao");
                 }
                 var canto = (Grid)pagina.FindName("CantoSelecao");
                 ConferirCanto(moldura, canto.Visibility == Visibility.Visible ? canto :
@@ -182,10 +191,16 @@ public sealed partial class MainWindow
                     string.Join(", ", pessoas.Select(b => $"{b.ActualHeight:0.##}/{b.CornerRadius.TopLeft:0.##}").Distinct()));
             }
             var area = (Grid)pagina.FindName("Paineis");
-            if (SystemBackdrop is not null || BarraTitulo.Height != 92 ||
-                FaixaVoceSabia.Visibility != Visibility.Visible || MolduraBarras.Opacity != 1 ||
+            var larguraJanela = Raiz.ActualWidth;
+            var alturaTitulo = larguraJanela <= 740 ? 74 : larguraJanela <= 850 ? 84 : 92;
+            var dicas = larguraJanela <= 740 ? Visibility.Collapsed : Visibility.Visible;
+            if (SystemBackdrop is not null || BarraTitulo.Height != alturaTitulo ||
+                Math.Abs(BarraTitulo.ActualHeight - alturaTitulo) > 1 / Raiz.XamlRoot.RasterizationScale ||
+                FaixaVoceSabia.Visibility != dicas || MolduraBarras.Opacity != 1 ||
                 PesquisaCorreio.Visibility != Visibility.Visible || TermoDeBuscaCorreio.ActualWidth < 140)
-                throw new InvalidOperationException("O e-mail perdeu o cabeçalho comum, a moldura ou a busca permanente.");
+                throw new InvalidOperationException($"{nome} a {larguraJanela:0.#} DIP: título {BarraTitulo.ActualHeight:0.#}/{alturaTitulo}, " +
+                    $"dicas {FaixaVoceSabia.Visibility}/{dicas}, moldura {MolduraBarras.Opacity}, " +
+                    $"busca {PesquisaCorreio.Visibility} com {TermoDeBuscaCorreio.ActualWidth:0.#} DIP, fundo {SystemBackdrop?.GetType().Name}.");
             medidas.Add($"{nome} | {Raiz.ActualWidth:0} × {Raiz.ActualHeight:0} | escala {Raiz.XamlRoot.RasterizationScale:N2}" +
                 $" | título {BarraTitulo.ActualHeight:0} | faixa {Faixa.ActualHeight:0} | área de e-mail {area.ActualWidth:0} × {area.ActualHeight:0}" +
                 $" | lista {lista.ActualWidth:0} × {lista.ActualHeight:0} | abas {abas.TabItems.Count} | {SystemBackdrop?.GetType().Name}");
@@ -327,7 +342,7 @@ public sealed partial class MainWindow
                 {
                     var assunto = assuntos.First(t => t.DataContext is LinhaMensagemEmail l && (l.NaoLida == Visibility.Visible) == naoLida);
                     var dados = NosDe(lista).OfType<Grid>().First(g => g.Name == "DadosDaLinha" && g.DataContext == assunto.DataContext);
-                    var peso = naoLida ? 700 : 400;
+                    var peso = (naoLida ? Tipografia.PesoForte : Tipografia.PesoNormal).Weight;
                     var remetente = (TextBlock)dados.FindName("AutorNaLista");
                     var indicador = (Border)dados.FindName("IndicadorNaoLido");
                     var caixaSelecao = (CheckBox)dados.FindName("SelecionarMensagem");
@@ -338,7 +353,11 @@ public sealed partial class MainWindow
                         (indicador.Visibility == Visibility.Visible) != naoLida ||
                         remetente.Foreground is not SolidColorBrush corAutor || assunto.Foreground is not SolidColorBrush corAssunto ||
                         corAutor.Color != corAssunto.Color ||
-                        naoLida && (indicador.Background is not SolidColorBrush faixa || faixa.Color != corAutor.Color))
+                        naoLida && (indicador.Background is not SolidColorBrush faixa ||
+                            AparenciaDoMotor.Pincel(indicador, "PmvniTonalTexto") is not SolidColorBrush realce ||
+                            faixa.Color != realce.Color || remetente.Style != (Style)pagina.Resources["MensagemNaoLidaEmail"] ||
+                            (corAutor.Color.R < 128) != (Raiz.ActualTheme == ElementTheme.Light) ||
+                            Math.Abs(corAutor.Color.B - corAutor.Color.R) > 12 || Tipografia.PesoForte.Weight <= Tipografia.PesoNormal.Weight))
                         throw new InvalidOperationException("O remetente, o assunto e o horário precisam diferenciar as mensagens lidas e não lidas.");
                     if (pagina.FindName("ColunasMensagens") is Grid { Visibility: Visibility.Visible })
                     {

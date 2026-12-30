@@ -37,6 +37,7 @@
     </ResourceDictionary.ThemeDictionaries>
     <!-- Entre o fim do indicador e a prévia há 4 + 38 DIPs. A caixa visível
          mede cerca de 14 DIPs. Sobram 14 de cada lado, incluindo os 4 iniciais. -->
+    <Thickness x:Key="RecuoCabecalhoEmail">3</Thickness>
     <Thickness x:Key="RecuoSelecaoEmail">10,0,0,0</Thickness>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
     <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}"/>
@@ -221,7 +222,7 @@
               CornerRadius="{StaticResource PmvniRaioAreaBusca}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid RowDefinitions="Auto,Auto,Auto" BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-          <Grid x:Name="CabecalhoLista" Background="{ThemeResource PmvniVidroPainel}" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="3" ColumnSpacing="2">
+          <Grid x:Name="CabecalhoLista" Background="{ThemeResource PmvniVidroPainel}" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="{StaticResource RecuoCabecalhoEmail}" ColumnSpacing="2">
             <Button Grid.Column="1" x:Name="MostrarPastas" Click="TrocarPastas" Style="{StaticResource BotaoCantoCorreio}"
                     ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
@@ -500,9 +501,8 @@
       </Border>
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="{StaticResource PmvniFundoTransparente}"/>
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
-        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="6" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
+        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="{StaticResource RecuoCabecalhoEmail}" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
               Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource PmvniVidroPainel}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}">
-          <Border Grid.ColumnSpan="3" Margin="-3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" Background="{ThemeResource PmvniVidroPainel}" IsHitTestVisible="False"/>
           <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoCantoCorreio}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
             <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
