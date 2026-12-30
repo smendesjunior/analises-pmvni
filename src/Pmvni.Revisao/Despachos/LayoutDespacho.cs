@@ -26,6 +26,7 @@ public sealed record ImagemPagina(byte[] Bytes, double XPt, double YPt, double L
 {
     /// <summary>Giro do quadro já recortado, em graus no sentido horário ao redor do centro.</summary>
     public double RotacaoGraus { get; init; }
+    internal bool SeloLateral { get; init; }
 }
 
 /// <summary>Uma linha do rodapé (a linha vermelha), em pontos a partir do canto da página; <see cref="Cor"/> em <c>#RRGGBB</c>.</summary>
@@ -308,6 +309,7 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
         var giro = ancora.Descendants(A + "xfrm").FirstOrDefault()?.Attribute("rot")?.Value;
         return new ImagemPagina(bytes, x, y, w, h, C("l"), C("t"), C("r"), C("b"), (string?)ancora.Attribute("behindDoc") is "1" or "true")
         {
+            SeloLateral = QrDoDespacho.EhSelo((string?)ancora.Element(WP + "docPr")?.Attribute("name")),
             RotacaoGraus = int.TryParse(giro, NumberStyles.Integer, CultureInfo.InvariantCulture, out var angulo) ? angulo / 60000d : 0
         };
     }

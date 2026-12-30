@@ -78,11 +78,23 @@ public sealed class QrDoDespachoTestes
             Assert.True(caixa.Left > l.LarguraPt - l.MargemDireitaPt);
             Assert.True(caixa.Right < l.LarguraPt - 5 * 72 / 25.4);
             Assert.True(folha.Height - caixa.Top > l.FimDoCabecalhoPt);
-            var brasao = Assert.Single(l.Imagens, i => i.RotacaoGraus != 0);
-            Assert.Equal(l.LarguraPt - (brasao.XPt + brasao.LarguraPt / 2),
+            var selo = Assert.Single(l.Imagens, i => i.SeloLateral);
+            Assert.Equal(l.LarguraPt - (selo.XPt + selo.LarguraPt / 2),
                 folha.Width - caixa.Centroid.X, tolerance: 0.05);
-            var lateral = Assert.Single(l.Imagens, i => i.LarguraPt < 100 && i.RotacaoGraus == 0);
-            Assert.Equal(3 * 72 / 25.4, lateral.YPt - (folha.Height - caixa.Bottom), tolerance: 0.05);
+            Assert.Equal(selo.YPt, folha.Height - caixa.Top, tolerance: 0.05);
+            var lateral = Assert.Single(l.Imagens, i => i.LarguraPt < 100 && !i.SeloLateral);
+            Assert.True(folha.Height - caixa.Top > lateral.YPt + lateral.AlturaPt);
+
+            var baseDocx = File.ReadAllBytes(modelo.Caminho);
+            var personalizado = QrDoDespacho.PreencherModelo(baseDocx, Url);
+            var modeloComQr = LayoutDespacho.Ler(personalizado);
+            Assert.Equal(CarimboAprovado.GerarQr(Url), Assert.Single(modeloComQr.Imagens, i => i.SeloLateral).Bytes);
+            var semSelo = LayoutDespacho.Ler(QrDoDespacho.ParaConversao(personalizado));
+            Assert.Equal(2, semSelo.Imagens.Count);
+            Assert.DoesNotContain(semSelo.Imagens, i => i.SeloLateral);
+            foreach (var imagem in l.Imagens.Where(i => !i.SeloLateral))
+                Assert.Contains(semSelo.Imagens, i => i.XPt == imagem.XPt && i.YPt == imagem.YPt &&
+                    i.Bytes.SequenceEqual(imagem.Bytes));
         }
     }
 

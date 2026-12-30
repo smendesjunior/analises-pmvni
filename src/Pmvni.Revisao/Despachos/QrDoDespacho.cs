@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Xml.Linq;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -12,21 +14,66 @@ public static class QrDoDespacho
 
     const double Mm = 72 / 25.4;
     const double Lado = 14 * Mm;
-    const double Folga = 3 * Mm;
+    const string Cabecalho = "word/header1.xml";
+    internal const string Imagem = "word/media/pmvni-qr.png";
+    static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 
-    // Use o eixo do brasão e a borda superior da inscrição, ambos no sistema de coordenadas
-    // do modelo. A caixa de 14 mm já inclui a zona de silêncio do código.
+    // O kit tem um QR neutro para a página de consulta. Só a cópia da emissão recebe o código
+    // individual. O texto vertical e o brasão do cabeçalho usam suas próprias imagens.
+    internal static byte[] PreencherModelo(byte[] modelo, string url)
+    {
+        if (!UrlValida(url)) throw new InvalidDataException("A URL de consulta do despacho é inválida.");
+        using var saida = new MemoryStream();
+        saida.Write(modelo);
+        saida.Position = 0;
+        using (var zip = new ZipArchive(saida, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            if (zip.GetEntry(Imagem) is not { } imagem) return modelo;
+            using var destino = imagem.Open();
+            destino.SetLength(0);
+            destino.Write(CarimboAprovado.GerarQr(url));
+        }
+        return saida.ToArray();
+    }
+
+    // O Word e o LibreOffice podem reamostrar o QR. Na cópia temporária entregue ao conversor
+    // retire só esse desenho (ou o brasão dos modelos antigos). A inscrição divide o mesmo run.
+    // Aplicar insere uma única matriz nítida na posição reservada, antes da assinatura digital.
+    internal static byte[] ParaConversao(byte[] docx)
+    {
+        using var zip = new ZipArchive(new MemoryStream(docx, writable: false), ZipArchiveMode.Read);
+        if (zip.GetEntry(Cabecalho) is not { } entrada) return docx;
+        using var fluxo = entrada.Open();
+        var xml = XDocument.Load(fluxo, LoadOptions.PreserveWhitespace);
+        var desenho = xml.Descendants(PreenchimentoDocx.W + "drawing").SingleOrDefault(d =>
+            EhSelo((string?)d.Element(Wp + "anchor")?.Element(Wp + "docPr")?.Attribute("name")));
+        if (desenho is null)
+        {
+            if (zip.GetEntry(Imagem) != null) throw new InvalidDataException("A posição do QR lateral não foi encontrada no modelo.");
+            return docx;
+        }
+        desenho.Remove();
+        return PreenchimentoDocx.GravarPartes(docx, new Dictionary<string, string>
+        {
+            [Cabecalho] = xml.Root!.ToString(SaveOptions.DisableFormatting)
+        });
+    }
+
+    internal static bool EhSelo(string? nome) => nome is "QR de autenticidade" or "Brasão lateral";
+
+    // Centro do quadro de 14 mm do kit. O centro também é preservado para o brasão girado em
+    // DOCX de versões anteriores. Sem arte lateral, usar a posição institucional na folha A4.
     static (double Recuo, double Topo) Posicao(LayoutDespacho? modelo)
     {
-        var brasao = modelo?.Imagens.FirstOrDefault(i => i.RotacaoGraus != 0 && i.XPt > modelo.LarguraPt / 2);
-        var faixa = modelo?.Imagens.FirstOrDefault(i => i.RotacaoGraus == 0 && i.XPt > modelo.LarguraPt / 2 &&
-            i.AlturaPt > i.LarguraPt * 2);
-        // Modelos antigos sem a arte lateral usam as medidas da faixa institucional em A4.
-        var eixo = brasao is null ? 12.15 * Mm : modelo!.LarguraPt - (brasao.XPt + brasao.LarguraPt / 2);
-        var topo = (faixa?.YPt ?? 96.08 * Mm) - Folga - Lado;
+        var selo = modelo?.Imagens.SingleOrDefault(i => i.SeloLateral);
+        var eixo = selo is null ? 12.15 * Mm : modelo!.LarguraPt - (selo.XPt + selo.LarguraPt / 2);
+        var topo = selo is null ? 196.35 * Mm : selo.YPt + (selo.AlturaPt - Lado) / 2;
         if (eixo < Lado / 2 || topo < 0 || modelo != null &&
-            (eixo + Lado / 2 > modelo.MargemDireitaPt || topo < modelo.FimDoCabecalhoPt))
-            throw new InvalidDataException("A margem do modelo não tem espaço livre para o QR acima da inscrição lateral.");
+            (eixo + Lado / 2 > modelo.MargemDireitaPt || topo < modelo.FimDoCabecalhoPt ||
+                topo + Lado > modelo.AlturaPt - modelo.MargemBaixoPt ||
+                modelo.Imagens.Any(i => !i.SeloLateral && i.XPt + i.LarguraPt > modelo.LarguraPt - eixo - Lado / 2 &&
+                    i.XPt < modelo.LarguraPt - eixo + Lado / 2 && i.YPt + i.AlturaPt > topo && i.YPt < topo + Lado)))
+            throw new InvalidDataException("A margem do modelo não tem espaço livre para o QR lateral.");
         return (eixo + Lado / 2, topo);
     }
 

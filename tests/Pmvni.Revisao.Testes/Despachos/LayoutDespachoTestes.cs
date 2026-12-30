@@ -53,7 +53,7 @@ public sealed class LayoutDespachoTestes
         Assert.InRange(faixa.YPt, 0, 40);
         Assert.InRange(faixa.XPt, -1, 1);
         Assert.True(faixa.AtrasDoTexto);
-        var tarja = l.Imagens.Single(i => i.LarguraPt < 100 && i.RotacaoGraus == 0);
+        var tarja = l.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
         Assert.True(tarja.XPt > l.LarguraPt - l.MargemDireitaPt, "a tarja fica fora da coluna de texto, à direita");
         Assert.True(tarja.XPt + tarja.LarguraPt <= l.LarguraPt + 1);
         Assert.Equal(0.79903, tarja.CorteEsquerdo, 5);
@@ -75,7 +75,7 @@ public sealed class LayoutDespachoTestes
     }
 
     [Fact]
-    public void os_cinco_modelos_giram_apenas_o_brasao_lateral_sem_achatar_nem_sobrepor_o_texto()
+    public void os_cinco_modelos_tem_qr_quadrado_no_lugar_do_brasao_preservando_a_inscricao()
     {
         var kit = Ambiente.ExigirKit();
         var registro = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit);
@@ -84,20 +84,21 @@ public sealed class LayoutDespachoTestes
         foreach (var modelo in registro.Modelos)
         {
             var pagina = LayoutDespacho.Ler(File.ReadAllBytes(modelo.Caminho));
-            var texto = pagina.Imagens.Single(i => i.LarguraPt < 100 && i.RotacaoGraus == 0);
-            var brasao = pagina.Imagens.Single(i => i.RotacaoGraus != 0);
-            Assert.Equal(270, brasao.RotacaoGraus);
-            Assert.Equal(texto.Bytes, brasao.Bytes);
-
-            // A área útil do PNG original de 1055 × 1491 tem a mesma proporção do quadro antes do giro.
-            var largura = 1055 * (1 - brasao.CorteEsquerdo - brasao.CorteDireito);
-            var altura = 1491 * (1 - brasao.CorteTopo - brasao.CorteBaixo);
-            Assert.Equal(largura / altura, brasao.LarguraPt / brasao.AlturaPt, 5);
-            var x = brasao.XPt + (brasao.LarguraPt - brasao.AlturaPt) / 2;
-            var y = brasao.YPt + (brasao.AlturaPt - brasao.LarguraPt) / 2;
-            Assert.InRange(x, pagina.LarguraPt - pagina.MargemDireitaPt, pagina.LarguraPt - brasao.AlturaPt);
-            Assert.Equal(texto.YPt + texto.AlturaPt, y, 3);
-            Assert.True(y + brasao.LarguraPt < pagina.AlturaPt - pagina.MargemBaixoPt);
+            var texto = pagina.Imagens.Single(i => i.LarguraPt < 100 && !i.SeloLateral);
+            var selo = Assert.Single(pagina.Imagens, i => i.SeloLateral);
+            Assert.Equal(0, selo.RotacaoGraus);
+            Assert.Equal(0, selo.CorteEsquerdo + selo.CorteTopo + selo.CorteDireito + selo.CorteBaixo);
+            Assert.Equal(CarimboAprovado.GerarQr(AutenticidadeProjeto.Base), selo.Bytes);
+            Assert.Equal(14 * 72 / 25.4, selo.LarguraPt, 4);
+            Assert.Equal(selo.LarguraPt, selo.AlturaPt);
+            Assert.InRange(selo.XPt, pagina.LarguraPt - pagina.MargemDireitaPt, pagina.LarguraPt - selo.LarguraPt);
+            // Centro original do brasão, em EMU, relativo à inscrição vertical.
+            Assert.Equal(texto.XPt + (5696756 + 695958 / 2d - 5612765) / 12700,
+                selo.XPt + selo.LarguraPt / 2, 3);
+            Assert.Equal(texto.YPt + (6416420 + 570742 / 2d - 2839720) / 12700,
+                selo.YPt + selo.AlturaPt / 2, 3);
+            Assert.True(selo.YPt > texto.YPt + texto.AlturaPt);
+            Assert.True(selo.YPt + selo.AlturaPt < pagina.AlturaPt - pagina.MargemBaixoPt);
         }
     }
 

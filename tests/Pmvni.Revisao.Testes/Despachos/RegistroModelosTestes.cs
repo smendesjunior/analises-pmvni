@@ -20,9 +20,9 @@ public sealed class RegistroModelosTestes
         // mesmo caminho e confere o mesmo registro; as medidas novas estão em LayoutDespachoTestes e CabecalhoRodapeTestes.
         // 2026-12-11: os dois modelos foram regravados no kit em 2026-12-09 (registro na revisão 18, "atualizado_em": "2026-12-10"),
         // junto com o editor HTML do despacho; o registro confere (nada indisponível) e LayoutDespachoTestes e CabecalhoRodapeTestes passam.
-        // 18/12/2026: a única parte alterada nos DOCX é header1.xml. O brasão lateral acompanha o sentido do texto.
-        Assert.Equal("ec42f45d31638785034980ae9f35dc0937cc15616aa80439cd5f1489e333d1df", r.Modelos[0].Sha256);
-        Assert.Equal("66593756f2e2625d7ca95dfacfbc4016a942149a5ebc0c39f8bb8ebde4c01002", r.Modelos[1].Sha256);
+        // O QR substitui o brasão lateral. Conferidos o cabeçalho, seu vínculo e o PNG próprio.
+        Assert.Equal("b4e91295f79be1d6c3fede2a6d3222647db480c6815b7228ebd81129c4b170c5", r.Modelos[0].Sha256);
+        Assert.Equal("4968fa5a5bad91852d23f2938b477b0fbe1c6952aee66959760f950cc349d660", r.Modelos[1].Sha256);
         // Auditoria 2026-11-28: a fonte é sempre o registro 02 - MODELOS DE DOCUMENTOS da pasta do kit.
         Assert.NotNull(r.Fonte);
         var revisaoRegistrada = (int)JsonNode.Parse(File.ReadAllText(r.Fonte!.Registro))!["templates_revision"]!;

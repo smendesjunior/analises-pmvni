@@ -24,7 +24,7 @@ O Editor organiza a pasta **PROCESSOS** por ano e processo. Na primeira gravaç�
 
 ## Emissão de despachos
 
-Antes de assinar, o Editor coloca um QR de 14 mm na margem direita de cada página do PDF, centralizado no eixo do brasão e 3 mm acima da inscrição lateral. O DOCX continua editável. O código começa com `D-` e identifica uma única emissão. A página pública informa a data do despacho e quem o emitiu. Confira os dados em **Ajustes › Profissional e assinatura** antes de emitir.
+O QR de 14 mm ocupa a posição do antigo brasão lateral, abaixo da inscrição vertical. Nos modelos, ele abre o verificador. Na emissão, o Editor coloca o código individual no DOCX e no PDF antes da assinatura. O DOCX continua editável. O código começa com `D-` e identifica uma única emissão. A página pública informa a data do despacho e quem o emitiu. Confira os dados em **Ajustes › Profissional e assinatura** antes de emitir.
 
 Depois de gravar o despacho na pasta do processo, o Editor arquiva e confere o anexo no IMAP e registra o código. Se o registro ficar pendente, conserve o arquivo original. No mesmo perfil do Windows, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione o PDF exato. A pendência é protegida localmente. Uma cópia modificada ou reimpressa não corresponde à emissão.
 

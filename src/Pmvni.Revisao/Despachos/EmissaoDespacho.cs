@@ -59,6 +59,11 @@ public static class EmissaoDespacho
         modelo = FormularioDespacho.UsaFormulario(d.Tipo) ? FormularioDespacho.ComFecho(modelo)
             : PreenchimentoDocx.ComProfissional(modelo, Pmvni.Composicao.Profissional.Atual);
 
+        if (urlQr != null)
+        {
+            if (!QrDoDespacho.UrlValida(urlQr)) return Erro("A URL de consulta do despacho é inválida.");
+            modelo = QrDoDespacho.PreencherModelo(modelo, urlQr);
+        }
         var docx = PreenchimentoDocx.Preencher(modelo, d);
         var erros = ValidacaoDespacho.Comparar(modelo, docx, d.TamanhosDoEditor, d.FontesDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();
         if (erros.Count > 0) return Erro(erros.ToArray());
@@ -97,9 +102,11 @@ public static class EmissaoDespacho
         try
         {
             var disponivel = conv.Disponivel;
-            if (disponivel && assinador?.TitularVisivel is { } titular)
+            if (disponivel)
             {
-                var paraPdf = PreenchimentoDocx.SemNomeRedundanteNaAssinatura(docx, titular);
+                var paraPdf = assinador?.TitularVisivel is { } titular
+                    ? PreenchimentoDocx.SemNomeRedundanteNaAssinatura(docx, titular) : docx;
+                if (urlQr != null) paraPdf = QrDoDespacho.ParaConversao(paraPdf);
                 if (!ReferenceEquals(paraPdf, docx))
                 {
                     fontePdf = Path.Combine(pastaTrabalho, "despacho-para-assinatura.docx");
@@ -141,7 +148,7 @@ public static class EmissaoDespacho
             return SemPdf("SEM_VERDANA", "O PDF saiu sem a fonte Verdana (fontes: " + (fontes.Count == 0 ? "nenhuma" : string.Join(", ", fontes))
                                          + "); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", fontes);
         Preparacao NaoAssinado(string motivo) => new(pastaTrabalho, docx, null, null, fontes, null, null, new[] { motivo });
-        // O QR faz parte da via conferida e da revisão coberta pela assinatura. O DOCX permanece intacto.
+        // O QR repete a posição do modelo e faz parte da revisão coberta pela assinatura.
         var pdf = r.Pdf;
         if (urlQr is not null)
         {
