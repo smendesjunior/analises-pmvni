@@ -41,7 +41,14 @@ public sealed partial class PaginaAjustes : UserControl
     {
         MostrarCategoria(tag);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () => secao.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.0, AnimationDesired = false }));
+            () =>
+            {
+                if (CategoriaAtual != tag || !secao.IsLoaded || Rolagem.Content is not FrameworkElement conteudo) return;
+                Rolagem.UpdateLayout();
+                // A origem do conteúdo já exclui o recuo externo do painel.
+                var y = secao.TransformToVisual(conteudo).TransformPoint(default).Y;
+                Rolagem.ChangeView(null, Math.Clamp(y, 0, Rolagem.ScrollableHeight), null, disableAnimation: true);
+            });
     }
 
     /// <summary>Mostra a categoria (pelo menu, pela pesquisa ou pelos botões "Abrir Ajustes" dos módulos).</summary>
