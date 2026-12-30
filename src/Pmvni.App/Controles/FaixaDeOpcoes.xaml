@@ -3,8 +3,6 @@
   xmlns:local="using:Pmvni.App"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid>
-    <Border Background="{StaticResource PmvniDesfoqueDoFundo}" IsHitTestVisible="False"
-            Margin="{Binding Margin, ElementName=CartaoFaixa}" CornerRadius="{Binding CornerRadius, ElementName=CartaoFaixa}"/>
     <Border x:Name="SombraFaixa" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="16,4,16,0"/>
   <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
   <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoFaixa}"

@@ -93,7 +93,7 @@ internal static class MotorInterface
     const string BaseDaAmostra = """
         <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
           <filter id="pmvni-base-amostra" color-interpolation-filters="sRGB">
-            <feFlood style="flood-color:light-dark(#f5f5f5,#252525)" result="base"/>
+            <feFlood style="flood-color:light-dark(#f6f6f8,#252525)" result="base"/>
             <feComposite in="SourceGraphic" in2="base" operator="over"/>
           </filter>
         </svg>
@@ -104,9 +104,9 @@ internal static class MotorInterface
         @supports (backdrop-filter:blur(1px)) {
           @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
             :root:has(#pmvni-base-amostra){--pmvni-base-amostra:url(#pmvni-base-amostra)}
-            :root{--pmvni-vidro:light-dark(#ffffff{{Alfa(.31)}},#101010{{Alfa(.57)}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
-            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(.102)}},#101010{{Alfa(.45)}})}
-            #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#101010,#ffffff)}
+            :root{--pmvni-vidro:light-dark(#ffffff{{Alfa(.58)}},#1c1c1e{{Alfa(.64)}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
+            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(.16)}},#101010{{Alfa(.48)}})}
+            #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#141519,#ffffff)}
           }
         }
         """;
@@ -127,7 +127,7 @@ internal static class MotorInterface
         css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;--pmvni-abrir:{Ritmo.Abrir}ms;--pmvni-fechar:{Ritmo.Fechar}ms;--pmvni-fundo:{Ritmo.Fundo}ms;"));
         // Os WebViews têm superfície própria. Uma camada por painel, com reserva sólida
         // se a preferência do Windows ou o navegador impedir a composição.
-        css.Append("--pmvni-vidro:light-dark(#f5f5f5,#252525);--pmvni-desfoque:none;");
+        css.Append("--pmvni-vidro:light-dark(#f6f6f8,#252525);--pmvni-desfoque:none;");
         // As ações primárias acompanham AccentButton nos dois temas. Foco e seleção têm cores próprias.
         void CorCss(string nome, string chave)
         {
@@ -152,7 +152,7 @@ internal static class MotorInterface
         switch (arquivo)
         {
             case "despacho.html":
-                css.Append("@media (forced-colors:none){:root,.popup,#lateral,#busca,dialog{--passa:light-dark(#d8efe0,#385c49)}}");
+                css.Append("@media (forced-colors:none){:root,.popup,#lateral,#busca,dialog{--passa:light-dark(#dcefe3,#264cc27f);--realce:light-dark(#187246,#4cc27f);--realce2:light-dark(#18724622,#4cc27f30);--borda:light-dark(#18191d22,#ffffff24)}}");
                 css.Append(".popup button,#navegacao button,#achadosTexto button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
                 css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;
@@ -171,7 +171,7 @@ internal static class MotorInterface
                 break;
             case "pdf.html":
             case "LerPdfEmail.html":
-                css.Append(":root{--accent:light-dark(#1e7544,#80d9a2)}");
+                css.Append(":root{--accent:light-dark(#187246,#4cc27f)}");
                 if (arquivo == "pdf.html") css.Append("""
                     aside button{--pmvni-forma:var(--pmvni-raio-item-menu)}
                     @media(forced-colors:none){

@@ -6,7 +6,7 @@
     <!-- O realce acompanha o raio interno (raio do cartão menos o recuo de 2), com a divisória reta. -->
     <Style x:Key="LinhaSeletor" TargetType="Button" BasedOn="{StaticResource PmvniVarLinhaSeletor}"/>
   </UserControl.Resources>
-  <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="2">
+  <Border Background="{ThemeResource PmvniPlanoDeTrabalho}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="2">
     <StackPanel>
       <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource PmvniRaioSeletorSuperior}"
               local:Dicas.Descricao="Lista os modelos de IA disponíveis para esta etapa da análise.">

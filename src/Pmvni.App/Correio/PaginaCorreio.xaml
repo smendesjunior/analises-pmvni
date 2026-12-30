@@ -7,23 +7,23 @@
     <ResourceDictionary.ThemeDictionaries>
       <ResourceDictionary x:Key="Light">
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#10176C47"/>
-        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#30176C47"/>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#12187246"/>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#26187246"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-        <SolidColorBrush x:Key="FundoCorreio" Color="#72FFFFFF"/>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#B8FFFFFF"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
-        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#11653F"/>
+        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#144A31"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#C52B24"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="Dark">
-        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#90343434"/>
-        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#10FFFFFF"/>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#9A343438"/>
+        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#12FFFFFF"/>
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#24FFFFFF"/>
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-        <SolidColorBrush x:Key="FundoCorreio" Color="#682C2C2C"/>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#882D2D31"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
-        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#8AE3B2"/>
+        <SolidColorBrush x:Key="TextoNaoLidoCorreio" Color="#9EE6BF"/>
         <SolidColorBrush x:Key="ContadorPastasFundo" Color="#D32F2F"/>
         <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
@@ -138,6 +138,7 @@
       <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
             Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource PmvniLinhaVidro}"
             BorderThickness="{StaticResource PmvniBorda}" Style="{StaticResource PmvniSuperficieElevada}">
+        <Border Grid.RowSpan="3" Margin="0,-3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" Background="{ThemeResource PmvniVidroPainel}" IsHitTestVisible="False"/>
         <Button x:Name="VoltarDasPastas" MinHeight="{StaticResource AlturaBotaoPasta}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
             Style="{StaticResource BotaoCantoCorreio}" Click="TrocarPastas" Visibility="Collapsed" Margin="3,0,3,2"
             AutomationProperties.AutomationId="EmailVoltarDasPastas" ToolTipService.ToolTip="Fechar pastas (Esc)">
@@ -216,7 +217,7 @@
                     ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
-            <Grid x:Name="CantoSelecao" Padding="{StaticResource RecuoSelecaoEmail}" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{ThemeResource FundoCorreio}">
+            <Grid x:Name="CantoSelecao" Padding="{StaticResource RecuoSelecaoEmail}" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{StaticResource PmvniFundoTransparente}">
               <CheckBox x:Name="MarcarLista" MinWidth="26" Width="26" Height="32" Margin="6,3,0,0" UseLayoutRounding="True" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
                           ToolTipService.ToolTip="Selecionar mensagens carregadas"
                           AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
@@ -290,7 +291,7 @@
           </Grid>
           <local:EstiloEmailFaixa Grid.Row="1" x:Name="FiltrosAtivos" Visibility="Collapsed" Margin="9,0,6,5"
                                  AutomationProperties.Name="Filtros aplicados"/>
-            <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource PmvniPlanoDeTrabalho}" MinHeight="34"
+            <Grid Grid.Row="2" x:Name="ColunasMensagens" Visibility="Collapsed" Background="{ThemeResource PmvniVidroPainel}" MinHeight="34"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
               <Grid x:Name="TitulosMensagens" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6" Margin="84,0,6,0">
                 <Button x:Name="OrdenarContato" Click="OrdenarPorRemetente" Style="{StaticResource OrdenarColunaEmail}" AutomationProperties.Name="Ordenar por remetente">
@@ -336,12 +337,12 @@
               <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
                   <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#1119794B"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#2119794B"/>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#12187246"/>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#20187246"/>
                   </ResourceDictionary>
                   <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#126CD69E"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#216CD69E"/>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#144CC27F"/>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#244CC27F"/>
                   </ResourceDictionary>
                 </ResourceDictionary.ThemeDictionaries>
               </ResourceDictionary>
@@ -396,7 +397,7 @@
                   <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="21*,108,59*,20*,76,112" ColumnSpacing="6"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Autor}" Style="{StaticResource MensagemLidaEmail}"
-                                 FontSize="{StaticResource PmvniTipoSubtitulo}" FontWeight="{Binding Peso}"
+                                 FontSize="{StaticResource PmvniTipoCorpo}" FontWeight="{Binding Peso}"
                                  x:Name="AutorNaLista" ToolTipService.ToolTip="{Binding Autor}"/>
                       <TextBlock x:Name="ContaDaLinha" Grid.Row="1" Text="{Binding Detalhe}" Style="{StaticResource AuxiliarEmail}"
                                  Visibility="{Binding MostrarComplemento}" ToolTipService.ToolTip="{Binding Complemento}"/>
@@ -492,6 +493,7 @@
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
         <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
               Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}">
+          <Border Grid.ColumnSpan="3" Margin="-3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" Background="{ThemeResource PmvniVidroPainel}" IsHitTestVisible="False"/>
           <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoCantoCorreio}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
             <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>

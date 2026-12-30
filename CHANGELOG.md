@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.0.2
+
+- O motor central de interface conclui a padronização mineral e translúcida em todo o Editor. A base da área de trabalho, a faixa de opções, o cabeçalho superior e os painéis laterais compartilham a mesma família de vidro, bordas e botões nos temas claro, escuro e alto contraste.
+- No E-mail, a lista de pastas, o cabeçalho de leitura e a caixa de entrada usam o mesmo acabamento translúcido, sem blocos cinzas destoantes. Os remetentes voltam à escala de corpo da tabela e as mensagens não lidas recebem tinta verde-escura discreta.
+- Os seletores de perfil de IA, o formulário de comparação de projetos, a agenda do correio, os cabeçalhos de tabela e os visores internos de CAD, PDF, Despachos e Imóveis acompanham a mesma paleta institucional.
+
 ## 10.0.1
 
 - A barra superior dá acesso ao tema e à aparência em janelas largas. Os módulos de navegação identificam o site ativo. A seleção de categorias em Ajustes e no Monitor usa a mesma pílula, com suporte a alto contraste.

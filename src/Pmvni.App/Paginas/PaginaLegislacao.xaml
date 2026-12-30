@@ -180,7 +180,7 @@
       </Grid>
     </Grid>
     <!-- O portal ocupa a área do acervo, mantendo os avisos e o cancelamento de anexos acessíveis. -->
-    <Grid x:Name="Consulta" Grid.Row="1" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
+    <Grid x:Name="Consulta" Grid.Row="1" Padding="0,0,0,7" Visibility="Collapsed" Background="{StaticResource PmvniFundoTransparente}" RowDefinitions="Auto,Auto,*">
       <Border x:Name="SombraPortal" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="21,2,21,0"/>
       <Border x:Name="FaixaPortal" Margin="0,6,0,6" Style="{StaticResource PmvniAjusteGrupo}">
         <CommandBar x:Name="ComandosPortal" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True">

@@ -16,43 +16,43 @@
           <ResourceDictionary x:Key="Light">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni.svg"/>
             <!-- O Mica do Windows define o fundo. O verde fica no selo da dica. -->
-            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#74FFFFFF" Offset="0"/>
-              <GradientStop Color="#50FFFFFF" Offset="0.55"/>
-              <GradientStop Color="#3BFFFFFF" Offset="1"/>
+            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,0.82">
+              <GradientStop Color="#BAFFFFFF" Offset="0"/>
+              <GradientStop Color="#8CFAFAFC" Offset="0.55"/>
+              <GradientStop Color="#A8FCFCFE" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#99FFFFFF" Offset="0"/>
+              <GradientStop Color="#66FFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#27000000"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#2018191D"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#FFE9F5ED" Offset="0"/>
-              <GradientStop Color="#FFCFE7D7" Offset="1"/>
+              <GradientStop Color="#FFE6F4EB" Offset="0"/>
+              <GradientStop Color="#FFD4ECDD" Offset="1"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8C6FA885"/>
-            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF2F7D4F"/>
-            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF1E5236"/>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#809CD4B2"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF187246"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF115232"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="Default">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>
-            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#1FFFFFFF" Offset="0"/>
-              <GradientStop Color="#18FFFFFF" Offset="0.55"/>
-              <GradientStop Color="#0EFFFFFF" Offset="1"/>
+            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,0.82">
+              <GradientStop Color="#8C323236" Offset="0"/>
+              <GradientStop Color="#7628282C" Offset="0.55"/>
+              <GradientStop Color="#882D2D31" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#1FFFFFFF" Offset="0"/>
+              <GradientStop Color="#1AFFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#29FFFFFF"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#1FFFFFFF"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#21FFFFFF" Offset="0"/>
-              <GradientStop Color="#12FFFFFF" Offset="1"/>
+              <GradientStop Color="#FF224F37" Offset="0"/>
+              <GradientStop Color="#FF1B402D" Offset="1"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#32FFFFFF"/>
-            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF8FD9AE"/>
-            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFF5F5F5"/>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#6643855E"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF8CE0B3"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFC4F5D8"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="HighContrast">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>

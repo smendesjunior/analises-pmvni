@@ -18,7 +18,7 @@
       <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Header="Processo (opcional)" HorizontalAlignment="Stretch"/>
     </local:GradeAdaptavel>
     <local:GradeAdaptavel MaxColunas="2" LarguraMinima="274" Espaco="12">
-      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartaoComparativo}" Padding="12">
+      <Border Background="{ThemeResource PmvniPlanoDeTrabalho}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartaoComparativo}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloA" x:FieldModifier="internal" Header="Projeto A"/>
           <ListView Grid.Row="1" x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"
@@ -34,7 +34,7 @@
           </local:LinhaComAcoes>
         </Grid>
       </Border>
-      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartaoComparativo}" Padding="12">
+      <Border Background="{ThemeResource PmvniPlanoDeTrabalho}" BorderBrush="{ThemeResource PmvniLinhaVidro}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartaoComparativo}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloB" x:FieldModifier="internal" Header="Projeto B"/>
           <ListView Grid.Row="1" x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"

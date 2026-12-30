@@ -6,12 +6,12 @@
        institucional (SystemAccentColor do App.xaml). -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
-      <SolidColorBrush x:Key="MnVerde" Color="#236444"/>
-      <SolidColorBrush x:Key="MnVerdeClaro" Color="#DFF1E6"/>
-      <SolidColorBrush x:Key="MnVerdeTexto" Color="#1B573A"/>
-      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#1F236444"/>
-      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#22236444"/>
-      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#12236444"/>
+      <SolidColorBrush x:Key="MnVerde" Color="#187246"/>
+      <SolidColorBrush x:Key="MnVerdeClaro" Color="#DCEFE3"/>
+      <SolidColorBrush x:Key="MnVerdeTexto" Color="#115232"/>
+      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#1E187246"/>
+      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#24187246"/>
+      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#14187246"/>
       <SolidColorBrush x:Key="MnFundoNo" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="MnBordaNoPendente" Color="#2B202332"/>
       <SolidColorBrush x:Key="MnTrilhaLinha" Color="#26202332"/>
@@ -55,12 +55,12 @@
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Default">
-      <SolidColorBrush x:Key="MnVerde" Color="#3FAE6F"/>
-      <SolidColorBrush x:Key="MnVerdeClaro" Color="#1F3A2A"/>
-      <SolidColorBrush x:Key="MnVerdeTexto" Color="#92C7A8"/>
-      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#2E52B87F"/>
-      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#3352B87F"/>
-      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#1F52B87F"/>
+      <SolidColorBrush x:Key="MnVerde" Color="#4CC27F"/>
+      <SolidColorBrush x:Key="MnVerdeClaro" Color="#1F4A33"/>
+      <SolidColorBrush x:Key="MnVerdeTexto" Color="#B8F0CE"/>
+      <SolidColorBrush x:Key="MnEtapaAtivaFundo" Color="#2E4CC27F"/>
+      <SolidColorBrush x:Key="MnHaloNoAtivo" Color="#334CC27F"/>
+      <SolidColorBrush x:Key="MnSelecaoIndicadorFundo" Color="#1F4CC27F"/>
       <SolidColorBrush x:Key="MnFundoNo" Color="#26272E"/>
       <SolidColorBrush x:Key="MnBordaNoPendente" Color="#38FFFFFF"/>
       <SolidColorBrush x:Key="MnTrilhaLinha" Color="#33FFFFFF"/>

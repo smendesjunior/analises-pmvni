@@ -83,7 +83,7 @@ public sealed partial class MainWindow
                 raizSecundaria.Children.Add(depois);
                 await Task.Delay(100);
                 if (cartao.Background is not SolidColorBrush antes || depois.Background is not SolidColorBrush novo ||
-                    Math.Abs(antes.Color.A - 255 * AparenciaDoMotor.Tinta(tema == ElementTheme.Dark ? .57 : .31)) > 1 ||
+                    Math.Abs(antes.Color.A - 255 * AparenciaDoMotor.Tinta(AparenciaDoMotor.MinimaCartao(tema == ElementTheme.Dark))) > 1 ||
                     antes.Color.A != novo.Color.A)
                     throw new InvalidOperationException("A tinta divergiu entre cartão existente e cartão novo.");
                 raizSecundaria.Children.Remove(depois);

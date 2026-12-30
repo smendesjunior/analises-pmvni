@@ -9,21 +9,21 @@
       </ResourceDictionary.MergedDictionaries>
           <ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary x:Key="Light">
-              <SolidColorBrush x:Key="MonitorFundo" Color="#FFFFFF"/>
+              <SolidColorBrush x:Key="MonitorFundo" Color="#8CF7F7F9"/>
               <SolidColorBrush x:Key="MonitorSuperficie" Color="#FFFFFF"/>
-              <SolidColorBrush x:Key="MonitorBorda" Color="#E5E3DF"/>
-              <SolidColorBrush x:Key="MonitorVerde" Color="#176B43"/>
-              <SolidColorBrush x:Key="MonitorVerdeSuave" Color="#D7EFDF"/>
+              <SolidColorBrush x:Key="MonitorBorda" Color="#2018191D"/>
+              <SolidColorBrush x:Key="MonitorVerde" Color="#187246"/>
+              <SolidColorBrush x:Key="MonitorVerdeSuave" Color="#DCEFE3"/>
               <SolidColorBrush x:Key="MonitorVermelhoSuave" Color="#FBE4E0"/>
               <SolidColorBrush x:Key="MonitorOcreSuave" Color="#FBEDCB"/>
               <SolidColorBrush x:Key="MonitorAzulSuave" Color="#DCE5FA"/>
             </ResourceDictionary>
             <ResourceDictionary x:Key="Default">
-              <SolidColorBrush x:Key="MonitorFundo" Color="#202020"/>
-              <SolidColorBrush x:Key="MonitorSuperficie" Color="#2C2C2C"/>
-              <SolidColorBrush x:Key="MonitorBorda" Color="#444444"/>
-              <SolidColorBrush x:Key="MonitorVerde" Color="#78DBA4"/>
-              <SolidColorBrush x:Key="MonitorVerdeSuave" Color="#163D28"/>
+              <SolidColorBrush x:Key="MonitorFundo" Color="#66262629"/>
+              <SolidColorBrush x:Key="MonitorSuperficie" Color="#2E2E2E"/>
+              <SolidColorBrush x:Key="MonitorBorda" Color="#1FFFFFFF"/>
+              <SolidColorBrush x:Key="MonitorVerde" Color="#4CC27F"/>
+              <SolidColorBrush x:Key="MonitorVerdeSuave" Color="#1F4A33"/>
               <SolidColorBrush x:Key="MonitorVermelhoSuave" Color="#4D2927"/>
               <SolidColorBrush x:Key="MonitorOcreSuave" Color="#443820"/>
               <SolidColorBrush x:Key="MonitorAzulSuave" Color="#253653"/>

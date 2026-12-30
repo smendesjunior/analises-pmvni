@@ -40,6 +40,8 @@ internal static class AparenciaDoMotor
     internal static double Tinta(double minima) =>
         Movimento.TransparenciaPermitida ? 1 - (1 - minima) * Vidro / 100d : 1;
 
+    internal static double MinimaCartao(bool escuro) => escuro ? .60 : .64;
+
     internal static void Definir(Ajustes a)
     {
         Animacoes = a.Animacoes;
@@ -71,8 +73,8 @@ internal static class AparenciaDoMotor
                     if (tema[chave] is AcrylicBrush tinta)
                     {
                         tinta.AlwaysUseFallback = !Movimento.TransparenciaPermitida;
-                        tinta.TintOpacity = Tinta(escuro ? .102 : .034);
-                        tinta.TintLuminosityOpacity = Tinta(escuro ? .247 : .136);
+                        tinta.TintOpacity = Tinta(escuro ? .14 : .16);
+                        tinta.TintLuminosityOpacity = Tinta(escuro ? .32 : .36);
                     }
                 // Os cartões dividem a superfície de fundo. Não amostrar e filtrar
                 // repetidamente o mesmo pixel em cada linha da lista.
@@ -85,12 +87,12 @@ internal static class AparenciaDoMotor
                         if (b.Color != cor) b.Color = cor;
                     }
                 }
-                Superficie("CardBackgroundFillColorDefaultBrush", escuro ? .57 : .31);
-                Superficie("PmvniCartaoSobreVidro", escuro ? .38 : .31);
-                Superficie("PmvniSuperficieSuave", escuro ? .44 : .25);
-                Superficie("PmvniFundoPesquisa", escuro ? .75 : .61);
-                Superficie("PmvniBaseDaFaixa", escuro ? .34 : .31);
-                Superficie("PmvniPlanoDeTrabalho", escuro ? .38 : .50);
+                Superficie("CardBackgroundFillColorDefaultBrush", MinimaCartao(escuro));
+                Superficie("PmvniCartaoSobreVidro", escuro ? .38 : .35);
+                Superficie("PmvniSuperficieSuave", escuro ? .44 : .48);
+                Superficie("PmvniFundoPesquisa", escuro ? .75 : .74);
+                Superficie("PmvniBaseDaFaixa", escuro ? .40 : .43);
+                Superficie("PmvniPlanoDeTrabalho", escuro ? .40 : .55);
                 foreach (var recurso in new[] { "PmvniVidroPainel", "PmvniVidroCartao" })
                 {
                     if (tema[recurso] is not LinearGradientBrush faixa) continue;

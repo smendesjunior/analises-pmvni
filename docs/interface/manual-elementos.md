@@ -2,7 +2,7 @@
 
 Este manual acompanha o [prompt de manutenção](prompt-interface.md). O Editor preserva as posições e as funções existentes. O catálogo serve para escolher um comportamento de cada vez. Os números de referência seguem as quatro colunas do vídeo, de cima para baixo. As fichas estão agrupadas por uso.
 
-## Composição de referência da versão 10.0.1
+## Composição de referência da versão 10.0.2
 
 A faixa principal conserva título, abas sublinhadas e comandos do módulo. A seleção preenchida de 40 DIP identifica a categoria no Monitor e em Ajustes. Nos painéis de Relatórios, Legislação e E-mail, use `PmvniSegmentos` para escolhas locais. As imagens coloridas de `Recursos/Acoes48` continuam nas ações. Evite acrescentar um segundo fundo ao ícone ou à seta.
 
@@ -36,8 +36,8 @@ Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionári
 | Botões | `PmvniBaseButton`, `PmvniBaseDestaque`, `PmvniBaseDiscreto` | A altura de linha fica em `PmvniBotaoComum`. Cartões de ação mantêm altura livre. O botão comum usa peso médio. O primário usa fundo verde sólido e peso seminegrito. O raio da faixa segue o do botão. |
 | Interruptores | `PmvniBaseToggleSwitch` | O estilo implícito vale também em C#. `PmvniAjusteAlternar` acrescenta alinhamento, largura e rótulos de Ajustes. |
 | Botões com estado | `PmvniBaseToggleButton` e `PmvniBaseAppBarToggleButton` | Filtros e ferramentas preservam o estado nativo. Em `PmvniAlternadorFaixa`, só o modo compacto fixa a largura. Em Mais comandos, o ícone original acompanha o rótulo e o visto ocupa uma coluna própria. Ao voltar à faixa, o visto substitui o ícone da opção ligada. |
-| Pílulas | `PmvniPilulaVerde` e `PmvniTituloPilula` | Fundo tonal para identificadores e estados. Os títulos das seções ficam livres. O selo compacto usa raio de 12. Texto no tema claro em #0F5132 sobre #D4EEDD. |
-| Temas e materiais | `Recursos/IconesModulos.xaml` e `App.xaml` | Reserve o verde institucional #1E7A46 para ações e estados. Mantenha o Mica do Windows e a tinta neutra do acrílico. A cor sob o vidro vem do conteúdo ao fundo. Preserve Light, Dark e HighContrast e ofereça preenchimento sólido quando o efeito estiver desativado. |
+| Pílulas | `PmvniPilulaVerde` e `PmvniTituloPilula` | Fundo tonal para identificadores e estados. Os títulos das seções ficam livres. O selo compacto usa raio de 12. Texto no tema claro em #115232 sobre #DCEFE3. |
+| Temas e materiais | `Recursos/IconesModulos.xaml` e `App.xaml` | Reserve o verde institucional #187246 para ações e estados. Mantenha o Mica do Windows e a tinta neutra do acrílico. A cor sob o vidro vem do conteúdo ao fundo. Preserve Light, Dark e HighContrast e ofereça preenchimento sólido quando o efeito estiver desativado. |
 | Variações | `Estilos.xaml` e `Interface/Variantes.xaml` | As telas usam estilos implícitos ou uma chave que deriva da regra central. Um valor atribuído diretamente no controle tem precedência. O modelo do monitor e os cartões iniciais mantêm seus templates. |
 | C# e HTML | `Interface/MotorInterface.cs` | Controles criados em código leem as mesmas medidas. A ponte fornece variáveis aos controles de CAD, PDF, leitor PDF de e-mail e Despachos. A aplicação das variáveis depende de cada seletor. |
 | Movimento | `Ritmo` e `Controles/Movimento.cs` | Molas reais da GPU (`SpringVector3NaturalMotionAnimation`) na soltura/apontamento de botões, no deslize das pílulas de seleção (`Trilho` e pastas do Correio), na abertura de menus/diálogos e na troca de glifos. Entradas com curva expo ease-out (0,16 / 1 / 0,30 / 1) e saídas assimétricas mais rápidas (145 ms). Sem impacto no layout e desligado em movimento reduzido ou alto contraste. |
