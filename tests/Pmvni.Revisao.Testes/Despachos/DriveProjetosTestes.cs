@@ -28,12 +28,12 @@ public class DriveProjetosTestes
         var a = PranchaAprovacao.Abrir(origem, agora);
         a.IdDrive = Id;
         a.Url = AutenticidadeProjeto.Url(chave, Id);
-        a.Peticao = "123/2026";
+        a.Peticao = comEtag ? "123/2026" : "";
         a.DataAlvara = "31/02/2026";
         a.Folhas[0].TemCarimbo = true;
         var lote = new LoteAprovacao([a]);
         Assert.NotNull(lote.Pendencia());
-        a.DataAlvara = "01/02/2026";
+        a.DataAlvara = comEtag ? "01/02/2026" : "";
         Assert.Null(lote.Pendencia());
         var item = lote.PrepararEmissao(pasta, new Dictionary<PranchaAprovacao, byte[]> { [a] = [] }).Itens.Single();
         var primeira = item.Assinar(certificado, agora, true, null);
@@ -46,7 +46,7 @@ public class DriveProjetosTestes
         Assert.Equal(0, servidor.Envios);
         servidor.Compartilhada = false;
         servidor.HashIncorreto = true;
-        await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave));
+        await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(primeira, chave, item.Peticao));
         Assert.Empty(servidor.Registros);
         servidor.HashIncorreto = false;
         await drive.PublicarAsync(primeira, chave);
@@ -103,6 +103,8 @@ public class DriveProjetosTestes
                 var partes = Assert.IsType<MultipartContent>(pedido.Content).ToArray();
                 var meta = await partes[0].ReadFromJsonAsync<JsonElement>(ct);
                 Assert.Equal(Id, meta.GetProperty("id").GetString());
+                Assert.Equal(comEtag ? "PMVNI_Peticao_123_2026.pdf" : $"PMVNI_Peticao_{Id}.pdf",
+                    meta.GetProperty("name").GetString());
                 Assert.Equal(Pasta, meta.GetProperty("parents")[0].GetString());
                 Assert.Equal(Hash(primeira), meta.GetProperty("appProperties").GetProperty("primeiraVia").GetString());
                 Assert.Equal(primeira, await partes[1].ReadAsByteArrayAsync(ct));

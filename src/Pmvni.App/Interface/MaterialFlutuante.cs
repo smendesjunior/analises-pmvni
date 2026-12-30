@@ -67,7 +67,7 @@ internal static class MaterialFlutuante
         {
             try
             {
-                if (!Movimento.TransparenciaPermitida || !DesktopAcrylicController.IsSupported())
+                if (!AparenciaDoMotor.VidroAtivo || !DesktopAcrylicController.IsSupported())
                 {
                     LiberarMaterial();
                     return;

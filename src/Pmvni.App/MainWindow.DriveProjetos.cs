@@ -123,14 +123,29 @@ public sealed partial class MainWindow
         await d.ShowAsync();
     }
 
-    async Task AtualizarViaAsync(DriveProjetos drive, byte[] chave)
+    async Task AcaoDriveAsync(Func<Task> acao)
+    {
+        try { await acao(); }
+        catch (Exception erro) when (erro is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("aprovacao.drive", erro);
+            FalhaDeAprovacao("Não foi possível concluir a operação no Drive", Erro(erro));
+        }
+    }
+
+    async Task AtualizarViaAsync()
     {
         var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".pdf");
         if (arquivo == null) return;
+        var chave = ChavePublicacao();
         var bytes = await File.ReadAllBytesAsync(arquivo);
         var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
-        if (via.Assinaturas == 1 && !await Perguntas.Atual.ConfirmarAsync("Publicar registro parcial?",
-            "Há uma assinatura. A segunda poderá ser acrescentada no mesmo QR.", "Publicar parcial", "Aguardar")) return;
+        var resumo = via.Assinaturas == 1
+            ? "Há uma assinatura. A segunda poderá ser acrescentada no mesmo QR."
+            : "As duas assinaturas serão registradas no mesmo QR.";
+        if (!await Perguntas.Atual.ConfirmarAsync("Enviar o PDF ao Drive privado?",
+            $"{Path.GetFileName(arquivo)} · {resumo}", "Enviar e registrar", "Cancelar")) return;
+        var drive = await AbrirDriveAsync() ?? throw new InvalidOperationException("Configure o Google Drive em Profissional e assinatura.");
         await MostrarRegistroAsync(await drive.PublicarAsync(bytes, chave));
     }
 

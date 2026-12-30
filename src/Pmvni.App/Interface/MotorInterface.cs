@@ -106,7 +106,7 @@ internal static class MotorInterface
           @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
             :root:has(#pmvni-base-amostra){--pmvni-base-amostra:url(#pmvni-base-amostra)}
             :root{--pmvni-vidro:light-dark(#ffffff{{Alfa(.58)}},#1c1c1e{{Alfa(.64)}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
-            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(.16)}},#101010{{Alfa(.48)}})}
+            .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(DesfoqueDoFundo.TintaMenuClaro)}},#101010{{Alfa(DesfoqueDoFundo.TintaMenuEscuro)}})}
             #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#141519,#ffffff)}
           }
         }
@@ -235,7 +235,7 @@ internal static class MotorInterface
 
     static string PerfilWeb()
     {
-        var css = Movimento.TransparenciaPermitida ? VidroWeb :
+        var css = AparenciaDoMotor.VidroAtivo ? VidroWeb :
             ":root,.popup,[role=tooltip]{--pmvni-vidro:Canvas;--pmvni-desfoque:none}";
         if (Movimento.Permitido)
             css += """

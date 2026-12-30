@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Pmvni.Revisao;
 
@@ -111,9 +112,23 @@ internal sealed class PranchaAprovacao
     internal byte[] Original { get; }
     internal string? HashDaEntrada { get; private init; }
     internal string Peticao { get; set; }
-    internal string DataAlvara { get; set; } = "";
-    internal DateOnly? Alvara => DateOnly.TryParseExact(DataAlvara, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture,
-        System.Globalization.DateTimeStyles.None, out var data) ? data : null;
+    static readonly string[] FormatosAlvara = ["d/M/yyyy", "ddMMyyyy", "d M yyyy", "d-M-yyyy", "d.M.yyyy"];
+
+    // Só normaliza datas completas. Uma entrada inválida permanece disponível para correção.
+    internal static string NormalizarDataAlvara(string valor)
+    {
+        var texto = valor.Trim();
+        return DateOnly.TryParseExact(texto, FormatosAlvara, CultureInfo.InvariantCulture, DateTimeStyles.None, out var data)
+            ? data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : texto;
+    }
+
+    internal string DataAlvara
+    {
+        get;
+        set => field = NormalizarDataAlvara(value);
+    } = "";
+    internal DateOnly? Alvara => DateOnly.TryParseExact(DataAlvara, "dd/MM/yyyy", CultureInfo.InvariantCulture,
+        DateTimeStyles.None, out var data) ? data : null;
     internal string? Url { get; set; }
     internal string? IdDrive { get; set; }
     internal FolhaAprovacao[] Folhas { get; }
@@ -147,7 +162,8 @@ internal sealed class PranchaAprovacao
         var folhas = Quantidade(Folhas.Length, "folha", "folhas");
         var carimbos = Quantidade(Folhas.Length - faltantes.Length, "carimbo", "carimbos");
         var notas = Quantidade(Folhas.Sum(f => f.Escolhidas.Count), "observação", "observações");
-        var resumo = $"{Nome} · petição {Peticao.Trim()}\n{folhas}, {carimbos} e {notas}";
+        var identificacao = string.IsNullOrWhiteSpace(Peticao) ? Nome : $"{Nome} · petição {Peticao.Trim()}";
+        var resumo = $"{identificacao}\n{folhas}, {carimbos} e {notas}";
         return faltantes.Length == 0 ? resumo : resumo + (faltantes.Length == 1 ? "\nFolha" : "\nFolhas") +
             " sem carimbo — " + string.Join(", ", faltantes);
     }
@@ -166,19 +182,20 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
         return ReferenceEquals(primeira, atual) ? null : primeira;
     }
 
-    // Como antes, um PDF pode ter folhas sem marcas ou só com notas. O resumo as identifica antes da emissão.
-    internal (FolhaAprovacao Folha, string Motivo)? Pendencia()
+    internal enum Campo { Marcacoes, Alvara }
+
+    internal (FolhaAprovacao Folha, string Motivo, Campo Alvo)? Pendencia(bool exigirQr = false)
     {
         foreach (var arquivo in Arquivos)
         {
             var pendente = arquivo.Folhas.FirstOrDefault(f => f.FaltaPosicionar);
-            if (pendente is not null) return (pendente, "Clique na folha para posicionar as observações ou pressione Esc para descartá-las.");
-            if (!arquivo.Folhas.Any(f => f.Marcada)) return (arquivo.Folhas[0], "Posicione um carimbo ou observações neste PDF.");
-            if (arquivo.Url != null && !arquivo.Folhas.Any(f => f.TemCarimbo))
-                return (arquivo.Folhas[0], "Posicione o carimbo com QR em pelo menos uma folha deste PDF.");
+            if (pendente is not null) return (pendente, "Clique na folha para posicionar as observações ou pressione Esc para descartá-las.", Campo.Marcacoes);
+            if ((exigirQr || arquivo.Url != null) && !arquivo.Folhas.Any(f => f.TemCarimbo))
+                return (arquivo.Folhas[0], "Posicione o carimbo com QR em pelo menos uma folha deste PDF.", Campo.Marcacoes);
+            if (!arquivo.Folhas.Any(f => f.Marcada))
+                return (arquivo.Folhas[0], "Posicione um carimbo ou observações neste PDF.", Campo.Marcacoes);
             if (arquivo.DataAlvara.Length != 0 && arquivo.Alvara == null)
-                return (arquivo.Folhas[0], "Confira a data do alvará (dd/mm/aaaa) ou deixe em branco se ainda não foi emitido.");
-            if (string.IsNullOrWhiteSpace(arquivo.Peticao)) return (arquivo.Folhas[0], "Informe a petição deste PDF.");
+                return (arquivo.Folhas[0], "Confira a data do alvará. Use dd/mm/aaaa ou deixe em branco se ainda não foi emitido.", Campo.Alvara);
         }
         return null;
     }

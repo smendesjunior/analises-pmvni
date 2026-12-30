@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.1.2
+
+- Em Projeto aprovado, Conferir pranchas mostra o aviso no topo da janela, abre a folha correspondente e seleciona a data do alvará quando precisa de correção. As marcações ficam preservadas.
+- A data aceita oito algarismos, barras, espaços, pontos ou hífens. O Editor formata a data como dia/mês/ano e pede confirmação se ela estiver no futuro. Tanto a data quanto a petição podem ficar em branco.
+- O QR ficou maior, à direita da petição, alinhado com a faixa APROVADO e a linha do visto. As letras pequenas ficaram mais legíveis. O carimbo mantém suas dimensões e o texto de autenticidade no rodapé. O tamanho do QR não bloqueia mais a conferência ou a emissão.
+- Depois de assinar ou coassinar, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado para registrar a via no mesmo QR.
+- A transparência do vidro deixa o fundo mais visível no nível máximo. Ao desligá-la, os painéis ficam opacos.
+
 ## 10.1.1
 
 - O cabeçalho ocupa o topo da janela. A pesquisa, as dicas e os controles de aparência se ajustam à largura e à escala de cada monitor. A barra lateral ganhou um fundo mais legível.

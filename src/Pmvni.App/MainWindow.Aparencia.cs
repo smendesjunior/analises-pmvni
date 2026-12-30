@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         }
         var op = Regua("Transparência do vidro", Ajustes.VidroPadrao);
         var blur = Regua("Desfoque", Ajustes.DesfoqueMaximo);
-        painel.Children.Add(new Border { Style = Estilo("PmvniSuperficieCartao"), Padding = new Thickness(14, 6, 14, 8), Child = regulagem });
+        painel.Children.Add(new Border { Style = Estilo("PmvniSuperficieCartaoSobreVidro"), Padding = new Thickness(14, 6, 14, 8), Child = regulagem });
         var aviso = Texto("", "PmvniAjusteAjuda");
         painel.Children.Add(aviso);
         var reset = new Button { Content = "Restaurar padrão", Style = Estilo("PmvniBaseDiscreto") };

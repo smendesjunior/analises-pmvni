@@ -22,9 +22,16 @@ public static class CarimboAprovado
     public const double LarguraPt = 92 * 0.8 * 72 / 25.4;
     public const double AlturaPt = LarguraPt * AlturaArte / LarguraArte;
 
-    public const double QrX = 64.0 / LarguraArte, QrY = 748.0 / LarguraArte, QrLado = 58.0 / LarguraArte;
+    // A URL alfanumérica do validador usa 33 módulos mais quatro de margem em cada lado.
+    // A última coluna preta coincide com o fim da faixa APROVADO e da linha do visto (x = 960).
+    const double ModuloQr = 4.25;
+    const int Modulos = 33, MargemQr = 4;
+    public const double QrLado = (Modulos + 2 * MargemQr) * ModuloQr / LarguraArte;
+    public const double QrX = (960 - (Modulos + MargemQr) * ModuloQr) / LarguraArte;
+    public const double QrY = 415.5 / LarguraArte - QrLado / 2;
+
     public static byte[] GerarQr(string url) => QRCoder.PngByteQRCodeHelper.GetQRCode(
-        url, 10, [0, 0, 0], [255, 255, 255], QRCoder.QRCodeGenerator.ECCLevel.M);
+        url, 16, [0, 0, 0], [255, 255, 255], QRCoder.QRCodeGenerator.ECCLevel.M, drawQuietZones: true);
 
     /// <summary>Altura do carimbo de <paramref name="largura"/> pontos, na proporção da arte oficial.</summary>
     public static double AlturaPara(double largura) => largura * AlturaPt / LarguraPt;
@@ -91,7 +98,7 @@ public static class CarimboAprovado
     {
         ArgumentNullException.ThrowIfNull(marcas);
         if (marcas.Count == 0) throw new ArgumentException("Selecione um carimbo ou observações.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(peticao);
+        peticao = peticao?.Trim() ?? "";
         ArgumentNullException.ThrowIfNull(analista);
         using var entrada = new MemoryStream(prancha, writable: false);
         using var doc = PdfReader.Open(entrada, PdfDocumentOpenMode.Modify);
@@ -173,7 +180,7 @@ public static class CarimboAprovado
                     if (medida > area.Width) fonte = new XFont("Arial", fonte.Size * area.Width / medida, fonte.Style);
                     gfx.DrawString(texto, fonte, XBrushes.Black, area, XStringFormats.Center);
                 }
-                Preencher(Area(449, 385, 511, 40), peticao.Trim());
+                if (peticao.Length > 0) Preencher(Area(449, 385, 329, 40), peticao);
                 if (alvara is { } data)
                 {
                     Preencher(Area(64, 385, 78, 40), data.ToString("dd", CultureInfo.InvariantCulture));
@@ -182,13 +189,7 @@ public static class CarimboAprovado
                 }
                 if (qr is not null)
                 {
-                    if (larguraCarimbo < 70 * 72 / 25.4)
-                        throw new ArgumentException("Amplie o carimbo para pelo menos 70 mm de largura para leitura do QR Code.");
                     gfx.DrawImage(qr, x + larguraCarimbo * QrX, y + larguraCarimbo * QrY, larguraCarimbo * QrLado, larguraCarimbo * QrLado);
-                }
-                else
-                {
-                    Preencher(Area(64, 748, 58, 58), "—");
                 }
                 if (mostrarCertificado) DesenharVisto(gfx, Area(548, 510, 412, 148), analista.Info.Titular, emissao, matricula, fator);
             }

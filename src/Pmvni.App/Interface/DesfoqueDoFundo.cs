@@ -16,18 +16,19 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     // do mapa e dispersam a amostra sobre uma área maior, para não revelar letras.
     internal int? RaioTrilho {get;set;}
     internal static int RaioMenu => AparenciaDoMotor.Raio;
-    internal const int SaturacaoMenu = 68;
-    // RGBA compartilhado com os menus HTML do motor.
-    internal const string MenuClaro = "ffffff1a";
-    internal const string MenuEscuro = "10101073";
+    internal const int SaturacaoMenu = 84;
+    // Mínimos compartilhados com os menus dos visores internos. A tinta do
+    // tema escuro protege os rótulos claros quando há papel atrás do menu.
+    internal const double TintaMenuClaro = .04, TintaMenuEscuro = .38;
     public Microsoft.UI.Xaml.ElementTheme TemaMenu { get; set; }
     public Windows.UI.Color BaseAmostra { get; set; }
 
     Windows.UI.Color CorMenu()
     {
-        var rgba = Convert.ToUInt32(TemaMenu == Microsoft.UI.Xaml.ElementTheme.Dark ? MenuEscuro : MenuClaro, 16);
-        byte alfa = (byte)Math.Round(255 * AparenciaDoMotor.Tinta((byte)rgba / 255d));
-        return Windows.UI.Color.FromArgb(alfa, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+        var escuro = TemaMenu == ElementTheme.Dark;
+        byte canal = escuro ? (byte)16 : (byte)255;
+        byte alfa = (byte)Math.Round(255 * AparenciaDoMotor.Tinta(escuro ? TintaMenuEscuro : TintaMenuClaro));
+        return Windows.UI.Color.FromArgb(alfa, canal, canal, canal);
     }
     // No claro, letras escuras virariam manchas cinza. No escuro, a média em
     // sRGB apaga marcas claras. Misture a luz antes de aplicar a tinta da IA.
@@ -46,8 +47,9 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     // exclui os popups) como fonte do mesmo efeito, sem copiar pixels para a CPU.
     internal static void AplicarNoPopup(Control menu)
     {
-        if (!Movimento.TransparenciaPermitida ||
-            menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
+        // A regulagem pode religar o vidro com o próprio menu aberto. Vincule
+        // a origem desde a abertura e crie a amostra só quando houver vidro.
+        if (menu.Background is not DesfoqueDoFundo modelo || modelo.painel != null ||
             menu.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
             menu.XamlRoot?.Content == null) return;
         var vidro = new DesfoqueDoFundo
@@ -55,10 +57,23 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
             FallbackColor = modelo.FallbackColor, painel = menu, fabrica = modelo.fabrica
         };
+        menu.ActualThemeChanged += TrocarTema;
         menu.Unloaded += AoFechar;
         menu.Background = vidro;
+        void TrocarTema(FrameworkElement origem, object args)
+        {
+            if (AparenciaDoMotor.Pincel(origem, "PmvniAcrilicoMenu") is not DesfoqueDoFundo novo ||
+                novo.TemaMenu == vidro.TemaMenu) return;
+            vidro.Liberar();
+            vidro.TemaMenu = novo.TemaMenu;
+            vidro.BaseAmostra = novo.BaseAmostra;
+            vidro.FallbackColor = novo.FallbackColor;
+            vidro.fabrica = novo.fabrica;
+            vidro.Atualizar();
+        }
         void AoFechar(object sender, RoutedEventArgs args)
         {
+            menu.ActualThemeChanged -= TrocarTema;
             menu.Unloaded -= AoFechar;
             if (vidro.painel != null) vidro.painel.LayoutUpdated -= vidro.Posicionar;
             vidro.painel = null;
@@ -132,7 +147,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
 
     void Atualizar()
     {
-        if (!Movimento.TransparenciaPermitida)
+        if (!AparenciaDoMotor.VidroAtivo)
         {
             var cor=BaseAmostra.A!=0?BaseAmostra:FallbackColor;
             if(cor.A==0)cor=TemaMenu==Microsoft.UI.Xaml.ElementTheme.Dark?
@@ -152,7 +167,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
             if (tinta != null) tinta.Color = CorMenu();
             return;
         }
-        if (CompositionBrush != null || !Movimento.TransparenciaPermitida) return;
+        if (CompositionBrush != null) return;
         try
         {
             var compositor = CompositionTarget.GetCompositorForCurrentThread();

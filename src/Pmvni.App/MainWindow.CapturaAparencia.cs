@@ -73,9 +73,32 @@ public sealed partial class MainWindow
                 var reguas = NosDe(conteudo).OfType<Slider>().ToArray();
                 if (reguas.Length != 2 || reguas[0].Value != 100 || reguas[1].Value != 10)
                     throw new InvalidOperationException("Padrões de vidro inesperados.");
+                // Alterar o próprio painel aberto deve aplicar a paleta sem exigir que seja reaberto.
+                var opcoes = NosDe(conteudo).OfType<ToggleSwitch>().ToArray();
+                var vidro = opcoes[2];
+                if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                {
+                    var superficie = (SolidColorBrush)AparenciaDoMotor.Pincel(conteudo, "PmvniCartaoSobreVidro");
+                    var acrilico = (AcrylicBrush)AparenciaDoMotor.Pincel(conteudo, "PmvniAcrilicoFlutuante");
+                    byte maximo = superficie.Color.A;
+                    if (Movimento.TransparenciaPermitida && (maximo > 100 || acrilico.TintOpacity > .17))
+                        throw new InvalidOperationException("Vidro opaco demais no máximo.");
+                    reguas[0].Value = 0;
+                    await Task.Delay(150);
+                    if (AparenciaDoMotor.VidroAtivo || superficie.Color.A != 255 || !acrilico.AlwaysUseFallback)
+                        throw new InvalidOperationException("O nível zero não tornou o vidro opaco.");
+                    reguas[0].Value = 100;
+                    vidro.IsOn = false;
+                    await Task.Delay(150);
+                    if (AparenciaDoMotor.VidroAtivo || superficie.Color.A != 255 || !acrilico.AlwaysUseFallback)
+                        throw new InvalidOperationException("Desligar a transparência não tornou o vidro opaco.");
+                    vidro.IsOn = true;
+                    await Task.Delay(150);
+                    if (superficie.Color.A != maximo || acrilico.AlwaysUseFallback == Movimento.TransparenciaPermitida)
+                        throw new InvalidOperationException("Falha ao religar o vidro no painel aberto.");
+                }
                 reguas[0].Value = 53;
                 reguas[1].Value = 31;
-                var opcoes = NosDe(conteudo).OfType<ToggleSwitch>().ToArray();
                 opcoes[1].IsOn = false;
                 if(NosDe(conteudo).OfType<ComboBox>().Any())throw new InvalidOperationException("Seletor de fundo indevido.");
                 await Task.Delay(300);
@@ -109,6 +132,6 @@ public sealed partial class MainWindow
             Raiz.Children.Remove(cartao);
             secundaria.Close();
         }
-        await File.WriteAllTextAsync(Path.Combine(pasta, "aparencia.ok"), "Claro, escuro, perfil, pausa, retomada e ampliação.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "aparencia.ok"), "Claro, escuro, vidro a 0%, 53% e 100%, desligar e religar, perfil, pausa, retomada e ampliação.");
     }
 }

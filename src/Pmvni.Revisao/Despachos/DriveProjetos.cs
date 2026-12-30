@@ -127,7 +127,7 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
         var (atual, etag) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos, aceitarAusente:true);
         if (atual.ValueKind == JsonValueKind.Undefined)
         {
-            var nome = Regex.Replace(peticao ?? via.Id, "[^A-Za-z0-9_-]", "_");
+            var nome = Regex.Replace(string.IsNullOrWhiteSpace(peticao) ? via.Id : peticao.Trim(), "[^A-Za-z0-9_-]", "_");
             await Criar(via.Id, $"PMVNI_Peticao_{nome}.pdf", pdf, via.Hash, via.PrimeiroHash);
         }
         else

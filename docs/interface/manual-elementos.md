@@ -8,7 +8,7 @@ A faixa principal conserva título, abas sublinhadas e comandos do módulo. A se
 
 | Elemento | Implementação |
 | --- | --- |
-| Fundo cinza e acrílico | `AparenciaDoMotor` aplica o perfil de vidro aos painéis e cartões. A configuração inicial é 100% de transparência e 10 px de desfoque. O máximo preserva a tinta mínima de leitura. O Windows pode reduzir os efeitos. |
+| Fundo cinza e acrílico | `AparenciaDoMotor` aplica o perfil de vidro aos painéis e cartões. A configuração inicial é 100% de transparência e 10 px de desfoque. O máximo preserva a tinta mínima de leitura. Use `PmvniSuperficieCartaoSobreVidro` nos cartões internos dos menus. Em 0%, com a transparência desligada ou com efeitos reduzidos pelo Windows, o fundo fica opaco. |
 | Área de trabalho e laterais | `PmvniPlanoDeTrabalho`, `PmvniVidroPainel` e `PmvniLinhaVidro`. Uma camada difusa por área, sem repetir o filtro em cada item virtualizado. |
 | Cartões e contagens | `PmvniSuperficieCartaoElevado`, `PmvniContagemSecao` e `PmvniIndicadorInterativo`. Cada ponto representa uma ocorrência até 18. Acima desse número, a área preenchida mostra a proporção. O texto conserva o valor exato. |
 | Monitor | `AnelDoMonitor` usa o tamanho disponível na janela. A trilha, os tempos e as classificações vêm da análise. O atalho no indicador e o menu de classificação usam o mesmo filtro. |

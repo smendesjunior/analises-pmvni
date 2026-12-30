@@ -283,8 +283,12 @@
                     <TextBlock Text="Projetos aprovados e QR Code" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <TextBlock x:Name="EstadoDriveProjetos" x:FieldModifier="internal" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
-                  <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Configurar Google Drive…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
-                          AutomationProperties.Name="Configurar Google Drive dos projetos aprovados" local:Dicas.Descricao="Configura a conta da Secretaria e a pasta privada de projetos aprovados."/>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="BotaoDriveProjetos" x:FieldModifier="internal" Content="Configurar Google Drive…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Chave}"
+                            AutomationProperties.Name="Configurar Google Drive dos projetos aprovados" local:Dicas.Descricao="Configura a conta da Secretaria e a pasta privada de projetos aprovados."/>
+                    <Button x:Name="BotaoAtualizarQr" x:FieldModifier="internal" Content="Atualizar QR de PDF assinado…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}"
+                            local:Dicas.Descricao="Escolhe a via assinada ou coassinada para registrar no mesmo QR. O PDF fica na pasta privada do Drive."/>
+                  </StackPanel>
                 </local:LinhaComAcoes>
                 <TextBlock TextAlignment="Left" x:Name="TextoAssinatura" ToolTipService.ToolTip="{Binding Text, ElementName=TextoAssinatura}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
                 <TextBlock TextAlignment="Left" x:Name="TextoConferenciaCertificado" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>

@@ -35,9 +35,13 @@ internal static class AparenciaDoMotor
     // A cada troca do controle de transparência, partir da paleta original.
     static readonly Dictionary<(string Tema, string Recurso), byte[]> intensidades = [];
 
+    // Zero e o interruptor desligado usam a mesma reserva sólida. A permissão
+    // do Windows é independente da posição do controle.
+    internal static bool VidroAtivo => Vidro > 0 && Movimento.TransparenciaPermitida;
+
     // A escala atua somente na tinta. Mesmo no máximo o vidro conserva a difusão.
     internal static double Tinta(double minima) =>
-        Movimento.TransparenciaPermitida ? 1 - (1 - minima) * Vidro / 100d : 1;
+        VidroAtivo ? 1 - (1 - minima) * Vidro / 100d : 1;
 
     internal static double MinimaCartao(bool escuro) => escuro ? .60 : .64;
 
@@ -70,9 +74,11 @@ internal static class AparenciaDoMotor
                 foreach (var chave in new[] { "VidroCorreio", "PmvniAcrilicoFlutuante" })
                     if (tema[chave] is AcrylicBrush tinta)
                     {
-                        tinta.AlwaysUseFallback = !Movimento.TransparenciaPermitida;
-                        tinta.TintOpacity = Tinta(chave=="PmvniAcrilicoFlutuante"?(escuro?.68:.67):(escuro ? .14 : .16));
-                        tinta.TintLuminosityOpacity = Tinta(chave=="PmvniAcrilicoFlutuante"?.66:(escuro ? .32 : .36));
+                        // Mesma calibração da paleta nas duas superfícies. A luz
+                        // já filtra o fundo antes da aplicação da tinta.
+                        tinta.AlwaysUseFallback = !VidroAtivo;
+                        tinta.TintOpacity = Tinta(escuro ? .14 : .16);
+                        tinta.TintLuminosityOpacity = Tinta(escuro ? .32 : .36);
                     }
                 // Os cartões dividem a superfície de fundo. Não amostrar e filtrar
                 // repetidamente o mesmo pixel em cada linha da lista.

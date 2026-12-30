@@ -15,11 +15,23 @@ public sealed partial class AreaDeAvisos : Grid
     public static TimeSpan TempoParaFechar { get; set; } = TimeSpan.FromSeconds(8);
     // Na primeira linha, alinhe o aviso às bordas da faixa. O conteúdo seguinte já possui recuo próprio.
     public Thickness RecuoAberto { get; set; } = new Thickness(0, 0, 0, 7);
-    static bool Exibivel(InfoBar i) => i.IsOpen && i.Severity != InfoBarSeverity.Error;
+    // Somente falhas com uma orientação explícita para o usuário entram na faixa.
+    // As demais continuam reservadas ao registro técnico.
+    InfoBar? erroVisivel;
+    bool Exibivel(InfoBar i) => i.IsOpen && (i.Severity != InfoBarSeverity.Error || i == erroVisivel);
+
+    internal void DefinirErroVisivel(InfoBar aviso, bool exibir)
+    {
+        if (!exibir && erroVisivel != aviso) return;
+        erroVisivel = exibir ? aviso : null;
+        if (aviso.IsOpen) Atualizar(aviso);
+    }
+
     public IReadOnlyList<InfoBar> Abertas => Children.OfType<InfoBar>().Where(Exibivel).ToList();
 
     readonly NavegacaoAvisos<InfoBar> selecao = new(i => i.Severity switch
     {
+        InfoBarSeverity.Error => 2,
         InfoBarSeverity.Warning => 1,
         _ => 0
     });
@@ -112,6 +124,8 @@ public sealed partial class AreaDeAvisos : Grid
 
     void Atualizar(InfoBar? mudou = null)
     {
+        if (erroVisivel is { } anterior && (!anterior.IsOpen || anterior.Severity != InfoBarSeverity.Error))
+            erroVisivel = null;
         selecao.Atualizar(Abertas, mudou != null && Exibivel(mudou) ? mudou : null);
         Exibir(renovar: mudou != null && mudou == selecao.Atual);
     }
@@ -215,6 +229,13 @@ public sealed partial class AreaDeAvisos : Grid
             if (area.Abertas.Count != 0 || consulta.Visibility != Visibility.Collapsed || area.Padding.Top != 0 ||
                 area.navegacao.Visibility == Visibility.Visible || area.relogio != null)
                 throw new InvalidOperationException("Um erro ocupou uma faixa vazia.");
+            consulta.AbrirAviso(exibirErro: true);
+            if (area.selecao.Atual != consulta || consulta.Visibility != Visibility.Visible || area.relogio != null)
+                throw new InvalidOperationException("A falha orientada deve aparecer no topo até ser fechada.");
+            consulta.IsOpen = false;
+            consulta.AbrirAviso();
+            if (area.Abertas.Count != 0 || consulta.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("O aviso seguinte herdou a exibição de uma falha anterior.");
             consulta.Severity = InfoBarSeverity.Success;
             consulta.AbrirAviso();
             if (area.selecao.Atual != consulta || consulta.Visibility != Visibility.Visible)

@@ -10,6 +10,57 @@ public class MarcasAprovacaoTestes
     const double Folha = 1000;
 
     [Fact]
+    public void Conferencia_com_QR_aponta_a_folha_e_o_campo_antes_de_abrir_o_Drive()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "1/2026", [(800, 600)]);
+        var b = new PranchaAprovacao("B.pdf", [], "", [(800, 600)]) { DataAlvara = "31/02/2026" };
+        var lote = new LoteAprovacao([a, b]);
+        a.Folhas[0].TemCarimbo = true;
+        var aviso = lote.Pendencia(exigirQr: true)!.Value;
+        Assert.Same(b.Folhas[0], aviso.Folha);
+        Assert.Contains("QR", aviso.Motivo);
+        b.Folhas[0].TemCarimbo = true;
+        Assert.Equal(LoteAprovacao.Campo.Alvara, lote.Pendencia(true)!.Value.Alvo);
+        b.DataAlvara = "";
+        Assert.DoesNotContain("petição", b.Resumo());
+        Assert.Null(lote.Pendencia(true));
+    }
+
+    [Theory]
+    [InlineData("01022026")]
+    [InlineData("01 02 2026")]
+    [InlineData("1/2/2026")]
+    [InlineData("01.02.2026")]
+    [InlineData("01-02-2026")]
+    [InlineData(" 01/02/2026 ")]
+    public void Data_de_emissao_aceita_separadores_e_numeros_sem_mudar_o_dia(string texto)
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600)]) { DataAlvara = texto };
+        a.Folhas[0].TemCarimbo = true;
+        Assert.Null(new LoteAprovacao([a]).Pendencia());
+        Assert.Equal(new DateOnly(2026, 2, 1), a.Alvara);
+        Assert.Equal("01/02/2026", a.DataAlvara);
+    }
+
+    [Theory]
+    [InlineData("29/02/2025")]
+    [InlineData("31042026")]
+    [InlineData("01 02 26")]
+    [InlineData("01/02/20260")]
+    [InlineData("01a02a2026")]
+    public void Data_impossivel_ou_incompleta_continua_editavel(string texto)
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600)]) { DataAlvara = texto };
+        a.Folhas[0].TemCarimbo = true;
+        var lote = new LoteAprovacao([a]);
+        Assert.Contains("data", lote.Pendencia()!.Value.Motivo);
+        Assert.Null(a.Alvara);
+        Assert.Equal(texto, a.DataAlvara);
+        a.DataAlvara = "";
+        Assert.Null(lote.Pendencia());
+    }
+
+    [Fact]
     public void Folhas_de_varios_pdfs_guardam_marcacoes_ao_avancar_voltar_e_revisar()
     {
         var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
@@ -66,7 +117,7 @@ public class MarcasAprovacaoTestes
         a.Folhas[1].Desfazer();
         Assert.Same(b.Folhas[0], lote.Pendencia()!.Value.Folha);
         b.Folhas[1].TemCarimbo = true;
-        Assert.Contains("petição", lote.Pendencia()!.Value.Motivo);
+        Assert.Null(lote.Pendencia());
         b.Peticao = "43/2026";
         Assert.Null(lote.Pendencia());
         Assert.Equal(1, Assert.Single(b.Marcacoes()).Pagina);

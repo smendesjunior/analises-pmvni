@@ -3,6 +3,63 @@ namespace Pmvni.Revisao.Testes.DespachosTestes;
 
 public class AutenticidadeTestes
 {
+    [Theory]
+    [InlineData(0.5, 0)]
+    [InlineData(0.5, 90)]
+    [InlineData(0.5, 180)]
+    [InlineData(0.5, 270)]
+    [InlineData(1.0, 0)]
+    [InlineData(1.0, 90)]
+    [InlineData(1.0, 180)]
+    [InlineData(1.0, 270)]
+    public void Qr_preserva_posicao_e_leitura_sem_peticao_nem_data_do_alvara(double escala, int giro)
+    {
+        using var pasta = Ambiente.PastaDeTeste("qr-giro");
+        using var certificado = CertificadoDigital.AbrirArquivo(
+            AssinaturaFicticia.GravarPfx(pasta, AssinaturaFicticia.Pfx()), AssinaturaFicticia.Senha);
+        const string id = "pranchaFicticia";
+        var chave = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var url = AutenticidadeProjeto.Url(chave, id);
+        var quando = DateTimeOffset.Now;
+        var original = AssinaturaFicticia.Pdf(1, comLinha: false).Bytes;
+        var marca = new MarcacaoAprovacao(0, true, 200, 350, null, [], CarimboAprovado.LarguraPt * escala, giro);
+        var previa = CarimboAprovado.DesenharLote(original, [marca], "", certificado, quando,
+            alvara: null, url: url, idDrive: id);
+        var pdf = CarimboAprovado.Assinar(previa, 0, certificado, quando).Pdf;
+        var via = AutenticidadeProjeto.Conferir(pdf, chave);
+        Assert.Equal(id, via.Id);
+        Assert.Equal(url, via.Url);
+        Assert.Equal(1, via.Assinaturas);
+
+        using var leitura = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var folha = leitura.GetPage(1);
+        var qr = Assert.Single(folha.GetImages(), i => i.BitsPerComponent == 1 && i.WidthInSamples == i.HeightInSamples);
+        Assert.False(qr.Interpolate);
+        // Os 33 módulos de dados e quatro de margem de cada lado usam pixels inteiros.
+        Assert.Equal(0, qr.WidthInSamples % 41);
+        var caixa = qr.BoundingBox;
+        var unidade = marca.LarguraCarimbo / CarimboAprovado.LarguraArte;
+        var lado = caixa.Width / unidade;
+        Assert.Equal(174.25, lado, tolerance: 0.05);
+        Assert.Equal(caixa.Width, caixa.Height, tolerance: 0.01);
+
+        // Desfaça o giro para comparar a borda preta com a extremidade da faixa APROVADO.
+        var x = (caixa.Centroid.X - marca.X) / unidade;
+        var y = (folha.Height - caixa.Centroid.Y - marca.Y) / unidade;
+        var (cx, cy) = giro switch
+        {
+            0 => (x, y),
+            90 => (y, CarimboAprovado.AlturaArte - x),
+            180 => (CarimboAprovado.LarguraArte - x, CarimboAprovado.AlturaArte - y),
+            _ => (CarimboAprovado.LarguraArte - y, x)
+        };
+        var margemBranca = lado * 4 / 41;
+        Assert.Equal(960, cx + lado / 2 - margemBranca, tolerance: 0.1);
+        Assert.True(cx - lado / 2 > 778);
+        Assert.InRange(cy - lado / 2, 327.5, 329);
+        Assert.InRange(cy + lado / 2, 502, 503.5);
+    }
+
     [Fact]
     public void CarimboComQrAntesDaAssinatura()
     {

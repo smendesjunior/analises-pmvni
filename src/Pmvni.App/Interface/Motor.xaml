@@ -199,6 +199,9 @@
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
   </Style>
+  <Style x:Key="PmvniSuperficieCartaoSobreVidro" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
+    <Setter Property="Background" Value="{ThemeResource PmvniCartaoSobreVidro}"/>
+  </Style>
   <Style x:Key="PmvniSuperficieCartaoElevado" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieCartao}">
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniLinhaVidro}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniVidroCartao}"/>

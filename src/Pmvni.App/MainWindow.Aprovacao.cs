@@ -5,6 +5,17 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
+    void FalhaDeAprovacao(string titulo, string mensagem)
+    {
+        if (fechada) return;
+        var aviso = AvisoDoModulo;
+        aviso.ActionButton = null;
+        aviso.Title = titulo;
+        aviso.Message = mensagem;
+        aviso.Severity = InfoBarSeverity.Error;
+        aviso.AbrirAviso(exibirErro: true);
+    }
+
     async Task EmitirProcessoAprovadoAsync()
     {
         var arquivos = await filaDialogos.AbrirArquivosAsync(".pdf");
@@ -26,8 +37,8 @@ public sealed partial class MainWindow
         catch (Exception erro) when (erro is not OutOfMemoryException)
         {
             RegistroErros.Gravar("aprovacao.preparar", erro);
-            if (!fechada) await filaDialogos.InformarAsync("Não foi possível abrir a prancha",
-                $"{Path.GetFileName(arquivos[entradas.Count])}\n\n{Erro(erro)}\n\nConfira se o PDF está disponível, sem senha e sem assinatura anterior. O original foi preservado.");
+            FalhaDeAprovacao("Não foi possível abrir a prancha",
+                $"{Path.GetFileName(arquivos[entradas.Count])} · {Erro(erro)} Confira se o PDF está disponível, sem senha e sem assinatura anterior. O original foi preservado.");
             return;
         }
         finally
@@ -38,7 +49,7 @@ public sealed partial class MainWindow
         catch (Exception erro) when (erro is not OutOfMemoryException)
         {
             RegistroErros.Gravar("aprovacao.editar", erro);
-            if (!fechada) await filaDialogos.InformarAsync("Não foi possível concluir a aprovação", Erro(erro));
+            FalhaDeAprovacao("Não foi possível concluir a aprovação", Erro(erro));
         }
     }
 
@@ -90,26 +101,24 @@ public sealed partial class MainWindow
             if (emissao is null) return;
             if (signatario == null || drive == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
                 throw new InvalidOperationException("A emissão exige um QR para cada prancha.");
-        var relogio = AgoraDaAssinatura;
-        try
-        {
-            await Task.Run(() => emissao.Gravar(
-                item => item.Assinar(signatario, relogio(), mostrarCertificado, matricula),
-                e => RegistroErros.Gravar("aprovacao.temporario", e)));
-        }
-        catch (Exception e)
-        {
-            RegistroErros.Gravar("aprovacao.emissao", e);
-            throw;
-        }
-        var total = emissao.Itens.Count;
-        if (drive != null)
-        {
+            var relogio = AgoraDaAssinatura;
+            try
+            {
+                await Task.Run(() => emissao.Gravar(
+                    item => item.Assinar(signatario, relogio(), mostrarCertificado, matricula),
+                    e => RegistroErros.Gravar("aprovacao.temporario", e)));
+            }
+            catch (Exception e)
+            {
+                RegistroErros.Gravar("aprovacao.emissao", e);
+                throw;
+            }
+            var total = emissao.Itens.Count;
             if (!await Perguntas.Atual.ConfirmarAsync("Enviar a primeira via ao Drive?",
-                "Há uma assinatura por PDF. O registro ficará parcial até a coassinatura. Se preferir aguardar, publique depois pelo mesmo comando.",
+                "Há uma assinatura por PDF. O registro ficará parcial até a coassinatura. Para enviar depois, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.",
                 "Enviar e registrar", "Aguardar"))
             {
-                MostrarMensagem(InfoBarSeverity.Informational, "Emissão local", $"PDFs em {emissao.Pasta}. Registro do QR pendente.");
+                MostrarMensagem(InfoBarSeverity.Warning, "Registro do QR pendente", $"PDFs salvos em {emissao.Pasta}. Para concluir, use Ajustes › Profissional e assinatura › Atualizar QR de PDF assinado.");
                 return;
             }
             int enviados = 0;
@@ -119,7 +128,7 @@ public sealed partial class MainWindow
                 foreach (var item in emissao.Itens)
                 {
                     var pdf = await File.ReadAllBytesAsync(item.Destino);
-                    var via = await drive.PublicarAsync(pdf, chave!, item.Peticao);
+                    var via = await drive.PublicarAsync(pdf, chave, item.Peticao);
                     enviados++;
                     if (total == 1) await MostrarRegistroAsync(via);
                 }
@@ -130,11 +139,10 @@ public sealed partial class MainWindow
                     $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} registros confirmados. {erro.Message} Confira a conexão do Drive em Ajustes.");
                 return;
             }
-        }
-        MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{total} PDF(s) para coassinatura em {emissao.Pasta}.");
-        NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
-            ? "A prancha aprovada foi gravada em PDF."
-            : $"{total} pranchas aprovadas foram gravadas em PDF.");
+            MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{total} PDF(s) para coassinatura em {emissao.Pasta}.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
+                ? "A prancha aprovada foi gravada em PDF."
+                : $"{total} pranchas aprovadas foram gravadas em PDF.");
         }
         finally { signatario?.Dispose(); }
     }
