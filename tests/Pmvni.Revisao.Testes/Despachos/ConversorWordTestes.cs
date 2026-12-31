@@ -84,6 +84,35 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
     }
 
     [FatoComWord]
+    public void Word_reserva_o_selo_abaixo_da_data_ou_do_cabecalho_da_folha_seguinte()
+    {
+        var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Correcao);
+        foreach (var exigencias in new[] { 1, 6 })
+        {
+            using var pasta = Ambiente.PastaDeTeste("word-assinatura");
+            var docx = PreenchimentoDocx.Preencher(modelo, PreenchimentoDocxTestes.Final(TipoDespacho.Correcao, exigencias));
+            var caminho = Path.Combine(pasta, "despacho.docx");
+            File.WriteAllBytes(caminho, docx);
+            var r = new ConversorWord().Converter(caminho, pasta, CancellationToken.None);
+            Assert.True(r.Pdf != null, r.Detalhe);
+            var local = AssinaturaPdf.Localizar(r.Pdf);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(r.Pdf);
+            var pagina = pdf.GetPage(local.Pagina + 1);
+            var topo = local.YPt + local.AlturaPt;
+            var distancia = pagina.Height - topo - LayoutDespacho.Ler(docx).FimDoCabecalhoPt;
+            saida.WriteLine($"{exigencias} exigências, selo na folha {pagina.Number}, folga do cabeçalho {distancia:F1} pt");
+            Assert.Equal(exigencias == 1 ? 1 : 2, pagina.Number);
+            Assert.Equal(pdf.NumberOfPages, pagina.Number);
+            Assert.Contains(pdf.GetPage(1).GetWords(), p => p.Text == "Imigrante/ES,");
+            Assert.Contains(pagina.GetWords(), p => p.Text == "MATRÍCULA");
+            Assert.True(distancia >= LayoutDespacho.FolgaCabecalhoPt);
+            Assert.Equal(local.LarguraPt * AssinaturaPdf.AlturaPorLargura, local.AlturaPt, 3);
+            Assert.DoesNotContain(pagina.GetWords(), p => p.BoundingBox.Right > local.XPt &&
+                p.BoundingBox.Left < local.XPt + local.LarguraPt && p.BoundingBox.Top > local.YPt && p.BoundingBox.Bottom < topo + 2);
+        }
+    }
+
+    [FatoComWord]
     public void Word_converte_o_modelo_do_kit_em_PDF_com_Verdana()
     {
         var origem = Environment.GetEnvironmentVariable("PMVNI_TESTES_WORD_DOCX");

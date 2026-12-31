@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.3
+
+- Nos despachos, a assinatura acompanha a data enquanto houver espaço. Quando precisa passar para a próxima folha, o bloco fica inteiro abaixo do cabeçalho.
+
 ## 10.2.2
 
 - Os interruptores e controles deslizantes seguem o verde institucional dos botões nos temas claro e escuro.

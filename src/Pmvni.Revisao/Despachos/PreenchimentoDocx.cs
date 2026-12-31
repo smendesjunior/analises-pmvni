@@ -536,12 +536,13 @@ public static class PreenchimentoDocx
     /// <summary>O corpo e a data têm uma única separação de um parágrafo. Só a assinatura forma um bloco indivisível.</summary>
     internal static void ManterFechoJunto(XElement data)
     {
-        // Alguns modelos têm parágrafos de espaçamento antes da data. Preserve campos, marcadores, imagens e seções.
-        while (data.ElementsBeforeSelf().LastOrDefault() is { } anterior && anterior.Name == W + "p" &&
-            anterior.Element(W + "pPr")?.Element(W + "sectPr") is null &&
-            anterior.Elements().All(e => e.Name == W + "pPr" ||
+        // Preserve campos, marcadores, imagens e seções ao retirar sobras do modelo.
+        static bool SoEspaco(XElement p) => p.Name == W + "p" &&
+            p.Element(W + "pPr")?.Element(W + "sectPr") is null &&
+            p.Elements().All(e => e.Name == W + "pPr" ||
                 (e.Name == W + "r" && e.Elements().All(r => r.Name == W + "rPr" ||
-                    (r.Name == W + "t" && string.IsNullOrWhiteSpace(r.Value))))))
+                    (r.Name == W + "t" && string.IsNullOrWhiteSpace(r.Value)))));
+        while (data.ElementsBeforeSelf().LastOrDefault() is { } anterior && SoEspaco(anterior))
             anterior.Remove();
         var espaco = Espacamento(data);
         espaco.SetAttributeValue(W + "before", Twips(EspacoAntesDaDataPt));
@@ -552,6 +553,22 @@ public static class PreenchimentoDocx
         ppr.Element(W + "pageBreakBefore")?.Remove();
         data.Descendants(W + "br").Where(b => (string?)b.Attribute(W + "type") == "page").Remove();
         var seguintes = data.ElementsAfterSelf(W + "p").ToList();
+        if (seguintes.Count >= 2 && SoEspaco(seguintes[0]) && Texto(seguintes[1]).StartsWith(AncoraAssinatura, StringComparison.Ordinal))
+        {
+            // A reserva acima do traço acompanha a assinatura mesmo no alto da próxima página,
+            // onde o Word pode suprimir a margem anterior. A linha do traço completa a altura do selo.
+            espaco.SetAttributeValue(W + "after", "0");
+            var reserva = Espacamento(seguintes[0]);
+            reserva.SetAttributeValue(W + "before", "0");
+            reserva.SetAttributeValue(W + "after", "0");
+            reserva.SetAttributeValue(W + "lineRule", "exact");
+            reserva.SetAttributeValue(W + "line", Twips(ReservaAssinaturaPt));
+            while (SoEspaco(seguintes[^1]))
+            {
+                seguintes[^1].Remove();
+                seguintes.RemoveAt(seguintes.Count - 1);
+            }
+        }
         for (var i = 0; i < seguintes.Count - 1; i++) ManterComProximo(seguintes[i]);
     }
 
@@ -624,6 +641,7 @@ public static class PreenchimentoDocx
     }
 
     public const double EspacoAntesDaDataPt = 18;
+    public const double ReservaAssinaturaPt = 52;
 
     static void TrocarData(XElement p, string data)
     {

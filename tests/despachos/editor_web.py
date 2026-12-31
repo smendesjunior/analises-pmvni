@@ -84,6 +84,43 @@ class DespachoWeb(unittest.TestCase):
         self.assertAlmostEqual(espaco, 18, delta=0.25)
         self.assertTrue(inteira)
 
+    def test_assinatura_acompanha_a_data_e_reserva_o_selo_abaixo_do_cabecalho(self):
+        for manual in (False, True):
+            with self.subTest(manual=manual):
+                medidas = self.js("""manual => {
+                  if (manual) {
+                    nativo = false;
+                    fluxo.classList.remove('nativo');
+                    fluxo.removeAttribute('style');
+                  }
+                  receber({...modelo, tipo:'modelo', topoDoCorpoPt:84.55, margemBaixoPt:105.65,
+                    reservaAssinaturaPt:52});
+                  const linha = (texto, estilo, antesPt=0, depoisPt=8, tamanhoPt=11) => ({
+                    estilo, trechos:[{texto}], formato:{antesPt,depoisPt,tamanhoPt,entrelinha:1.5,recuoEsquerdoPt:0}});
+                  receber({tipo:'documento',versao:2,grupos:[],paragrafos:[
+                    linha('Texto','Corpo'), linha('Data por extenso','Data',18,26,12),
+                    linha('','Vazio',10,16), linha('_'.repeat(35),'Assinatura'),
+                    linha('Nome','Assinatura'), linha('Cargo','Assinatura'),
+                    linha('Registro','Assinatura',0,8,9), linha('Matrícula','Assinatura',0,8,9),
+                    linha('','Vazio',18,1)]});
+                  const corpo = fluxo.firstElementChild, data = fluxo.querySelector('[data-estilo=Data]');
+                  const bloco = fluxo.querySelector('.fecho'), traco = bloco.children[1];
+                  return [390,420,490,390].map(altura => {
+                    corpo.style.height = pt(altura);
+                    paginar();
+                    const y = el => (el.getBoundingClientRect().top - fluxo.getBoundingClientRect().top) / PX / zoom;
+                    return [totalPaginas, y(traco), y(data), y(traco) % (modelo.alturaPt + VAO),
+                      bloco.getClientRects().length, bloco.lastElementChild.textContent];
+                  });
+                }""")
+                self.assertEqual([m[0] for m in medidas], [1, 1, 2, 1])
+                self.assertAlmostEqual(medidas[1][1] - medidas[0][1], 30, delta=0.1)
+                self.assertEqual(medidas[0], medidas[-1])
+                self.assertGreaterEqual(medidas[2][3], 84.55 + 52 - 0.1)
+                self.assertLess(medidas[2][2], 842)
+                for m in medidas:
+                    self.assertEqual(m[4:], [1, "Matrícula"])
+
     def test_foco_sem_fundo_ou_sublinhado_e_marcador_obrigatorio_vermelho(self):
         for chave in ("texto", "simples"):
             campo = self.page.locator(f'[data-chave="{chave}"]')

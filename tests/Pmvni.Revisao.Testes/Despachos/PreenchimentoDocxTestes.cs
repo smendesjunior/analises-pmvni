@@ -203,8 +203,10 @@ public sealed class PreenchimentoDocxTestes
         var linha = ps.FindIndex(p => Texto(p).StartsWith("____", StringComparison.Ordinal));
         Assert.Equal("", Texto(ps[linha - 1]));
         Assert.Equal(linha - 1, data + 1);
-        // só a linha em branco antes da assinatura (que agora leva "manter com o próximo", para o fecho não se separar)
-        Assert.Equal(1, ps.Count(p => Texto(p).Length == 0 && PPr(p).Replace("<w:keepNext />", "", StringComparison.Ordinal) == pprVaga));
+        var reserva = ps[linha - 1].Element(W + "pPr")!.Element(W + "spacing")!;
+        Assert.Equal("exact", (string?)reserva.Attribute(W + "lineRule"));
+        Assert.Equal(PreenchimentoDocx.ReservaAssinaturaPt * 20, (double)reserva.Attribute(W + "line")!);
+        Assert.StartsWith("MATRÍCULA", Texto(ps[^1]));
         Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "keepNext"));
         Assert.Null(ps[data].Element(W + "pPr")?.Element(W + "pageBreakBefore"));
         Assert.Equal("360", (string?)ps[data].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));

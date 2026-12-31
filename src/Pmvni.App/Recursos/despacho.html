@@ -2707,9 +2707,16 @@ SOFTWARE.
         // Uma linha de intervalo já consta na margem da data. Só a assinatura deve mudar de página inteira.
         const assinatura = blocos.splice(data + 1), linhaData = blocos.pop();
         linhaData.classList.remove('manter');
-        while (blocos.length && !blocos.at(-1).textContent.trim() &&
-               !blocos.at(-1).querySelector('[data-chave], [contenteditable], button, img, table')) blocos.pop();
+        const soEspaco = el => el && !el.textContent.trim() &&
+          !el.querySelector('[data-chave], [contenteditable], button, img, table');
+        while (soEspaco(blocos.at(-1))) blocos.pop();
         blocos.push(linhaData);
+        // A reserva faz parte do bloco, inclusive quando a assinatura começa outra folha.
+        if (modelo.reservaAssinaturaPt && soEspaco(assinatura[0]) && assinatura[1]?.textContent.startsWith('__________')) {
+          linhaData.style.marginBottom = '0';
+          faixa(assinatura[0], { margin: '0', lineHeight: pt(modelo.reservaAssinaturaPt) });
+          while (soEspaco(assinatura.at(-1))) assinatura.pop();
+        }
         if (assinatura.length) {
           const fecho = node('div', 'fecho');
           fecho.append(...assinatura);
