@@ -23,9 +23,21 @@ internal sealed partial class AlcaRedimensionar : Grid
         Height = 16;
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthwestSoutheast);
-        var traco = (Brush)Application.Current.Resources["ControlStrongStrokeColorDefaultBrush"];
+        var riscos = new List<Line>(3);
         foreach (var (x1, y1, x2, y2) in new[] { (14.0, 4.0, 4.0, 14.0), (14.0, 8.0, 8.0, 14.0), (14.0, 12.0, 12.0, 14.0) })
-            Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = traco, StrokeThickness = 1.2, IsHitTestVisible = false });
+        {
+            var linha = new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, StrokeThickness = 1.2, IsHitTestVisible = false };
+            riscos.Add(linha);
+            Children.Add(linha);
+        }
+        void PintarRiscos()
+        {
+            var traco = AparenciaDoMotor.Pincel(this, "ControlStrongStrokeColorDefaultBrush");
+            foreach (var l in riscos) l.Stroke = traco;
+        }
+        PintarRiscos();
+        Loaded += (_, _) => PintarRiscos();
+        ActualThemeChanged += (_, _) => PintarRiscos();
         PointerPressed += (_, e) =>
         {
             if (ponteiro is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;

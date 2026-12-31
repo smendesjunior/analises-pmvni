@@ -31,7 +31,12 @@ internal sealed class AlcaColuna : Grid
         VerticalAlignment = VerticalAlignment.Stretch;
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // sem fundo, a alça não recebe o mouse
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
-        Children.Add(new Border { Width = 1, Margin = new Thickness(0, 10, 0, 10), HorizontalAlignment = HorizontalAlignment.Center, Opacity = .35, Background = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        var filete = new Border { Width = 1, Margin = new Thickness(0, 10, 0, 10), HorizontalAlignment = HorizontalAlignment.Center, Opacity = .35 };
+        void PintarFilete() => filete.Background = AparenciaDoMotor.Pincel(this, "TextFillColorSecondaryBrush");
+        PintarFilete();
+        Loaded += (_, _) => PintarFilete();
+        ActualThemeChanged += (_, _) => PintarFilete();
+        Children.Add(filete);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         PointerPressed += (_, e) =>
         {

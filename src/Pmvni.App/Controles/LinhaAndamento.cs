@@ -50,6 +50,7 @@ public sealed class LinhaAndamento : Grid
         Children.Add(selo);
         Children.Add(hora);
         Children.Add(texto);
+        ActualThemeChanged += (_, _) => Montar();
     }
 
     static Style Estilo(string chave) => (Style)Application.Current.Resources[chave];
@@ -82,7 +83,7 @@ public sealed class LinhaAndamento : Grid
         if (!string.IsNullOrEmpty(a.Detalhe))
         {
             var detalhe = new Microsoft.UI.Xaml.Documents.Run { Text = " — " + a.Detalhe };
-            detalhe.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            detalhe.Foreground = AparenciaDoMotor.Pincel(this, "TextFillColorSecondaryBrush");
             texto.Inlines.Add(detalhe);
         }
 

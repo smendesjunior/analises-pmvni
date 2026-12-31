@@ -11,12 +11,14 @@ using TracoUI=Microsoft.UI.Xaml.Shapes.Path;
 namespace Pmvni.App;
 public sealed partial class PaginaNovoRelatorio
 {
+    static readonly SolidColorBrush transparenteUI = new(Microsoft.UI.Colors.Transparent);
     bool curtaUI;
     int selecionadoUI=-1,sobreUI=-1;
     readonly List<Button> botoesUI=[];
     readonly Dictionary<string,double> vistasUI=[];
     ControlTemplate PlanoUI=>(ControlTemplate)Application.Current.Resources["PmvniBotaoPlano"];
     internal void AcoesUI(double largura){
+        if(!Vidro.Pronto||new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)return;
         BotoesExecucao.Espaco=7;
         var botoes=new[]{BotaoMostrarRegistro,BotaoNovaAnalise,BotaoPausarAnalise,BotaoCancelarAnalise};
         string[] titulos=["Abrir registro","Nova análise","Pausar","Cancelar"];
@@ -27,10 +29,11 @@ public sealed partial class PaginaNovoRelatorio
             bool curto=largura<1100;t.Visibility=curto?Visibility.Collapsed:Visibility.Visible;
             t.Foreground=b.Foreground=Vidro.C(i==2?"TintaAtiva":"Texto");
             p.Children.RemoveAt(0);p.Children.Insert(0,Vidro.Icone(icones[i],17,t.Foreground));
-            b.Template=PlanoUI;b.MinWidth=b.MinHeight=0;b.Width=curto?34:larguras[i];b.Height=Vidro.N("AlturaAcao",32);
-            b.Padding=new(0);b.HorizontalContentAlignment=HorizontalAlignment.Center;b.CornerRadius=new(b.Height/2);
+            var h=Vidro.N("AlturaAcao",32);
+            b.Template=PlanoUI;b.MinWidth=b.MinHeight=0;b.Width=curto?h:larguras[i];b.Height=h;
+            b.Padding=new(0);b.HorizontalContentAlignment=HorizontalAlignment.Center;b.CornerRadius=new(h/2);
             b.BorderThickness=new(i==0?0:1);b.BorderBrush=Vidro.C(i==2?"Interior":"Contorno");
-            b.Background=i==2?AparenciaDoMotor.Pincel(b,"PmvniAcaoUI"):i==0?new SolidColorBrush(Microsoft.UI.Colors.Transparent):Vidro.C("Interior");
+            b.Background=i==2?AparenciaDoMotor.Pincel(b,"PmvniAcaoUI"):i==0?transparenteUI:Vidro.C("Interior");
             if(i==2){
                 b.Shadow=null;b.BorderBrush=AparenciaDoMotor.Pincel(b,"PmvniBordaAcaoUI");
                 b.Template=(ControlTemplate)Application.Current.Resources["PmvniModeloDestaque"];
@@ -40,7 +43,7 @@ public sealed partial class PaginaNovoRelatorio
         }
     }
     Button Plano(string nome){
-        var b=new Button{Template=PlanoUI,Height=double.NaN,MinWidth=0,Padding=new(0),BorderThickness=new(0),HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch,Background=new SolidColorBrush(Microsoft.UI.Colors.Transparent)};
+        var b=new Button{Template=PlanoUI,Height=double.NaN,MinWidth=0,Padding=new(0),BorderThickness=new(0),HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch,Background=transparenteUI};
         AutomationProperties.SetName(b,nome);return b;
     }
     internal void MontarMenuUI(){
@@ -110,26 +113,25 @@ public sealed partial class PaginaNovoRelatorio
         var n=MenuMonitor.MenuItems.IndexOf(MenuMonitor.SelectedItem);if(n<0||n>3)return;
         float y=(float)(n*(Vidro.N("AlturaNavegacao",40)+Vidro.N("IntervaloNavegacao",5)));
         float x=curtaUI?(float)(n*passoHorizontalUI):0;if(curtaUI)y=0;
-        if(selecionadoUI>=0&&animar&&Vidro.MovimentoAtivo){
-            var c=ElementCompositionPreview.GetElementVisual(Pista).Compositor;
-            var a=c.CreateVector3KeyFrameAnimation();a.Duration=TimeSpan.FromMilliseconds(Math.Max(1,Vidro.N("DeslizarMs",345)));
-            a.Target="Translation";a.InsertExpressionKeyFrame(0,"this.StartingValue");a.InsertKeyFrame(1,new(x,y,5),c.CreateCubicBezierEasingFunction(new(.2f,.82f),new(.2f,1)));
-            Pista.StartAnimation(a);
-        }else{Pista.Translation=new(x,y,5);}
+        if(selecionadoUI>=0&&animar&&Vidro.MovimentoAtivo)
+            Movimento.DeslizarPara(Pista,new(x,y,5),animar:true);
+        else Pista.Translation=new(x,y,5);
         selecionadoUI=n;PintarMenuUI();
         if(animar&&n<botoesUI.Count)Vidro.Mover((StackPanel)botoesUI[n].Content,"Opacity",.52f,1,320,75);
     }
     void PintarMenuUI(){
+        if(!Vidro.Pronto||new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)return;
         for(int i=0;i<botoesUI.Count;i++){
             bool atual=i==selecionadoUI;var b=botoesUI[i];var p=(StackPanel)b.Content;var t=(TextBlock)p.Children[1];
             Vidro.Tipo(t,Vidro.N("FonteNavegacao",14),(ushort)(atual?620:450));
             if(atual)t.Foreground=Vidro.C("TintaAtiva");
             ((TracoUI)((Canvas)((Viewbox)p.Children[0]).Child).Children[0]).Stroke=atual?t.Foreground:Vidro.C("Secundario");
-            b.Background=!atual&&i==sobreUI?Vidro.C("FundoHover"):new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            b.Background=!atual&&i==sobreUI?Vidro.C("FundoHover"):transparenteUI;
             AutomationProperties.SetItemStatus(b,atual?"Selecionado":"");
         }
     }
     internal void VisualMonitorUI(){
+        if(!Vidro.Pronto||new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)return;
         Vidro.Aro(AroLateral,Vidro.N("RaioCartao",17),.74,"AroJanela");Vidro.Aro(AroPapel,Vidro.N("RaioCartao",17),.25,"AroJanela");
         Vidro.Cartao(LateralNova,"Superficie",0,3);Vidro.Cartao(PapelMonitor,"Papel",0,2);
         CabecalhoProcesso.Margin=new(17,19,17,18);
