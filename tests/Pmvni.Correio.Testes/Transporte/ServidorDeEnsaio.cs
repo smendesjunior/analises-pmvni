@@ -184,8 +184,22 @@ internal sealed class ServidorDeEnsaio : IAsyncDisposable
             ordens.Dispose();
             processo.Dispose();
             if (raiz.Parent?.FullName == Path.TrimEndingDirectorySeparator(Path.GetTempPath()) &&
-                raiz.Name.StartsWith("pmvni-transporte-", StringComparison.Ordinal) && raiz.LinkTarget is null)
-                raiz.Delete(true);
+                raiz.Name.StartsWith("pmvni-transporte-", StringComparison.Ordinal))
+            {
+                // A pasta de trabalho pode continuar ocupada por instantes após
+                // o fim do processo. Reconfira a pasta e não oculte falha persistente.
+                for (int tentativa = 0; ; tentativa++)
+                {
+                    raiz.Refresh();
+                    if (raiz.LinkTarget is not null) break;
+                    try { raiz.Delete(true); break; }
+                    catch (DirectoryNotFoundException) { break; }
+                    catch (Exception erro) when (tentativa < 20 && BloqueioDeArquivo(erro))
+                    {
+                        await Task.Delay(100);
+                    }
+                }
+            }
         }
     }
 }
