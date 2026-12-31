@@ -199,7 +199,10 @@ public class CoberturaVisualTestes
         var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
         Assert.Contains("botao.PointerEntered += (_, _) => { apontadoGeral = indice; AtualizarRealceLinhasGeral(); };", pesquisa);
         Assert.Contains("botao.PointerExited += (_, _) => { if (apontadoGeral == indice) { apontadoGeral = -1; AtualizarRealceLinhasGeral(); } };", pesquisa);
-        Assert.Contains("int ativo = apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;", pesquisa);
+        Assert.Contains("int AlvoGeral => apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;", pesquisa);
+        Assert.Contains("int ativo = AlvoGeral;", pesquisa);
+        Assert.Contains("case VirtualKey.Enter when AlvoGeral >= 0 && AlvoGeral < linhasGeral.Count", pesquisa);
+        Assert.Contains("EscolherResultadoGeralAsync(linhasGeral[AlvoGeral].Item)", pesquisa);
     }
 
     [Fact]
