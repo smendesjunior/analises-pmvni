@@ -37,9 +37,18 @@ public sealed class RevisaoComCadastroTestes : IDisposable
     {
         var dados = JsonNode.Parse(ModeloOficial.LerArquivo("dados_modelo.json"))!;
         dados["conclusao"] = "Exemplo <campo>";
+        dados["_conferencia_chatgpt"] = "INTERNO";
+        dados["outro"] = "INTERNO";
+        dados["capa"]!["_segredo"] = "INTERNO";
+        dados["capa"]!["requerente"] = "OCULTO";
+        dados["_campos_ocultos"] = new JsonArray("capa/requerente");
         byte[] bytes = [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(dados.ToJsonString())];
         var caminho = Path.Combine(pasta, "dados.json");
         var previa = RelatorioRenderer.PreviaParaRevisao(bytes, caminho, new(false, true), modelo);
+        Assert.True(previa.SomenteDiagnostico);
+        Assert.False(previa.Ok);
+        Assert.DoesNotContain("INTERNO", previa.Html);
+        Assert.DoesNotContain("OCULTO", previa.Html);
         Assert.Contains("Exemplo &lt;campo&gt;", previa.Html);
         Assert.DoesNotContain("<campo>", previa.Html);
         Assert.False(RelatorioRenderer.Renderizar(bytes, caminho, new(false, false), modelo).Ok);

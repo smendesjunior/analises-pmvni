@@ -25,7 +25,7 @@ O Editor organiza a pasta **PROCESSOS** por ano e processo. Na primeira gravaç�
 
 O QR de 14 mm ocupa a posição do antigo brasão lateral, abaixo da inscrição vertical. Nos modelos, ele abre o verificador. Na emissão, o Editor coloca o código individual no DOCX e no PDF antes da assinatura. O DOCX continua editável. O código começa com `D-` e identifica uma única emissão. A página pública informa a data do despacho e quem o emitiu. Confira os dados em **Ajustes › Profissional e assinatura** antes de emitir.
 
-Depois de gravar o despacho na pasta do processo, o Editor arquiva e confere o anexo no IMAP e registra o código. Se o registro ficar pendente, conserve o arquivo original. No mesmo perfil do Windows, abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione o PDF exato. A pendência é protegida localmente. Uma cópia modificada ou reimpressa não corresponde à emissão.
+Antes de gravar o PDF, o Editor protege a pendência no perfil do Windows. Depois de gravar, arquiva e confere o anexo no IMAP e registra o código. Se o registro ficar pendente, conserve o PDF e o recibo originais juntos. Abra **Ajustes › Profissional e assinatura › Atualizar QR de PDF…** e selecione o PDF exato. Outra estação pode retomar o registro quando o recibo traz a prova da emissão e a mesma chave estava configurada nos dois computadores. Sem essa prova, use o mesmo perfil do Windows e a pendência local. Uma cópia modificada ou reimpressa não corresponde à emissão.
 
 ## Emissão de projeto aprovado
 
@@ -40,13 +40,21 @@ O carimbo mantém a proporção 1024 × 850 do SVG. O QR fica à direita do camp
 
 ## Projetos anteriores no Google Drive
 
-O Google Drive continua atendendo apenas às emissões que já usavam esse arquivo. Para atualizar uma delas, selecione a via assinada em **Ajustes › Profissional e assinatura › Atualizar QR de PDF…**. O Editor identifica a origem pelo identificador assinado da primeira via. O QR antigo permanece o mesmo. Não é preciso transferir esses PDFs para a pasta IMAP.
+Na coassinatura, use a primeira via original e acrescente apenas a assinatura incremental. O Editor confere os dados do QR, as páginas, seus recursos, anotações, anexos e campos anteriores. Uma ferramenta que redesenhe a página ou inclua uma anotação visível também pode provocar recusa. Preserve as duas vias e confira as assinaturas no VALIDAR do ITI.
+
+O Google Drive continua atendendo apenas às emissões que já usavam esse arquivo. Para atualizar uma delas, selecione a via assinada em **Ajustes › Profissional e assinatura › Atualizar QR de PDF…**. O Editor identifica a origem pelo identificador assinado da primeira via. O QR antigo permanece o mesmo. Não é preciso transferir esses PDFs para a pasta IMAP. A substituição de uma via existente exige uma ETag forte fornecida pelo Drive. Quando essa informação falta, o Editor preserva a via anterior e interrompe a substituição.
 
 Preserve a conta, o projeto Google com a API Drive ativa e o ID da pasta privada original. O cadastro OAuth usa o escopo [drive.file](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Se o Google solicitar nova autorização, abra **Ajustes › Profissional e assinatura › Configurar QR… › Drive anterior…** e reconecte a mesma conta à pasta original. Mantenha a pasta e os arquivos privados.
 
 ## Operação do Worker
 
-Nas pranchas, o código de consulta é um HMAC truncado a 128 bits. Nos despachos, é um valor aleatório de 128 bits com o prefixo `D-`, registrado separadamente. O identificador privado permanece nos metadados da primeira revisão assinada do PDF. O Worker recebe o hash, a contagem de assinaturas, uma prova HMAC de publicação e os dados públicos opcionais da primeira via. O identificador do arquivo, as credenciais, o certificado e o documento permanecem privados. O KV mantém o registro por código e etapa. A segunda etapa tem precedência e a propagação pode levar algum tempo. Não há rota de download. A consulta da amostra é identificada como demonstração.
+Nas pranchas, o código de consulta é um HMAC truncado a 128 bits. Nos despachos, é um valor aleatório de 128 bits com o prefixo `D-`, registrado separadamente. O identificador privado permanece nos metadados da primeira revisão assinada do PDF. O Worker recebe o hash, a contagem de assinaturas, uma prova HMAC de publicação e os dados públicos opcionais da primeira via. O identificador do arquivo, as credenciais, o certificado e o documento permanecem privados. A segunda etapa tem precedência. Não há rota de download. A consulta da amostra é identificada como demonstração.
+
+### Migração do registro público
+
+A versão com a migração `registro-v1` usa um Durable Object SQLite por código, ligado a `PMVNI_REGISTROS`. Antes de implantar, confirme disponibilidade, limites e custos do plano institucional. Preserve o KV original e uma cópia de segurança. Suspenda temporariamente as gravações da versão antiga, aguarde a propagação dos últimos registros e confira exemplos das duas etapas e de despachos antes de habilitar as novas gravações.
+
+A primeira gravação de cada código lê os registros antigos e guarda as duas etapas juntas no objeto. As consultas continuam lendo o KV até essa migração. Sem o novo vínculo o Worker só consulta o acervo antigo e recusa gravações com HTTP 503. Após iniciar a migração, preserve o vínculo e a classe nas atualizações. Voltar diretamente à versão que só lê o KV ocultaria as alterações novas. Para reverter, suspenda gravações e reconcilie antes os registros dos dois armazenamentos com o arquivo institucional. O arquivo privado e o Worker têm confirmações independentes. Uma falha depois do arquivamento exige retomar com a mesma via.
 
 Para manter a instalação existente, preserve o domínio, o namespace e o segredo. Use a conta institucional no Wrangler. Na pasta `worker`, execute `npm test` e `npx wrangler deploy`. Não recrie o namespace nem altere o segredo em atualizações comuns.
 

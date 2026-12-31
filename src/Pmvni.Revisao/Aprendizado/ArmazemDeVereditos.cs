@@ -34,14 +34,34 @@ public static partial class ArmazemDeVereditos
         ArgumentNullException.ThrowIfNull(v);
         ConferirPasta(raiz, Pasta(raiz));
         if (!ChaveValida().IsMatch(v.Relatorio)) throw new ArgumentException("Chave de relatório inválida.", nameof(v));
-        if (v.Despacho is null && LerUm(raiz, v.Relatorio) is { Despacho: { } despacho } anterior)
+        using var mutex = new Mutex(false, "pmvni-veredito-" + v.Relatorio);
+        try
         {
-            var noDespacho = anterior.Itens.Where(i => i.NoDespacho).Select(i => i.Item).ToHashSet(StringComparer.Ordinal);
-            v = v with { Despacho = despacho, Itens = v.Itens.Select(i => i with { NoDespacho = i.Destino != ItemDoVeredito.Removido && noDespacho.Contains(i.Item) }).ToList() };
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) throw new IOException("O veredito está sendo atualizado em outra janela.");
         }
-        var pasta = Directory.CreateDirectory(Pasta(raiz)).FullName;
-        EscreverTrocando(Path.Combine(pasta, v.Relatorio + ".json"), JsonSerializer.SerializeToUtf8Bytes(v.ParaJson(), Legivel));
-        return v;
+        catch (AbandonedMutexException) { /* A troca do arquivo é atômica. Releia o estado confirmado. */ }
+        try
+        {
+            var anterior = LerUm(raiz, v.Relatorio);
+            if (anterior is not null) v = Mesclar(anterior, v);
+            var pasta = Directory.CreateDirectory(Pasta(raiz)).FullName;
+            EscreverTrocando(Path.Combine(pasta, v.Relatorio + ".json"), JsonSerializer.SerializeToUtf8Bytes(v.ParaJson(), Legivel));
+            return v;
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    // O instantâneo da revisão e a emissão do despacho podem chegar em ordens diferentes.
+    static VereditoDoRelatorio Mesclar(VereditoDoRelatorio salvo, VereditoDoRelatorio recebido)
+    {
+        var atual = salvo.Em > recebido.Em ? salvo : recebido;
+        var outro = ReferenceEquals(atual, salvo) ? recebido : salvo;
+        if (outro.Despacho is { } despacho && (atual.Despacho is null || despacho.Em > atual.Despacho.Em))
+        {
+            var noDespacho = outro.Itens.Where(i => i.NoDespacho).Select(i => i.Item).ToHashSet(StringComparer.Ordinal);
+            atual = atual with { Despacho = despacho, Itens = atual.Itens.Select(i => i with { NoDespacho = i.Destino != ItemDoVeredito.Removido && noDespacho.Contains(i.Item) }).ToList() };
+        }
+        return atual;
     }
 
     /// <summary>O veredito do relatório; null se não há, não se lê ou é de outro esquema.</summary>

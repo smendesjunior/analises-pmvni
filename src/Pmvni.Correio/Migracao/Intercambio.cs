@@ -89,8 +89,10 @@ public static class Intercambio
         return campo;
     }
 
+    sealed record FusoArquivo(TimeZoneInfo Zona, string Declaracao);
     sealed record Componente(string Tipo, List<Campo> Campos, string Original, string? Metodo)
     {
+        public IReadOnlyDictionary<string, FusoArquivo>? Fusos { get; init; }
         public string? Antes { get; init; }
         public string? Depois { get; init; }
         public Campo? Obter(string nome) => Campos.FirstOrDefault(c => c.Chave == nome);
@@ -108,6 +110,9 @@ public static class Intercambio
         int nivel = 0;
         var campos = new List<Campo>();
         var original = new StringBuilder();
+        Dictionary<string, FusoArquivo>? fusos = null;
+        StringBuilder? declaracao = null;
+        List<Campo>? fuso = null;
         foreach (var linha in Linhas(dados))
         {
             ct.ThrowIfCancellationRequested();
@@ -122,8 +127,25 @@ public static class Intercambio
                     if (calendario != 0) throw new InvalidDataException("Há um calendário dentro de outro.");
                     calendario = 1;
                     metodo = null;
+                    fusos = new(StringComparer.Ordinal);
                     antes = new StringBuilder("BEGIN:VCALENDAR\r\n");
                     continue;
+                }
+                if (calendario == 1 && campo.Chave == "BEGIN" &&
+                    campo.Valor.Equals("VTIMEZONE", StringComparison.OrdinalIgnoreCase))
+                {
+                    fuso = [];
+                    declaracao = new();
+                }
+                if (declaracao != null) declaracao.Append(linha).Append("\r\n");
+                if (fuso != null && fuso.Count <= 128) fuso.Add(campo);
+                if (calendario == 2 && campo.Chave == "END" &&
+                    campo.Valor.Equals("VTIMEZONE", StringComparison.OrdinalIgnoreCase) && fuso != null)
+                {
+                    if (FusoFixo(fuso) is { } zona && declaracao is { Length: <= 1024 })
+                        fusos!.TryAdd(zona.Id, new(zona, declaracao.ToString()));
+                    fuso = null;
+                    declaracao = null;
                 }
                 if (calendario > 0 && campo.Chave == "END")
                 {
@@ -135,6 +157,7 @@ public static class Intercambio
                             yield return unico with { Metodo = metodo, Antes = antes!.ToString(),
                                 Depois = depois!.Append("END:VCALENDAR\r\n").ToString() };
                         unico = null;
+                        fusos = null;
                         antes = depois = null;
                         metodo = null;
                     }
@@ -187,7 +210,7 @@ public static class Intercambio
             {
                 if (!campo.Valor.Equals(tipo, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("O fim da seção não confere.");
-                var item = new Componente(tipo, campos, original.ToString(), metodo);
+                var item = new Componente(tipo, campos, original.ToString(), metodo) { Fusos = fusos };
                 if (antes != null)
                 {
                     unico = item;
@@ -413,15 +436,39 @@ public static class Intercambio
         return Dobrar(texto.Append("END:VCARD\r\n").ToString());
     }
 
-    static DateTimeOffset Instante(Campo campo)
+    // Um identificador particular pode descrever um deslocamento constante.
+    // Uma transição ou recorrência desconhecida não pode ser tratada como fixa.
+    static TimeZoneInfo? FusoFixo(List<Campo> campos)
+    {
+        if (campos.Count > 128 || campos.Any(c => c.Chave is "RRULE" or "RDATE" ||
+            c.Chave == "BEGIN" && c.Valor.Equals("DAYLIGHT", StringComparison.OrdinalIgnoreCase))) return null;
+        var id = campos.FirstOrDefault(c => c.Chave == "TZID")?.Valor;
+        var valores = campos.Where(c => c.Chave == "TZOFFSETTO").ToArray();
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 255 || id.Any(char.IsControl) ||
+            valores is not [var valor] || valor.Valor.Length != 5 || valor.Valor[0] is not ('+' or '-') ||
+            campos.FirstOrDefault(c => c.Chave == "TZOFFSETFROM")?.Valor != valor.Valor ||
+            !TimeSpan.TryParseExact(valor.Valor[1..], "hhmm", Invariante, out var offset) ||
+            offset > TimeSpan.FromHours(14)) return null;
+        return TimeZoneInfo.CreateCustomTimeZone(id, valor.Valor[0] == '-' ? -offset : offset, id, id);
+    }
+
+    static TimeZoneInfo Zona(Campo campo, Componente item)
+    {
+        if (campo.Valor.EndsWith('Z')) return TimeZoneInfo.Utc;
+        var id = campo.Parametro("TZID");
+        if (string.IsNullOrWhiteSpace(id)) return TimeZoneInfo.Local;
+        if (item.Fusos?.TryGetValue(id, out var fuso) == true) return fuso.Zona;
+        return TimeZoneInfo.FindSystemTimeZoneById(id);
+    }
+
+    static DateTimeOffset Instante(Campo campo, Componente item)
     {
         var valor = campo.Valor;
         if (!DateTime.TryParseExact(valor.TrimEnd('Z'), ["yyyyMMdd", "yyyyMMdd'T'HHmm", "yyyyMMdd'T'HHmmss"],
                 Invariante, DateTimeStyles.None, out var local))
             throw new InvalidDataException("Data inválida no calendário.");
         if (valor.EndsWith('Z')) return new DateTimeOffset(local, TimeSpan.Zero);
-        var id = campo.Parametro("TZID");
-        var zona = string.IsNullOrWhiteSpace(id) ? TimeZoneInfo.Local : TimeZoneInfo.FindSystemTimeZoneById(id);
+        var zona = Zona(campo, item);
         if (zona.IsInvalidTime(local)) throw new InvalidDataException("Horário inexistente no fuso informado.");
         return new DateTimeOffset(local, zona.GetUtcOffset(local));
     }
@@ -431,18 +478,44 @@ public static class Intercambio
         bool tarefa = item.Tipo == "VTODO";
         var de = item.Obter("DTSTART");
         var ate = item.Obter(tarefa ? "DUE" : "DTEND");
-        if (de == null && !tarefa) throw new InvalidDataException("O compromisso não informa o início.");
+        if (de == null && !tarefa && !Cancelado(item)) throw new InvalidDataException("O compromisso não informa o início.");
         var data = de ?? ate;
-        var inicio = data is null ? DateTimeOffset.MinValue : Instante(data);
-        DateTimeOffset? fim = ate is null ? null : Instante(ate);
+        var inicio = data is null ? DateTimeOffset.MinValue : Instante(data, item);
+        DateTimeOffset? fim = ate is null ? null : Instante(ate, item);
         if (fim == null && data != null && item.Obter("DURATION") is { } duracao)
         {
-            var intervalo = duracao.Valor;
-            fim = inicio + (intervalo.StartsWith('P') && intervalo.EndsWith('W') &&
-                int.TryParse(intervalo[1..^1], out var semanas) ? TimeSpan.FromDays(7d * semanas)
-                : XmlConvert.ToTimeSpan(intervalo));
+            // Dias e semanas são nominais no fuso de DTSTART. Só as unidades
+            // após T contam tempo decorrido, inclusive quando o relógio muda.
+            var intervalo = duracao.Valor.StartsWith('+') ? duracao.Valor[1..] : duracao.Valor;
+            if (intervalo == "P") throw new InvalidDataException("Duração inválida no calendário.");
+            var zona = Zona(data, item);
+            var baseLocal = inicio;
+            int separador = intervalo.IndexOfAny(['D', 'W']);
+            if (separador > 1 && intervalo.StartsWith('P') &&
+                int.TryParse(intervalo[1..separador], NumberStyles.None, Invariante, out var dias))
+            {
+                var local = inicio.DateTime.AddDays(dias * (intervalo[separador] == 'W' ? 7d : 1d));
+                if (zona.IsInvalidTime(local)) throw new InvalidDataException("Fim inexistente no fuso informado.");
+                baseLocal = new(local, zona.GetUtcOffset(local));
+                intervalo = "P" + intervalo[(separador + 1)..];
+            }
+            fim = intervalo == "P" ? baseLocal : TimeZoneInfo.ConvertTime(baseLocal + XmlConvert.ToTimeSpan(intervalo), zona);
         }
         return (inicio, fim, data is null, data?.Valor.Length == 8);
+    }
+
+    static bool Cancelado(Componente item) => item.Metodo == "CANCEL" ||
+        item.Texto("STATUS").Equals("CANCELLED", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool Cancelado(Compromisso evento) => evento.Ics is { } dados &&
+        dados.Contains("CANCEL", StringComparison.OrdinalIgnoreCase) &&
+        Componentes(dados, true, default).FirstOrDefault() is { } item && Cancelado(item);
+
+    internal static int Sequencia(Compromisso evento)
+    {
+        if (evento.Ics is not { } dados ||
+            Componentes(dados, true, default).FirstOrDefault()?.Obter("SEQUENCE") is not { } campo) return 0;
+        return int.TryParse(campo.Valor, NumberStyles.None, Invariante, out var valor) ? valor : -1;
     }
 
     static bool Concluida(Componente item) =>
@@ -463,24 +536,42 @@ public static class Intercambio
         foreach (var item in Componentes(dados, true, ct))
         {
             bool tarefa = item.Tipo == "VTODO";
-            var (inicio, fim, semData, diaInteiro) = Datas(item);
+            bool semFuso = false;
+            (DateTimeOffset inicio, DateTimeOffset? fim, bool semData, bool diaInteiro) datas;
+            try { datas = Datas(item); }
+            catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                // Um TZID desconhecido não invalida os outros itens da coleção.
+                // Conserve o ICS para conferência sem projetar uma data inventada.
+                semFuso = true;
+                datas = (DateTimeOffset.MinValue, null, true, false);
+            }
+            var (inicio, fim, semData, diaInteiro) = datas;
             var concluido = Concluida(item);
             var sufixo = item.Obter("RECURRENCE-ID") is { } instancia ? "/" + instancia.Valor : "";
             eventos.Add(new(contaId, item.Id, item.Texto("SUMMARY"), inicio, fim, item.Texto("DESCRIPTION"),
                 item.Texto("LOCATION"), tarefa, concluido, Calendario(item.Original, item), origem + "/" + item.Id + sufixo)
-            { SemData = semData, DiaInteiro = diaInteiro });
+            { SemData = semData, DiaInteiro = diaInteiro, FusoPendente = semFuso });
         }
         if (eventos.Count == 0) throw new InvalidDataException("Nenhum compromisso ou tarefa foi encontrado.");
         return [.. eventos];
     }
 
-    static string Calendario(string componente, Componente? item) =>
-        item?.Antes != null ? Dobrar(item.Antes + componente + item.Depois) :
-        Dobrar("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//PMVNI//Correio//PT-BR\r\n" +
-            (item?.Metodo == null ? "" : "METHOD:" + item.Metodo + "\r\n") + componente + "END:VCALENDAR\r\n");
+    static string Calendario(string componente, Componente? item)
+    {
+        if (item?.Antes != null) return Dobrar(item.Antes + componente + item.Depois);
+        // Na separação de uma coleção, só repetir as declarações fixas pequenas
+        // usadas nas datas deste compromisso. O ICS exportado continua autônomo.
+        var fusos = item?.Fusos is not { Count: > 0 } zonas ? "" : string.Concat(item.Campos
+            .Where(c => c.Chave is "DTSTART" or "DTEND" or "DUE").Select(c => c.Parametro("TZID"))
+            .OfType<string>().Distinct().Take(3).Select(id => zonas.GetValueOrDefault(id)?.Declaracao));
+        return Dobrar("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//PMVNI//Correio//PT-BR\r\n" +
+            (item?.Metodo == null ? "" : "METHOD:" + item.Metodo + "\r\n") + fusos + componente + "END:VCALENDAR\r\n");
+    }
 
     public static string Ics(Compromisso evento)
     {
+        if (evento.FusoPendente && evento.Ics != null) return evento.Ics;
         string tipo = evento.Tarefa ? "VTODO" : "VEVENT";
         var texto = new StringBuilder("BEGIN:" + tipo + "\r\n");
         void Adicionar(string nome, string valor)

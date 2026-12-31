@@ -159,35 +159,45 @@ public static partial class Esquadrias
     }
 
     // "12,00 ÷ 6 = 2,00 m²" (a conta do mínimo: piso ÷ divisor).
-    [GeneratedRegex(@"(?<p>[0-9][0-9.,]*)\s*(?:m²|m2)?\s*[÷/:]\s*(?<d>[0-9][0-9.,]*)\s*=\s*(?<m>[0-9][0-9.,]*)\s*(?:m²|m2)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    const string InicioMinimo = @"\A\s*(?:(?:m[ií]nimo(?: exigido)?|piso)\s*(?:de\s+|:\s*)?)?(?:≥\s*)?";
+    const string FimMinimo = @"\s*(?:m²|m2)\s*(?:\(art\.\s*[0-9]+\))?\s*\.?\s*\z";
+    const string NumeroMinimo = @"[0-9]+(?:[.,][0-9]+)*";
+    [GeneratedRegex(InicioMinimo + @"(?<p>" + NumeroMinimo + @")\s*(?:m²|m2)?\s*[÷/:]\s*(?<d>" + NumeroMinimo + @")\s*=\s*(?<m>" + NumeroMinimo + ")" + FimMinimo, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ContaDoMinimo();
 
     // "mínimo 0,25 m²", "≥ 2,00 m²", "2,00 m²".
-    [GeneratedRegex(@"(?<m>[0-9][0-9.,]*)\s*(?:m²|m2)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(InicioMinimo + @"(?<m>" + NumeroMinimo + ")" + FimMinimo, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AreaSolta();
 
     /// <summary>O mínimo exigido lido dos textos "Mínimo exigido" da linha: com a conta (piso ÷ divisor = mínimo), o mínimo é REFEITO
     /// (piso ÷ divisor, com seis casas, como o calcular_vaos.py; o texto mostra duas); sem a conta, o valor em m² que estiver escrito (um só).</summary>
     public static (decimal? Piso, decimal? Divisor, decimal? Minimo) LerMinimo(IEnumerable<string> textos)
     {
-        decimal? area = null;
+        decimal? area = null, piso = null, divisor = null;
         foreach (var t in textos)
         {
             var m = ContaDoMinimo().Match(t ?? "");
             if (m.Success)
             {
                 // Uma conta inválida não é uma área avulsa. O resultado digitado pode ser o da conta anterior.
-                if (RecalculoLinha.LerNumero(m.Groups["p"].Value) is not var (p, _)
+                if (area is not null || RecalculoLinha.LerNumero(m.Groups["m"].Value) is null ||
+                    RecalculoLinha.LerNumero(m.Groups["p"].Value) is not var (p, _)
                     || RecalculoLinha.LerNumero(m.Groups["d"].Value) is not var (d, _) || d <= 0)
                     return (null, null, null);
-                try { return (p, d, Math.Round(p / d, 6, MidpointRounding.AwayFromZero)); }
+                try { (piso, divisor, area) = (p, d, Math.Round(p / d, 6, MidpointRounding.AwayFromZero)); }
                 catch (OverflowException) { return (null, null, null); }
+                continue;
             }
-            if (area is not null) continue;
-            var ms = AreaSolta().Matches(t ?? "");
-            if (ms.Count == 1 && RecalculoLinha.LerNumero(ms[0].Groups["m"].Value) is var (v, _)) area = v;
+            var avulsa = AreaSolta().Match(t ?? "");
+            if (avulsa.Success)
+            {
+                if (area is not null || RecalculoLinha.LerNumero(avulsa.Groups["m"].Value) is not var (v, _)) return (null, null, null);
+                area = v;
+            }
+            else if (Regex.IsMatch(t ?? "", @"m[²2]|[=÷]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                return (null, null, null);
         }
-        return (null, null, area);
+        return (piso, divisor, area);
     }
 
     /// <summary>O caminho do texto "Mínimo exigido" que traz a conta (piso ÷ divisor = mínimo), para o painel deixar o piso e o
@@ -196,8 +206,9 @@ public static partial class Esquadrias
     {
         ArgumentNullException.ThrowIfNull(p);
         if (TabelasRevisao.Original(p, ambiente) is not { } original) return null;
-        return TabelasRevisao.Caminhos(original).Where(c => c.StartsWith("minimo/", StringComparison.Ordinal))
-            .FirstOrDefault(c => ContaDoMinimo().IsMatch(TabelasRevisao.TextoEfetivo(p, ambiente, c) ?? ""));
+        var campos = TabelasRevisao.Caminhos(original).Where(c => c.StartsWith("minimo/", StringComparison.Ordinal)).ToList();
+        string Texto(string c) => TabelasRevisao.TextoEfetivo(p, ambiente, c) ?? "";
+        return LerMinimo(campos.Select(Texto)).Divisor is null ? null : campos.Single(c => ContaDoMinimo().IsMatch(Texto(c)));
     }
 
     /// <summary>"12,00 ÷ 6 = 2,00 m²": o texto da conta do mínimo com o piso e o divisor dados (o mínimo é calculado).</summary>

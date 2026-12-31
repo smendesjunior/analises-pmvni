@@ -12,7 +12,11 @@ public sealed record OpcoesRender(bool Instrucoes, bool Rascunho, bool ImagensSo
 
 /// <summary>Elemento do HTML que o paginador (Tarefa 6+) precisa reconhecer: seletor CSS, posição (0 = primeiro) entre os
 /// elementos do mesmo seletor, id estável e, nas seções, o texto do h2. Os refs NÃO alteram o HTML.</summary>
-public sealed record RefElemento(string Seletor, int Indice, string Id, string? Rotulo);
+public sealed record RefElemento(string Seletor, int Indice, string Id, string? Rotulo)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ChaveDoModelo { get; init; }
+}
 
 /// <summary>Identifica cada figura recebida com a mesma chave na revisão e na prévia.</summary>
 public static class IdFigura
@@ -31,7 +35,9 @@ public static class IdFigura
 /// <summary>Resultado do render. Com erros de conferência, <see cref="Html"/> é "" e <see cref="Refs"/> é vazio.</summary>
 public sealed record ResultadoRender(string Html, IReadOnlyList<string> Erros, IReadOnlyList<RefElemento> Refs)
 {
-    public bool Ok => Erros.Count == 0;
+    public const string AvisoDiagnostico = "A prévia em texto não pode ser impressa ou exportada. Confira a estrutura dos campos e as imagens do relatório.";
+    public bool SomenteDiagnostico { get; init; }
+    public bool Ok => Erros.Count == 0 && !SomenteDiagnostico;
     public IReadOnlyDictionary<string, TextoDoModelo> Textos { get; init; } = new Dictionary<string, TextoDoModelo>();
 }
 
@@ -58,8 +64,13 @@ public static class RelatorioRenderer
     /// <summary>Como <see cref="Renderizar(string, OpcoesRender, ModeloCarregado)"/>, com os bytes do dados.json já lidos
     /// (<paramref name="caminhoDados"/> só dá a pasta das imagens): quem precisa do sha256 dos bytes exatos que geraram o
     /// HTML lê o arquivo uma vez só.</summary>
-    public static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m) =>
-        Renderizar(bytesDados, caminhoDados, op, m, previaComAvisos: false);
+    public static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
+    {
+        try { return Renderizar(bytesDados, caminhoDados, op, m, previaComAvisos: false); }
+        catch (ImagemInvalida e) { return new ResultadoRender("", [e.Message], []); }
+    }
+
+    sealed class ImagemInvalida(string erro) : IOException(erro);
 
     /// <summary>Confere os campos, o molde e as marcações. O importador copia as imagens depois,
     /// com os limites do pacote. O HTML intermediário não precisa incorporar cópias em base64.</summary>
@@ -74,17 +85,16 @@ public static class RelatorioRenderer
         {
             // Uma seção inválida ou imagem indisponível não impede a leitura da entrega com avisos.
             // A exportação continua sujeita à conferência completa, inclusive das imagens.
-            ReadOnlyMemory<byte> json = bytesDados;
-            if (json.Span.StartsWith(Encoding.UTF8.Preamble)) json = json[Encoding.UTF8.Preamble.Length..];
-            using var recebido = System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = 1000 });
-            var campos = recebido.RootElement.EnumerateObject().Select(campo =>
-                "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Name) +
+            var recebido = new Dictionary<string, object?>(Dados.Dict(JsonModelo.Ler(new UTF8Encoding(false, true).GetString(bytesDados))));
+            AplicarCamposOcultos(recebido);
+            var campos = Conferencia.TextosDeRevisao(recebido).Select(campo =>
+                "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Campo) +
                 "</h2></div></div><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>" +
-                System.Net.WebUtility.HtmlEncode(campo.Value.ToString()) + "</pre>");
+                System.Net.WebUtility.HtmlEncode(campo.Texto) + "</pre>");
             // O WebView injeta o paginador no <head> antes de carregar a prévia.
             return new ResultadoRender("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'></head><body><h1>Relatório para revisão</h1>" +
-                "<p>Prévia em texto. Confira a estrutura dos campos e as imagens antes de exportar.</p>" +
-                string.Concat(campos) + "</body></html>", [], []);
+                "<p>Prévia em texto para diagnóstico. Confira as imagens e os campos antes de exportar.</p>" +
+                string.Concat(campos) + "</body></html>", [], []) { SomenteDiagnostico = true };
         }
     }
 
@@ -107,8 +117,41 @@ public static class RelatorioRenderer
 
         var estrito = op.ImagensSoNaPasta;
         var conferir = limiteNaImportacao.HasValue;
-        var erros = Conferencia.Conferir(d, rel => CaminhoImagem.Resolver(baseDir, rel, estrito) is { } c && CaminhoImagem.ImagemAceita(rel, c), op.Rascunho || op.Instrucoes);
+        var revisoes = Dados.Obter(d, "_textos_da_revisao") as IReadOnlyDictionary<string, object?> ?? new Dictionary<string, object?>();
+        var original = Dados.Obter(d, CamposDoModelo.Conclusao);
+        if (!conferir && revisoes.Count > 0)
+        {
+            // A conferência lê o que será publicado. O original só volta ao montar o catálogo
+            // (comparação e restauração), inclusive se contiver um marcador já preenchido.
+            var conclusao = Dados.Obter(revisoes, CamposDoModelo.Conclusao) as IReadOnlyDictionary<string, object?>;
+            var grupo = Dados.Obter(revisoes, CamposDoModelo.GrupoConclusao) as IReadOnlyDictionary<string, object?>;
+            original = conclusao?.GetValueOrDefault("original") as string ?? original;
+            if (conclusao?.GetValueOrDefault("texto") is string texto) d[CamposDoModelo.Conclusao] = texto;
+            if (Equals(conclusao?.GetValueOrDefault("visivel"), false) || Equals(grupo?.GetValueOrDefault("visivel"), false))
+                d[CamposDoModelo.Conclusao] = "";
+            d["_textos_da_revisao"] = revisoes.Where(r => r.Key != CamposDoModelo.Conclusao).ToDictionary();
+        }
+        var conferidas = new HashSet<string>(StringComparer.Ordinal);
+        var errosImagem = new List<string>();
+        bool ImagemDisponivel(string rel)
+        {
+            if (conferidas.Contains(rel)) return true;
+            if (CaminhoImagem.Resolver(baseDir, rel, estrito) is not { } c) return false;
+            if (!CaminhoImagem.ImagemAceita(rel, c, limiteNaImportacao, out var erro))
+            {
+                if (erro is null) return false;
+                errosImagem.Add(erro);
+            }
+            // O arquivo existe. Se for inválido, informar o motivo em vez de "imagem não encontrada".
+            return conferidas.Add(rel);
+        }
+        var erros = Conferencia.Conferir(d, ImagemDisponivel, op.Rascunho || op.Instrucoes);
+        if (errosImagem.Count > 0) erros = [.. erros, .. errosImagem];
+        // A janela precisa continuar acessível para o analista completar uma conclusão vazia.
+        if (!conferir && editarTextos && op.Rascunho && erros.Count > 0)
+            erros = erros.Where(e => e != "Campo obrigatório ausente: conclusao").ToList();
         if (!previaComAvisos && erros.Count > 0) return new ResultadoRender("", erros, Array.Empty<RefElemento>());
+        if (!conferir && revisoes.Count > 0) d[CamposDoModelo.Conclusao] = original;
         AplicarCamposOcultos(d);
 
         var ctx = new Dictionary<string, object?>();
@@ -167,7 +210,6 @@ public static class RelatorioRenderer
             return (object?)nova;
         }).ToList();
 
-        var revisoes = Dados.Obter(d, "_textos_da_revisao") as IReadOnlyDictionary<string, object?> ?? new Dictionary<string, object?>();
         var textos = editarTextos || revisoes.Count > 0 ? new TextosDoModelo(revisoes) : null;
         var fonte = NovasLinhas(m.Html);
         if (comparativo) fonte = Comparativo.AplicarAoMolde(fonte);
@@ -192,10 +234,7 @@ public static class RelatorioRenderer
                     <div class="obs">{% if iluminacao.abrangencia %}
                     """, StringComparison.Ordinal);
         }
-        if (editarTextos)
-            fonte = fonte.Replace("{{ a.situacao|pill_vao }}", """
-                {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st pendencia-nominal">{{ a._pendencia_nominal }}</div>{% endif %}
-                """, StringComparison.Ordinal);
+        if (editarTextos) fonte = CamposDoModelo.ComContaNominal(fonte);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
         var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : FiltrosDeAnalise, textos);
         if (conferir) return new ResultadoRender("", erros, []);
@@ -333,10 +372,10 @@ public static class RelatorioRenderer
         var caminho = CaminhoImagem.Resolver(baseDir, rel, estrito) ?? throw new MoldeErro("caminho de imagem recusado: " + rel);
         if (!CaminhoImagem.ExtensaoPermitida(rel)) throw new MoldeErro("imagem em formato não aceito: " + rel);
         using var origem = File.OpenRead(caminho);
-        if (origem.Length > (limite ?? Array.MaxLength)) throw new MoldeErro("Imagem maior que o limite do relatório: " + rel);
+        if (origem.Length > (limite ?? ImagemDoRelatorio.LimiteBytes)) throw new ImagemInvalida("Imagem maior que o limite do relatório: " + rel);
         var bytes = GC.AllocateUninitializedArray<byte>(checked((int)origem.Length));
         origem.ReadExactly(bytes);
-        if (CaminhoImagem.ExtensaoPelaAssinatura(bytes) is null) throw new MoldeErro("imagem em formato não aceito: " + rel);
+        if (!ImagemDoRelatorio.Valida(bytes)) throw new ImagemInvalida("Imagem inválida, incompleta ou com dimensões excessivas: " + rel);
         return bytes;
     }
 
@@ -360,7 +399,11 @@ public static class RelatorioRenderer
         foreach (Match s in Secao.Matches(html))
         {
             var rotulo = Regex.Replace(s.Groups[1].Value, "</?pmvni-texto[^>]*>", "", RegexOptions.CultureInvariant);
-            refs.Add(new RefElemento(".sec", n, "secao-" + (n + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), System.Net.WebUtility.HtmlDecode(rotulo)));
+            var chave = Regex.Match(s.Groups[1].Value, "<pmvni-texto data-texto-modelo=\"([^\"]+)\"", RegexOptions.CultureInvariant);
+            refs.Add(new RefElemento(".sec", n, "secao-" + (n + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), System.Net.WebUtility.HtmlDecode(rotulo))
+            {
+                ChaveDoModelo = chave.Success ? System.Net.WebUtility.HtmlDecode(chave.Groups[1].Value) : null
+            });
             n++;
         }
         return refs;

@@ -178,6 +178,20 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Raiz.Loaded += (_, _) => DimensionarJanela();
         R.ListaNavegacao.ItemsSource = itensNavegacao;
         R.ListaNavegacao.ItemClick += AoClicarItem;
+        R.ListaNavegacao.PreviewKeyDown += async (_, e) =>
+        {
+            if (e.Key is not (VirtualKey.Enter or VirtualKey.F2)) return;
+            var foco = e.OriginalSource as DependencyObject;
+            while (foco is not null && foco != R.ListaNavegacao && foco is not ListViewItem)
+            {
+                if (foco is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase && e.Key == VirtualKey.Enter) return;
+                foco = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(foco);
+            }
+            if (foco is not ListViewItem { Content: ItemNavegacao item } linha ||
+                R.ListaNavegacao.IndexFromContainer(linha) < 0) return;
+            e.Handled = true;
+            await AbrirDaNavegacaoAsync(item, abrir: true);
+        };
         R.ControleZoom.ValueChanged += (_, e) =>
         {
             if (!sincronizandoZoom && R.ControleZoom.IsEnabled)
@@ -1347,7 +1361,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AtualizarComandosNovoDespacho();
         AtualizarComandosNovoRelatorio();
         AtualizarComandosLegislacao();
-        AtualizarComandosDeImpressao(pronto, temRelatorio, PodeExportar(sessao?.Atual) && !desatualizada, desatualizada ? SessaoEdicao.TextoDesatualizada : null);
+        AtualizarComandosDeImpressao(pronto, temRelatorio, PodeExportar(sessao?.Atual) && !desatualizada,
+            desatualizada ? SessaoEdicao.TextoDesatualizada : sessao?.Atual?.Preparado.Render.SomenteDiagnostico == true ? ResultadoRender.AvisoDiagnostico : null);
         R.ControleZoom.IsEnabled = folhas;
         R.BotaoMenos.IsEnabled = Faixa.Habilitado(ComandosApp.ExibirMenos);
         R.BotaoMais.IsEnabled = Faixa.Habilitado(ComandosApp.ExibirMais);
@@ -1826,7 +1841,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     /// <summary>Exportar só com o relatório composto sem estouro. 2026-11-29: os erros finais (itens incompletos, campos [ ] em aberto,
     /// conferência da revisão) só avisam; o PDF sai assim mesmo.</summary>
-    static bool PodeExportar(Recomposicao? r) => r is not null && r.Composicao.Plano.Estouros.Count == 0;
+    static bool PodeExportar(Recomposicao? r) => r is not null && !r.Preparado.Render.SomenteDiagnostico && r.Composicao.Plano.Estouros.Count == 0;
 
     void MostrarRecomposicao(Recomposicao r)
     {
@@ -1838,7 +1853,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         R.TextoComposicao.Text = estouros == 0
             ? $"{r.Composicao.Folhas} folhas"
             : estouros == 1 ? "1 bloco excede a página" : $"{estouros} blocos excedem a página";
-        if (r.Preparado.ErrosFinais.Count > 0) R.TextoComposicao.Text += " · " + DescreverRascunho(r.Preparado.ErrosFinais);
+        if (r.Preparado.Render.SomenteDiagnostico) R.TextoComposicao.Text += " · Prévia em texto";
+        else if (r.Preparado.ErrosFinais.Count > 0) R.TextoComposicao.Text += " · " + DescreverRascunho(r.Preparado.ErrosFinais);
 
         // Avisos de layout (auditoria A2): no indicador do rodapé (padrão) ou, com Ajustes › Geral › Aparência › "Faixas no topo", nas InfoBars
         // de antes. A lista é a mesma nos dois modos: nenhum aviso some.
@@ -1873,6 +1889,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "A exportação está bloqueada: " + string.Join(" ", plano.Estouros.Select(DescreverEstouro))
                 + " Corrija o conteúdo para exportar o PDF.");
         }
+        else if (r.Preparado.Render.SomenteDiagnostico)
+            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, ResultadoRender.AvisoDiagnostico);
         else if (r.Preparado.ErrosFinais.Count > 0)
         {
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "Relatório incompleto: " + DescreverRascunho(r.Preparado.ErrosFinais)
@@ -1885,7 +1903,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
         // O que falta também à vista (só aviso: a exportação não é bloqueada): o estouro já tem o seu aviso.
         R.AvisoBloqueio.IsOpen = estouros == 0 && r.Preparado.ErrosFinais.Count > 0;
-        if (R.AvisoBloqueio.IsOpen)
+        if (r.Preparado.Render.SomenteDiagnostico)
+            R.AvisoBloqueio.Message = ResultadoRender.AvisoDiagnostico;
+        else if (R.AvisoBloqueio.IsOpen)
         {
             R.AvisoBloqueio.Message = DescreverRascunho(r.Preparado.ErrosFinais) + ". O PDF pode ser exportado assim mesmo: "
                 + string.Join(" ", r.Preparado.ErrosFinais.Distinct().Take(3)) + (r.Preparado.ErrosFinais.Distinct().Count() > 3 ? " …" : "");
@@ -1976,6 +1996,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (!await ConcluirParaGravarAsync(sessao))
             return (false, null, "Há edições pendentes no relatório.", null);
         if (sessao?.Atual is not { } r) return (false, null, "Nenhum relatório aberto.", null);
+        if (r.Preparado.Render.SomenteDiagnostico)
+        {
+            MostrarMensagem(InfoBarSeverity.Error, recusada, ResultadoRender.AvisoDiagnostico);
+            return (false, null, ResultadoRender.AvisoDiagnostico, new ConferenciaFinalException([ResultadoRender.AvisoDiagnostico]));
+        }
         if (sessao.Desatualizada)
         {
             var desatualizada = new ExportacaoDivergenteException(SessaoEdicao.TextoDesatualizada);
@@ -2156,10 +2181,34 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     async void AoClicarItem(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not ItemNavegacao item) return;
-        // Item do relatório: seleciona (folhas, Propriedades e faixa) e rola até ele; seção, capa ou figura: só rola.
-        if (!item.Secao && item.Ref is not null && sessao?.Revisao.Projeto.Item(item.Ref) is not null) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(item.Ref)));
-        else await TentarAsync(() => RolarParaAsync(item));
+        await AbrirDaNavegacaoAsync(item, abrir: false);
     }
+
+    Task AbrirDaNavegacaoAsync(ItemNavegacao item, bool abrir) => NaFilaAsync(() => TentarAsync(async () =>
+    {
+        if (sessao is not { } origem) return;
+        if (item.Ref is { } id && origem.Revisao.Projeto.Item(id) is not null)
+        {
+            await SelecionarAsync(id);
+            if (abrir && ReferenceEquals(sessao, origem) && selecionado == id) AbrirJanelaGrupo(ultimoCampo ?? "verificacao");
+            return;
+        }
+        var alvo = item.Ref is null ? TabelasRevisao.ProtocoloCapa : item.Secao ? null : item.Ref;
+        var chave = item.ChaveDoModelo;
+        var grupo = GrupoDoClique(alvo, chave);
+        if (grupo != grupoNaJanela && !await ResolverPendenciasAsync()) return;
+        if (!ReferenceEquals(sessao, origem)) return;
+        await RolarParaAsync(item);
+        if (!ReferenceEquals(sessao, origem)) return;
+        if (grupo is TabelasRevisao.ProtocoloCapa or MapaDoRelatorio.Linha) alvo = grupo;
+        else if (chave is not null && TextosDoRelatorio?.ContainsKey(chave) == true)
+        {
+            SelecionarTextoDoModelo(chave, focar: abrir);
+            return;
+        }
+        SelecionadoNaPagina(alvo, null);
+        if (abrir && (selecionado is not null || figuraSelecionada is not null)) AbrirJanelaGrupo(null);
+    }));
 
     async void AoReceberDaWeb(Pmvni.Composicao.Web.Ponte.MensagemWeb m)
     {

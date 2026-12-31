@@ -49,17 +49,12 @@ public static class GruposEspeciais
         var campos = new List<(string, string, string)>();
         if (grupo == Grupo(textos, Conclusao))
         {
-            // O subtítulo "Situação do processo nesta {{ capa.rotulo_data }}." é do modelo: a variável depois de "nesta" fica de fora.
-            string anterior = "";
             var deficit = 0;
             foreach (var (chave, t) in Membros(textos, grupo))
             {
-                var doSubtitulo = t.Variavel && anterior.TrimEnd().EndsWith("nesta", StringComparison.Ordinal);
-                anterior = t.Original;
-                if (!t.Variavel || doSubtitulo) continue;
-                if (campos.Count == 0)
+                if (chave == CamposDoModelo.Conclusao)
                     campos.Add((chave, "Conclusão", "Resumir em 3 ou 4 frases o que foi apresentado, o que atende e o que falta. Indicar o próximo passo."));
-                else
+                else if (t.Expressao == "s")
                     campos.Add((chave, "Déficit de vãos " + ++deficit, "Informar quanto falta para atender ao mínimo de iluminação e ventilação."));
             }
         }
@@ -69,14 +64,13 @@ public static class GruposEspeciais
             foreach (var (fonte, _) in textos.Where(x => x.Key.StartsWith("grupo-rf-", StringComparison.Ordinal) && x.Value.Grupo == grupo))
             {
                 n++;
-                var parte = 0;
                 foreach (var (chave, t) in Membros(textos, fonte))
                 {
-                    if (!t.Variavel) continue;
-                    var (nome, orientacao) = parte++ switch
+                    if (t.Expressao is not ("r.rotulo" or "r.texto" or "r.url")) continue;
+                    var (nome, orientacao) = t.Expressao switch
                     {
-                        0 => ("nome", "Indicar o nome do documento, da lei ou da base consultada."),
-                        1 => ("texto", "Citar as folhas ou os artigos usados e a data da consulta."),
+                        "r.rotulo" => ("nome", "Indicar o nome do documento, da lei ou da base consultada."),
+                        "r.texto" => ("texto", "Citar as folhas ou os artigos usados e a data da consulta."),
                         _ => ("link", "Informar o endereço eletrônico oficial, se houver."),
                     };
                     campos.Add((chave, $"Fonte {n} · {nome}", orientacao));

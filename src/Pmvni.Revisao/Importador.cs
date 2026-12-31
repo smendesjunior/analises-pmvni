@@ -205,9 +205,9 @@ public static class Importador
                     return;
                 }
                 var ext = ExtensaoPelaAssinatura(bytes);
-                if (ext is null)
+                if (ext is null || !CaminhoImagem.ExtensaoPermitida(rel) || !ImagemDoRelatorio.Valida(bytes))
                 {
-                    erros.Add("Imagem em formato não aceito: " + rel + " (só PNG, JPEG, WebP ou GIF).");
+                    erros.Add("Imagem inválida, incompleta ou com dimensões excessivas: " + rel + " (só PNG, JPEG, WebP ou GIF).");
                     return;
                 }
                 destino = "assets/" + Sha(bytes) + "." + ext;

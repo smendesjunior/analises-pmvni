@@ -40,12 +40,13 @@ var WORKER_SRC = `${HOST_LEG}/pdfjs/build/pdf.worker.min.mjs`;
 function configurarPdfJs(pdfjs2) {
   pdfjs2.GlobalWorkerOptions.workerSrc = WORKER_SRC;
 }
-function opcoesDocumento(url) {
+function opcoesDocumento(url, porIntervalos = false) {
   return {
     url,
     enableXfa: false,
     useSystemFonts: false,
     disableAutoFetch: true,
+    disableStream: porIntervalos,
     rangeChunkSize: 1048576,
     standardFontDataUrl: `${HOST_LEG}/pdfjs/standard_fonts/`,
     cMapUrl: `${HOST_LEG}/pdfjs/cmaps/`,

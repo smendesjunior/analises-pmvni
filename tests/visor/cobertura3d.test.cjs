@@ -35,7 +35,9 @@ test("Coordenadas da textura dependem da geometria, não da posição do prédio
 test("Recorte de alturas só contém chaves espaciais e estimativas válidas", () => {
     const alturas = JSON.parse(readFileSync(join(base,"alturas.json"),"utf8"));
     assert.ok(Object.keys(alturas).length);
-    for (const [chave, h] of Object.entries(alturas)) {
+    for (const [chave, registro] of Object.entries(alturas)) {
+        const h = typeof registro === "number" ? registro : registro.altura;
+        if (typeof registro !== "number") assert.match(registro.contorno, /^[0-9a-f]{16}$/);
         const [x,y,X,Y] = chave.split(",").map(Number);
         assert.ok(x < X && y < Y && Number.isFinite(h) && h >= 2.5 && h <= 100);
     }

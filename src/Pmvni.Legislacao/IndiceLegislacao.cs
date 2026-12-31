@@ -14,6 +14,8 @@ public sealed record TrechosDaLei(IReadOnlyList<ResultadoPesquisa> Trechos, int 
 
 public sealed record Pesquisa(IReadOnlyList<ResultadoPesquisa> Resultados, int Total, int Leis);
 
+public enum EstadoOcrPagina { Pendente, Reconhecida, Vazia, Falha }
+
 /// <summary>Índice em memória do texto de todos os anexos (desenho §11.6): carregado uma vez e atualizado a cada anexo,
 /// substituição ou exclusão (só o que mudou, por sha). A pesquisa não diferencia caixa nem acento (<see cref="TextoPesquisa"/>).
 /// Seguro para pesquisar enquanto outra thread chama <see cref="Atualizar"/>.</summary>
@@ -24,7 +26,8 @@ public sealed class IndiceLegislacao
     const string Reticencias = "…";
 
     // Página reconhecida por OCR -> variante de busca do ordinal, se houver.
-    sealed record Texto((long Tamanho, long Ticks) Marca, string[] Originais, string[] Normalizados, Dictionary<int, string?> Ocr);
+    sealed record Texto((long Tamanho, long Ticks) Marca, string[] Originais, string[] Normalizados, Dictionary<int, string?> Ocr,
+        Dictionary<int, EstadoOcrPagina> Cobertura);
     sealed record Item(Anexo Anexo, Texto Texto);
 
     readonly Dictionary<string, Texto> porSha = new(StringComparer.Ordinal);
@@ -58,7 +61,7 @@ public sealed class IndiceLegislacao
                     // Pelo sha da lista já lida: TextoPorPagina relia o catálogo inteiro a cada anexo e, com outra janela trocando o arquivo no
                     // meio, guardava o texto do sha novo sob o sha antigo.
                     if (a.TextoPorSha(anexo.Sha256) is not { } paginas) continue; // sem índice (ainda): fora da pesquisa
-                    texto = new Texto(marca, [.. paginas], [.. paginas.Select(TextoPesquisa.ChaveBusca)], []);
+                    texto = new Texto(marca, [.. paginas], [.. paginas.Select(TextoPesquisa.ChaveBusca)], [], []);
                     porSha[anexo.Sha256] = texto;
                 }
                 vivos.Add(anexo.Sha256);
@@ -69,15 +72,26 @@ public sealed class IndiceLegislacao
         }
     }
 
-    /// <summary>Anexos do índice atual com páginas sem camada de texto e ainda sem complemento local.</summary>
-    public IReadOnlyList<Anexo> PendentesOcr => itens.Where(i => i.Anexo.PaginasSemTexto.Count > 0 && i.Texto.Ocr.Count == 0)
-        .Select(i => i.Anexo).ToList();
+    /// <summary>Somente as páginas que ainda precisam de leitura. Uma página vazia já foi processada.</summary>
+    public IReadOnlyList<Anexo> PendentesOcr => itens.Where(i => i.Anexo.PaginasSemTexto.Count > 0)
+        .Select(i => i.Anexo with { PaginasSemTexto = i.Anexo.PaginasSemTexto
+            .Where(p => i.Texto.Cobertura.GetValueOrDefault(p) is EstadoOcrPagina.Pendente or EstadoOcrPagina.Falha).ToArray() })
+        .Where(a => a.PaginasSemTexto.Count > 0).ToList();
+
+    public IReadOnlyDictionary<int, EstadoOcrPagina> CoberturaOcr(Anexo anexo)
+    {
+        var item = itens.FirstOrDefault(i => i.Anexo.Id == anexo.Id && i.Anexo.Sha256 == anexo.Sha256);
+        return item is null ? new Dictionary<int, EstadoOcrPagina>() :
+            item.Anexo.PaginasSemTexto.Distinct().ToDictionary(p => p, p => item.Texto.Cobertura.GetValueOrDefault(p));
+    }
 
     public bool TemOcr(Anexo anexo) => itens.Any(i => i.Anexo.Id == anexo.Id && i.Anexo.Sha256 == anexo.Sha256 && i.Texto.Ocr.Count > 0);
 
     /// <summary>Acrescenta à busca local apenas páginas (a partir de 1) sem camada de texto.
-    /// Conferir o anexo e o hash descarta leituras atrasadas. Nenhuma escrita no PDF, índice ou catálogo.</summary>
-    public bool IncluirOcr(string anexoId, string sha256, IReadOnlyDictionary<int, string> paginas)
+    /// Um resultado vazio confirma a leitura. Uma tentativa sem resultado continua pendente.
+    /// Devolve se houve acréscimo de texto pesquisável. Nenhuma escrita no PDF, índice ou catálogo.</summary>
+    public bool IncluirOcr(string anexoId, string sha256, IReadOnlyDictionary<int, string> paginas,
+        IReadOnlyList<int>? tentadas = null)
     {
         ArgumentNullException.ThrowIfNull(paginas);
         lock (porSha)
@@ -85,22 +99,36 @@ public sealed class IndiceLegislacao
             var item = itens.FirstOrDefault(i => i.Anexo.Id == anexoId && string.Equals(i.Anexo.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
             if (item is null) return false;
             var anterior = item.Texto;
+            var cobertura = new Dictionary<int, EstadoOcrPagina>(anterior.Cobertura);
             Texto? novo = null;
-            foreach (var (pagina, texto) in paginas)
+            foreach (var pagina in (tentadas ?? paginas.Keys.ToArray()).Intersect(item.Anexo.PaginasSemTexto))
             {
-                if (pagina < 1 || pagina > anterior.Originais.Length || !ResultadoExtracao.TemLetraOuDigito(texto) ||
+                if (pagina < 1 || pagina > anterior.Originais.Length || cobertura.GetValueOrDefault(pagina) == EstadoOcrPagina.Vazia ||
                     ResultadoExtracao.TemLetraOuDigito(anterior.Originais[pagina - 1])) continue;
+                if (!paginas.TryGetValue(pagina, out var texto) || texto is null)
+                {
+                    cobertura[pagina] = EstadoOcrPagina.Falha;
+                    continue;
+                }
+                if (!ResultadoExtracao.TemLetraOuDigito(texto))
+                {
+                    cobertura[pagina] = EstadoOcrPagina.Vazia;
+                    continue;
+                }
+                cobertura[pagina] = EstadoOcrPagina.Reconhecida;
                 // Não modificar os vetores que uma pesquisa concorrente está percorrendo.
-                novo ??= new Texto(anterior.Marca, [.. anterior.Originais], [.. anterior.Normalizados], anterior.Ocr.Keys.ToDictionary(p => p, _ => (string?)null));
+                novo ??= new Texto(anterior.Marca, [.. anterior.Originais], [.. anterior.Normalizados],
+                    anterior.Ocr.Keys.ToDictionary(p => p, _ => (string?)null), cobertura);
                 novo.Originais[pagina - 1] = texto;
                 novo.Normalizados[pagina - 1] = TextoPesquisa.ChaveBusca(texto);
                 novo.Ocr.Add(pagina, null);
             }
-            if (novo is null) return false;
-            ReconhecerOrdinais(novo);
+            bool acrescentou = novo is not null;
+            if (novo is null) novo = anterior with { Cobertura = cobertura };
+            else ReconhecerOrdinais(novo);
             porSha[item.Anexo.Sha256] = novo;
             itens = itens.Select(i => ReferenceEquals(i.Texto, anterior) ? new Item(i.Anexo, novo) : i).ToArray();
-            return true;
+            return acrescentou;
         }
     }
 

@@ -174,6 +174,55 @@ public sealed class ConsumoDeRetomadasTestes
     }
 
     [Fact]
+    public void diario_com_sessao_retomada_ausente_permanece_parcial_mesmo_fora_da_fila_direta()
+    {
+        using var t = Ambiente.PastaDeTeste("retomada-faltante");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { });
+        diario.Linha(Inicio(A), false);
+        diario.Linha(Inicio(B), false);
+        diario.RegistrarLeituraDeSessoes(new JsonObject {
+            ["sessoes"] = new JsonArray(Tecnica(B, 900, 100, 50))
+        }, diario.IniciarLeituraDeSessoes());
+        var atual = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(t, DiarioAnaliseChatGpt.Pasta))).Consumo;
+        Assert.True(atual.TelemetriaParcial);
+        Assert.True(atual.ContagemParcial);
+    }
+
+    [Fact]
+    public void saldo_anterior_ao_diario_recupera_delta_inclusive_zero_sem_somar_duas_vezes()
+    {
+        using var t = Ambiente.PastaDeTeste("retomada-base");
+        var d = Diario(1);
+        Registrar(d, A, 1000, 200);
+        Registrar(d, B, 900, 100);
+        d.FilaDireta!.LeituraAtual = true;
+        d.SessoesTecnicas = [Tecnica(A, 1000, 200, 100), Tecnica(B, 900, 100, 50)];
+        d.SessoesTecnicas[0]!["tokens_tentativa"] = Tecnica(A, 0, 0, 0)["tokens"]!.DeepClone();
+        d.SessoesTecnicas[1]!["tokens_tentativa"] = Tecnica(B, 900, 100, 50)["tokens"]!.DeepClone();
+        Gravar(t, d);
+        var atual = Assert.Single(DiarioAnaliseChatGpt.Listar(t)).Consumo;
+        Assert.Equal(2200, atual.SaldoAcumulado!.Total);
+        Assert.Equal(1000, atual.AcrescimoMedido);
+    }
+
+    [Fact]
+    public void resumo_parcial_do_plugin_nao_confirma_medicao_mesmo_com_os_saldos_da_fila()
+    {
+        using var t = Ambiente.PastaDeTeste("retomada-parcial");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { });
+        diario.IniciarFilaDireta();
+        diario.Linha(Inicio(A), false, A);
+        diario.Linha(Turno(80, 10, 70), false, A);
+        diario.RegistrarLeituraDeSessoes(new JsonObject {
+            ["sessoes"] = new JsonArray(Tecnica(A, 80, 10, 70)), ["parcial"] = true
+        }, diario.IniciarLeituraDeSessoes());
+        var atual = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(t, DiarioAnaliseChatGpt.Pasta))).Consumo;
+        Assert.Equal(90, atual.SaldoAcumulado!.Total);
+        Assert.True(atual.ContagemParcial);
+        Assert.False(atual.ContagemDaFilaConfirmada());
+    }
+
+    [Fact]
     public void Repeticao_ou_retrato_mais_antigo_nao_reduz_o_saldo_nem_soma_duas_vezes()
     {
         using var t = Ambiente.PastaDeTeste("retomada-repetida");

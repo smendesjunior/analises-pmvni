@@ -18,6 +18,7 @@ public static class Exportador
 
     public static async Task<ResultadoExportacao> ExportarAnaliseAsync(string caminhoDados, string caminhoPdf, bool impressaoNativa = false)
     {
+        DestinosAnalise.Conferir(caminhoDados, caminhoPdf);
         var bytes = await File.ReadAllBytesAsync(caminhoDados);
         var modelo = ModeloOficial.Carregar();
         var cfg = ConfigFolhas.PadraoDeBytes(modelo, bytes);
@@ -57,13 +58,18 @@ public static class Exportador
     /// que gerou o render (o recibo leva o sha256 dos bytes dele); <paramref name="modelo"/>, o modelo oficial verificado
     /// (padrão: <see cref="ModeloOficial.Carregar"/>); <paramref name="rascunho"/> vai para o recibo (o render aceitou campos
     /// [ ] em aberto). Com estouro no plano, lança <see cref="ExportacaoRecusadaException"/> sem gravar nada. PDF e recibo só
-    /// são gravados depois de conferidos. Rota do Verificador e dos testes. O app usa <see cref="ExportarPreparadoAsync"/>.</summary>
+    /// são gravados depois de conferidos. O app usa <see cref="ExportarPreparadoAsync"/>.</summary>
     public static async Task<ResultadoExportacao> ExportarAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, string caminhoDados,
         ModeloCarregado? modelo = null, bool rascunho = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(caminhoDados);
-        return await ExportarRenderAsync(r, cfg, caminhoPdf, await File.ReadAllBytesAsync(caminhoDados), modelo ?? ModeloOficial.Carregar(), rascunho, null, null);
+        return await ExportarAsync(r, cfg, caminhoPdf, await File.ReadAllBytesAsync(caminhoDados), modelo ?? ModeloOficial.Carregar(), rascunho);
     }
+
+    /// <summary>O Verificador entrega os bytes que usou para compor o corpo e o cabeçalho. O recibo não relê o disco.</summary>
+    internal static Task<ResultadoExportacao> ExportarAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, byte[] dados,
+        ModeloCarregado modelo, bool rascunho) =>
+        ExportarRenderAsync(r, cfg, caminhoPdf, dados, modelo, rascunho, null, null);
 
     /// <summary>Compõe <paramref name="r"/> num host novo e, se <paramref name="planoTela"/> vier, recusa com
     /// <see cref="ExportacaoDivergenteException"/> outro HTML. Diferenças de diagramação só geram avisos quando
@@ -75,6 +81,7 @@ public static class Exportador
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(cfg);
         ArgumentException.ThrowIfNullOrEmpty(caminhoPdf);
+        if (r.SomenteDiagnostico) throw new ConferenciaFinalException([ResultadoRender.AvisoDiagnostico]);
         if (!r.Ok) throw new ArgumentException("Render com erros de conferência não pode ser exportado: " + string.Join("; ", r.Erros), nameof(r));
         var shaHtml = PlanoQuebras.Sha256De(r.Html);
         if (planoTela is not null && !string.Equals(planoTela.Sha256Html, shaHtml, StringComparison.Ordinal))

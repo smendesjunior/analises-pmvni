@@ -123,16 +123,36 @@ public static class CaminhoImagem
         _ => null,
     };
 
-    /// <summary>Imagem aceita pelo renderizador: extensão permitida, o arquivo existe e a assinatura (lida do início) confere.</summary>
-    public static bool ImagemAceita(string relativo, string caminho)
+    public static bool ImagemAceita(string relativo, string caminho) =>
+        ImagemAceita(relativo, caminho, ImagemDoRelatorio.LimiteBytes, out _);
+
+    // Na composição, a validação integral é feita em LerImagem sobre os próprios bytes que entram no relatório.
+    // Na conferência de importação (com limite), não há incorporação no HTML e é preciso validar aqui.
+    internal static bool ImagemAceita(string relativo, string caminho, long? limite, out string? erro)
     {
+        erro = null;
         if (!ExtensaoPermitida(relativo)) return false;
         try
         {
-            using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var cab = new byte[12];
-            var n = f.Read(cab, 0, cab.Length);
-            return ExtensaoPelaAssinatura(cab.AsSpan(0, n)) is not null;
+            using var f = File.OpenRead(caminho);
+            var maximo = Math.Min(limite ?? ImagemDoRelatorio.LimiteBytes, ImagemDoRelatorio.LimiteBytes);
+            if (f.Length > maximo)
+            {
+                var tamanho = maximo % 1_048_576 == 0 ? maximo / 1_048_576 + " MB" : maximo + " bytes";
+                erro = "Imagem maior que o limite de " + tamanho + ": " + relativo + ".";
+                return false;
+            }
+            if (limite is null)
+            {
+                Span<byte> cab = stackalloc byte[12];
+                f.ReadExactly(cab);
+                return ExtensaoPelaAssinatura(cab) is not null;
+            }
+            var bytes = GC.AllocateUninitializedArray<byte>((int)f.Length);
+            f.ReadExactly(bytes);
+            if (ImagemDoRelatorio.Valida(bytes)) return true;
+            erro = "Imagem inválida, incompleta ou com dimensões excessivas: " + relativo + ".";
+            return false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }

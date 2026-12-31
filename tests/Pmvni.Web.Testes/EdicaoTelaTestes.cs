@@ -852,6 +852,33 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
     // ---------- atalhos e menu de contexto ----------
 
     [Fact]
+    public async Task teclado_abre_capa_indice_e_ambiente_pelo_alvo_em_foco()
+    {
+        using var a = await AbrirAsync("longo");
+        using var ev = new Eventos(tela.Documento);
+        await EstadoAsync(a.Ids[0], true);
+        await TeclaAsync("Tab", "Tab", 9);
+        Assert.Equal("capa/01", (await Js("document.activeElement.getAttribute('data-pmvni-alvo')")).GetString());
+        await TeclaAsync("Enter", "Enter", 13);
+        Assert.Equal("capa/01", (await ev.ProximoAsync("selecionado")).Dados.GetProperty("ref").GetString());
+        foreach (var id in new[] { "indices/01", "ambientes/01" })
+        {
+            var estado = await Js($$"""
+                (() => {
+                  const alvos = document.querySelectorAll('[data-pmvni-alvo="{{id}}"]');
+                  const alvo = alvos[0];
+                  alvo.focus();
+                  return alvos.length === 1 && alvo.tabIndex === 0 && !!alvo.getAttribute('aria-label') && alvo === document.activeElement;
+                })()
+                """);
+            Assert.True(estado.GetBoolean(), id);
+            await TeclaAsync("F2", "F2", 113);
+            Assert.Equal(id, (await ev.ProximoAsync("selecionado")).Dados.GetProperty("ref").GetString());
+        }
+        Assert.DoesNotContain("data-pmvni-alvo", a.E.Render.Html);
+    }
+
+    [Fact]
     public async Task atalhos_da_lista_vao_ao_host_e_os_outros_nao()
     {
         using var a = await AbrirAsync("curto");

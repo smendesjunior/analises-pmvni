@@ -13,13 +13,33 @@ public sealed class DestinoProcessoCorreioTestes
     [Theory]
     [InlineData("")]
     [InlineData("Reunião em 12/03/2026")]
+    [InlineData("Reunião em 12-03-2026")]
+    [InlineData("Decreto 3210/2026")]
+    [InlineData("Lei Municipal nº 3210-2026")]
+    [InlineData("Processo 0000/2026")]
+    [InlineData("Processo 10-2026 e 3210/2026")]
+    [InlineData("Processo 3210/2026 e 15-2026")]
     [InlineData("3210/2026 e 3211/2026")]
     [InlineData("3210/202")]
     public async Task ComposicaoSemProtocoloUnicoNaoListaPastas(string assunto)
     {
+        Assert.Null(AnexosDoCorreio.DaLista(assunto, null));
         var destino = new DestinoProcessoCorreio(() => ("raiz", Modulo.Correio),
             () => throw new InvalidOperationException(), (_, _) => throw new InvalidOperationException());
         Assert.Null(await destino.ResolverAsync(assunto, false, Modulo.Correio, default));
+    }
+
+    [Theory]
+    [InlineData("Processo 3210-2026")]
+    [InlineData("Processo 3210/2026 e Ofício 31/2026")]
+    [InlineData("Decreto 15/2026, protocolo nº 3210-2026")]
+    public async Task ListaEAberturaSugeremOMesmoProcesso(string assunto)
+    {
+        var destino = new DestinoProcessoCorreio(() => ("raiz", Modulo.Correio),
+            () => Task.FromResult<IReadOnlyList<Processo>>([Vizinho, Revisao]),
+            (_, _) => throw new InvalidOperationException());
+        Assert.Equal((3210, 2026), AnexosDoCorreio.DaLista(assunto, null));
+        Assert.Same(Revisao, await destino.ResolverAsync(assunto, false, Modulo.Correio, default));
     }
 
     [Theory]

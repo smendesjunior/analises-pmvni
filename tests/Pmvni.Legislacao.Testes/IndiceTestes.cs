@@ -296,6 +296,29 @@ public sealed class IndiceTestes : IDisposable
     }
 
     [Fact]
+    public void ocr_parcial_reagenda_so_paginas_que_falharam_ou_ainda_nao_foram_lidas()
+    {
+        var lei = Lei();
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["", "", ""]));
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        Assert.True(indice.IncluirOcr(lei.Id, lei.Sha256, new Dictionary<int, string> { [2] = "Afastamento" }, [1, 2]));
+        Assert.Equal([1, 3], Assert.Single(indice.PendentesOcr).PaginasSemTexto);
+        var cobertura = indice.CoberturaOcr(lei);
+        Assert.Equal(EstadoOcrPagina.Falha, cobertura[1]);
+        Assert.Equal(EstadoOcrPagina.Reconhecida, cobertura[2]);
+        Assert.Equal(EstadoOcrPagina.Pendente, cobertura[3]);
+        indice.Atualizar(c.Acervo);
+        Assert.False(indice.IncluirOcr(lei.Id, lei.Sha256, new Dictionary<int, string> { [3] = "" }, [1, 3]));
+        Assert.Equal(EstadoOcrPagina.Vazia, indice.CoberturaOcr(lei)[3]);
+        Assert.Equal([1], Assert.Single(indice.PendentesOcr).PaginasSemTexto);
+        Assert.True(indice.IncluirOcr(lei.Id, lei.Sha256, new Dictionary<int, string> { [1] = "Ocupação" }));
+        Assert.Empty(indice.PendentesOcr);
+        Assert.Equal(1, Assert.Single(indice.Pesquisar("ocupação").Resultados).Pagina);
+        Assert.Equal(2, Assert.Single(indice.Pesquisar("afastamento").Resultados).Pagina);
+        Assert.Equal(["", "", ""], c.Acervo.TextoPorPagina(lei.Id));
+    }
+
+    [Fact]
     public void ocr_so_complementa_paginas_sem_texto_do_mesmo_anexo_e_nao_altera_o_indice_gravado()
     {
         var lei = Lei();

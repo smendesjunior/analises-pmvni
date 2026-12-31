@@ -348,7 +348,7 @@ internal static class Motor
             // A edição devolve números ("item 03"): religa as citações inequívocas. Os números que o texto já citava (como estão
             // impressos agora, inclusive o número original de um item excluído) continuam apontando para o mesmo item; só os números
             // novos usam a numeração de agora.
-            (gravar, convertidas) = Citacoes.Converter(texto, p.Incluidos.Select(i => i.Id).ToList(), CitacoesAtuais(p, campo));
+            (gravar, convertidas) = Citacoes.Converter(texto, p.Incluidos.Select(i => i.Id).ToList(), CitacoesAtuais(p, campo is null ? null : Armazenado(campo)));
         }
 
         var antes = campo is null ? null : Armazenado(campo);
@@ -364,10 +364,9 @@ internal static class Motor
 
     /// <summary>Número impresso → id, para cada citação (token) do texto guardado do campo antes da edição. Se dois itens imprimem o
     /// mesmo número (um excluído e um incluído), vale o primeiro citado.</summary>
-    private static IReadOnlyDictionary<int, string> CitacoesAtuais(Projeto p, CampoTexto? campo)
+    internal static IReadOnlyDictionary<int, string> CitacoesAtuais(Projeto p, string? texto)
     {
         var mapa = new Dictionary<int, string>();
-        var texto = campo is null ? null : Armazenado(campo);
         if (texto is null) return mapa;
         foreach (var id in Citacoes.Alvos(texto))
         {

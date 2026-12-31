@@ -433,7 +433,7 @@ public sealed partial class MainWindow
 
     /// <summary>O relatório base: sempre a versão gravada (o aberto com alterações é gravado antes); bloqueios param no passo 1; o aviso da
     /// aprovação pede confirmação; senão, o rascunho (passo 2).</summary>
-    async Task<bool> CarregarPacoteAsync(SessaoNovoDespacho s, string caminho, bool substituir = false)
+    async Task<bool> CarregarPacoteAsync(SessaoNovoDespacho s, string caminho, bool substituir = false, bool reler = false)
     {
         void RelatorioRecusado(string motivo)
         {
@@ -482,7 +482,7 @@ public sealed partial class MainWindow
         }
         if (!await ResolverJanelaDoDespachoAsync(s)) return false;
         // O automático só pode abandonar o rascunho depois de ler e validar o relatório.
-        if (substituir && bloqueios.Count > 0)
+        if ((substituir || reler) && bloqueios.Count > 0)
         {
             if (s.Rascunho is not null) RelatorioRecusado(string.Join(Environment.NewLine, bloqueios));
             else N.MostrarBloqueios(bloqueios);
@@ -493,6 +493,11 @@ public sealed partial class MainWindow
                 "As exigências e os campos que você já editou neste despacho serão trocados pelos do relatório.", "Substituir", "Continuar editando", destrutiva: true))
             return false;
         if (!ReferenceEquals(novo, s)) return false;
+        // Na releitura após conflito, uma recusa mantém o rascunho e a origem anterior intactos.
+        if (reler)
+            foreach (var aviso in avisos)
+                if (!await Perguntas.Atual.ConfirmarAsync("Emitir a aprovação?", aviso, "Emitir mesmo assim", "Voltar", destrutiva: false)
+                    || !ReferenceEquals(novo, s)) return false;
         EncerrarConsultasDoDespacho();
         s.DefinirPacote(caminho, pacote, bloqueios);
         PreencherOrigem(s);
@@ -504,7 +509,7 @@ public sealed partial class MainWindow
         }
         foreach (var aviso in avisos)
         {
-            if (!await Perguntas.Atual.ConfirmarAsync("Emitir a aprovação?", aviso, "Emitir mesmo assim", "Voltar", destrutiva: false))
+            if (!reler && !await Perguntas.Atual.ConfirmarAsync("Emitir a aprovação?", aviso, "Emitir mesmo assim", "Voltar", destrutiva: false))
             {
                 if (ReferenceEquals(novo, s)) N.CaixaRelatorio.SelectedIndex = -1;
                 MostrarPassoAtual(s);
@@ -1176,6 +1181,17 @@ public sealed partial class MainWindow
 
     // ---------- passo 3: gerar e conferir ----------
 
+    async Task RelerFonteDoDespachoAsync(SessaoNovoDespacho s, RelatorioDoDespachoMudouException erro)
+    {
+        if (!ReferenceEquals(novo, s) || s.CaminhoPacote is not { } caminho) return;
+        if (s.Passo == PassoNovoDespacho.Conferencia) VoltarParaEdicao();
+        MostrarPassoAtual(s);
+        if (!await Perguntas.Atual.ConfirmarAsync("Conferir a versão atual do relatório?",
+            erro.Message + "\n\nAo reler, o Editor mantém suas edições nos campos e itens correspondentes e as exigências manuais. Confira os itens alterados ou excluídos antes de gerar novamente.",
+            "Reler relatório", "Manter rascunho") || !ReferenceEquals(novo, s)) return;
+        await CarregarPacoteAsync(s, caminho, reler: true);
+    }
+
     /// <summary>"Gerar e conferir ▸": DOCX, validação e PDF na pasta de trabalho (nada na pasta do processo) e as páginas para conferir.</summary>
     internal Task GerarEConferirAsync() => NaFilaAsync(() => TentarAsync(GerarEConferirNaVezAsync));
 
@@ -1202,6 +1218,12 @@ public sealed partial class MainWindow
         var assinador = certificado is null ? null : new AssinadorComCertificado(certificado, AgoraDaAssinatura, ajustes.MostrarCertificadoDespacho);
         N.MostrarEspera(certificado is null ? OperacaoEditor.Emitir : OperacaoEditor.Assinar);
         try { await s.PrepararAsync(Conversor, assinador); }
+        catch (RelatorioDoDespachoMudouException e)
+        {
+            if (ReferenceEquals(novo, s)) N.MostrarEspera(null);
+            await RelerFonteDoDespachoAsync(s, e);
+            return;
+        }
         catch (OperationCanceledException)
         {
             if (ReferenceEquals(novo, s)) { N.MostrarEspera(null); MostrarPassoAtual(s); }
@@ -1309,17 +1331,28 @@ public sealed partial class MainWindow
         }
         N.MostrarEspera(OperacaoEditor.Gravar);
         Entrega e;
+        DespachoPendente? pendente = null;
         try
         {
-            e = s.SoPdf ? await s.GravarPdfAsync(Conversor.Versao, ContextoUsuario.Atual())
-                : await s.GravarAsync(p.Pdf is null ? null : Conversor.Versao, ContextoUsuario.Atual(), VersaoDoApp(), pastaDestino);
+            Action<Entrega, JsonObject>? antesDoPdf = null;
+            if (p.Pdf is not null && s.UrlQr is not null && !Autoteste.Ativo && Argumentos.Atual.Captura is null)
+            {
+                var preparar = PrepararRegistroDespacho(s, p);
+                antesDoPdf = (entrega, recibo) => pendente = preparar(entrega, recibo);
+            }
+            e = s.SoPdf ? await s.GravarPdfAsync(Conversor.Versao, ContextoUsuario.Atual(), antesDoPdf)
+                : await s.GravarAsync(p.Pdf is null ? null : Conversor.Versao, ContextoUsuario.Atual(), VersaoDoApp(), pastaDestino, antesDoPdf);
+        }
+        catch (RelatorioDoDespachoMudouException erro)
+        {
+            if (ReferenceEquals(novo, s)) N.MostrarEspera(null);
+            await RelerFonteDoDespachoAsync(s, erro);
+            return null;
         }
         catch (Exception x)
         {
             if (ReferenceEquals(novo, s)) N.MostrarEspera(null);
-            var local = pastaDestino is null ? "na pasta do processo" : "na pasta escolhida";
-            MostrarMensagem(InfoBarSeverity.Error, "O despacho não foi gravado",
-                Erro(x) + $". Nada desta gravação ficou {local}.");
+            MostrarMensagem(InfoBarSeverity.Error, "Gravação do despacho interrompida", Erro(x) + ".");
             if (ReferenceEquals(novo, s)) AtualizarGravar(s);
             return null;
         }
@@ -1353,9 +1386,7 @@ public sealed partial class MainWindow
         EscolherDespachoNaLista(l => string.Equals(Path.GetFullPath(l.Despacho.Pasta), Path.GetFullPath(e.Pasta), StringComparison.OrdinalIgnoreCase));
         await tarefaDoRecibo;
         AtualizarComandos();
-        if (e.Pdf is not null && p.Pdf is not null && s.UrlQr is not null &&
-            !Autoteste.Ativo && Argumentos.Atual.Captura is null)
-            await RegistrarDespachoGravadoAsync(s, e, p, aviso);
+        if (pendente is not null) await RegistrarDespachoGravadoAsync(pendente, p.Pdf!, aviso);
         return e;
     }
 

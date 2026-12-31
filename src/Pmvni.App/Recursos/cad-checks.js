@@ -656,11 +656,11 @@
     if (automatic) r.note = "Referência do texto #" + source.e.id + " dentro do contorno.";
     return [r];
   };
-  function contained(boundary, path) {
+  function contained(boundary, path, tolerance = 1e-8) {
     const lines = edges(boundary, true);
     checkBudget(lines.length * path.length);
     // Além dos vértices, testar os trechos entre interseções evita saltar o vão de um lote em U.
-    const within = p => inside(p, boundary) || lines.some(([u,v]) => dist(p, project(p,u,v)) <= 1e-8);
+    const within = p => inside(p, boundary) || lines.some(([u,v]) => dist(p, project(p,u,v)) <= tolerance);
     for (const [a,b] of edges(path,true)) {
       if (!within(a)) return false;
       const cuts = [a,b];
@@ -744,15 +744,13 @@
       limit = numeric(params.minimo),
       eps = tol({params}, "tol", 0.005);
     const list = [];
-    if (
-      lot.fechada &&
-      rawRing(ed).some((p) => !inside(p, rawRing(lot)) && a.every(([x, y]) => dist(p, project(p, x, y)) * m > eps))
-    ) {
+    const outside = lot.fechada && !contained(rawRing(lot), rawRing(ed), eps / m);
+    if (outside) {
       list.push(
         finding(
           "alert",
           "Edificação ultrapassa o terreno",
-          "Ao menos um vértice da edificação está fora do contorno cadastrado no desenho.",
+          "Parte do contorno da edificação fica fora do terreno, além da tolerância informada.",
           [lot, ed],
         ),
       );
@@ -770,6 +768,10 @@
           )
         : compare("Recuo à divisa selecionada", distance, limit, eps, "m", [lot, ed], "min", { segments: [best] }),
     );
+    if (outside && list.at(-1).status === "ok") {
+      list.at(-1).status = "review";
+      list.at(-1).detail += " A distância não comprova o recuo porque a edificação ultrapassa o terreno.";
+    }
     return list;
   }
   function interiorsOverlap(a, b) {
@@ -822,7 +824,12 @@
     const modes = candidates.map(kind), mode = requested || unique(modes);
     if (!mode && modes.some(Boolean))
       return [review("Escolha o índice", "Há áreas de categorias diferentes. Escolha o índice ou restrinja a seleção.", candidates)];
-    const parts = candidates.filter(e => !kind(e) || kind(e) === mode);
+    const unknown = candidates.filter(e => !kind(e));
+    if (unknown.length && modes.some(Boolean))
+      return [review("Contornos sem categoria",
+        "Confirme a classe dos contornos destacados em IA › Reconhecer ou restrinja a seleção às áreas de um único índice.", unknown)];
+    // Sem nenhuma categoria, preserva a seleção manual das parcelas feita pelo analista.
+    const parts = unknown.length ? unknown : candidates.filter(e => kind(e) === mode);
     // A unidade se cancela no quociente de áreas do mesmo modelo.
     requireModel(c,closed);
     const a = area(lot),
@@ -1146,6 +1153,7 @@
     return JSON.stringify([
       geometryKey(e),
       e.camada,
+      e.cor,
       e.texto,
       e.tipoCota,
       e.medida,
@@ -1179,7 +1187,13 @@
     const old = c.revision.entidades || [],
       cur = c.doc.entidades || [],
       out = [];
-    if (!old.length && !cur.length)
+    for (const [source, doc] of [["Desenho atual", c.doc], ["Revisão anterior", c.revision]]) {
+      const warnings = doc.limitacoes ?? doc.avisos ?? [];
+      if (warnings.length || doc.projecaoParcial)
+        out.push(review("Comparação parcial · " + source, (doc.nome || source) + " · " +
+          (warnings.join(" ") || "Parte da geometria não foi carregada.")));
+    }
+    if (!old.length && !cur.length && !out.length)
       return [
         review("Revisões sem entidades para comparar", "Confira os avisos de leitura de ambos os desenhos."),
       ];
@@ -1195,31 +1209,11 @@
     const previous = new Map(old.map((e) => [e.id, e])),
       available = new Set(old),
       pending = [];
-    // Identidade estável na mesma linhagem DWG. Entidades que trocaram de handle são pareadas pelo conteúdo exato.
-    const sameIdentity = (a, b) => a.tipo === b.tipo;
+    // Reserve primeiro os pares idênticos, depois o conteúdo renumerado. Uma exportação pode reutilizar handles.
     for (const e of scope) {
       const before = previous.get(e.id);
-      if (!before || !sameIdentity(e, before)) {
-        pending.push(e);
-        continue;
-      }
-      available.delete(before);
-      if (signature(e) !== signature(before)) {
-        const changes = [];
-        if (geometryKey(e) !== geometryKey(before)) changes.push("geometria ou layout");
-        if (before.texto !== e.texto) changes.push(`texto de “${before.texto ?? ""}” para “${e.texto ?? ""}”`);
-        if (before.camada !== e.camada) changes.push(`camada de ${before.camada} para ${e.camada}`);
-        if (before.escalaViewport !== e.escalaViewport) changes.push("escala da janela");
-        out.push(
-          finding(
-            "alert",
-            "Entidade modificada",
-            changes.length ? changes.join(" · ") : "Alteração nas propriedades de medida ou apresentação.",
-            [e],
-            { revisionIds: [before.id] },
-          ),
-        );
-      }
+      if (before && signature(e) === signature(before)) available.delete(before);
+      else pending.push(e);
     }
     const signatures = new Map();
     for (const e of available) {
@@ -1227,13 +1221,32 @@
       if (!signatures.has(key)) signatures.set(key, []);
       signatures.get(key).push(e);
     }
-    for (const e of pending) {
+    const changed = pending.filter(e => {
       const matches = signatures.get(signature(e));
-      if (matches?.length) {
-        available.delete(matches.pop());
-        continue;
-      }
-      out.push(finding("alert", "Entidade acrescentada", `${e.tipo} · ${e.camada} · ${e.layout}`, [e]));
+      if (!matches?.length) return true;
+      available.delete(matches.pop());
+      return false;
+    });
+    for (const e of changed) {
+      const before = previous.get(e.id);
+      if (available.has(before) && before.tipo === e.tipo) {
+        available.delete(before);
+        const changes = [];
+        if (geometryKey(e) !== geometryKey(before)) changes.push("geometria ou layout");
+        if (before.texto !== e.texto) changes.push(`texto de “${before.texto ?? ""}” para “${e.texto ?? ""}”`);
+        if (before.camada !== e.camada) changes.push(`camada de ${before.camada} para ${e.camada}`);
+        if (before.cor !== e.cor) changes.push(`cor efetiva de ${before.cor ?? "desconhecida"} para ${e.cor ?? "desconhecida"}`);
+        if (before.escalaViewport !== e.escalaViewport) changes.push("escala da janela");
+        out.push(
+          finding(
+            "alert",
+            "Entidade modificada",
+            changes.length ? changes.join(" · ") : "Alteração nas propriedades de medida ou apresentação.",
+            [e],
+            { revisionIds: [before.id], note: "Correspondência provável pelo tipo e identificador. Confirme a origem das revisões." },
+          ),
+        );
+      } else out.push(finding("alert", "Entidade acrescentada", `${e.tipo} · ${e.camada} · ${e.layout}`, [e]));
     }
     if (!limited)
       for (const e of available)
@@ -1247,7 +1260,8 @@
         finding(
           "ok",
           "Entidades comparadas sem diferenças",
-          `${scope.length} entidades na comparação de geometria e propriedades disponíveis.`,
+          `${scope.length} entidades na comparação de geometria e propriedades disponíveis. ` +
+            (pending.length ? `${pending.length} correspondência(s) por conteúdo idêntico com identificadores diferentes.` : ""),
           limited ? scope : [],
         ),
       );
@@ -1259,7 +1273,7 @@
       seen = new Map();
     for (const e of es) {
       if (points(e).length) {
-        const key = signature({ ...e, pontosCota: undefined });
+        const key = signature({ ...e, pontosCota: undefined, cor: undefined });
         const duplicate = seen.get(key);
         if (duplicate)
           out.push(

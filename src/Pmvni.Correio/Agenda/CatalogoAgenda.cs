@@ -3,8 +3,19 @@ using Pmvni.Correio.Migracao;
 
 namespace Pmvni.Correio.Agenda;
 
+internal sealed record RevisaoAgenda(Compromisso Anterior, Compromisso Nova)
+{
+    internal int SequenciaAnterior => Intercambio.Sequencia(Anterior);
+    internal int SequenciaNova => Intercambio.Sequencia(Nova);
+    internal bool PodeSubstituir => Anterior.Remoto == null && !Nova.FusoPendente &&
+        SequenciaAnterior >= 0 && SequenciaNova >= SequenciaAnterior && Anterior.Origem == Nova.Origem &&
+        string.Equals(ConviteAgenda.Ler(Anterior)?.Organizador, ConviteAgenda.Ler(Nova)?.Organizador,
+            StringComparison.OrdinalIgnoreCase);
+}
+
 internal sealed record LoteAgenda(PessoaCorreio[] Pessoas, Compromisso[] Agenda, int Ignorados = 0)
 {
+    internal RevisaoAgenda[] Revisoes { get; init; } = [];
     internal int Total => Pessoas.Length + Agenda.Length;
     internal IEnumerable<string> Titulos => Pessoas.Select(p => p.Nome).Concat(Agenda.Select(a => a.Titulo));
 
@@ -20,8 +31,7 @@ internal sealed record LoteAgenda(PessoaCorreio[] Pessoas, Compromisso[] Agenda,
         };
     }
 
-    // Importações por arquivo nunca regravam um registro existente. Um convite com o mesmo UID
-    // pode ser uma alteração da reunião. A revisão do organizador precisa ser conferida separadamente.
+    // Uma nova versão do mesmo UID requer uma decisão separada da importação de itens novos.
     internal LoteAgenda Preparar(Preferencias atuais)
     {
         var origens = atuais.Pessoas.Where(p => p.Origem != null).Select(p => (p.ContaId, p.Origem)).ToHashSet();
@@ -30,21 +40,42 @@ internal sealed record LoteAgenda(PessoaCorreio[] Pessoas, Compromisso[] Agenda,
         static (string, string, bool, DateTimeOffset, string?) ChaveEvento(Compromisso a) =>
             (a.ContaId, a.Id, a.Tarefa, a.Inicio, Intercambio.Instancia(a));
         var eventos = atuais.Agenda.Select(ChaveEvento).ToHashSet();
-        var fontes = atuais.Agenda.Where(a => a.Origem != null).Select(a => (a.ContaId, a.Origem)).ToHashSet();
+        var fontes = atuais.Agenda.Where(a => a.Origem != null).ToLookup(a => (a.ContaId, a.Origem));
+        var recebidas = new HashSet<(string, string)>();
+        var revisoes = new List<RevisaoAgenda>();
         var pessoas = Pessoas.Where(p => p.Remoto == null && (p.Origem == null || origens.Add((p.ContaId, p.Origem))) &&
             enderecos.Add(ChavePessoa(p))).ToArray();
-        var agenda = Agenda.Where(a => a.Remoto == null && (a.Origem == null || fontes.Add((a.ContaId, a.Origem))) &&
-            eventos.Add(ChaveEvento(a))).ToArray();
-        return new(pessoas, agenda, Ignorados + Total - pessoas.Length - agenda.Length);
+        var agenda = new List<Compromisso>();
+        foreach (var item in Agenda.Where(a => a.Remoto == null))
+        {
+            if (item.Origem != null)
+            {
+                var chave = (item.ContaId, item.Origem);
+                if (!recebidas.Add(chave)) continue;
+                if (fontes[chave].FirstOrDefault() is { } anterior)
+                {
+                    if (anterior != item && anterior.Id == item.Id && anterior.Tarefa == item.Tarefa &&
+                        !fontes[chave].Skip(1).Any()) revisoes.Add(new(anterior, item));
+                    continue;
+                }
+            }
+            if (eventos.Add(ChaveEvento(item))) agenda.Add(item);
+        }
+        return new(pessoas, [.. agenda], Ignorados + Total - pessoas.Length - agenda.Count) { Revisoes = [.. revisoes] };
 
         static (string Conta, string Nome, string Enderecos, bool Grupo, string Telefone) ChavePessoa(PessoaCorreio p) =>
             (p.ContaId, p.Nome.Trim().ToUpperInvariant(), p.Enderecos.Trim().ToUpperInvariant(), p.Grupo, p.Telefone?.Trim() ?? "");
     }
 
-    internal Preferencias Adicionar(Preferencias atuais)
+    internal Preferencias Adicionar(Preferencias atuais, IEnumerable<RevisaoAgenda>? confirmadas = null)
     {
         var novos = Preparar(atuais);
         if (novos.Total != Total) throw CatalogoAgenda.Conflito();
+        foreach (var revisao in confirmadas ?? [])
+        {
+            if (!Revisoes.Contains(revisao) || !revisao.PodeSubstituir) throw CatalogoAgenda.Conflito();
+            atuais = CatalogoAgenda.Alterar(atuais, revisao.Anterior.ContaId, revisao.Anterior, revisao.Nova);
+        }
         return atuais with { Pessoas = [.. atuais.Pessoas, .. Pessoas], Agenda = [.. atuais.Agenda, .. Agenda] };
     }
 }
@@ -93,9 +124,12 @@ internal static class CatalogoAgenda
         return new(local, TimeZoneInfo.Local.GetUtcOffset(local));
     }
 
+    internal static bool Ativo(Compromisso c) =>
+        c.Remoto?.Ausente != true && !c.FusoPendente && !Intercambio.Cancelado(c);
+
     internal static bool Ocorre(Compromisso c, DateTime dia)
     {
-        if (c.SemData) return false;
+        if (c.SemData || !Ativo(c)) return false;
         if (c.Tarefa) return Data(c, c.Fim ?? c.Inicio) == dia.Date;
         var inicio = Data(c, c.Inicio);
         if (inicio == dia.Date) return true;
@@ -108,6 +142,8 @@ internal static class CatalogoAgenda
 
     internal static string Quando(Compromisso c)
     {
+        if (c.FusoPendente) return "Fuso não reconhecido. Confira o ICS original.";
+        if (!c.Tarefa && c.SemData) return "Sem data";
         if (c.SemData) return "Sem prazo";
         if (c.Tarefa)
         {

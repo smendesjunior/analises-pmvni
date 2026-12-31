@@ -9,6 +9,14 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
     [GeneratedRegex(@"(?:^|[\s;:–—-]+)(?<situacao>(?:alvar[áa] n[ãa]o concedido|anulad[oa]|indeferid[oa]|cancelad[oa])(?:\s+em\s+(?:\d{1,2}[/.-]\d{1,2}[/.-])?\d{4})?)[.!]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SituacaoNoFim();
 
+    // A palavra final pode descrever um ato anterior, uma hipótese ou uma negação. Conservar o texto
+    // completo nesses casos. "Alvará não concedido" já é uma expressão inteira em SituacaoNoFim.
+    [GeneratedRegex(@"\b(?:nao|nunca|jamais|sem|exceto|se|caso|anterior(?:es)?|anteriormente|antig[oa]s?|historico|original|revogacao|revisao|recurso|reconsideracao|substituicao|revalidacao|cancelamento|indeferimento|possivel|seria|teria)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex ContextoAmbiguo();
+
+    static bool SituacaoAtual(string texto, Match fim) =>
+        fim.Success && !ContextoAmbiguo().IsMatch(Planilha.Normal(texto[..fim.Index]));
+
     [GeneratedRegex(@"^(?<situacao>cancelad[oa]|indeferid[oa]|anulad[oa])\s*[-–—:]\s*(?<area>\d.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SituacaoComArea();
 
@@ -49,14 +57,15 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
         var situacao = "";
         var obs = alvara.Obs;
         var fim = SituacaoNoFim().Match(assunto);
-        if (fim.Success)
+        var preservarAssunto = fim.Success && !SituacaoAtual(assunto, fim);
+        if (fim.Success && !preservarAssunto)
         {
             situacao = fim.Groups["situacao"].Value;
             assunto = assunto[..fim.Index].TrimEnd();
         }
         // O cancelamento também pode vir depois da metragem ou sozinho na coluna de observações.
         var fimArea = SituacaoNoFim().Match(area);
-        if (fimArea.Success && (fimArea.Index == 0 || area[..fimArea.Index].Any(char.IsDigit)))
+        if (SituacaoAtual(area, fimArea) && (fimArea.Index == 0 || area[..fimArea.Index].Any(char.IsDigit)))
         {
             situacao = Juntar(situacao, fimArea.Groups["situacao"].Value);
             area = area[..fimArea.Index].TrimEnd();
@@ -76,7 +85,7 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
         else if (area.Length > 0 && (!area.Any(char.IsDigit) || area.StartsWith("APENSADO", StringComparison.OrdinalIgnoreCase)))
         {
             // O campo também contém anotações livres. Preservar qualquer texto, inclusive grafias antigas da planilha.
-            if (area.StartsWith("INDE", StringComparison.OrdinalIgnoreCase) || SituacaoNoFim().IsMatch(area))
+            if (SituacaoAtual(area, SituacaoNoFim().Match(area)))
                 situacao = Juntar(situacao, area);
             else
                 obs = Juntar(area, obs);
@@ -90,7 +99,7 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
         if (!endereco.Any(char.IsLetterOrDigit)) endereco = "";
         var local = EnderecoNoAssunto().Match(assunto);
         if (!local.Success) local = EnderecoEntreParenteses().Match(assunto);
-        if (local.Success)
+        if (local.Success && !preservarAssunto)
         {
             var trecho = local.Groups["endereco"].Value.Trim();
             if (endereco.Length == 0 || endereco.Equals(trecho, StringComparison.OrdinalIgnoreCase))

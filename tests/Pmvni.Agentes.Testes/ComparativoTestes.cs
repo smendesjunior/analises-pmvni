@@ -77,6 +77,85 @@ public sealed class ComparativoTestes
     }
 
     [Fact]
+    public void Modelo_EntregaRetomaAposColisaoECancelamentoDaAbertura()
+    {
+        using var raiz = Ambiente.PastaDeTeste("cmp-entrega");
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, "comparativos", "execucao")).FullName;
+        var dados = Path.Combine(pasta, "dados.json");
+        File.WriteAllText(dados, "{}");
+        var destino = Path.Combine(raiz, "ocupado.rpmvni");
+        var fim = new FimComparativo("concluida", dados, ModeloComparativo.Iguais, null, pasta);
+        EntregaDoComparativo.Preparar(fim, destino, null);
+        File.WriteAllText(destino, "outra versão");
+        var pendente = EntregaDoComparativo.Pendente(raiz)!;
+        Assert.True(pendente.DestinoOcupado);
+        Assert.False(pendente.PodeAbrir());
+        pendente = pendente.MudarDestino(Path.Combine(raiz, "novo.rpmvni"));
+        Assert.False(pendente.DestinoOcupado);
+        pendente.ConferirDados();
+        File.WriteAllText(pendente.Destino, "pacote");
+        pendente.Publicado();
+        var reabertura = EntregaDoComparativo.Pendente(raiz)!;
+        Assert.True(reabertura.PodeAbrir());
+        Assert.Equal("outra versão", File.ReadAllText(destino));
+        File.AppendAllText(dados, " ");
+        Assert.Throws<IOException>(reabertura.ConferirDados);
+        File.AppendAllText(reabertura.Destino, " modificado");
+        Assert.False(reabertura.PodeAbrir());
+        reabertura.Concluir();
+        Assert.Null(EntregaDoComparativo.Pendente(raiz));
+    }
+
+    [Fact]
+    public void Modelo_RevisaoAlteraResultadoCapaParesEConclusaoSemMudarOriginal()
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-revisado");
+        var original = ModeloComparativo.Montar(Dados(), Cenario());
+        var c = Importar(original, pasta);
+        var s = new SessaoRevisao(c.Projeto, c.Historico, ContextoUsuario.Atual());
+        JsonObject Efetivo() => JsonNode.Parse(DadosEfetivos.Gerar(s.Projeto).Json)!.AsObject();
+        var id = s.Projeto.Itens[0].Id;
+        s.Aplicar(new DefinirSituacao(id, "ATENDE"));
+        s.Aplicar(new DefinirJustificativa(id, "Conferido na revisão."));
+        var revisto = Efetivo();
+        Assert.Equal(ModeloComparativo.Iguais, ModeloComparativo.ResultadoDe(revisto));
+        Assert.Equal("PROJETOS IGUAIS", revisto["capa"]!["quadros"]![3]!["destaque"]!.ToString());
+        Assert.All(revisto["comparativo"]!["pares"]!.AsArray(), p => Assert.Equal("ATENDE", p!["situacao"]!.ToString()));
+        Assert.Contains("IGUAIS", revisto["conclusao"]!.ToString());
+        Assert.DoesNotContain("PROJETOS DIFERENTES", Html(revisto, pasta));
+        s.Aplicar(new Excluir(id));
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(Efetivo()));
+        using var gerador = System.Security.Cryptography.RandomNumberGenerator.Create();
+        s.Aplicar(new CriarItem(IdItem.Novo(DateTimeOffset.UtcNow, gerador), null, "NAO_ATENDE"));
+        Assert.Equal(ModeloComparativo.Diferentes, ModeloComparativo.ResultadoDe(Efetivo()));
+        Assert.Equal(ModeloComparativo.Diferentes, ModeloComparativo.ResultadoDe(original));
+    }
+
+    [Theory]
+    [InlineData("folha desconhecida")]
+    [InlineData("outra-arquitetura.pdf p. 1")]
+    [InlineData("arquitetura.pdf p. 0")]
+    public void Modelo_FolhaLegadaIndeterminadaNaoComprovaIgualdade(string folha)
+    {
+        var c = Cenario();
+        c["diferencas"] = new JsonArray();
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        c["pares"]![0]!["a"] = folha;
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(ModeloComparativo.Montar(Dados(), c)));
+    }
+
+    [Fact]
+    public void Modelo_DiferencaSemParNemDescricaoPedeConferencia()
+    {
+        var c = Cenario();
+        c["diferencas"] = new JsonArray(new JsonObject { ["titulo"] = "Diferença sem prova" });
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.DoesNotContain(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "DIVERGENCIA_INTERNA");
+    }
+
+    [Fact]
     public void Modelo_DiferencasPrimeiroEResultadoDiferentes()
     {
         using var pasta = Ambiente.PastaDeTeste("cmp-modelo");

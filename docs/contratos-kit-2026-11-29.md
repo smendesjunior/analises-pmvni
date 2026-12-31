@@ -41,7 +41,8 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - O instalador grava `pmvni-kit.json` em `~\.codex` e em `~\.claude`.
 
 ## C6. Versões (atualizado em 21/12/2026)
-- Análise: analise-chatgpt **1.1.30**, analise-claude **1.0.27** e analise-antigravity **1.0.9**. Comparativo: comparativo-chatgpt e comparativo-claude **1.0.4**, comparativo-antigravity **1.0.1**.
+- A análise usa analise-chatgpt **1.1.31**, analise-claude **1.0.28** e analise-antigravity **1.0.10**. O comparativo usa comparativo-chatgpt e comparativo-claude **1.0.4** e comparativo-antigravity **1.0.1**.
+- O recibo de consulta identifica o PDF, o índice e os dados do catálogo. A matriz reabre os grupos que usaram uma fonte alterada e a consolidação. O gerador confere novamente as fontes antes de escrever o pacote. Consultas antigas sem recibo não permitem reconstruir os vínculos. O diário do ChatGPT associa retomadas à sessão mesmo quando muda o dia.
 - A versão fica no `plugin.json` de cada plugin: na raiz e em `.codex-plugin` (ChatGPT), em `.claude-plugin` (Claude) e na raiz (Antigravity). A descrição de cada um cita o equivalente e a versão dele.
 - O Editor exige no mínimo: análise 1.1.8 (ChatGPT), 1.0.5 (Claude) e 1.0.0 (Antigravity); comparativo 1.0.0 nos três.
 - `gerar-rpmvni.mjs` lê a versão do próprio plugin.json para o manifesto (não fixa no código).

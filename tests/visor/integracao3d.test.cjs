@@ -10,11 +10,53 @@ function trecho(a,b){
     assert.ok(i>=0 && j>i,a);
     return cena.slice(i,j);
 }
-const {adaptarEdificacoes,semLoteConfirmado,rotularVia,distanciaMunicipio} =
+const {adaptarEdificacoes,semLoteConfirmado,rotularVia,distanciaMunicipio,assinaturaContorno,lotesNoPonto,proximoLote,estadioDaCena,terrenoCobre} =
     new Function('THREE', trecho('function caixaAnel(', 'async function iniciar(') +
-        'return {adaptarEdificacoes,semLoteConfirmado,rotularVia,distanciaMunicipio};')(THREE);
+        'return {adaptarEdificacoes,semLoteConfirmado,rotularVia,distanciaMunicipio,assinaturaContorno,lotesNoPonto,proximoLote,estadioDaCena,terrenoCobre};')(THREE);
 const anel = (x,z=20,l=10) => [[x,z],[x+l,z],[x+l,z+l],[x,z+l],[x,z]];
 const modelo = (buildings) => ({ox:0,oy:500,buildings});
+
+test('Terreno sobreposto alterna inscrições na ordem cadastral inversa e respeita pátios',()=>{
+    const lotes=[{g:[anel(10).flat()]},{g:[anel(10).flat()]},{g:[anel(10).flat(),anel(12,22,4).flat()]}];
+    const ids=lotesNoPonto(lotes,13,23);
+    assert.deepEqual(ids,[1,0]);
+    assert.equal(proximoLote(ids,[]),1);
+    assert.equal(proximoLote(ids,[1]),0);
+    assert.equal(proximoLote(ids,[0]),1);
+    assert.equal(proximoLote([],[]),-1);
+});
+
+test('Atlas confere o contorno completo com a assinatura do gerador e identifica estimativas antigas',()=>{
+    const dados=modelo([]), chave='100,4700,200,4800', original=anel(10), patio=anel(12,22,3);
+    const medir=(aneis,registro,base=dados)=>adaptarEdificacoes(base,[{indice:3,aneis}],{[chave]:registro});
+    const altura={altura:8.9,contorno:'a2dd0d6d969b80d0'};
+    assert.equal(assinaturaContorno([original,patio],0,500),'dd62e589fa6177b7');
+    assert.equal(medir([original],altura).linhas[0][1],8.9);
+    assert.equal(medir([original.slice(0,-1).reverse()],altura).linhas[0][1],8.9);
+    assert.equal(medir([original,patio],altura).linhas[0][1],null);
+    const triangulo=[original.slice(0,3)];
+    assert.equal(medir(triangulo,altura).linhas[0][1],null);
+    const antiga=medir([original],8.9);
+    assert.ok(antiga.estimativasLegadas.has(antiga.linhas[0][0]));
+    assert.equal(medir(triangulo,8.9,modelo([[1,null,'Sem altura',[original]]])).linhas[0][1],null);
+});
+
+test('A malha especial do estádio exige a origem usada para medir o campo',()=>{
+    const dados={ox:268305.43,oy:7755933.6,lotBuildings:[['01010270421001',9230,6274,[4455]]]};
+    assert.deepEqual(estadioDaCena(dados)[3],[4455]);
+    assert.equal(estadioDaCena({...dados,ox:dados.ox-5}),null);
+    assert.equal(estadioDaCena({...dados,oy:dados.oy+10}),null);
+});
+
+test('Edificação exige terreno nos vértices, trechos e interior, preservando furos',()=>{
+    const face=(x,z)=>x>=5&&z>=5&&x<75&&z<75&&!(x>=25&&x<35&&z>=25&&z<35);
+    const cobre=aneis=>terrenoCobre(aneis,10,10,face);
+    assert.ok(cobre([anel(10,10,8)]));
+    assert.ok(!cobre([anel(0,0,10)]));
+    assert.ok(!cobre([anel(10,28,40)]));
+    assert.ok(!cobre([anel(10,10,40)]));
+    assert.ok(cobre([anel(10,10,40),anel(20,20,20)]));
+});
 
 test('FID repetido em bloco desmembrado não transfere o lote nem a seleção para outro registro',()=>{
     const dados=modelo([[11,10,'Cadastro',[anel(20)]],[11,8,'Cadastro',[anel(40)]]]);
@@ -69,10 +111,10 @@ test('Rótulos de via usam distância real, não a quantidade de vértices ou a 
 });
 
 test('Contorno aberto fecha no terreno, mantém a cota da plataforma e não atravessa falhas no relevo',()=>{
-    const projetar=new Function('terrainFace','alturaDaSecao','corredoresBR','gridAxis','dx','dy','nx',
+    const projetar=new Function('terrainFace','alturaDaSecao','corredoresBR','gridAxis','dx','dy','nx','ny',
         trecho(' function outline(lot,',' for(const lot of lotes)outline(')+'return outline;');
     const faixa=new Map([[0,true]]);
-    const outline=projetar((x,z)=>z>9?null:()=>100,()=>120,faixa,()=>0,10,10,4);
+    const outline=projetar((x,z)=>z>9?null:()=>100,()=>120,faixa,()=>0,10,10,4,4);
     const aberto=[],fechado=[];
     outline({g:[[6,6,8,6,8,8,6,8]]},aberto,.5);
     outline({g:[[6,6,8,6,8,8,6,8,6,6]]},fechado,.5);
@@ -82,6 +124,10 @@ test('Contorno aberto fecha no terreno, mantém a cota da plataforma e não atra
     const fora=[];
     outline({g:[[6,10,8,10,8,11,6,11]]},fora,.5);
     assert.deepEqual(fora,[]);
+    const cortado=[];
+    outline({g:[[-20,6,8,6,8,8,-20,8]]},cortado,.5);
+    assert.equal(cortado.length,3*6);
+    assert.equal(Math.min(...cortado.filter((_,i)=>i%3===0)),5);
 });
 
 test('Vista geral inclui o extremo sul e respeita a largura útil com ficha lateral',()=>{

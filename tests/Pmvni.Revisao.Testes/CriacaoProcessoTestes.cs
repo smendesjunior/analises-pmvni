@@ -6,6 +6,36 @@ namespace Pmvni.Revisao.Testes;
 public class CriacaoProcessoTestes
 {
     [Theory]
+    [InlineData("15004", "15.004")]
+    [InlineData("15.004", "015004")]
+    [InlineData("1.234.567", "1234567")]
+    public void Ponto_de_milhar_nao_cria_segunda_pasta(string primeiro, string segundo)
+    {
+        using var raiz = Ambiente.PastaDeTeste("proc-milhar");
+        var (a, nova) = CriacaoProcesso.Criar(raiz, primeiro, 2099, "Exemplo");
+        Assert.True(nova);
+        var (b, outra) = CriacaoProcesso.Criar(raiz, segundo, 2099, "Outro");
+        Assert.False(outra);
+        Assert.Equal(a.Pasta, b.Pasta);
+        Assert.Equal(primeiro, b.Identificador);
+        Assert.Equal(ProtocoloProcesso.NumeroDe(segundo), b.Numero);
+        Assert.Single(Processos.Listar(raiz, default).Itens);
+    }
+
+    [Fact]
+    public async Task Criacoes_concorrentes_com_mesmo_protocolo_compartilham_a_pasta()
+    {
+        using var raiz = Ambiente.PastaDeTeste("proc-concorrente");
+        var tarefas = Enumerable.Range(1, 6).Select(i => Task.Run(() =>
+            CriacaoProcesso.Criar(raiz, i % 2 == 0 ? "15004" : "15.004", 2099, $"Exemplo {i}")));
+        var resultados = await Task.WhenAll(tarefas);
+        Assert.Single(resultados, r => r.Criado);
+        Assert.Single(resultados.Select(r => r.Processo.Pasta).Distinct());
+        Assert.Single(Processos.Listar(raiz, default).Itens);
+        Assert.Empty(Directory.GetFiles(raiz));
+    }
+
+    [Theory]
     [InlineData("001AB", "001AB/2026")]
     [InlineData("../../001:A", "../../001:A/2026")]
     [InlineData("PROC123", "PROC123/2026")]

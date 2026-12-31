@@ -82,7 +82,8 @@ public static class PreenchimentoDocx
         var corpo = doc.Root?.Element(W + "body");
         if (corpo is null) return modelo;
         var ps = corpo.Elements(W + "p").ToList();
-        var linha = ps.FindIndex(x => Texto(x).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+        // A assinatura fica no último traço. O corpo do formulário pode conter sublinhados.
+        var linha = ps.FindLastIndex(x => Texto(x).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
         if (linha < 0) return modelo;
         var mudou = false;
         void Trocar(XElement par, string? novo)
@@ -608,7 +609,7 @@ public static class PreenchimentoDocx
     }
 
     // Preserve a entrelinha e as margens externas do modelo uma única vez por campo.
-    static void AjustarEspacoInterno(XElement p, int indice, int total)
+    internal static void AjustarEspacoInterno(XElement p, int indice, int total)
     {
         if (total < 2) return;
         var espaco = Espacamento(p);

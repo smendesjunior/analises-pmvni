@@ -1,4 +1,5 @@
 using System.Text;
+using Pmvni.Acompanhamento;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using Windows.Data.Pdf;
 using Windows.Graphics.Imaging;
@@ -10,15 +11,18 @@ namespace Pmvni.App;
 
 internal static class TextoPdfAlvara
 {
-    internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr)
+    internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr,
+        string? Sha256 = null)
     {
-        internal bool ValidaPara(string relativo, long tamanho, long modificadoUtc) =>
+        internal bool ValidaPara(string relativo, long tamanho, long modificadoUtc, string sha256) =>
             !Incompleto && !string.IsNullOrWhiteSpace(Texto) &&
             string.Equals(Relativo, relativo, StringComparison.OrdinalIgnoreCase) &&
-            Tamanho == tamanho && ModificadoUtc == modificadoUtc;
+            Tamanho == tamanho && ModificadoUtc == modificadoUtc && Sha256 is { Length: 64 } &&
+            string.Equals(Sha256, sha256, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string PastaIndice => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "IndiceAlfresco", "v1");
+    internal static string PastaIndice(string raiz) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "PMVNI", "IndiceAlfresco", "v2", IdentidadePdfAlfresco.Pasta(raiz));
     internal static string NomeEntrada(string relativo) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(relativo.ToUpperInvariant()))) + ".json";
 
@@ -26,7 +30,13 @@ internal static class TextoPdfAlvara
     {
         relativo = relativo.Replace('\\', '/');
         var info = new FileInfo(arquivo);
-        var pasta = PastaIndice;
+        var raiz = info.Directory;
+        foreach (var _ in relativo.Split('/').Skip(1)) raiz = raiz?.Parent;
+        if (raiz is null || !string.Equals(Path.GetRelativePath(raiz.FullName, info.FullName).Replace('\\', '/'), relativo, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("O PDF não corresponde ao caminho relativo no acervo.");
+        var pasta = PastaIndice(raiz.FullName);
+        using var leitura = File.OpenRead(arquivo);
+        var sha256 = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(leitura));
         Directory.CreateDirectory(pasta);
         var nomeEntrada = NomeEntrada(relativo);
         var destino = Path.Combine(pasta, nomeEntrada);
@@ -37,29 +47,24 @@ internal static class TextoPdfAlvara
             try
             {
                 var existente = System.Text.Json.JsonSerializer.Deserialize<Entrada>(await File.ReadAllTextAsync(destino));
-                if (existente?.ValidaPara(relativo, tamanho, modificado) == true)
+                if (existente?.ValidaPara(relativo, tamanho, modificado, sha256) == true)
                     return existente;
             }
             // Outra leitura pode estar trocando a entrada (File.Move) neste instante: vale como cache ausente.
             catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) { }
         }
-        var raiz = info.Directory;
-        foreach (var _ in relativo.Split('/').Skip(1)) raiz = raiz?.Parent;
-        if (raiz is not null)
+        var pacote = Path.Combine(raiz.FullName, "indice-texto-alfresco-v1.zip");
+        if (File.Exists(pacote))
         {
-            var pacote = Path.Combine(raiz.FullName, "indice-texto-alfresco-v1.zip");
             try
             {
-                if (File.Exists(pacote))
+                using var zip = System.IO.Compression.ZipFile.OpenRead(pacote);
+                if (zip.GetEntry(nomeEntrada) is { } item)
                 {
-                    using var zip = System.IO.Compression.ZipFile.OpenRead(pacote);
-                    if (zip.GetEntry(nomeEntrada) is { } item)
-                    {
-                        using var fluxo = item.Open();
-                        var compartilhada = await System.Text.Json.JsonSerializer.DeserializeAsync<Entrada>(fluxo);
-                        if (compartilhada?.ValidaPara(relativo, tamanho, modificado) == true)
-                            return compartilhada;
-                    }
+                    using var fluxo = item.Open();
+                    var compartilhada = await System.Text.Json.JsonSerializer.DeserializeAsync<Entrada>(fluxo);
+                    if (compartilhada?.ValidaPara(relativo, tamanho, modificado, sha256) == true)
+                        return compartilhada;
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
@@ -69,7 +74,7 @@ internal static class TextoPdfAlvara
         }
         var resultado = await ExtrairAsync(arquivo);
         var entrada = new Entrada(relativo, tamanho, modificado, resultado.Texto,
-            resultado.Incompleto || string.IsNullOrWhiteSpace(resultado.Texto), resultado.PaginasOcr);
+            resultado.Incompleto || string.IsNullOrWhiteSpace(resultado.Texto), resultado.PaginasOcr, sha256);
         if (entrada.Incompleto) return entrada;
         var tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

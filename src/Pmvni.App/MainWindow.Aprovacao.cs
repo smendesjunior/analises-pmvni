@@ -23,17 +23,24 @@ public sealed partial class MainWindow
         var agora = AgoraDaAssinatura();
         var aviso = AvisoDoModulo;
         const string titulo = "Preparando pranchas";
-        MostrarMensagem(InfoBarSeverity.Informational, titulo, "Lendo os PDFs e preparando a edição…");
+        using var reserva = new ReservaDePranchas();
+        using var interromper = CancellationTokenSource.CreateLinkedTokenSource(vidaCorreio.Token);
+        var cancelar = new Button { Content = "Cancelar" };
+        cancelar.Click += (_, _) => { cancelar.IsEnabled = false; interromper.Cancel(); };
         var entradas = new List<PranchaAprovacao>();
         try
         {
             foreach (var arquivo in arquivos)
             {
-                var prancha = await Task.Run(() => PranchaAprovacao.Abrir(arquivo, agora));
+                MostrarMensagem(InfoBarSeverity.Informational, titulo, $"Lendo PDF {entradas.Count + 1} de {arquivos.Count}…");
+                aviso.ActionButton = cancelar;
+                var prancha = await Task.Run(() => PranchaAprovacao.Abrir(arquivo, agora, interromper.Token, reserva), interromper.Token);
+                interromper.Token.ThrowIfCancellationRequested();
                 if (fechada) return;
                 entradas.Add(prancha);
             }
         }
+        catch (OperationCanceledException) when (interromper.IsCancellationRequested) { return; }
         catch (Exception erro) when (erro is not OutOfMemoryException)
         {
             RegistroErros.Gravar("aprovacao.preparar", erro);
@@ -43,6 +50,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            if (ReferenceEquals(aviso.ActionButton, cancelar)) aviso.ActionButton = null;
             if (!fechada && aviso.Title == titulo) aviso.IsOpen = false;
         }
         try { await EditarPranchasComQrAsync(entradas); }

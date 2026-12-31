@@ -1759,6 +1759,15 @@ window.visorTerreno = {
   selecao(){return selecao.slice();},
   escolher: escolherLote
 };
+// A cena interna tem uma folha de estilo própria. Acompanhe a troca de perfil
+// sem recriar o iframe e sem perder a câmera ou a seleção.
+const perfilDoVisor=document.querySelector("style#pmvni-perfil");
+function atualizarPerfil3d(){
+  const destino=$("cena3d")?.contentDocument?.querySelector("style#pmvni-perfil");
+  if(perfilDoVisor && destino && destino.textContent!==perfilDoVisor.textContent)
+    destino.textContent=perfilDoVisor.textContent;
+}
+if(perfilDoVisor)new MutationObserver(atualizarPerfil3d).observe(perfilDoVisor,{childList:true});
 function disporControles3d(){
   const raiz=$("cena3d")?.contentDocument?.documentElement;
   if(!raiz)return;
@@ -1790,6 +1799,7 @@ $("modo3d").onclick=()=>{
     terminarMedida(true);
     selecaoMudou3d = false;
     frame=document.createElement("iframe");frame.id="cena3d";frame.title="Terreno, lotes e edificações em 3D";
+    frame.addEventListener("load",atualizarPerfil3d);
     frame.addEventListener("load",disporControles3d);
     frame.src="cena3d.html";$("tela").after(frame);
   }else{

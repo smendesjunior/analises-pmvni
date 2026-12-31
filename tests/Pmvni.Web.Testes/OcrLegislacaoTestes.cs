@@ -47,6 +47,8 @@ public sealed class OcrLegislacaoTestes : IDisposable
     {
         File.WriteAllText(cache, """{"2":""}""");
         Assert.Empty(await OcrLegislacao.LerAsync(pasta, pdf, lei, CancellationToken.None));
+        var cobertura = await OcrLegislacao.LerAsync(pasta, pdf, lei, CancellationToken.None, incluirVazias: true);
+        Assert.Equal("", cobertura[2]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => OcrLegislacao.LerAsync(pasta, pdf, lei, new CancellationToken(true)));
         Assert.Equal("""{"2":""}""", File.ReadAllText(cache));
     }

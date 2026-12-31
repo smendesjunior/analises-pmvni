@@ -259,6 +259,9 @@ public static partial class RelatorioHtml
         // testada saem só listados. O caminho B (nome da via) só roda quando o A não achou nada, e nunca acrescenta um segundo trecho.
         var frente = b.Mobilidade.FrenteNaTestada(b, a, via, aceitarInscricaoAnterior: true);
         var locais = frente.Registros;
+        if (frente.Conflitos.Count > 0)
+            Fonte(s, "SQLink PMU", "Atributos divergentes para o mesmo trecho. Confira a base antes de usar os dados de " +
+                string.Join(", ", frente.Conflitos) + ".");
         if (locais.Count > 0)
         {
             if (a.Vinculo == VinculoMapa.InscricaoAnterior)
@@ -272,7 +275,7 @@ public static partial class RelatorioHtml
                 Fonte(s, "Outros trechos da via", $"{frente.OutrosTrechos.Count} registro(s) da mesma via também encostado(s) na testada, sem quadro (o quadro é o do trecho de maior frente). " +
                     MobilidadePmu.ListarIds(frente.OutrosTrechos) + ".");
         }
-        else
+        else if (frente.Conflitos.Count == 0)
         {
             var referencia = b.Mobilidade.ReferenciaDoLogradouro(a.Lote, via);
             if (!referencia.Vazia)
@@ -299,10 +302,10 @@ public static partial class RelatorioHtml
             var z = false;
             string Tr() => (z = !z) ? "<tr>" : "<tr class=\"z\">";
             foreach (var f in a.Frentes)
-                s.Append($"{Tr()}<td>—</td><td>Frente</td><td>{Html.E(f.Logradouro)} (eixo a {M(f.Distancia)})</td><td class=\"n\">{(f.Testada >= 0.5 ? M(f.Testada) : "—")}</td></tr>");
+                s.Append($"{Tr()}<td>—</td><td>Frente estimada</td><td>{Html.E(f.Logradouro)} (eixo a {M(f.Distancia)})</td><td class=\"n\">{(f.Testada >= 0.5 ? M(f.Testada) : "—")}</td></tr>");
             foreach (var cf in a.Confrontantes)
                 s.Append($"{Tr()}<td>{cf.Numero}</td><td>{Html.E(cf.Direcao)}</td><td>{Html.E(Juntar(cf.Inscricao ?? "sem inscrição no desenho", cf.Endereco, cf.Situacao is { Length: > 0 } st && st != "Ativo" ? st : null))}</td><td class=\"n\">{M(cf.Divisa)}</td></tr>");
-            if (a.Frentes.Count == 0 && a.Confrontantes.Count == 0) s.Append("<tr><td colspan=\"4\">Nenhum lote nem logradouro encostado ao lote na base.</td></tr>");
+            if (a.Frentes.Count == 0 && a.Confrontantes.Count == 0) s.Append("<tr><td colspan=\"4\">Sem divisa ou frente identificada nas feições consultadas.</td></tr>");
             s.Append("</tbody></table></div>");
         }
 
@@ -346,7 +349,8 @@ public static partial class RelatorioHtml
         if (b.Mobilidade.TemDadosViarios)
             Fonte(s, "SQLink PMU", "Levantamento de mobilidade da base QGIS. Na falta de vínculo pela testada, os dados por logradouro são apenas referenciais.");
         foreach (var cam0 in Enum.GetValues<Camada>())
-            if (b[cam0] is { } cam) Fonte(s, FontesQgis.Rotulo(cam0), $"{cam.Fonte.Relativo} ({cam.Feicoes.Count.ToString("N0", Br)} feições, arquivo de {cam.Fonte.ModificadoUtc.ToLocalTime().ToString("dd/MM/yyyy", Br)}).");
+            if (b[cam0] is { } cam) Fonte(s, FontesQgis.Rotulo(cam0), $"{cam.Fonte.Relativo} ({cam.Feicoes.Count.ToString("N0", Br)} feições, arquivo de {cam.Fonte.ModificadoUtc.ToLocalTime().ToString("dd/MM/yyyy", Br)})." +
+                (cam.CoberturaIncompleta ? " Cobertura incompleta. Confira na fonte." : ""));
         if (a.NaoConsultadas.Count > 0) Fonte(s, "Não consultadas", $"Camadas indisponíveis: {string.Join(", ", a.NaoConsultadas)}.");
         if (mapa is not null) Fonte(s, "Ligação com o desenho", TextosConsulta.Rotulo(a.Vinculo) + ".");
         if (mapa is not null && b[Camada.HidroApp] is not null)
@@ -629,7 +633,7 @@ public static partial class RelatorioHtml
         Bci("Posição", Mesmo, "POSICAO");
         Bci("Estado de conservação", Mesmo, "ESTADO DE CONSERVACAO");
         Bci("Situação do imóvel", Mesmo, "SITUACAO DO IMOVEL");
-        var semCamada = b[Camada.Edificacoes] is null;
+        var semCamada = b[Camada.Edificacoes] is not { CoberturaIncompleta: false };
         var construida = Medida(c.AreaConstruida);
         var areaUnidade = Medida(c.AreaUnidade);
         if (a.Lote is null && doBci.Count == 0 && construida is null && areaUnidade is null) return usados;
@@ -656,7 +660,7 @@ public static partial class RelatorioHtml
             s.Append($"<tr><td>1</td><td>{Html.E(r.InscricaoMunicipal)} <i class=\"lchip g\">ESTA</i></td><td>Imóvel consultado (dados na ficha acima)</td><td class=\"n\">0</td>" +
                 $"<td class=\"n\">{(areaUnidade.HasValue ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{(construida.HasValue ? ValorComFonte(c.AreaConstruida!) : "—")}</td><td class=\"n\">—</td></tr>");
         else
-            s.Append($"<tr><td colspan=\"7\">{(a.Lote is null ? "Sem lote desenhado: nenhuma edificação a cruzar." : semCamada ? "Camada de edificações indisponível na base consultada." : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
+            s.Append($"<tr><td colspan=\"7\">{(a.Lote is null ? "Sem lote desenhado: nenhuma edificação a cruzar." : b[Camada.Edificacoes] is null ? "Camada de edificações indisponível na base consultada." : semCamada ? CondicionantesTerritoriais.Incompleta : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
         s.Append("</tbody></table></div>");
         if (doBci.Count > 0)
         {
@@ -673,7 +677,7 @@ public static partial class RelatorioHtml
                 (pavimentos is { Length: > 0 } ? $" ({pavimentos} pavimento(s) no BCI)" : "") +
                 ". A área do BCI soma todos os pavimentos; a projeção é só a cobertura desenhada. Diferença grande pede conferência no local ou no projeto.");
         }
-        else if (construida is > 0 && a.Lote is not null)
+        else if (construida is > 0 && a.Lote is not null && !semCamada)
             Fonte(s, "Área construída × projeção", "O BCI registra área construída, mas a base não tem bloco desenhado com esta inscrição no lote: conferir o desenho das edificações.");
         else if (doBci.Count == 0 && construida is null && bci is not null)
             Fonte(s, "Edificação no BCI", "A ficha do BCI desta inscrição não tem área construída nem dados da edificação preenchidos.");
@@ -935,14 +939,15 @@ public static partial class RelatorioHtml
         // projeção só no quadro das edificações; aqui, quantos blocos há.
         if (c.AreaTerreno is not null) { d.RemoveAll(x => x.Grupo == ar && x.Rotulo == "Área na base"); Por(ar, "Área do terreno", c.AreaTerreno); }
         if (mapa is not null) Depois(ar, c.AreaTerreno is not null ? "Área do terreno" : "Área na base", new(ar, "Área calculada", "(QGis) " + M2(mapa.AreaGeometria)));
-        var testada = c.Testada ?? (a.Frentes.FirstOrDefault() is { Testada: >= 0.5 } f ? $"(QGis) {M(f.Testada)} · {MapaLocalizacao.NomeRua(f.Logradouro)}" : null);
+        var testada = c.Testada ?? (a.Frentes.FirstOrDefault() is { Testada: >= 0.5 } f ? $"(QGis) {M(f.Testada)} (estimativa pelo eixo) · {MapaLocalizacao.NomeRua(f.Logradouro)}" : null);
         Por(ar, "Testada", testada, apos: "Área calculada");
         if (Onde(ar, "Edificação") is var ie && ie >= 0)
             d[ie] = a.Edificacoes.Count > 0
                 ? new(ar, "Edificações", $"(QGis) {a.Edificacoes.Count} {(a.Edificacoes.Count == 1 ? "bloco desenhado" : "blocos desenhados")} no lote", Nota: "Áreas e projeção no quadro Edificações existentes.")
                 : d[ie] with { Rotulo = "Edificações" };
 
-        if (mapa is not null && a.Zoneamento is { Zona.Length: 0, Partes.Count: > 0 } z && Onde(zc, "Zona (2025)") is var iz && iz >= 0)
+        if (mapa is not null && a.Zoneamento is { Zona.Length: 0, Partes.Count: > 0 } z &&
+            d.FindIndex(x => x.Grupo == zc && (x.Rotulo == "Zona" || x.Rotulo.StartsWith("Zona (", StringComparison.Ordinal))) is var iz && iz >= 0)
             d[iz] = d[iz] with { Valor = "(QGis) " + string.Join(" · ", a.Zonas.Select(p => $"{p.Zona} {Pc(p.Percentual)}")), Nota = z.Motivo };
 
         // Cadastro: utilização, ocupação e situação consolidados (o kit lia a situação do lote desenhado, que pode ser de outra unidade).

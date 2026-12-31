@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     TaskCompletionSource inicioPdf = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly JsonSerializerOptions jsonPdf = new(JsonSerializerDefaults.Web);
     string chavePdf = "", caminhoPdf = "", alcancePdf = "Automático", modoPdf = "Técnico";
+    bool pdfDoDisco;
     byte[]? bytesPdf;
     bool abrindoPdf, prontoPdf;
     double larguraPdf = 390;
@@ -261,9 +262,18 @@ public sealed partial class MainWindow
         {
             var pasta = processoEscolhido?.Pasta;
             if (processo && pasta is null) { StatusPdf.Text="Selecione o processo na página Processos."; MostrarLateralPdf(); return; }
-            var arquivos = processo ? await Task.Run(() => Directory.EnumerateFiles(pasta!,"*.pdf",
-                new EnumerationOptions { RecurseSubdirectories=true, IgnoreInaccessible=true, AttributesToSkip=FileAttributes.ReparsePoint }).Take(300).ToList()) : preferenciasPdf.Recentes;
+            var leitura = processo ? await Task.Run(() => ArquivosDaPrancha.Listar(pasta!)) : null;
+            var arquivos = leitura?.Caminhos ?? preferenciasPdf.Recentes;
+            if (leitura is not null && arquivos.Count > 300)
+            {
+                var escolha = await PerguntarAnexosPdfAsync("Abrir PDF", arquivos.Select(f => Path.GetRelativePath(pasta!, f)).ToArray(),
+                    pasta + leitura.Aviso, abrir: true);
+                if (escolha.Count == 1 && !fechada) await AbrirDocumentoPdfAsync(Path.Combine(pasta!, escolha[0]));
+                return;
+            }
             var menu = PartesDoMotor.CriarMenu();
+            if (leitura is { Omitidos: > 0 })
+                menu.Items.Add(new MenuFlyoutItem { Text = leitura.Aviso.Trim(), IsEnabled = false });
             foreach (var arquivo in arquivos)
             {
                 var item = new MenuFlyoutItem { Text = processo ? Path.GetRelativePath(pasta!,arquivo) : arquivo };
@@ -307,6 +317,7 @@ public sealed partial class MainWindow
             bytesPdf=dados;
             chavePdf=hash;
             caminhoPdf=caminho;
+            pdfDoDisco=anexo is null && Path.IsPathFullyQualified(caminho);
             filtroDoHistoricoPdf=""; modoPdf="Técnico"; compararModeloPdf=null;
             fontesPdf.Clear();
             documentosPdf.Clear();

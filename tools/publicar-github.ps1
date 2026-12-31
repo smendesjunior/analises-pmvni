@@ -53,6 +53,19 @@ function Nativo([string]$programa, [string[]]$argumentos, [string]$o_que) {
     return $saida
 }
 
+function Confirmar-EtiquetaEditor([string[]]$Linhas, [string]$Nome, [string]$Commit) {
+    if (!$Linhas.Count) { return $false }
+    $alvos = @{}
+    foreach ($linha in $Linhas) {
+        $o, $ref = $linha -split '\s+', 2
+        $alvos[$ref] = $o
+    }
+    $destino = $alvos["refs/tags/$Nome^{}"]
+    if (!$destino) { $destino = $alvos["refs/tags/$Nome"] }
+    if ($destino -ne $Commit) { throw "A etiqueta $Nome aponta para outra revisão. Nada foi alterado." }
+    return $true
+}
+
 function New-ManifestoEditor {
     param([string]$Executavel, [string]$Esperado, [string]$Versao, [string]$Build, [string]$Url,
           [Collections.IDictionary]$Plugins, [string]$Notas)
@@ -92,7 +105,15 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ('pmvni-publicar-' + [guid]::NewGui
 New-Item -ItemType Directory -Path $temp | Out-Null
 Push-Location $raiz
 try {
-    if (Nativo git @('ls-remote', '--tags', 'origin', "refs/tags/$tag") 'Consulta das etiquetas publicadas') { throw "A compilação $Compilacao já foi publicada." }
+    $refs = @(Nativo git @('ls-remote', '--tags', 'origin', "refs/tags/$tag", "refs/tags/$tag^{}") 'Consulta das etiquetas publicadas')
+    $retomar = Confirmar-EtiquetaEditor $refs $tag $commitAtual
+    $rascunho = $null
+    if ($retomar) {
+        $releases = (Nativo $gh @('release','list','--repo',$repo,'--limit','100','--json','tagName,isDraft,isLatest') 'Consulta de Releases') -join [Environment]::NewLine | ConvertFrom-Json
+        $rascunho = $releases | Where-Object { $_.tagName -ceq $tag }
+        if ($rascunho -and !$rascunho.isDraft) { throw "A compilação $Compilacao já foi publicada. A Release foi preservada." }
+        if ($releases | Where-Object { $_.isLatest -and $_.tagName -gt $tag }) { throw "Já há uma publicação mais recente que $tag." }
+    }
 
     # Busca de segredos nas linhas adicionadas pelos commits que ainda não estão no GitHub (o histórico todo na primeira vez).
     $publicados = @(Nativo git @('ls-remote', '--refs', 'origin') 'Consulta do GitHub' | ForEach-Object { ("$_" -split '\s+')[0] } | Where-Object { $_ })
@@ -103,7 +124,7 @@ try {
     if ($achados.Count) { throw "Possível segredo ou CPF em $($achados.Count) linha(s) adicionada(s). Revise a alteração antes de publicar." }
 
     # O que mudou: assuntos dos commits desde a etiqueta anterior (as 40 mais recentes), sem os de merge.
-    $anterior = @(Nativo git @('tag', '--list', 'build-*', '--sort=-creatordate') 'Etiquetas locais' | Where-Object { $_ }) | Select-Object -First 1
+    $anterior = @(Nativo git @('tag', '--list', 'build-*', '--sort=-creatordate') 'Etiquetas locais' | Where-Object { $_ -and $_ -ne $tag }) | Select-Object -First 1
     $faixa = if ($anterior) { "$anterior..HEAD" } else { 'HEAD' }
     $notas = @(Nativo git @('log', '--no-merges', '--format=- %s', '-n', '40', $faixa) 'Notas da versão' | ForEach-Object { "$_" }) -join "`n"
     if (-not $notas) { $notas = '- Ajustes internos.' }
@@ -143,13 +164,32 @@ try {
     $arqNotas = Join-Path $temp 'notas.md'
     [IO.File]::WriteAllText($arqNotas, "Editor de Relatórios PMVNI $versao (compilação $Compilacao)`n`n$notas`n`nBaixe ``$nomeExe`` e abra (não precisa instalar). As cópias já em uso se atualizam sozinhas.", $utf8)
 
-    Nativo git @('tag', '-a', $tag, '-m', "Editor de Relatórios PMVNI $versao (compilação $Compilacao)") 'Etiqueta' | Out-Null
-    try { Nativo git @('push', 'origin', $tag) "Envio da etiqueta $tag" | Out-Null }
-    catch { & git tag -d $tag *> $null; throw }
-
-    Nativo $gh @('release', 'create', $tag, '--repo', $repo, '--draft', '--verify-tag', '--title', "Editor de Relatórios PMVNI $versao ($Compilacao)", '--notes-file', $arqNotas) 'Criação da Release' | Out-Null
-    Nativo $gh @('release', 'upload', $tag, $arqExe, '--repo', $repo, '--clobber') 'Envio do executável' | Out-Null
-    Nativo $gh @('release', 'upload', $tag, $arqManifesto, '--repo', $repo, '--clobber') 'Envio do manifesto' | Out-Null
+    if (!$retomar) {
+        if (Nativo git @('tag','--list',$tag) 'Consulta da etiqueta local') {
+            $local = Nativo git @('rev-parse',"refs/tags/$tag^{}") 'Conferência da etiqueta local'
+            if ($local -ne $commitAtual) { throw "A etiqueta local $tag aponta para outra revisão." }
+        } else {
+            Nativo git @('tag', '-a', $tag, '-m', "Editor de Relatórios PMVNI $versao (compilação $Compilacao)") 'Etiqueta' | Out-Null
+        }
+        Nativo git @('push', 'origin', $tag) "Envio da etiqueta $tag" | Out-Null
+    }
+    if (!$rascunho) {
+        Nativo $gh @('release', 'create', $tag, '--repo', $repo, '--draft', '--verify-tag', '--title', "Editor de Relatórios PMVNI $versao ($Compilacao)", '--notes-file', $arqNotas) 'Criação da Release' | Out-Null
+    }
+    $ficha = (Nativo $gh @('release','view',$tag,'--repo',$repo,'--json','isDraft,assets') 'Conferência do rascunho') -join [Environment]::NewLine | ConvertFrom-Json
+    if (!$ficha.isDraft) { throw "A Release $tag já está pública." }
+    foreach ($arquivo in $arqExe,$arqManifesto) {
+        $nome = Split-Path -Leaf $arquivo
+        if ($ficha.assets | Where-Object { $_.name -eq $nome }) {
+            $pasta = Join-Path $temp 'conferencia'
+            Nativo $gh @('release','download',$tag,'--repo',$repo,'--pattern',$nome,'--dir',$pasta) "Releitura de $nome" | Out-Null
+            if ((Get-FileHash -LiteralPath (Join-Path $pasta $nome)).Hash -ne (Get-FileHash -LiteralPath $arquivo).Hash) {
+                throw "O rascunho contém uma cópia divergente de $nome. Confira a Release."
+            }
+        } else {
+            Nativo $gh @('release','upload',$tag,$arquivo,'--repo',$repo) "Envio de $nome" | Out-Null
+        }
+    }
     Nativo $gh @('release', 'edit', $tag, '--repo', $repo, '--draft=false', '--latest') 'Publicação da Release' | Out-Null
 
     $visto = $null

@@ -35,16 +35,21 @@ public static class LeitorDadosPrancha
         return nome;
     }
 
-    public static (string Peticao, string Profissional, string Requerente) Ler(byte[] pdf)
+    public static (string Peticao, string Profissional, string Requerente) Ler(byte[] pdf) => Ler(pdf, out _);
+
+    /// <summary>A leitura inconclusiva ou com números divergentes exige revisão, mesmo se o caminho sugerir um número.</summary>
+    public static (string Peticao, string Profissional, string Requerente) Ler(byte[] pdf, out bool revisarPeticao, CancellationToken ct = default)
     {
         var numeros = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var profissionais = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var requerentes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
+            ct.ThrowIfCancellationRequested();
             using var doc = PdfDocument.Open(pdf);
             foreach (var pagina in doc.GetPages())
             {
+                ct.ThrowIfCancellationRequested();
                 var campos = Campos(pagina).ToArray();
                 for (var i = 0; i < campos.Length; i++)
                 {
@@ -57,7 +62,7 @@ public static class LeitorDadosPrancha
                         // Em carimbos tabulados o valor costuma vir logo abaixo, na mesma coluna.
                         for (var j = i + 1; j < campos.Length && campo.Y - campos[j].Y <= campo.Altura * 3; j++)
                         {
-                            if (Math.Abs(campos[j].X - campo.X) > campo.Altura) continue;
+                            if (campo.Y - campos[j].Y < 1 || Math.Abs(campos[j].X - campo.X) > campo.Altura) continue;
                             if (!Rotulo.IsMatch(campos[j].Texto)) valor = campos[j].Texto;
                             break;
                         }
@@ -72,11 +77,13 @@ public static class LeitorDadosPrancha
                 }
             }
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
         {
             // Se uma página falhar, as demais podem esconder um conflito com o valor já lido.
+            revisarPeticao = true;
             return ("", "", "");
         }
+        revisarPeticao = numeros.Count > 1;
         static string Unico(HashSet<string> valores) => valores.Count == 1 ? valores.Single() : "";
         return (Unico(numeros), Unico(profissionais), Unico(requerentes));
     }
@@ -98,9 +105,30 @@ public static class LeitorDadosPrancha
                 var k = j++;
                 var altura = Math.Max(2, linha[k].BoundingBox.Height);
                 while (j < linha.Length && linha[j].BoundingBox.Left - linha[j - 1].BoundingBox.Right < 3 * altura) j++;
-                var trecho = string.Join(" ", linha[k..j].Select(p => p.Text));
-                foreach (var texto in trecho.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    yield return (texto, linha[k].BoundingBox.Left, y, altura);
+                // O separador pode estar dentro da mesma palavra do PDF. Cada coluna
+                // começa no primeiro glifo dela, não na margem esquerda do carimbo.
+                var trecho = new System.Text.StringBuilder();
+                var x = 0d;
+                foreach (var palavra in linha[k..j])
+                {
+                    if (trecho.Length > 0) trecho.Append(' ');
+                    foreach (var letra in palavra.Letters)
+                    {
+                        if (letra.Value == "|")
+                        {
+                            if (trecho.Length > 0) yield return (trecho.ToString().TrimEnd(), x, y, altura);
+                            trecho.Clear();
+                            continue;
+                        }
+                        if (trecho.Length == 0)
+                        {
+                            if (string.IsNullOrWhiteSpace(letra.Value)) continue;
+                            x = letra.StartBaseLine.X;
+                        }
+                        trecho.Append(letra.Value);
+                    }
+                }
+                if (trecho.Length > 0) yield return (trecho.ToString().TrimEnd(), x, y, altura);
             }
         }
     }

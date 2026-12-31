@@ -16,7 +16,8 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
 
     const string Tabelas = $"""<tableParts xmlns:r="{R}" count="2"><tablePart r:id="principal"/><tablePart r:id="apoio"/></tableParts>""";
 
-    void Criar(string linhas, string extras = "", string propriedades = "", string colunaB = "Local", string? apoio = null, string outrosTitulos = "")
+    void Criar(string linhas, string extras = "", string propriedades = "", string colunaB = "Local", string? apoio = null, string outrosTitulos = "",
+        string? estilos = null, int totais = 0)
     {
         using var zip = ZipFile.Open(Arquivo, ZipArchiveMode.Create);
         void Parte(string nome, string xml)
@@ -35,6 +36,7 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
               {extras}
             </worksheet>
             """);
+        if (estilos is not null) Parte("xl/styles.xml", $"""<styleSheet xmlns="{S}">{estilos}</styleSheet>""");
         if (apoio is null) return;
         Parte("xl/worksheets/_rels/p.xml.rels", $"""
             <Relationships xmlns="{PR}">
@@ -42,8 +44,213 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
               <Relationship Id="apoio" Type="{R}/table" Target="../tables/apoio.xml"/>
             </Relationships>
             """);
-        Parte("xl/tables/processos.xml", $"""<table xmlns="{S}" ref="A1:C3"><autoFilter ref="A1:C3"/></table>""");
+        Parte("xl/tables/processos.xml", $"""<table xmlns="{S}" ref="A1:C3" totalsRowCount="{totais}"><autoFilter ref="A1:C{3 - totais}"/></table>""");
         Parte("xl/tables/apoio.xml", $"""<table xmlns="{S}" ref="{apoio}"><autoFilter ref="{apoio}"/></table>""");
+    }
+
+    XElement Parte(string nome)
+    {
+        using var zip = ZipFile.OpenRead(Arquivo);
+        using var parte = zip.GetEntry(nome)!.Open();
+        return XElement.Load(parte);
+    }
+
+    [Fact]
+    public void Protocolo_com_milhar_e_zeros_equivale_ao_numero_mas_um_sufixo_nao_equivale()
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>15.004/2099</v></c></row>""");
+        var p = LeitorPlanilha.Ler(Arquivo);
+        Assert.True(FormularioProcesso.NumeroEmUso(p, null, "015004/2099"));
+        Assert.False(FormularioProcesso.NumeroEmUso(p, null, "15004/2099-A"));
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(null, null, new Dictionary<int, ValorNovo> { [0] = new("15004/2099") })],
+            cabecalhosOriginais: p.Colunas.ToDictionary(c => c.Indice, c => c.Titulo)));
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(2, "15004/2099-A", new Dictionary<int, ValorNovo> { [1] = new("Incorreto") })]));
+        Assert.True(LeitorPlanilha.Ler(Arquivo).Linhas[0].Celula(1).EhVazia);
+    }
+
+    [Fact]
+    public void Copia_intervalos_inteiros_preserva_nomes_de_abas_3D_e_textos()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="C2"><f>SUM(1:1,$1:1,JAN1:JAN2!A1,'01 A1:02 A2'!$A2,"1:1",A:A)</f></c></row>
+            """);
+        GravadorPlanilha.Gravar(Arquivo, [new(null, null, new Dictionary<int, ValorNovo> { [0] = new("02/2099") })]);
+        XNamespace ns = S;
+        var c3 = Parte("xl/worksheets/p.xml").Descendants(ns + "c").Single(c => (string?)c.Attribute("r") == "C3");
+        Assert.Equal("""SUM(2:2,$1:2,JAN1:JAN2!A2,'01 A1:02 A2'!$A3,"1:1",A:A)""", c3.Element(ns + "f")!.Value);
+        Assert.Equal("""SUM(B:$C,$A:D,2 : $1,JAN1:JAN2!B2,"1:1","A:A",Tab[A1])""",
+            GravadorPlanilha.Deslocar("""SUM(A:$C,$A:C,1 : $1,JAN1:JAN2!A1,"1:1","A:A",Tab[A1])""", 2, 3, 1));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public void Horas_e_duracoes_preservam_seriais_e_nao_sao_datas(string base1904)
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="B2" s="1"><v>0.5</v></c><c r="C2" s="2"><v>1.5</v></c>
+              <c r="D2" s="3"><v>2.5</v></c><c r="E2" s="4"><v>46368.5</v></c></row>
+            """, propriedades: $"""<workbookPr date1904="{base1904}"/>""", colunaB: "Hora",
+            outrosTitulos: """<c r="D1" t="str"><v>Duração</v></c><c r="E1" t="str"><v>Data</v></c>""",
+            estilos: """
+            <numFmts><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts>
+            <cellXfs><xf/><xf numFmtId="20"/><xf numFmtId="46"/><xf numFmtId="165"/><xf numFmtId="22"/></cellXfs>
+            """);
+        var p = LeitorPlanilha.Ler(Arquivo);
+        var l = Assert.Single(p.Linhas);
+        Assert.Equal(["12:00", "36:00:00", "60:00"], p.Colunas.Skip(1).Take(3).Select(c => p.TextoDe(l, c)));
+        Assert.All(p.Colunas.Skip(1).Take(3), c =>
+        {
+            Assert.NotEqual(TipoColuna.Data, c.Tipo);
+            Assert.Null(Planilha.ComoData(l.Celula(c.Indice)));
+        });
+        Assert.Equal(TipoColuna.Data, p.Colunas[4].Tipo);
+        Assert.Equal(12, Planilha.ComoData(l.Celula(4))?.Hour);
+        GravadorPlanilha.Gravar(Arquivo, [new(2, l.Processo, new Dictionary<int, ValorNovo> { [0] = new("02/2099") })]);
+        Assert.Equal(0.5, LeitorPlanilha.Ler(Arquivo).Linhas[0].Celula(1).Numero);
+    }
+
+    [Fact]
+    public void Linha_de_totais_fica_fora_da_grade_e_recusa_sobreposicao()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>Total</v></c><c r="C3"><f>COUNTA(A2:A2)</f><v>1</v></c></row>
+            """, Tabelas, apoio: "E1:F3", totais: 1);
+        var p = LeitorPlanilha.Ler(Arquivo);
+        Assert.Equal("01/2099", Assert.Single(p.Linhas).Processo);
+        Assert.NotNull(p.ImpedimentoParaIncluir);
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("Centro") })]);
+        var antes = File.ReadAllBytes(Arquivo);
+        var erro = Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(null, null, new Dictionary<int, ValorNovo> { [0] = new("02/2099") })]));
+        Assert.Contains("totais", erro.Message);
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+        XNamespace ns = S;
+        Assert.Equal("COUNTA(A2:A2)", Parte("xl/worksheets/p.xml").Descendants(ns + "f").Single().Value);
+        Assert.Equal("A1:C2", (string?)Parte("xl/tables/processos.xml").Element(ns + "autoFilter")!.Attribute("ref"));
+    }
+
+    [Fact]
+    public void Coluna_mista_so_permite_editar_a_celula_sem_formula()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="C2" t="str"><v>Ana</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>02/2099</v></c><c r="C3" t="str"><f>UPPER(B3)</f><v>JOÃO</v></c></row>
+            <row r="4"><c r="A4" t="str"><v>03/2099</v></c><c r="C4" t="str"><v>Carol</v></c></row>
+            """);
+        var p = LeitorPlanilha.Ler(Arquivo);
+        Assert.DoesNotContain(FormularioProcesso.Campos(p, SecaoFormulario.Identificacao, p.Linhas[1]), c => c.Indice == 2);
+        Assert.Contains(FormularioProcesso.Campos(p, SecaoFormulario.Identificacao, p.Linhas[0]), c => c.Indice == 2);
+        var novo = new Dictionary<int, ValorNovo> { [2] = new("Maria") };
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [new(3, "02/2099", novo)]));
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2099", novo)]);
+        var linhas = LeitorPlanilha.Ler(Arquivo).Linhas;
+        Assert.Equal("Maria", linhas[0].Celula(2).Texto);
+        Assert.Equal("UPPER(B3)", linhas[1].Celula(2).Formula);
+    }
+
+    [Fact]
+    public void Listas_por_intervalo_no_menu_na_gravacao_e_na_extensao_da_tabela()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="B2" t="str"><v>ANTIGO</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>02/2099</v></c><c r="B3" t="str"><v>EM ANÁLISE</v></c></row>
+            """, """
+            <dataValidations>
+              <dataValidation type="list" sqref="B2 F2"><formula1>"ABERTO,FINALIZADO"</formula1></dataValidation>
+              <dataValidation type="list" sqref="$B$3"><formula1>"EM ANÁLISE,DESPACHADO"</formula1></dataValidation>
+            </dataValidations>
+            """ + Tabelas, colunaB: "Status", apoio: "E1:F3");
+        var p = LeitorPlanilha.Ler(Arquivo);
+        Coluna Campo(LinhaProcesso? linha) => Assert.Single(FormularioProcesso.Campos(p, SecaoFormulario.Andamento, linha));
+        Assert.Equal(["ABERTO", "FINALIZADO"], Campo(p.Linhas[0]).Opcoes);
+        var opcoes = Campo(p.Linhas[1]).Opcoes;
+        Assert.Equal(["EM ANÁLISE", "DESPACHADO"], opcoes);
+        Assert.Equal(opcoes, Campo(null).Opcoes);
+        Assert.DoesNotContain(FormularioProcesso.Menu(opcoes, p.Linhas[1].Status), i => i.ForaDaLista);
+        var valor = new Dictionary<int, ValorNovo> { [1] = new("FINALIZADO") };
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [new(3, "02/2099", valor)]));
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [new(null, null, valor)]));
+        GravadorPlanilha.Gravar(Arquivo, [
+            new(3, "02/2099", new Dictionary<int, ValorNovo> { [1] = new("DESPACHADO") }),
+            new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("ANTIGO"), [2] = new("Ana") })]);
+        var linhas = LeitorPlanilha.Ler(Arquivo).Linhas;
+        Assert.Equal("ANTIGO", linhas[0].Status);
+        Assert.Equal("DESPACHADO", linhas[1].Status);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("true")]
+    public void Aba_protegida_so_permite_editar_celulas_expressamente_desbloqueadas(string ativa)
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="B2" t="str"><v>ABERTO</v></c><c r="C2" s="1"/></row>""",
+            $"""<sheetProtection sheet="{ativa}"/>""", colunaB: "Status",
+            estilos: """<cellXfs><xf/><xf applyProtection="1"><protection locked="0"/></xf></cellXfs>""");
+        var p = LeitorPlanilha.Ler(Arquivo);
+        Assert.True(p.Protegida);
+        Assert.Empty(FormularioProcesso.Campos(p, SecaoFormulario.Andamento, p.Linhas[0]));
+        Assert.Equal(2, Assert.Single(FormularioProcesso.Campos(p, SecaoFormulario.Identificacao, p.Linhas[0])).Indice);
+        var antes = File.ReadAllBytes(Arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("FINALIZADO") })]));
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(2, "01/2099", new Dictionary<int, ValorNovo>(), Excluir: true)]));
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2099", new Dictionary<int, ValorNovo> { [2] = new("Maria") })]);
+        var relida = LeitorPlanilha.Ler(Arquivo);
+        Assert.True(relida.Protegida);
+        Assert.Equal("ABERTO", relida.Linhas[0].Status);
+        Assert.Equal("Maria", relida.Linhas[0].Celula(2).Texto);
+    }
+
+    [Fact]
+    public void Nao_ha_janela_de_gravacao_direta_antes_da_troca()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2099</v></c></row>""");
+        GravadorPlanilha.GravarComTrava(Arquivo, [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("Centro") })],
+            () => Assert.Throws<IOException>(() => File.WriteAllText(Arquivo, "outra versão")));
+        Assert.Equal("Centro", LeitorPlanilha.Ler(Arquivo).Linhas[0].Celula(1).Texto);
+        Assert.Single(pasta.GetFiles());
+    }
+
+    [Fact]
+    public void Troca_externa_atomica_preserva_as_duas_versoes_e_notifica_conflito()
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2099</v></c></row>""");
+        var externo = Path.Combine(pasta.FullName, "externo.xlsx");
+        File.Copy(Arquivo, externo);
+        GravadorPlanilha.Gravar(externo, [new(2, "01/2099", new Dictionary<int, ValorNovo> { [2] = new("Maria") })]);
+        var bytes = File.ReadAllBytes(externo);
+        var conflito = Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.GravarComTrava(Arquivo,
+            [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("Centro") })],
+            () => File.Replace(externo, Arquivo, null)));
+        Assert.Equal(bytes, File.ReadAllBytes(Arquivo));
+        var copia = Assert.Single(pasta.GetFiles("Conflito*.xlsx"));
+        Assert.Contains(copia.Name, conflito.Message);
+        Assert.Equal("Centro", LeitorPlanilha.Ler(copia.FullName).Linhas[0].Celula(1).Texto);
+    }
+
+    [Fact]
+    public void Selo_so_recalcula_o_padrao_com_referencia_a_atualizacao_da_propria_linha()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="B2"><v>46368</v></c><c r="C2" t="str"><v>FINALIZADO</v></c>
+              <c r="D2"><f>IF(C2="FINALIZADO",0,TODAY()-INT(B2))</f><v>0</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>02/2099</v></c><c r="B3"><v>46368</v></c><c r="D3"><f>TODAY()-INT($B3)</f><v>0</v></c></row>
+            <row r="4"><c r="A4" t="str"><v>03/2099</v></c><c r="B4"><v>46368</v></c><c r="D4"><f>TODAY()-INT(B3)</f></c></row>
+            """, colunaB: "Atualização", outrosTitulos: """<c r="D1" t="str"><v>Dias</v></c>""");
+        var linhas = LeitorPlanilha.Ler(Arquivo).Linhas;
+        var hoje = DateTime.FromOADate(46368 + 50);
+        Assert.Equal(0, linhas[0].Dias(hoje));
+        Assert.True(linhas[0].DiasCalculadosNoExcel);
+        Assert.Equal(50, linhas[1].Dias(hoje));
+        Assert.Null(linhas[2].Dias(hoje));
+        Assert.Equal(1, Contagens.ComMaisDeDias(linhas, hoje, 40));
     }
 
     [Theory]

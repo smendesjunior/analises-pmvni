@@ -594,7 +594,7 @@ class DespachoWeb(unittest.TestCase):
         self.page.locator("[data-revisao=revisar]").click()
         self.assertEqual(["revisar"], self.js("mensagens.map(m=>m.acao)"))
 
-    def test_menu_ia_desfoca_a_margem_da_folha_na_webview_transparente(self):
+    def perfil_motor(self, nome, vidro, raio):
         # Usar os mesmos fragmentos do hospedeiro. Capturar com fundo branco faria
         # este teste passar mesmo se o alfa vazasse no limite do papel.
         app = Path(__file__).parents[2] / "src/Pmvni.App"
@@ -605,9 +605,7 @@ class DespachoWeb(unittest.TestCase):
         # com o mesmo arredondamento dos canais de cor do hospedeiro.
         def inteiro(fonte, nome):
             return int(re.search(rf'\b{nome}\s*=\s*(\d+)\b', fonte)[1])
-        vidro = inteiro(ajustes, "VidroPadrao")
-        raio = inteiro(ajustes, "DesfoquePadrao")
-        self.assertEqual((100, 10), (vidro, raio))
+        self.assertEqual((100, 10), (inteiro(ajustes, "VidroPadrao"), inteiro(ajustes, "DesfoquePadrao")))
         def alfa(m):
             tinta = 1 - (1 - float(m[1])) * vidro / 100
             return f'{round(255 * tinta):02x}'
@@ -621,6 +619,42 @@ class DespachoWeb(unittest.TestCase):
             bloco = re.sub(r'{{Alfa\(([.\d]+)\)}}', alfa, bloco)
             self.assertNotIn("{{", bloco)
             return bloco
+        return trecho(nome)
+
+    def test_faixa_aberta_obedece_ao_vidro_sem_mover_folha_ou_selecao(self):
+        perfil = self.page.add_style_tag(content=":root{}")
+        self.js("document.querySelector('#centro>main').scrollTop=140")
+        medidas = """() => {
+          const s=getComputedStyle(document.querySelector('#faixa'));
+          return [s.backdropFilter,s.backgroundColor,document.querySelector('.folha').getBoundingClientRect().top,
+                  getSelection().toString(),document.activeElement.dataset.chave];
+        }"""
+        for tema in ("dark", "light"):
+            self.page.emulate_media(color_scheme=tema, forced_colors="none")
+            def aplicar(vidro, raio):
+                css = self.perfil_motor("VidroWeb", vidro, raio) if vidro else (
+                    ":root,.popup,[role=tooltip]{--pmvni-vidro:Canvas;--pmvni-desfoque:none}")
+                perfil.evaluate("(e,css)=>e.textContent=css", css)
+                return self.js(medidas)
+            total = aplicar(100, 20)
+            self.assertIn("blur(20px)", total[0])
+            self.assertTrue(total[1].startswith("rgba("))
+            parcial = aplicar(40, 6)
+            self.assertIn("blur(6px)", parcial[0])
+            self.assertGreater(float(parcial[1].split(",")[-1][:-1]), float(total[1].split(",")[-1][:-1]))
+            desligado = aplicar(0, 20)
+            self.assertEqual("none", desligado[0])
+            self.assertTrue(desligado[1].startswith("rgb("))
+            self.assertEqual(total[2:], parcial[2:])
+            self.assertEqual(total[2:], desligado[2:])
+            self.assertEqual(total, aplicar(100, 20))
+            self.page.emulate_media(forced_colors="active")
+            self.assertEqual("none", self.js(medidas)[0])
+
+    def test_menu_ia_desfoca_a_margem_da_folha_na_webview_transparente(self):
+        raio = 10
+        def trecho(nome):
+            return self.perfil_motor(nome, 100, raio)
         self.page.emulate_media(color_scheme="dark", reduced_motion="reduce", forced_colors="none")
         self.js("svg => document.body.insertAdjacentHTML('afterbegin',svg)", trecho("BaseDaAmostra"))
         self.page.add_style_tag(content=trecho("VidroWeb"))
@@ -744,6 +778,27 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual("Conferir área", self.js("buscar('outro').textContent"))
                 if not deve_colar:
                     self.assertFalse(self.js("mensagens.some(m=>m.tipo==='editar')"))
+
+    def test_substituicao_equivale_acentos_compostos_sem_cortar_grafemas(self):
+        self.js("buscar('texto').innerHTML='Área de <b>cafe</b>́, café e 𐐀café.'")
+        self.page.keyboard.press("Control+h")
+        self.page.set_checked("#buscaInteira", True)
+        self.page.fill("#buscaTexto", "cafe")
+        self.assertEqual(0, self.js("achados.length"))
+        for q in ("café", "cafe\u0301"):
+            self.page.fill("#buscaTexto", q)
+            self.assertEqual(["cafe\u0301", "café"], self.js("achados.map(r=>r.toString())"))
+        self.page.fill("#trocaTexto", "lote")
+        self.page.click("[data-b=todos]")
+        self.assertEqual("Área de lote, lote e 𐐀café.", self.js("buscar('texto').textContent"))
+
+    def test_f7_corrige_falta_e_excesso_sem_mudar_pontuacao_ou_medida(self):
+        self.js("buscar('texto').innerHTML='O projeto<b>;</b>anexa  2,5 m².'")
+        self.page.keyboard.press("F7")
+        self.assertIn("(2)", self.page.inner_text("#corrigirEspacos"))
+        self.page.click("#corrigirEspacos")
+        self.assertEqual("O projeto; anexa 2,5 m².", self.js("buscar('texto').textContent"))
+        self.assertEqual(";", self.js("buscar('texto').querySelector('b').textContent.trim()"))
 
     def test_substituicao_avanca_para_o_proximo_trecho_original(self):
         for inteira, novo in ((True, "áreas"), (False, "área área"), (False, "")):

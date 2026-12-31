@@ -14,12 +14,11 @@ public sealed partial class MainWindow
     /// <summary>A comparação em curso (uma de cada vez).</summary>
     ComparativoEmCurso? comparativo;
     bool preparandoComparativo;
+    bool entregandoComparativo;
 
     sealed class ComparativoEmCurso
     {
         public required CancellationTokenSource Cancelamento { get; init; }
-        public required string Destino { get; init; }
-        public string? Protocolo { get; init; }
         public string Linha { get; set; } = "Preparando a comparação.";
         public ContentDialog? Dialogo { get; set; }
         public TextBlock? Texto { get; set; }
@@ -34,11 +33,24 @@ public sealed partial class MainWindow
     async Task CompararProjetosAsync()
     {
         if (comparativo is { } emCurso) { await MostrarAndamentoComparativoAsync(emCurso); return; }
-        if (preparandoComparativo) return;
+        if (preparandoComparativo || entregandoComparativo) return;
         preparandoComparativo = true;
         try
         {
         var raizDados = PastaDados.Raiz;
+        if (await Task.Run(() => EntregaDoComparativo.Pendente(raizDados)) is { } entrega)
+        {
+            var pendente = new ContentDialog
+            {
+                Title = "Comparativo pendente de abertura",
+                Content = VisualDialogos.Texto("Você pode concluir a entrega sem repetir a comparação com a IA.\n\n" + entrega.Destino, "PmvniAjusteTitulo"),
+                PrimaryButtonText = "Retomar entrega", SecondaryButtonText = "Nova comparação",
+                CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
+            };
+            var escolha = await filaDialogos.MostrarAsync(pendente, Glifos.Comparar);
+            if (escolha == ContentDialogResult.Primary) await EntregarComparativoAsync(entrega);
+            if (escolha != ContentDialogResult.Secondary) return;
+        }
         var provedor = AjustesDoComparativo.Plugin(raizDados);
         var pecas = await LerPecasAsync();
         var perfil = PerfilDoComparativo(provedor);
@@ -80,8 +92,9 @@ public sealed partial class MainWindow
         var pedido = new PedidoComparativo(provedor, pecas, raizDados, dados)
         {
             RotaCodex = ajustes.RotaCodex, PastaKitSessao = ajustes.PastaKitEfetiva, Perfil = perfil,
+            Destino = destino,
         };
-        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino, Protocolo = protocolo };
+        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource() };
         comparativo = c;
         var progresso = new Progress<string>(linha =>
         {
@@ -203,15 +216,42 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Error, "O comparativo não pôde ser concluído", Erro(erro));
             return;
         }
-        if (fim is not { Dados: { } dados })
+        if (fim?.Entrega is not { } entrega)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Comparação cancelada", "Nenhum relatório foi criado.");
             return;
         }
-        await NaFilaAsync(() => TentarAsync(async () =>
+        await EntregarComparativoAsync(entrega);
+    }
+
+    async Task EntregarComparativoAsync(EntregaDoComparativo fim)
+    {
+        entregandoComparativo = true;
+        try { await NaFilaAsync(() => TentarAsync(async () =>
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(c.Destino)!);
-            if (!await ImportarParaAsync(dados, c.Destino, abrir: true, entrega: true)) return;
+            void AvisarPendencia() => MostrarMensagem(InfoBarSeverity.Informational, "Comparativo aguardando abertura",
+                "Volte a Comparar projetos e escolha Retomar entrega. A análise está salva.");
+            if (!await Task.Run(fim.PodeAbrir))
+            {
+                if (await Task.Run(() => fim.DestinoOcupado))
+                {
+                    if (!await Perguntas.Atual.ConfirmarAsync("O destino já está ocupado",
+                        "Escolha outro arquivo para salvar o comparativo. O arquivo existente será preservado.", "Escolher arquivo", "Agora não"))
+                    { AvisarPendencia(); return; }
+                    var novo = await Perguntas.Atual.SalvarArquivoAsync(Path.GetFileName(fim.Destino), ".rpmvni");
+                    if (novo is null || !DestinoNovo(novo)) { AvisarPendencia(); return; }
+                    fim = await Task.Run(() => fim.MudarDestino(novo));
+                }
+                await Task.Run(() =>
+                {
+                    fim.ConferirDados();
+                    Directory.CreateDirectory(Path.GetDirectoryName(fim.Destino)!);
+                });
+                if (!await ImportarParaAsync(fim.Dados, fim.Destino, abrir: false, entrega: true)) { AvisarPendencia(); return; }
+                fim = await Task.Run(fim.Publicado);
+            }
+            if (!await AbrirPacoteAsync(fim.Destino)) { AvisarPendencia(); return; }
+            await Task.Run(fim.Concluir);
             var (titulo, severidade) = fim.Resultado switch
             {
                 ModeloComparativo.Iguais => ("Comparativo pronto: projetos iguais", InfoBarSeverity.Success),
@@ -222,10 +262,11 @@ public sealed partial class MainWindow
                 ? "A IA não concluiu a comparação. Revise a pendência no relatório."
                 : fim.Resultado == ModeloComparativo.Diferentes ? "Confira as diferenças apontadas entre as folhas."
                 : fim.Resultado == ModeloComparativo.Iguais ? "A comparação não apontou diferenças entre os projetos."
-                : "Confira no relatório quais folhas ficaram sem verificação.", c.Protocolo);
+                : "Confira no relatório quais folhas ficaram sem verificação.", fim.Protocolo);
             MostrarMensagem(severidade, titulo, fim.Situacao == "concluida"
-                ? "Confira as diferenças no relatório. " + Path.GetFileName(c.Destino) + "."
+                ? "Confira as diferenças no relatório. " + Path.GetFileName(fim.Destino) + "."
                 : "A IA não entregou o resultado: " + (fim.Mensagem ?? "motivo não informado.") + " O relatório traz a pendência para conferir.");
-        }));
+        })); }
+        finally { entregandoComparativo = false; }
     }
 }

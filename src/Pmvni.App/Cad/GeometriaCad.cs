@@ -53,11 +53,17 @@ internal static class GeometriaCad
     public static bool Extrair(Entity e, FeicaoCad f, Func<XYZ, XYZ> mundo, Layout? layout, double? metros)
     {
         IEnumerable<XYZ> pontos;
-        // Área da projeção de um quadrado unitário no referencial do bloco, inclusive em inserções espelhadas.
         var origem = mundo(XYZ.Zero);
         var x = mundo(XYZ.AxisX) - origem;
         var y = mundo(XYZ.AxisY) - origem;
-        double det = Math.Abs(x.X*y.Y - x.Y*y.X);
+        // Projeta uma única vez, depois de orientar o plano local e aplicar todas as inserções.
+        double FatorArea(XYZ normal)
+        {
+            var plano = new Transform(Matrix4.GetArbitraryAxis(normal));
+            var u = mundo(plano.ApplyTransform(XYZ.AxisX)) - origem;
+            var v = mundo(plano.ApplyTransform(XYZ.AxisY)) - origem;
+            return Math.Abs(u.X * v.Y - u.Y * v.X);
+        }
         double? area = null;
         switch (e)
         {
@@ -77,16 +83,16 @@ internal static class GeometriaCad
                 f.tipo = "arco"; pontos = a.PolygonalVertexes(64); break;
             case Circle c:
                 f.tipo = "circulo"; f.fechada = true; pontos = c.PolygonalVertexes(128);
-                area = Math.Abs(c.Normal.Z) * Math.PI * c.Radius * c.Radius;
+                area = FatorArea(c.Normal) * Math.PI * c.Radius * c.Radius;
                 break;
             case Ellipse el:
                 f.tipo = "elipse"; f.fechada = el.IsFullEllipse; pontos = el.PolygonalVertexes(128);
-                if (f.fechada) area = Math.PI * el.MajorAxis * el.MinorAxis * Math.Abs(el.Normal.Z) / 4;
+                if (f.fechada) area = Math.PI * el.MajorAxis * el.MinorAxis * FatorArea(el.Normal) / 4;
                 break;
             case IPolyline pol:
                 f.tipo = "polilinha"; f.fechada = pol.IsClosed;
                 pontos = Polilinha(pol, out var areaPol);
-                if (pol.IsClosed) area = areaPol;
+                if (pol.IsClosed && pol is not Polyline3D) area = areaPol * FatorArea(pol.Normal);
                 break;
             case Hatch hachura:
                 var plano = new Transform(Matrix4.GetArbitraryAxis(hachura.Normal));
@@ -146,7 +152,20 @@ internal static class GeometriaCad
             default: return false;
         }
         f.pontos = pontos.Select(p => XY2(mundo(p))).ToArray();
-        if (area is not null) f.area = Finito(area.Value * det);
+        if (e is Polyline3D && f.fechada && f.pontos.Length >= 3)
+        {
+            // Cada vértice pode ter um Z diferente, que participa da transformação do bloco.
+            var p = f.pontos[0];
+            double soma = 0;
+            for (int i = 2; i < f.pontos.Length; i++)
+            {
+                var a = f.pontos[i - 1];
+                var b = f.pontos[i];
+                soma += (a[0] - p[0]) * (b[1] - p[1]) - (a[1] - p[1]) * (b[0] - p[0]);
+            }
+            area = Math.Abs(soma) / 2;
+        }
+        if (area is not null) f.area = Finito(area.Value);
         return f.pontos.Length != 0 && f.pontos.All(p => p.All(double.IsFinite));
     }
 
@@ -256,7 +275,7 @@ internal static class GeometriaCad
             }
             if (!pol.IsClosed || i+1 < trechos) saida.Add(Projetar(q));
         }
-        area = Math.Abs(area * (ocs is null ? 1 : pol.Normal.Z));
+        area = Math.Abs(area);
         return saida;
     }
 }

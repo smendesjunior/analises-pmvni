@@ -22,21 +22,57 @@ public sealed record ArquivoRecebido(string Nome, Func<Stream, CancellationToken
 
 public static class AnexosMunicipais
 {
+    internal static string RaizTemporaria => Path.Combine(Path.GetTempPath(), "PMVNI-AnexosCorreio");
+
+    // Só o dono da reserva pode usar os arquivos. O Windows libera a reserva mesmo se o Editor for interrompido.
+    internal static FileStream Reservar(string pasta) => new(Path.Combine(pasta, ".em-uso"), FileMode.CreateNew,
+        FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+
+    internal static void LimparOrfas(string raiz)
+    {
+        try
+        {
+            var diretorio = new DirectoryInfo(raiz);
+            if (!diretorio.Exists || diretorio.LinkTarget is not null) return;
+            foreach (var pasta in diretorio.EnumerateDirectories())
+            {
+                try
+                {
+                    if (!Guid.TryParseExact(pasta.Name, "N", out _) || pasta.LinkTarget is not null) continue;
+                    // Entre criar a pasta e reservar, uma segunda janela pode iniciar a própria limpeza.
+                    if (pasta.CreationTimeUtc > DateTime.UtcNow.AddMinutes(-1) && !pasta.EnumerateFiles("*.anexo").Any()) continue;
+                    using (Reservar(pasta.FullName))
+                    {
+                        foreach (var arquivo in pasta.EnumerateFiles("*.anexo"))
+                            if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(arquivo.Name), "N", out _) &&
+                                arquivo.LinkTarget is null) arquivo.Delete();
+                    }
+                    pasta.Delete(recursive: false);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Em uso ou com itens alheios. */ }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Outra instância pode estar limpando. */ }
+    }
+
     public static async Task<CopiaDeAnexos> SalvarAsync(string raizEscolhida, Func<string> raizAtual,
         string processo, string destino, IEnumerable<ArquivoRecebido> arquivos, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var isolada = CofreCorreio.PastaPrivada(Path.Combine(Path.GetTempPath(), "PMVNI-" + Guid.NewGuid().ToString("N")));
+        var raiz = CofreCorreio.PastaPrivada(RaizTemporaria);
+        LimparOrfas(raiz);
+        var isolada = CofreCorreio.PastaPrivada(Path.Combine(raiz, Guid.NewGuid().ToString("N")));
         var prontos = new List<(string Origem, string Nome)>();
         var falhas = new List<string>();
         var temporarios = new List<string>();
         CopiaDeAnexos copia = new([], []);
         try
         {
+            using var reserva = Reservar(isolada);
             foreach (var arquivo in arquivos)
             {
                 ct.ThrowIfCancellationRequested();
-                var caminho = Path.Combine(isolada, Path.GetRandomFileName());
+                var caminho = Path.Combine(isolada, Guid.NewGuid().ToString("N") + ".anexo");
                 try
                 {
                     await using (var fluxo = new FileStream(caminho, FileMode.CreateNew, FileAccess.Write,

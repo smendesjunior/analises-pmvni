@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import worker from '../src/index.js';
+import worker, {RegistroPorCodigo} from '../src/index.js';
 
 const key = '34'.repeat(32);
 const id = 'AB'.repeat(16), segundo = 'CD'.repeat(16);
@@ -14,6 +14,28 @@ function ambiente() {
   const kv = new Map();
   kv.put = kv.set;
   const env = {HMAC_SECRET:key,PMVNI_HASHES:kv};
+  const registros = new Map(), objetos = new Map();
+  env.PMVNI_REGISTROS = {
+    idFromName: tag => tag,
+    get(tag) {
+      if (!objetos.has(tag)) {
+        let fila = Promise.resolve();
+        const ctx = {
+          storage:{
+            get: async () => structuredClone(registros.get(tag)),
+            put: async (_,v) => { registros.set(tag, structuredClone(v)); }
+          },
+          blockConcurrencyWhile(acao) {
+            const atual = fila.then(acao);
+            fila = atual.catch(() => {});
+            return atual;
+          }
+        };
+        objetos.set(tag,new RegistroPorCodigo(ctx,env));
+      }
+      return objetos.get(tag);
+    }
+  };
   const consulta = (tag=id, init={}) => worker.fetch(new Request(base+tag,init),env);
   function publicar(n, digest, campos=null, tag=id, segredo=key, alterar={}) {
     const payload = campos && codificar(campos);
@@ -23,12 +45,12 @@ function ambiente() {
     if (payload) headers['x-pmvni-dados'] = payload;
     return consulta(tag,{method:'PUT',headers:{...headers,...alterar}});
   }
-  return {kv,env,consulta,publicar};
+  return {kv,env,consulta,publicar,registros};
 }
 const titulo = async r => (await r.text()).match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1];
 
 test('A leitura entrega o resultado do código legado sem solicitar arquivo nem expor o hash',async () => {
-  const {consulta,publicar,kv} = ambiente();
+  const {consulta,publicar,kv,registros} = ambiente();
   const ausente = await consulta();
   assert.equal(ausente.status,404);
   assert.equal(await titulo(ausente),'Código não verificado');
@@ -44,7 +66,8 @@ test('A leitura entrega o resultado do código legado sem solicitar arquivo nem 
   assert.equal((await publicar(1,a)).status,200);
   const r = await consulta();
   const body = await r.text();
-  assert.equal(kv.get(id+':2'),b);
+  assert.equal(registros.get(id).final.digest,b);
+  assert.equal(kv.size,0);
   assert.match(body,/Código verificado/);
   assert.match(body,/antes da inclusão/);
   assert.ok(!body.includes(a) && !body.includes(b) && !body.includes(key));
@@ -59,6 +82,41 @@ test('A leitura entrega o resultado do código legado sem solicitar arquivo nem 
   assert.equal((await consulta(id+'?teste=x')).status,400);
   assert.equal((await consulta(id,{method:'DELETE'})).status,405);
   assert.equal((await consulta(id,{method:'PUT',body:'%PDF'})).status,413);
+});
+
+test('Cada código serializa os registros concorrentes de pranchas e despachos',async () => {
+  for (const [tag,campos] of [[id,dados],['D-'+id,{data:'2026-12-30',emitente:'Ana Marques'}]]) {
+    const {publicar,registros} = ambiente();
+    const respostas = await Promise.all([publicar(1,a,campos,tag),publicar(1,b,campos,tag)]);
+    assert.deepEqual(respostas.map(r => r.status).sort(),[200,409]);
+    const digest = await respostas.find(r => r.ok).text();
+    const salvo = registros.get(tag);
+    assert.equal((salvo.despacho ?? salvo.primeira).digest,digest);
+    assert.equal((await publicar(1,digest,campos,tag)).status,200);
+  }
+  const {publicar} = ambiente();
+  const etapas = await Promise.all([publicar(1,a,dados),publicar(2,b,{...dados,peticao:'outra'})]);
+  assert.deepEqual(etapas.map(r => r.status).sort(),[200,409]);
+});
+
+test('Importa as duas etapas legadas uma vez e impede escrita sem o binding transacional',async () => {
+  const {consulta,publicar,kv,env,registros} = ambiente();
+  kv.set(id+':1',JSON.stringify({digest:a,dados}));
+  kv.set(id+':2',b);
+  assert.match(await (await consulta()).text(),/Luís Santos/);
+  assert.equal((await publicar(2,a,dados)).status,409);
+  assert.equal((await publicar(2,b,dados)).status,200);
+  assert.equal(registros.get(id).primeira.digest,a);
+  assert.equal(registros.get(id).final.digest,b);
+  const tag = 'D-'+id, emissao = {data:'2026-12-28',emitente:'Ana Marques'};
+  kv.set(tag+':despacho',JSON.stringify({digest:a,count:'1',dados:emissao}));
+  assert.equal((await publicar(1,b,emissao,tag)).status,409);
+  assert.equal((await publicar(1,a,emissao,tag)).status,200);
+  assert.equal(registros.get(tag).despacho.digest,a);
+  assert.match(await (await consulta(tag)).text(),/Ana Marques/);
+  delete env.PMVNI_REGISTROS;
+  assert.equal((await publicar(2,b,dados)).status,503);
+  assert.match(await (await consulta()).text(),/Luís Santos/);
 });
 
 test('Cada PDF mantém os cinco dados e o estado do próprio código ao receber coassinatura',async () => {

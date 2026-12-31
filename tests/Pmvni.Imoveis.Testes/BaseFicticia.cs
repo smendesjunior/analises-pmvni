@@ -9,6 +9,12 @@ namespace Pmvni.Imoveis.Testes;
 /// O lote 4 (30 × 40 m) é o do teste: o eixo está entre as duas larguras da faixa hídrica e a BR fica próxima.</summary>
 static class BaseFicticia
 {
+    public const string Sirgas = """
+        GEOGCS["GCS_SIRGAS_2000",DATUM["D_SIRGAS_2000",SPHEROID["GRS_1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]
+        """;
+    public const string Utm24 = "PROJCS[\"SIRGAS_2000_UTM_Zone_24S\"," + Sirgas + """
+        ,PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000],PARAMETER["False_Northing",10000000],PARAMETER["Central_Meridian",-39],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0],UNIT["Meter",1]]
+        """;
     public const string Lote4 = "01020030004001", Lote3 = "01020030003001", Lote5 = "01020030005001", Lote12 = "01020030012001";
     /// <summary>O lote 6 no desenho tem a inscrição com o lote em 3 dígitos (como há na base real); no cadastro, a forma certa.</summary>
     public const string Lote6 = "01020030006001", Lote6Desenho = "0102003006001";
@@ -78,9 +84,6 @@ static class BaseFicticia
         var shapes = Path.Combine(pasta, "shapes");
         Gravar(Path.Combine(shapes, "Faixa_Dominio_DER.shp"), 5, ["ORGAO"],
             (Ret(100, 95, 145, 140), ["DER"]));
-        const string prj = "PROJCS[\"SIRGAS_2000_UTM_Zone_24S\",AUTHORITY[\"EPSG\",\"31984\"]]";
-        File.WriteAllText(Path.Combine(shapes, "Faixa_Dominio_DER.prj"), prj);
-        File.WriteAllText(Path.Combine(shapes, "Lotes.prj"), prj);
     }
 
     /// <summary>2026-12-07: a camada de edificações com dois blocos da inscrição do lote 4 — o original (15 × 20 m, inteiro no lote) e um
@@ -183,5 +186,6 @@ static class BaseFicticia
         }
         File.WriteAllBytes(Path.ChangeExtension(shp, ".dbf"), dbf);
         File.WriteAllText(Path.ChangeExtension(shp, ".cpg"), "UTF-8");
+        File.WriteAllText(Path.ChangeExtension(shp, ".prj"), Utm24);
     }
 }

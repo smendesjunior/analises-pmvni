@@ -15,7 +15,7 @@ public static partial class LocalizacaoDoModelo
         return m.Success ? m.Groups[1].Value : null;
     });
 
-    [GeneratedRegex("""\{% texto_variavel ([0-9]+) localizacao\.texto %\}""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""\{% texto_variavel ([a-z0-9-]+) localizacao\.texto %\}""", RegexOptions.CultureInvariant)]
     private static partial Regex Marca();
 
     /// <summary>A chave é o texto da seção da localização (sem ocorrência nem prefixo de grupo).</summary>

@@ -25,7 +25,6 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     readonly HashSet<string> figurasFalharam = new(StringComparer.OrdinalIgnoreCase);
     readonly CancellationTokenSource encerrando = new();
     readonly Dictionary<string, (IndiceLegislacao Indice, Anexo Lei)> filaOcr = new(StringComparer.Ordinal);
-    readonly HashSet<string> semOcr = new(StringComparer.OrdinalIgnoreCase);
     Task? leituraOcr;
     Task<IndiceLegislacao>? indice;
     IExtratorPdf? extrator;
@@ -370,7 +369,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     /// <summary>Ids das leis cujas figuras estão sendo lidas agora (testes).</summary>
     internal IReadOnlyCollection<string> FigurasEmCurso { get { lock (trava) return [.. figurasEmCurso.Keys]; } }
 
-    // Cada PDF é lido uma vez em segundo plano. Pesquisa, navegação e importação não esperam pelo OCR.
+    // Uma tentativa por página pendente em cada montagem, sem bloquear a pesquisa.
     void AgendarOcr(IndiceLegislacao carregado)
     {
         if (string.IsNullOrWhiteSpace(pastaOcr)) return;
@@ -378,7 +377,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
         {
             if (descartada) return;
             foreach (var anexo in carregado.PendentesOcr)
-                if (!semOcr.Contains(anexo.Sha256)) filaOcr[anexo.Id] = (carregado, anexo);
+                filaOcr[anexo.Id] = (carregado, anexo);
             if (filaOcr.Count > 0)
                 leituraOcr ??= Task.Run(() => LerFilaOcrAsync(pastaOcr, encerrando.Token));
         }
@@ -400,10 +399,9 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
             {
                 if (Acervo.CaminhoPdf(lei.Id) is not { } caminho ||
                     !string.Equals(Path.GetFileNameWithoutExtension(caminho), lei.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
-                var paginas = await OcrLegislacao.LerAsync(pasta, caminho, lei, ct);
+                var paginas = await OcrLegislacao.LerAsync(pasta, caminho, lei, ct, incluirVazias: true);
                 ct.ThrowIfCancellationRequested();
-                if (paginas.Count == 0) { lock (trava) semOcr.Add(lei.Sha256); }
-                else atual.Indice.IncluirOcr(lei.Id, lei.Sha256, paginas);
+                atual.Indice.IncluirOcr(lei.Id, lei.Sha256, paginas, lei.PaginasSemTexto);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("legislacao.ocr", e); }

@@ -116,11 +116,14 @@ public static class PesquisaGeral
 
     /// <summary>Ações rápidas sugeridas quando a caixa de pesquisa abre vazia, adaptadas ao módulo aberto.</summary>
     public static IReadOnlyList<AcaoRapidaSugerida> AcoesRapidasPara(Modulo modulo, bool relatorioAberto = false,
-        bool despachoLiberado = true, bool temaEscuro = false)
+        bool despachoLiberado = true, bool temaEscuro = false, Func<TipoDespacho, bool>? disponivel = null)
     {
         var lista = new List<AcaoRapidaSugerida>(6);
-        void Add(string id, string descricao, string? titulo = null, string glifo = "") =>
+        void Add(string id, string descricao, string? titulo = null, string glifo = "")
+        {
+            if (ComandosApp.TipoDoNovoDespacho(id) is { } tipo && disponivel?.Invoke(tipo) == false) return;
             lista.Add(new(id, titulo, descricao, glifo));
+        }
         switch (modulo)
         {
             case Modulo.Relatorios when relatorioAberto:
@@ -357,13 +360,24 @@ public static class PesquisaGeral
         var tokens = Palavras(q);
         if (q.Length < MinimoDoTermo || tokens.Length == 0) return [];
         var tecla = Tecla(q);
-        var vistos = new HashSet<string>(StringComparer.Ordinal);
+        var unicos = new Dictionary<string, ItemPesquisaGeral>(StringComparer.Ordinal);
         var achados = new List<(ItemPesquisaGeral Item, int Pontos)>();
         var n = 0;
         foreach (var item in itens)
         {
             if ((++n & 255) == 0) ct.ThrowIfCancellationRequested();
-            if (!vistos.Add(item.Chave)) continue;
+            if (!unicos.TryAdd(item.Chave, item) && item.Chave.StartsWith("arquivo:", StringComparison.Ordinal))
+            {
+                // O arquivo recente e o encontrado na pasta têm destinos iguais,
+                // mas cada fonte conhece palavras que a outra pode não conhecer.
+                var primeiro = unicos[item.Chave];
+                unicos[item.Chave] = new(primeiro.Tipo, primeiro.Titulo, primeiro.Onde, primeiro.Glifo,
+                    primeiro.Chave, [primeiro.TudoNormal, item.TudoNormal], primeiro.Dado);
+            }
+        }
+        foreach (var item in unicos.Values)
+        {
+            if ((++n & 255) == 0) ct.ThrowIfCancellationRequested();
             var p = Pontuar(item, q, tokens, tecla);
             if (p > 0) achados.Add((item, p));
         }
@@ -513,12 +527,13 @@ public static class PesquisaGeral
     /// <summary>Lista apenas os nomes dos arquivos da raiz e de um nível de subpastas. O limite vale
     /// para a varredura inteira, inclusive se todos os arquivos estiverem na pasta de um único processo.</summary>
     internal static List<(string Caminho, Processo? Processo)> ArquivosDosProcessos(
-        IReadOnlyList<Processo> processos, CancellationToken ct = default, int limite = 20000)
+        IReadOnlyList<Processo> processos, CancellationToken ct = default, int limite = 20000, Action<string>? avisar = null)
     {
-        static bool Ignorar(FileSystemInfo i)
+        bool incompleta = false;
+        bool Ignorar(FileSystemInfo i)
         {
             try { return i.LinkTarget is not null || i.Attributes.HasFlag(FileAttributes.Hidden); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { incompleta = true; return true; }
         }
         var lista = new List<(string, Processo?)>();
         void LerPasta(Processo p, string pasta, bool raiz, bool etapa)
@@ -539,17 +554,17 @@ public static class PesquisaGeral
                     };
                     if (!incluir || Ignorar(f)) continue;
                     lista.Add((f.FullName, p));
-                    if (lista.Count >= limite) return;
+                    if (lista.Count > limite) return;
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { incompleta = true; }
         }
         foreach (var p in processos)
         {
             ct.ThrowIfCancellationRequested();
-            if (lista.Count >= limite) break;
+            if (lista.Count > limite) break;
             LerPasta(p, p.Pasta, raiz: true, etapa: false);
-            if (lista.Count >= limite) break;
+            if (lista.Count > limite) break;
             try
             {
                 foreach (var d in new DirectoryInfo(p.Pasta).EnumerateDirectories())
@@ -558,10 +573,16 @@ public static class PesquisaGeral
                     if (Ignorar(d)) continue;
                     var etapa = Etapas.PastaDeRelatorio(d.FullName) || d.Name.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
                     LerPasta(p, d.FullName, raiz: false, etapa);
-                    if (lista.Count >= limite) break;
+                    if (lista.Count > limite) break;
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { incompleta = true; }
+        }
+        if (incompleta) avisar?.Invoke("Algumas pastas não puderam ser lidas.");
+        if (lista.Count > limite && lista.Count > 0)
+        {
+            lista.RemoveAt(lista.Count - 1);
+            avisar?.Invoke($"Busca limitada aos primeiros {lista.Count} arquivos.");
         }
         return lista;
     }

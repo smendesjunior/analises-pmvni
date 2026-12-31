@@ -20,6 +20,8 @@ public sealed record Alteracao(int? Linha, string? ProcessoEsperado, IReadOnlyDi
 {
     // A fila mantém apenas as impressões dos valores anteriores, sem duplicar dados da linha no disco.
     public IReadOnlyDictionary<int, string>? Originais { get; init; }
+    /// <summary>Substituição intencional de fórmulas nas colunas indicadas. A edição comum nunca autoriza essa operação.</summary>
+    public IReadOnlySet<int>? SubstituirFormulas { get; init; }
 
     public Alteracao ComConferencia(PlanilhaLida origem)
     {
@@ -92,23 +94,31 @@ public static class GravadorPlanilha
 
     public static GravacaoPlanilha GravarConferindo(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null,
         DateTime? hoje = null, string? aba = null, string? novaColuna = null, IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
+        => GravarComTrava(caminho, alteracoes, null, pastaCopias, hoje, aba, novaColuna, cabecalhosOriginais);
+
+    internal static GravacaoPlanilha GravarComTrava(string caminho, IReadOnlyList<Alteracao> alteracoes, Action? antesDaTroca,
+        string? pastaCopias = null, DateTime? hoje = null, string? aba = null, string? novaColuna = null,
+        IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
     {
+        var pastaPlanilha = Path.GetDirectoryName(Path.GetFullPath(caminho))!;
+        var tmp = ArquivoGerado.Caminho(Path.Combine(pastaPlanilha, "~" + Path.GetFileName(caminho) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
+        var anterior = CaminhoConflito(pastaPlanilha, caminho);
+        var criouTemporario = false;
+        // O Windows permite a substituição atômica com Delete, sem liberar leitura ou escrita no arquivo em edição.
         FileStream fs;
-        try { fs = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+        try { fs = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.Delete); }
         catch (IOException e) when (e is not FileNotFoundException and not DirectoryNotFoundException)
         {
             throw new PlanilhaEmUsoException(MsgEmUso, e);
         }
-        var pastaPlanilha = Path.GetDirectoryName(Path.GetFullPath(caminho))!;
-        var tmp = ArquivoGerado.Caminho(Path.Combine(pastaPlanilha, "~" + Path.GetFileName(caminho) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
-        var criouTemporario = false;
         ApagarTemporariosVelhos(pastaPlanilha, Path.GetFileName(caminho));
         try
         {
             GravacaoPlanilha resultado;
+            byte[] original;
             using (fs)
             {
-                var original = new byte[fs.Length];
+                original = new byte[fs.Length];
                 fs.ReadExactly(original);
 
                 var ms = new MemoryStream();
@@ -131,15 +141,17 @@ public static class GravadorPlanilha
                         ms.GetBuffer().AsMemory(0, checked((int)ms.Length)));
                 // Só cria a cópia quando o novo arquivo já foi conferido. O original ainda está sob acesso exclusivo.
                 if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
+                File.SetAttributes(tmp, FileAttributes.Normal);
+                antesDaTroca?.Invoke();
+                // O sincronizador ainda pode trocar o nome por outro arquivo. Guarde a versão realmente substituída.
+                try { File.Replace(tmp, caminho, anterior, ignoreMetadataErrors: true); }
+                catch (IOException e) when (e is not FileNotFoundException and not DirectoryNotFoundException)
+                {
+                    throw new PlanilhaEmUsoException(MsgEmUso, e);
+                }
+                criouTemporario = false;
             }
-            // O arquivo só é solto aqui; outro programa pode pegá-lo nesse instante: aí é "em uso" e nada mudou.
-            File.SetAttributes(tmp, FileAttributes.Normal);
-            try { File.Replace(tmp, caminho, null, ignoreMetadataErrors: true); }
-            catch (IOException e) when (e is not FileNotFoundException and not DirectoryNotFoundException)
-            {
-                throw new PlanilhaEmUsoException(MsgEmUso, e);
-            }
-            criouTemporario = false;
+            ConferirSubstituicao(caminho, anterior, original);
             if (pastaCopias is not null) LimitarCopias(caminho, pastaCopias);
             return resultado;
         }
@@ -149,6 +161,31 @@ public static class GravadorPlanilha
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    static string CaminhoConflito(string pasta, string caminho) => ArquivoGerado.Caminho(
+        Path.Combine(pasta, $"Conflito de gravação {Guid.NewGuid():N}{Path.GetExtension(caminho)}"));
+
+    static void ConferirSubstituicao(string caminho, string anterior, byte[] original)
+    {
+        try
+        {
+            if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(anterior)))
+            {
+                // Nunca descarte a versão divergente nem uma terceira gravação entre a troca e a recuperação.
+                var preservada = CaminhoConflito(Path.GetDirectoryName(anterior)!, caminho);
+                File.Replace(anterior, caminho, preservada, ignoreMetadataErrors: true);
+                throw new ConflitoPlanilhaException("Outro programa substituiu a planilha durante a gravação. A versão externa foi restaurada. " +
+                    $"Confira a planilha e a cópia preservada em {preservada} antes de tentar de novo.");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A troca já ocorreu. Não enfileire uma nova inclusão nem remova a cópia sem conseguir conferi-la.
+            throw new ConflitoPlanilhaException($"Não foi possível conferir a versão substituída. Confira a planilha e a cópia em {anterior}. {e.Message}");
+        }
+        try { File.Delete(anterior); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Temporários de gravações que não terminaram (o editor caiu entre escrever o .tmp e a troca), com mais de 1 hora: saem.</summary>
@@ -316,6 +353,8 @@ public static class GravadorPlanilha
             var indices = (cabecalhosOriginais?.Keys ?? lida.Colunas.Select(c => c.Indice)).ToHashSet();
             if (ColunaDeTitulo(lida, titulo) is null)
             {
+                if (lida.Protegida)
+                    throw new ConflitoPlanilhaException("A aba está protegida. Crie a coluna pelo Excel e recarregue a planilha.");
                 AdicionarColuna(p, parte, doc, lida, titulo);
                 p.Gravar(parte, doc);
                 lida = LeitorPlanilha.Ler(p, "", aba);
@@ -332,7 +371,7 @@ public static class GravadorPlanilha
         }
         var dados = doc.Root!.Element(S + "sheetData")!;
         var colunaProcesso = lida.Coluna(ChaveColuna.Processo);
-        var (_, _, fimTabela) = LeitorPlanilha.IntervaloDaTabela(p, parte, lida.LinhaCabecalho, colunaProcesso?.Indice);
+        var fimTabela = lida.FimTabela;
         var ultimaInserida = fimTabela;
         var colunas = lida.Colunas.Select(c => c.Indice).ToList();
         var ocupadas = lida.Linhas.Select(l => l.Linha).ToHashSet();
@@ -343,17 +382,19 @@ public static class GravadorPlanilha
         var porLinha = lida.Linhas.ToDictionary(x => x.Linha);
         foreach (var a in alteracoes)
         {
+            if (lida.Protegida && (a.Linha is null || a.Excluir))
+                throw new ConflitoPlanilhaException("A aba está protegida. Inclua ou exclua processos pelo Excel.");
             int linha;
             if (a.Linha is { } l)
             {
                 linha = l;
                 if (a.ProcessoEsperado is { } esperado)
                 {
-                    var processoEsperado = Planilha.ProcessoNormal(esperado);
-                    var atual = porLinha.GetValueOrDefault(l)?.ProcessoNormalizado;
+                    var processoEsperado = Planilha.ChaveProcesso(esperado);
+                    var atual = porLinha.GetValueOrDefault(l)?.ChaveProcesso;
                     if (!string.Equals(atual, processoEsperado, StringComparison.OrdinalIgnoreCase))
                     {
-                        var achadas = lida.Linhas.Where(x => string.Equals(x.ProcessoNormalizado, processoEsperado, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+                        var achadas = lida.Linhas.Where(x => string.Equals(x.ChaveProcesso, processoEsperado, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
                         if (achadas.Count == 0)
                             throw new ConflitoPlanilhaException($"O processo {esperado} não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
                         if (achadas.Count > 1)
@@ -371,19 +412,22 @@ public static class GravadorPlanilha
                 ocupadas.Add(linha);
                 ultimaInserida = Math.Max(ultimaInserida, linha);
             }
+            if (linha >= lida.InicioTotais)
+                throw new ConflitoPlanilhaException("A tabela tem uma linha de totais. Insira uma linha em branco acima dos totais no Excel e recarregue a planilha.");
             if (linha >= lida.InicioProximaTabela)
                 throw new ConflitoPlanilhaException($"Outra tabela começa na linha {lida.InicioProximaTabela}. Libere espaço acima dela no Excel para gravar o processo.");
 
             // O formulário só conhece os processos da última leitura. A fila ou o Excel podem ter incluído o mesmo número.
             if (cabecalhosOriginais is not null && !a.Excluir && colunaProcesso is not null && a.Valores.TryGetValue(colunaProcesso.Indice, out var valor))
             {
-                var numero = Planilha.ProcessoNormal(valor.Texto ?? valor.Numero?.ToString(CultureInfo.InvariantCulture) ?? "");
-                var anterior = a.Linha is null ? null : porLinha.GetValueOrDefault(linha)?.ProcessoNormalizado;
+                var exibido = Planilha.ProcessoNormal(valor.Texto ?? valor.Numero?.ToString(CultureInfo.InvariantCulture) ?? "");
+                var numero = Planilha.ChaveProcesso(exibido);
+                var anterior = a.Linha is null ? null : porLinha.GetValueOrDefault(linha)?.ChaveProcesso;
                 if (numero.Length == 0) throw new ConflitoPlanilhaException("Informe o número do processo antes de gravar.");
                 if (!string.Equals(numero, anterior, StringComparison.OrdinalIgnoreCase))
                 {
-                    protocolos ??= lida.Linhas.Select(x => x.ProcessoNormalizado).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    if (!protocolos.Add(numero)) throw new ConflitoPlanilhaException($"O processo {numero} já está na planilha. Confira os dados e tente de novo.");
+                    protocolos ??= lida.Linhas.Select(x => x.ChaveProcesso).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (!protocolos.Add(numero)) throw new ConflitoPlanilhaException($"O processo {exibido} já está na planilha. Confira os dados e tente de novo.");
                 }
             }
 
@@ -402,6 +446,23 @@ public static class GravadorPlanilha
                     // O XML já contém as edições anteriores deste lote e eventuais fórmulas ainda sem valor calculado.
                     var atual = Celula(row, linha, c);
                     if (a.SomenteSeVazias && atual is not null && !p.Valor(atual).EhVazia) continue;
+                    var endereco = Planilha.Letra(c) + linha.ToString(CultureInfo.InvariantCulture);
+                    if (lida.Protegida && !lida.Desbloqueadas.Contains((linha, c)))
+                        throw new ConflitoPlanilhaException($"A célula {endereco} está bloqueada na aba protegida. Confira a proteção no Excel.");
+                    if (atual?.Element(S + "f") is not null && a.SubstituirFormulas?.Contains(c) != true)
+                        throw new ConflitoPlanilhaException($"A célula {endereco} contém uma fórmula. Recarregue a planilha e confira o campo no Excel.");
+                    var regra = lida.Colunas.FirstOrDefault(col => col.Indice == c)?.ValidacaoEm(linha, a.Linha is null ? fimTabela : 0);
+                    if (regra is { Data: false } && !v.EhVazio)
+                    {
+                        var texto = v.Texto ?? v.Numero?.ToString(CultureInfo.InvariantCulture);
+                        if (!regra.Opcoes.Contains(texto, StringComparer.OrdinalIgnoreCase))
+                        {
+                            // Um valor antigo fora da lista pode permanecer intacto, mas não pode ser introduzido de novo.
+                            if (atual is not null && p.Valor(atual) is { Formula: null } anterior &&
+                                (v.Numero is { } n ? n == anterior.Numero : v.Texto is not null && v.Texto == anterior.Texto)) continue;
+                            throw new ConflitoPlanilhaException($"O valor informado não está na lista da célula {endereco}. Recarregue a planilha e escolha uma opção válida.");
+                        }
+                    }
                     DesfazerMestra(dados, atual);
                     Escrever(p, row, linha, c, v, Celula(Linha(dados, modelo, null), modelo, c));
                 }
@@ -494,20 +555,54 @@ public static class GravadorPlanilha
 
     /// <summary>As referências relativas à linha <paramref name="de"/> passam para a linha <paramref name="para"/> e andam
     /// <paramref name="colunas"/> colunas (as partes com $ ficam). Nomes de função como LOG10( e DEC2BIN( não são referências.</summary>
-    internal static string Deslocar(string formula, int de, int para, int colunas = 0) =>
-        Regex.Replace(formula, @"""[^""]*""|'(?:[^']|'')*'|\[[^\]]*\]|(?<![\p{L}\d_.])(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)(?![\p{L}\d_(!.])", m =>
+    internal static string Deslocar(string formula, int de, int para, int colunas = 0)
+    {
+        // O qualificador inteiro vem antes dos endereços. Em JAN1:JAN2!A1, JAN1 também é nome de aba.
+        const string tokens = """
+            "(?:[^"]|"")*" | \[[^\]]*\] |
+            (?<![\p{L}\d_.]) (?:'(?:[^']|'')*'|[\p{L}\d_.]+) (?:\s*:\s*(?:'(?:[^']|'')*'|[\p{L}\d_.]+))? ! |
+            '(?:[^']|'')*' |
+            (?<![\p{L}\d_.]) (?:
+                (?<linhas>\$?[0-9]+\s*:\s*\$?[0-9]+) |
+                (?<colunas>\$?[A-Za-z]{1,3}\s*:\s*\$?[A-Za-z]{1,3}) |
+                (?<celula>\$?[A-Za-z]{1,3}\$?[0-9]+)
+            ) (?![\p{L}\d_!.]|\s*\()
+            """;
+        string Traduzir(string endereco)
         {
-            if (!m.Groups[2].Success) return m.Value;
-            // Nomes como XFE1 ou ID202612140001 não são endereços de célula. Mantenha-os intactos.
-            var indice = Planilha.Indice(m.Groups[2].Value);
-            if (indice >= 16384 || !int.TryParse(m.Groups[4].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var linha)
-                || linha is < 1 or > 1048576) return m.Value;
-            var novaColuna = m.Groups[1].Value == "$" ? indice : indice + colunas;
-            var novaLinha = m.Groups[3].Value == "$" ? linha : linha + para - de;
-            if (novaColuna is < 0 or >= 16384 || novaLinha is < 1 or > 1048576) return "#REF!";
-            var col = novaColuna == indice ? m.Groups[2].Value : Planilha.Letra(novaColuna);
-            return m.Groups[1].Value + col + m.Groups[3].Value + novaLinha.ToString(CultureInfo.InvariantCulture);
-        });
+            var inicio = endereco[0] == '$' ? 1 : 0;
+            var i = inicio;
+            while (i < endereco.Length && char.IsAsciiLetter(endereco[i])) i++;
+            var coluna = i > inicio ? endereco[..i] : "";
+            var linha = endereco[coluna.Length..];
+            // Nomes como XFE1 ou ID202612140001 não são endereços.
+            int n = 0;
+            if (linha.Length > 0 && (!int.TryParse(linha.AsSpan(linha[0] == '$' ? 1 : 0), NumberStyles.None, CultureInfo.InvariantCulture, out n)
+                || n is < 1 or > 1048576)) return endereco;
+            if (coluna.Length > 0)
+            {
+                var indice = Planilha.Indice(coluna[inicio..]);
+                if (indice >= 16384) return endereco;
+                if (inicio == 0 && colunas != 0)
+                {
+                    if (indice + colunas is < 0 or >= 16384) return "#REF!";
+                    coluna = Planilha.Letra(indice + colunas);
+                }
+            }
+            if (linha.Length > 0 && linha[0] != '$')
+            {
+                if (n + para - de is < 1 or > 1048576) return "#REF!";
+                linha = (n + para - de).ToString(CultureInfo.InvariantCulture);
+            }
+            return coluna + linha;
+        }
+        return Regex.Replace(formula, tokens, m =>
+        {
+            if (m.Groups["celula"].Success) return Traduzir(m.Value);
+            if (!m.Groups["linhas"].Success && !m.Groups["colunas"].Success) return m.Value;
+            return Regex.Replace(m.Value, @"\$?[A-Za-z0-9]+", extremo => Traduzir(extremo.Value));
+        }, RegexOptions.IgnorePatternWhitespace);
+    }
 
     /// <summary>Antes de a célula mestra de uma fórmula compartilhada receber outro valor, cada célula do grupo passa a ter a própria fórmula
     /// (deslocada a partir da mestra); sem isso, as outras linhas ficariam apontando para uma mestra que não existe e o Excel "repararia" o arquivo.</summary>
@@ -528,14 +623,22 @@ public static class GravadorPlanilha
     {
         var primeira = lida.Colunas[0].Indice;
         var ultima = lida.Colunas[^1].Indice;
-        string Ajustar(string refs) => string.Join(' ', refs.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r =>
+        string Ajustar(string refs, bool validacao = false) => string.Join(' ', refs.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r =>
         {
             var ab = r.Split(':');
             if (ab.Length > 2) return r;
             var (c1, l1) = Planilha.Referencia(ab[0]);
             var (c2, l2) = Planilha.Referencia(ab[^1]);
             if (l2 != fimAntigo || l1 < lida.LinhaCabecalho || c1 < primeira || c2 > ultima) return r;
-            return ab[0] + ":" + Regex.Replace(ab[^1], @"\d+$", fimNovo.ToString(CultureInfo.InvariantCulture));
+            var ate = fimNovo;
+            if (validacao)
+            {
+                var proxima = lida.Colunas.Where(c => c.Indice >= c1 && c.Indice <= c2).SelectMany(c => c.Validacoes)
+                    .Where(v => v.Inicio > fimAntigo).Select(v => v.Inicio).DefaultIfEmpty(int.MaxValue).Min();
+                ate = Math.Min(ate, proxima - 1);
+                if (ate <= fimAntigo) return r;
+            }
+            return ab[0] + ":" + Regex.Replace(ab[^1], @"\d+$", ate.ToString(CultureInfo.InvariantCulture));
         }));
         foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
         {
@@ -553,9 +656,9 @@ public static class GravadorPlanilha
         foreach (var cf in doc.Root!.Elements(S + "conditionalFormatting"))
             if ((string?)cf.Attribute("sqref") is { } sq) cf.SetAttributeValue("sqref", Ajustar(sq));
         foreach (var dv in doc.Root!.Element(S + "dataValidations")?.Elements(S + "dataValidation") ?? [])
-            if ((string?)dv.Attribute("sqref") is { } sq) dv.SetAttributeValue("sqref", Ajustar(sq));
+            if ((string?)dv.Attribute("sqref") is { } sq) dv.SetAttributeValue("sqref", Ajustar(sq, validacao: true));
         foreach (var sq in doc.Descendants(PacoteXlsx.X14 + "dataValidation").Elements(PacoteXlsx.XM + "sqref"))
-            sq.Value = Ajustar(sq.Value);
+            sq.Value = Ajustar(sq.Value, validacao: true);
     }
 
     /// <summary>Garante a coluna <paramref name="titulo"/> à direita da última. Com tabela do Excel, as colunas que têm título logo à direita

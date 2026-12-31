@@ -23,6 +23,7 @@ internal static class Program
                     Pmvni.Composicao.Web.Exportador.ConferirPdfAnaliseAsync(dados, pdf).GetAwaiter().GetResult();
                 else if (Path.GetExtension(dados).Equals(".rpmvni", StringComparison.OrdinalIgnoreCase))
                 {
+                    Pmvni.Composicao.Web.DestinosAnalise.Conferir(dados, pdf);
                     var pacote = Pmvni.Revisao.Pacote.Ler(dados);
                     var modelo = Pmvni.Composicao.ModeloOficial.Carregar();
                     using var compositor = new Pmvni.Composicao.Web.Recompositor(pacote.Conteudo, modelo);

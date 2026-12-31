@@ -40,6 +40,14 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
         var texto = string.Join(" ", await comp.Documento.TextoPorFolhaAsync());
         Assert.Contains("Prévia em texto", texto);
         Assert.Contains("Conferir o mapa.", texto);
+        await Assert.ThrowsAsync<ConferenciaFinalException>(() => comp.Documento.ImprimirPdfAsync());
+        await Assert.ThrowsAsync<ConferenciaFinalException>(() => comp.Documento.ImprimirPelaApiNativaAsync());
+        var preparado = new Preparado(dados, caminho, previa, config, ["Aviso"], []);
+        var destino = Path.Combine(comp.Documento.PastaSessao, "diagnostico.pdf");
+        await Assert.ThrowsAsync<ConferenciaFinalException>(() =>
+            Exportador.ExportarPreparadoAsync(preparado, destino, Modelo, "pacote"));
+        Assert.False(File.Exists(destino));
+        Assert.False(File.Exists(Exportador.CaminhoReciboDe(destino)));
     }
 
     [Fact]

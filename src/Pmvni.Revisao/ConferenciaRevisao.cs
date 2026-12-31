@@ -16,6 +16,10 @@ public static class ConferenciaRevisao
     {
         ArgumentNullException.ThrowIfNull(p);
         var erros = new List<string>();
+        if ((p.Documento.ContainsKey("conclusao") || p.TextosDoModelo.ContainsKey("conclusao") ||
+            p.TextosDoModelo.ContainsKey(Pmvni.Composicao.CamposDoModelo.GrupoConclusao))
+            && string.IsNullOrWhiteSpace(TextosRevisados.Conclusao(p)))
+            erros.Add("Campo obrigatório ausente: conclusao");
         foreach (var it in p.Incluidos)
         {
             // Item criado na revisão e ainda com os textos de nascença: não sai no PDF por engano.
@@ -43,7 +47,7 @@ public static class ConferenciaRevisao
                 foreach (var trecho in Citacoes.LiteraisSuspeitos(texto))
                     avisos.Add(Rotulo(p, it) + " cita \"" + trecho + "\" (campo " + campo + ") e a numeração dos itens mudou: confira se ainda vale");
 
-        if (p.Documento["conclusao"] is JsonValue v && v.TryGetValue<string>(out var conclusao))
+        if (TextosRevisados.Conclusao(p) is { } conclusao)
             foreach (var trecho in Citacoes.LiteraisSuspeitos(conclusao))
                 avisos.Add("A conclusão cita \"" + trecho + "\" e a numeração dos itens mudou: confira se ainda vale");
         return avisos;
@@ -68,7 +72,7 @@ public static class ConferenciaRevisao
                     if (Excluido(alvo) is { } n)
                         avisos.Add(Rotulo(p, it) + " cita o item excluído que era o item " + n + " (campo " + campo + ")");
 
-        if (p.Documento["conclusao"] is JsonValue v && v.TryGetValue<string>(out var conclusao))
+        if (TextosRevisados.Conclusao(p) is { } conclusao)
             foreach (var alvo in Citacoes.Alvos(conclusao))
                 if (Excluido(alvo) is { } n)
                     avisos.Add("A conclusão cita o item excluído que era o item " + n);

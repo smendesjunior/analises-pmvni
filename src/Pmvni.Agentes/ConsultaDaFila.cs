@@ -9,7 +9,7 @@ namespace Pmvni.Agentes;
 internal static class ConsultaDaFila
 {
     static readonly string[] Buscas = ["nome_e_identificadores", "bci", "endereco", "inscricao", "geometria"];
-    static readonly string[] Chaves = ["inscricao", "bci", "nome", "documento", "endereco", "bairro", "geometria"];
+    static readonly string[] Chaves = ["inscricao", "bci", "nome", "documento", "endereco", "bairro", "geometria", "unidade"];
     static readonly Regex Documento = new(@"(?<!\d)(?:\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)");
 
     static string Ler(JsonNode? no) => no is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : "";
@@ -49,6 +49,9 @@ internal static class ConsultaDaFila
             throw new InvalidDataException("Retorno da consulta territorial ausente ou incompatível.");
 
         resumo["fonte"] = Ler(resultado["fonte"]);
+        if (resultado["origemBase"]?.ToString() == "kit") resumo["fonte"] = Ler(resultado["fonte"]) + " (cópia do kit)";
+        if (resultado["incompletas"] is JsonArray { Count: > 0 } parciais)
+            resumo["cobertura_incompleta"] = ListaDe(parciais.Select(Ler).Where(s => Enum.GetValues<Camada>().Any(c => FontesQgis.Rotulo(c) == s)));
         var contagens = new JsonObject();
         if (resultado["buscas"] is JsonObject buscas)
             foreach (var nome in new[] { "nomes", "identificadores", "nomeEDocumento", "enderecos", "inscricoes", "bcisPorCodigoReduzido", "trechosDaVia" })
@@ -69,6 +72,10 @@ internal static class ConsultaDaFila
                 ["numero"] = lista.Count + 1, ["feicao"] = Indice(lote["feicao"]), ["chaves"] = positivas
             };
             if (Preenchido(Ler(lote["inscricao"]))) item["inscricao"] = Ler(lote["inscricao"]);
+            if (lote["unidades"] is JsonArray { Count: > 0 } unidades)
+                item["unidades"] = new JsonArray(unidades.OfType<JsonObject>()
+                    .Where(u => Inscricoes.Normalizar(Ler(u["inscricao"])) is not null && Enum.TryParse<VinculoMapa>(Ler(u["vinculo"]), out _))
+                    .Select(u => (JsonNode)new JsonObject { ["inscricao"] = Inscricoes.Formatar(Ler(u["inscricao"])), ["vinculo"] = Ler(u["vinculo"]) }).ToArray());
             foreach (var campo in new[] { "area", "distanciaDaVia" })
                 if (lote[campo] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number)
                     item[campo] = v.DeepClone();
@@ -242,11 +249,7 @@ internal static class ConsultaDaFila
         if (!Preenchido(Campo("motivo")) || !Preenchido(Campo("evidencia")) || !Preenchido(Campo("subtitulo")) ||
             !confirmado && !Preenchido(Campo("limitacao")) || Buscas.Any(k => !Preenchido(Ler(buscas[k]))))
             throw new InvalidDataException("Fundamente a seleção ou lacuna, cite as peças e registre cada busca.");
-        if (confirmado && (!Prova(Campo("vinculo_documental")) || !Prova(Campo("poligonal")) ||
-            Campo("vinculo_documental").Equals(Campo("poligonal"),StringComparison.OrdinalIgnoreCase) ||
-            chaves.All(k => Ler(k) is "nome" or "bairro" or "documento") ||
-            !double.TryParse(escolhido!["area"]?.ToString(),System.Globalization.CultureInfo.InvariantCulture,out double area) ||
-            !double.IsFinite(area) || area <= 0))
+        if (confirmado && !VinculoComprovado(escolhido!, resposta))
             throw new InvalidDataException("A confirmação exige vínculo documental e conferência da poligonal do lote.");
 
         string fonte = Ler(resumo["situacao"]) == "CONSULTADA" ? Ler(resumo["fonte"]) : "Consulta à base territorial municipal";
@@ -258,6 +261,9 @@ internal static class ConsultaDaFila
                 { ["feicao"] = o!["feicao"]!.DeepClone(), ["chaves"] = o["chaves"]!.DeepClone() }).ToArray())
         };
         Preservar(anterior,consulta);
+        if (resultado["identidadeBase"] is { } identidade && Regex.IsMatch(identidade.ToString(), "^[0-9A-Fa-f]{64}$"))
+            consulta["identidade_base"] = identidade.DeepClone();
+        if (resumo["cobertura_incompleta"] is { } parciais) consulta["cobertura_incompleta"] = parciais.DeepClone();
         if (Relatorio(anterior) is { } relatorio) consulta["relatorio"] = relatorio;
         foreach (var chave in new[] { "motivo","evidencia","vinculo_documental","poligonal","limitacao" })
             if (Preenchido(Campo(chave))) consulta[chave] = Campo(chave);
@@ -275,6 +281,7 @@ internal static class ConsultaDaFila
         if (escolhido is not null)
         {
             consulta["feicao"] = escolhido["feicao"]!.DeepClone();
+            if (escolhido["unidades"] is { } unidades) consulta["unidades"] = unidades.DeepClone();
             if (escolhido["inscricao"] is { } inscricao) consulta["inscricao"] = inscricao.DeepClone();
             loc["origem_grafica"] = "mapa_nativo";
             var linhas = obs.DeepClone().AsArray();
@@ -287,5 +294,16 @@ internal static class ConsultaDaFila
         }
         else loc["sem_mapa"] = new JsonObject { ["motivo"] = Campo("motivo"), ["evidencia"] = Campo("evidencia") };
         return (consulta,loc);
+    }
+
+    // Coincidências da busca, mesmo únicas, não conferem o vínculo documental nem as divisas.
+    internal static bool VinculoComprovado(JsonObject lote, JsonObject? decisao)
+    {
+        var documento = Ler(decisao?["vinculo_documental"]);
+        var poligonal = Ler(decisao?["poligonal"]);
+        return Prova(documento) && Prova(poligonal) && !documento.Equals(poligonal, StringComparison.OrdinalIgnoreCase)
+            && decisao?["chaves"] is JsonArray chaves && chaves.Any(k => Ler(k) is "inscricao" or "bci" or "endereco" or "unidade")
+            && double.TryParse(lote["area"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out double area)
+            && double.IsFinite(area) && area > 0;
     }
 }

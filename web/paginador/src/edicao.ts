@@ -49,6 +49,7 @@ const ATALHOS: ReadonlySet<string> = new Set([
 /** Outro alvo clicável que não é bloco selecionável: ganha a mesma indicação de clique (6.1.0: sem uso desde a saída do diagrama;
  *  fica para o próximo alvo). */
 const ATR_CLICAVEL = 'data-pmvni-clicavel';
+const ATR_ALVO = 'data-pmvni-alvo';
 
 // Indicação de clique e de edição, só na tela (@media screen; o PDF e a impressão nunca a mostram, e o HTML exportado não tem
 // estes atributos). Tudo é `outline` (nunca borda ou margem): nada muda a medida nem a paginação.
@@ -75,6 +76,7 @@ const CSS_EDICAO = `
   ${SEM_EDICAO} :where(td[${ATR_CAMPO}]):hover { outline-offset: -2px; border-radius: 0; }
   [${ATR_SELECIONADO}] { outline: 2px solid #1a73e8; outline-offset: 1px; }
   [${ATR_EDITANDO}] { outline: 2px solid #1a73e8; outline-offset: 1px; background-color: #fff8d6 !important; cursor: text; }
+  section.folha [${ATR_ALVO}]:focus-visible { outline: 3px solid Highlight; outline-offset: -1px; }
 }
 ${CSS_MARCAS}`;
 
@@ -196,6 +198,30 @@ function textoDoModelo(alvo: EventTarget | null): string | undefined {
   const texto = alvo.closest('[data-texto-modelo]') ??
     alvo.closest('.ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row')?.querySelector('[data-texto-modelo]');
   return texto?.getAttribute('data-texto-modelo') ?? undefined;
+}
+
+/** Uma parada por bloco, mesmo quando a linha ou o cartão foi dividido entre páginas.
+ * O rótulo dentro da célula ganha a ação, preservando a semântica da tabela. */
+function prepararTeclado(): void {
+  const vistos = new Set<string>();
+  const seletores = [SELETOR_PEDACOS, SELETOR_FIGURAS, 'section.folha [data-pmvni-linha]',
+    'section.folha .cover', 'section.folha .sec [data-texto-modelo]'];
+  for (const el of document.querySelectorAll<HTMLElement>(seletores.join(','))) {
+    if (el.closest(`[${ATR_OCULTO}], [hidden], [aria-hidden="true"]`)) continue;
+    const capa = el.matches('.cover');
+    const linha = el.getAttribute('data-pmvni-linha');
+    const id = capa ? PROTOCOLO_CAPA : linha ?? el.getAttribute('data-ref') ?? textoDoModelo(el);
+    if (!id || vistos.has(id)) continue;
+    const alvo = el.querySelector<HTMLElement>(capa ? '[data-texto-modelo]' : 'td.nm span.sm, .ttl, .cap') ?? el;
+    if (alvo.closest('[style*="display:none"]')) continue;
+    vistos.add(id);
+    alvo.tabIndex = 0;
+    alvo.setAttribute(ATR_ALVO, id);
+    alvo.setAttribute('aria-keyshortcuts', 'Enter F2');
+    if (!alvo.matches('table,tr,td,.card,.fig,.cover,.sec')) alvo.setAttribute('role', 'button');
+    const texto = el.textContent?.replace(/\s+/g, ' ').trim().slice(0, 100);
+    alvo.setAttribute('aria-label', capa ? 'Abrir capa' : 'Abrir ' + (texto || id));
+  }
 }
 
 // ---------- edição no A4 ----------
@@ -430,6 +456,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
     let camposMarcados = 0;
     if (e.campos) camposMarcados = marcarCampos();
     else desmarcarCampos();
+    prepararTeclado();
     aplicarSelecao(e.selecao);
     const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento('excluidoClicado', { id, x, y }));
     // A margem só cresce além da das marcas quando há etiqueta de excluído para caber (as marcas ficam na camada, que
@@ -535,6 +562,16 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
       return;
     }
     if (edicao || e.isComposing) return;
+    if (e.target instanceof HTMLElement && e.target.hasAttribute(ATR_ALVO) && !e.ctrlKey && !e.altKey && !e.shiftKey &&
+        !e.metaKey && (e.key === 'Enter' || e.key === ' ' || e.key === 'F2')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const id = e.target.getAttribute(ATR_ALVO);
+      const ref = id === PROTOCOLO_CAPA ? id : localizar(e.target).ref;
+      aplicarSelecao(ref);
+      evento('selecionado', { ref, campo: null, textoModelo: ref === null ? textoDoModelo(e.target) : undefined });
+      return;
+    }
     const nome = nomeDoAtalho(e);
     if (nome !== null && ATALHOS.has(nome)) {
       e.preventDefault();

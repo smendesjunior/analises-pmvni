@@ -20,6 +20,11 @@ def identidade(path):
     return st.st_size, 621355968000000000 + st.st_mtime_ns // 100
 
 
+def conteudo(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest().upper()
+
+
 def processar(tarefa):
     origem, raiz, indice, motor = map(Path, tarefa)
     relativo = origem.relative_to(raiz).as_posix()
@@ -27,9 +32,10 @@ def processar(tarefa):
     temporario = None
     try:
         antes = identidade(origem)
+        sha = conteudo(origem)
         if destino.exists():
             anterior = json.loads(destino.read_text(encoding="utf8"))
-            if anterior.get("CamadaVerificada") and (anterior["Tamanho"], anterior["ModificadoUtc"]) == antes:
+            if anterior.get("CamadaVerificada") and anterior.get("Sha256") == sha and (anterior["Tamanho"], anterior["ModificadoUtc"]) == antes:
                 return "indexado"
         paginas = {}
         pendentes = []
@@ -88,11 +94,14 @@ def processar(tarefa):
                     textos[i] = pg.get_text().strip()
                     if not textos[i] or not any(p["texto"].casefold() in textos[i].casefold() for p in palavras):
                         raise ValueError("Camada de texto não confirmada")
-            if identidade(origem) != antes:
+            if identidade(origem) != antes or conteudo(origem) != sha:
                 raise ValueError("Arquivo alterado durante a leitura")
+            sha = conteudo(temporario)
             os.replace(temporario, origem)
         tamanho, data = identidade(origem)
-        entrada = dict(Relativo=relativo, Tamanho=tamanho, ModificadoUtc=data, Texto="\n".join(textos),
+        if conteudo(origem) != sha:
+            raise ValueError("Arquivo alterado durante a leitura")
+        entrada = dict(Relativo=relativo, Tamanho=tamanho, ModificadoUtc=data, Sha256=sha, Texto="\n".join(textos),
                        Incompleto=bool(pendentes), PaginasOcr=len(paginas), TotalPaginas=total,
                        PaginasSemTexto=pendentes, CamadaVerificada=True)
         temp = destino.with_suffix(f".{os.getpid()}.tmp")
@@ -114,7 +123,7 @@ def main():
     args = cli.parse_args()
     pasta = args.pasta.resolve(strict=True)
     motor = args.motor.resolve(strict=True)
-    indice = Path(os.environ["LOCALAPPDATA"]) / "PMVNI/IndiceAlfresco/v1"
+    indice = Path(os.environ["LOCALAPPDATA"]) / "PMVNI/IndiceAlfresco/v2" / chave(pasta.as_posix())
     indice.mkdir(parents=True, exist_ok=True)
     arquivos = sorted(pasta.rglob("*.pdf"))
     estado = {"total": len(arquivos), "processados": 0, "erros": []}

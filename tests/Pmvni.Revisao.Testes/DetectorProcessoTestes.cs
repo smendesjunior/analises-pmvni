@@ -5,6 +5,76 @@ namespace Pmvni.Revisao.Testes;
 
 public sealed class DetectorProcessoTestes
 {
+    [Fact]
+    public void Indice_de_pastas_preserva_literal_e_recusa_sufixo_parcial()
+    {
+        using var raiz = Ambiente.PastaDeTeste("detector-chave");
+        var a = Processos.DaPasta(Path.Combine(raiz, "15.004 - 2099 - Exemplo A"));
+        var b = Processos.DaPasta(Path.Combine(raiz, "15004 - 2099 - Exemplo B"));
+        var c = Processos.DaPasta(Path.Combine(raiz, "001AB - 2099 - Exemplo C"));
+        var d = Processos.DaPasta(Path.Combine(raiz, "1234567 - 2099 - Exemplo D"));
+        var indice = DetectorProcesso.IndexarPastas([a, b, c, d]);
+        Assert.Null(indice[new("15004", 2099)]);
+        Assert.Equal(c, indice[ProtocoloProcesso.Ler("001ab/ 2099")!.Value]);
+        Assert.Equal(d, indice[ProtocoloProcesso.Ler("1.234.567/2099")!.Value]);
+        Assert.Null(ProtocoloProcesso.Ler("1111/2099-A"));
+        Assert.NotEqual(ProtocoloProcesso.Ler("15.00/2099"), ProtocoloProcesso.Ler("1500/2099"));
+        Assert.NotEqual(ProtocoloProcesso.Ler("A 1/2099"), ProtocoloProcesso.Ler("A1/2099"));
+    }
+
+    [Theory]
+    [InlineData("2222/2099")]
+    [InlineData("1111/2099-A")]
+    [InlineData("")]
+    public void Capa_de_outro_processo_bloqueia_o_preenchimento_e_nao_mistura_fontes(string protocolo)
+    {
+        using var raiz = Ambiente.PastaDeTeste("detector-divergente");
+        var p = CriacaoProcesso.Criar(raiz, 1111, 2099, "Exemplo").Processo;
+        var pasta = Directory.CreateDirectory(Path.Combine(p.Pasta, ".pmvni-ai", "exec"));
+        File.WriteAllBytes(Path.Combine(pasta.FullName, "dados.json"), RelatorioFicticio.CurtoJson(protocolo));
+        Criar(p.Pasta, "consulta_qgis.json", 1, Atual);
+        var d = DetectorProcesso.Descobrir(p, null);
+        Assert.True(d.Vazia);
+        Assert.Contains("1111/2099", d.Conflito);
+        Assert.Contains("dados.json", d.Conflito);
+    }
+
+    [Fact]
+    public void Pacote_usa_a_capa_efetiva_e_confere_o_protocolo_depois_da_revisao()
+    {
+        using var raiz = Ambiente.PastaDeTeste("detector-efetivo");
+        var p = CriacaoProcesso.Criar(raiz, "15.004", 2099, "Exemplo").Processo;
+        var caminho = ArquivoGerado.Caminho(Path.Combine(p.Pasta, "revisado.rpmvni"));
+        var conteudo = RelatorioFicticio.Curto("15004/2099");
+        var s = new SessaoRevisao(conteudo.Projeto, conteudo.Historico, Ambiente.Contexto());
+        s.Aplicar(new DefinirCampo(TabelasRevisao.ProtocoloCapa, "quadros/2/destaque", "Pessoa Revisada"));
+        var estado = Pacote.Gravar(caminho, conteudo, null);
+        var d = DetectorProcesso.Descobrir(p, null);
+        Assert.Equal("Pessoa Revisada", d.Autor);
+        Assert.Contains(Path.GetFileName(caminho), d.FonteAutor);
+        s.Aplicar(new DefinirCampo(TabelasRevisao.ProtocoloCapa, "processo", "15005/2099"));
+        Pacote.Gravar(caminho, conteudo, estado);
+        var divergente = DetectorProcesso.Descobrir(p, null);
+        Assert.True(divergente.Vazia);
+        Assert.NotNull(divergente.Conflito);
+    }
+
+    [Fact]
+    public void Inscricoes_divergentes_no_relatorio_nao_recebem_valor_de_outra_fonte()
+    {
+        using var raiz = Ambiente.PastaDeTeste("detector-unidades");
+        var p = CriacaoProcesso.Criar(raiz, "AB-42", 2099, "Exemplo").Processo;
+        var pasta = Directory.CreateDirectory(Path.Combine(p.Pasta, ".pmvni-ai", "exec"));
+        File.WriteAllText(Path.Combine(pasta.FullName, "dados.json"), """
+            {"capa":{"processo":"AB-42/2099"},"localizacao":{"dados":[
+              {"rotulo":"Inscrição","valor":"01011180077001"},{"rotulo":"Inscrição","valor":"01011180077002"}]}}
+            """);
+        Criar(p.Pasta, "consulta_qgis.json", 1, Atual);
+        var d = DetectorProcesso.Descobrir(p, null);
+        Assert.True(d.Vazia);
+        Assert.Contains("inscrições divergentes", d.Conflito);
+    }
+
     [Theory]
     [InlineData("RESPONSÁVEL TÉCNICO PELA EXECUÇÃO: CAIO DA OBRA", null)]
     [InlineData("RESPONSÁVEL TÉCNICO PELA OBRA: CAIO DA OBRA\nAUTOR DO PROJETO: RITA EXEMPLO", "RITA EXEMPLO")]
@@ -24,9 +94,9 @@ public sealed class DetectorProcessoTestes
         var b = Processos.DaPasta(Path.Combine(raiz, "0011 - 2099 - Exemplo B"));
         var unica = Processos.DaPasta(Path.Combine(raiz, "0011 - 2098 - Exemplo C"));
         var indice = DetectorProcesso.IndexarPastas([a, b, unica, unica]);
-        Assert.Null(indice[(11, 2099)]);
-        Assert.Equal(unica, indice[(11, 2098)]);
-        Assert.Null(DetectorProcesso.IndexarPastas([b, a])[(11, 2099)]);
+        Assert.Null(indice[new("11", 2099)]);
+        Assert.Equal(unica, indice[new("11", 2098)]);
+        Assert.Null(DetectorProcesso.IndexarPastas([b, a])[new("11", 2099)]);
     }
 
     [Fact]

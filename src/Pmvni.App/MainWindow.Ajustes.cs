@@ -577,6 +577,7 @@ public sealed partial class MainWindow
         return ComponentesDoKit.SincronizarEntregaAsync(origens, AtualizadorDoKit.BaseLocal, compilacao, entrega, async (kit, fonte) =>
         {
             var scripts = await AtualizadorDoKit.ExtrairAsync();
+            var salvas = await Task.Run(() => Ajustes.ExecucoesDoPerfil(PastaDados.Itinerante));
             // O atualizador roda fora da interface. Leia as sessões na fila da janela antes de trocar os plugins.
             var consulta = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (!fila.TryEnqueue(() =>
@@ -584,7 +585,7 @@ public sealed partial class MainWindow
                 try
                 {
                     if (fechada || atualizandoComponente) throw new InvalidOperationException("Não foi possível conferir as análises agora. A atualização será tentada novamente.");
-                    consulta.TrySetResult(ProcessosComAnaliseEmAndamento());
+                    consulta.TrySetResult(ProcessosComAnaliseEmAndamento(salvas));
                 }
                 catch (Exception e) { consulta.TrySetException(e); }
             })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
@@ -1015,7 +1016,8 @@ public sealed partial class MainWindow
         }
         try
         {
-            var analises = ProcessosComAnaliseEmAndamento();
+            var salvas = await Task.Run(() => Ajustes.ExecucoesDoPerfil(PastaDados.Itinerante));
+            var analises = ProcessosComAnaliseEmAndamento(salvas);
             if (analises.Count > 0)
             {
                 Resultado("4", AtualizacaoKit.AvisoAnaliseEmAndamento(analises));
@@ -1100,12 +1102,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>
-    IReadOnlyList<string> ProcessosComAnaliseEmAndamento()
+    IReadOnlyList<string> ProcessosComAnaliseEmAndamento(IEnumerable<ExecucaoClaudePendente> salvas)
     {
         var nomes = new List<string>();
         if (sessaoNR is not null)
             nomes.AddRange(sessaoNR.Execucoes.Where(e => e.Fim is not { IsCompleted: true }).Select(e => e.Processo.NomePasta));
-        nomes.AddRange(AtualizacaoKit.ChatGptEmAndamento(ajustes.ExecucoesChatGpt)
+        var pendentes = ajustes.ExecucoesChatGpt.Concat(salvas).DistinctBy(e => e.Processo, StringComparer.OrdinalIgnoreCase);
+        nomes.AddRange(AtualizacaoKit.ChatGptEmAndamento(pendentes)
             .Select(e => Path.GetFileName(Path.TrimEndingDirectorySeparator(e.Processo))));
         return nomes.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -1309,9 +1312,7 @@ public sealed partial class MainWindow
         if (sessao?.Atual is null) return "Nenhum relatório aberto.";
         var p = sessao.Revisao.Projeto;
         var h = sessao.Revisao.HistoricoCompleto;
-        var texto = Comparacao.Texto(Comparacao.Diferencas(p, h), Comparacao.CitacoesImportadas(p, h), Comparacao.DiferencasLinhas(p));
-        // Figuras (Etapa 4): marcações, recortes e textos das figuras, à parte (só quando alguma figura mudou).
-        return ComparacaoFiguras.Texto(p) is { Length: > 0 } figuras ? texto + "\n\n" + figuras : texto;
+        return ComparacaoDoRelatorio.Texto(p, h, sessao.Atual.Preparado.Render.Textos);
     }
 
     Task CompararAsync() => Perguntas.Atual.InformarAsync("Comparar com o original", TextoComparacao());

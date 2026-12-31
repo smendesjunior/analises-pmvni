@@ -151,7 +151,7 @@ public sealed partial class PaginaAlvaras : UserControl
     }
 }
 
-public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : System.ComponentModel.INotifyPropertyChanged
+public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos, bool alfrescoParcial = false) : System.ComponentModel.INotifyPropertyChanged
 {
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     internal void Atualizar() => PropertyChanged?.Invoke(this, new(string.Empty));
@@ -163,7 +163,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public IReadOnlyList<string>? Ged { get; internal set; }
     internal bool Consultando { get; set; }
     public IReadOnlyList<string> Arquivos { get; } = arquivos ?? [];
-    bool AlfrescoIndexado { get; } = arquivos is not null;
+    bool AlfrescoIndexado { get; } = arquivos is not null && !alfrescoParcial;
     public int TotalDocumentos => Arquivos.Count + (Ged?.Count ?? 0);
     /// <summary>Anos sem acervo digital: depois do Alfresco (até 2018) e antes do GED.</summary>
     public bool SemAcervo => !PodeGed && AnoProcesso > 2018;
@@ -173,11 +173,12 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string TextoPdf => Consultando ? "Consultando…" : (PodeGed && Ged is null, TotalDocumentos) switch
     {
         (true, _) => "Consultar GED",
-        (false, 0) => AusenciaConfirmada ? (PodeGed ? "Sem documentos" : "Sem PDF") : "—",
+        (false, 0) => AusenciaConfirmada ? (PodeGed ? "Sem documentos" : "Sem PDF") : alfrescoParcial && !PodeGed && !SemAcervo ? "A conferir" : "—",
         (false, 1) => PodeGed ? "Ver documento" : "Abrir PDF", _ => PodeGed ? $"Ver {TotalDocumentos} documentos" : $"Ver {TotalDocumentos} PDFs"
     };
     public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED." :
         SemAcervo ? "Sem acervo digital para este ano: o Alfresco vai até 2018 e o GED começa em " + ConsultaGed.AnoInicial + "." :
+        alfrescoParcial ? "Parte do acervo não pôde ser consultada. Confira o acesso e releia o índice." :
         Arquivos.Count == 1 ? Arquivos[0] : AusenciaConfirmada ? "Sem PDF no Alfresco." : "Documentos do Alfresco.";
     bool localizandoMapa;
     public bool LocalizandoMapa
@@ -236,6 +237,10 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
         var candidatos = dados.SelectMany(d => d.TerrenosCandidatos).Distinct().ToList();
         var referencias = new List<string>();
         if (inscricoes.Count > 0) referencias.Add("Inscrição: " + string.Join(", ", inscricoes));
+        if (cadastro is not null)
+            foreach (var inscricao in inscricoes)
+                if (cadastro.SituacaoHistorica(inscricao) is { } situacao)
+                    referencias.Add($"{inscricao} · cadastro {situacao}. Confira a vigência.");
         if (candidatos.Count > 0) referencias.Add("Terreno candidato: " + string.Join(", ", candidatos));
         InscricaoPdf = string.Join("\n", referencias);
         PropertyChanged?.Invoke(this, new(nameof(Endereco)));

@@ -39,7 +39,7 @@ public static class RegrasAtualizacao
             throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
         // A troca confere o arquivo e restaura a cópia anterior se falhar. Um erro
         // do kit não pode impedir a instalação do próprio Editor que o corrige.
-        if (nova) TrocarExecutavel(exeAtual, baixado, m);
+        if (nova) InstalarSeMaisNova(exeAtual, baixado, m);
         bool pendente = false;
         try
         {
@@ -61,6 +61,51 @@ public static class RegrasAtualizacao
 
     /// <summary>Link fixo da Release mais recente (sem token e sem o limite de consultas da API do GitHub).</summary>
     public const string UrlManifesto = "https://github.com/" + Repositorio + "/releases/latest/download/" + NomeManifesto;
+
+    // O carimbo do processo em memória pode ser anterior ao do destino. Leia o
+    // arquivo instalado dentro da mesma trava que protege a substituição.
+    static void InstalarSeMaisNova(string destino, string baixado, ManifestoAtualizacao m)
+    {
+        var caminho = Path.GetFullPath(destino);
+        var chave = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(caminho.ToUpperInvariant()));
+        using var mutex = new Mutex(false, "PMVNI-Atualizar-" + Convert.ToHexString(chave));
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(15)))
+                throw new IOException("Outra janela está atualizando o Editor. Tente novamente.");
+        }
+        catch (AbandonedMutexException) { }
+        try
+        {
+            static string? Carimbo(string arquivo)
+            {
+                var versao = System.Diagnostics.FileVersionInfo.GetVersionInfo(arquivo).ProductVersion;
+                var partes = versao?.Split("+build.", 2, StringSplitOptions.None);
+                return partes is [_, var sufixo] && sufixo.Length >= 14 && CompilacaoValida(sufixo[..14])
+                    ? sufixo[..14] : null;
+            }
+            string recibo = caminho + ".entrega";
+            var instalada = Carimbo(caminho);
+            if (instalada is null && File.Exists(recibo) && File.ReadAllLines(recibo) is [var data, var hash] &&
+                CompilacaoValida(data))
+            {
+                using var f = File.OpenRead(caminho);
+                if (Convert.ToHexString(SHA256.HashData(f)).Equals(hash, StringComparison.OrdinalIgnoreCase))
+                    instalada = data;
+            }
+            if (instalada == m.Compilacao && PodeReaproveitar(caminho, m)) return;
+            if (instalada != null && !MaisNova(m, instalada))
+                throw new InvalidDataException("Outra janela já instalou esta compilação ou uma mais recente. Reinicie o Editor.");
+            var recebida = Carimbo(baixado);
+            if (recebida != null && recebida != m.Compilacao)
+                throw new InvalidDataException("A compilação do arquivo difere da publicação.");
+            TrocarExecutavel(caminho, baixado, m);
+            // Entregas antigas sem carimbo legível pelo Windows. Só confiar no
+            // recibo se o hash ainda corresponder ao executável encontrado.
+            if (recebida is null) File.WriteAllLines(recibo, [m.Compilacao, m.Sha256]);
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
 
     /// <summary>Só executáveis das Releases deste repositório são aceitos.</summary>
     public const string PrefixoDownload = "https://github.com/" + Repositorio + "/releases/download/";

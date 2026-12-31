@@ -8,6 +8,31 @@ namespace Pmvni.Web.Testes;
 public sealed class TextosDoRelatorioWebTestes(TelaFixture f) : IClassFixture<TelaFixture>
 {
     [Fact]
+    public async Task ConclusaoRevisadaControlaAConferenciaAPreviaEAExportacao()
+    {
+        var modelo = ModeloOficial.Carregar();
+        var caminho = Path.Combine(Ambiente.RaizRepositorio(), "tests", "corpus", "curto.json");
+        var usuario = ContextoUsuario.Atual();
+        var pacote = Importador.Importar(File.ReadAllBytes(caminho), caminho, modelo, usuario);
+        using var rec = new Recompositor(pacote, modelo);
+        var sessao = new SessaoRevisao(pacote.Projeto, pacote.Historico, usuario);
+        sessao.Aplicar(new DefinirTextoDoModelo(CamposDoModelo.Conclusao, "", true));
+        Assert.Contains("Campo obrigatório ausente: conclusao", rec.Preparar(sessao.Projeto).ErrosFinais);
+        sessao.Aplicar(new DefinirTextoDoModelo(CamposDoModelo.Conclusao, "Consultar a Figura 99.", true));
+        Assert.Contains(rec.Preparar(sessao.Projeto).ErrosFinais, x => x.StartsWith("CONCLUSÃO"));
+        const string conclusao = "Conclusão do teste. Consultar o item 02.";
+        sessao.Aplicar(new DefinirTextoDoModelo(CamposDoModelo.Conclusao, conclusao, true));
+        var preparado = rec.Preparar(sessao.Projeto);
+        Assert.Empty(preparado.ErrosFinais);
+        var comp = await rec.ComporAsync(preparado, f.Composicao);
+        Assert.Contains(conclusao, string.Join(" ", await f.Composicao.Documento.TextoPorFolhaAsync()));
+        var saida = Path.Combine(rec.PastaTrabalho, "conclusao.pdf");
+        var pdf = await Exportador.ExportarFinalAsync(preparado.Dados, preparado.CaminhoDados, preparado.Config, saida, comp.Plano, modelo);
+        Assert.Equal(comp.Plano.ParaJson(), pdf.Plano.ParaJson());
+        Assert.True(new FileInfo(saida).Length > 1000);
+    }
+
+    [Fact]
     public async Task EditaTextoEPaginaNaPreviaENoPdf()
     {
         var modelo = ModeloOficial.Carregar();

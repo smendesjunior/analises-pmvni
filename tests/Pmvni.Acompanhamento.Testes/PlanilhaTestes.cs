@@ -330,7 +330,9 @@ public sealed class PlanilhaTestes : IDisposable
             aba.Save(w);
         }
         var linha1 = LeitorPlanilha.Ler(arquivo).Linhas.First(x => x.Linha == l1);
-        GravadorPlanilha.Gravar(arquivo, [new Alteracao(l1, linha1.Processo, new Dictionary<int, ValorNovo> { [obs] = new(Texto: "TEXTO") })]);
+        var alteracao = new Alteracao(l1, linha1.Processo, new Dictionary<int, ValorNovo> { [obs] = new(Texto: "TEXTO") });
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(arquivo, [alteracao]));
+        GravadorPlanilha.Gravar(arquivo, [alteracao with { SubstituirFormulas = new HashSet<int> { obs } }]);
         using var z2 = ZipFile.OpenRead(arquivo);
         var depois = XDocument.Load(z2.GetEntry("xl/worksheets/sheet1.xml")!.Open());
         XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

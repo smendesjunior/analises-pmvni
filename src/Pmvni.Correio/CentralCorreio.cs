@@ -18,6 +18,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         internal Task Trabalho { get; set; } = Task.CompletedTask;
         internal SemaphoreSlim Catalogo { get; } = new(1, 1);
         internal long UltimaConsultaEtiquetas;
+        internal volatile CapacidadeCatalogoException? LimiteCatalogo;
         internal Channel<bool> AtualizarEtiquetas { get; } = Channel.CreateBounded<bool>(1);
         internal Channel<bool> ReverProcessos { get; } = Channel.CreateBounded<bool>(1);
     }
@@ -324,7 +325,8 @@ public sealed partial class CentralCorreio : IAsyncDisposable
             while (!ct.IsCancellationRequested)
             {
                 var pendencias = await Entrega.PendentesAsync(id, ct).ConfigureAwait(false);
-                foreach (var p in pendencias.Where(p => !p.CopiaConfirmada))
+                foreach (var p in pendencias.Where(p => p.Aceite == AceiteSmtp.Aceito ||
+                    !p.CopiaConfirmada && p.Aceite is AceiteSmtp.Incerto or AceiteSmtp.Parcial))
                 {
                     try
                     {
@@ -352,14 +354,17 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         void Publicar(AvisoCaixa aviso)
         {
             if (ct.IsCancellationRequested) return;
-            bool conectou = aviso.Online && estados.GetValueOrDefault(id)?.Online != true;
+            var anterior = estados.GetValueOrDefault(id);
+            bool conectou = aviso.Online && anterior?.Online != true;
             estados[id] = aviso;
             if (conectou && ciclos.TryGetValue(id, out var ciclo) && ReferenceEquals(ciclo.Remoto, remoto))
             {
                 ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
                 ciclo.ReverProcessos.Writer.TryWrite(true);
             }
-            if (controle.Registrar(aviso) != null && aviso.ProximoUid is { } fim)
+            // A primeira linha de base também acorda a fila de uma sessão interrompida.
+            if ((controle.Registrar(aviso) != null || conectou || anterior?.ProximoUid == null ||
+                anterior.UidValidity != aviso.UidValidity) && aviso.Online && aviso.UidValidity != 0 && aviso.ProximoUid is { } fim)
                 avisos.Writer.TryWrite((aviso.UidValidity, controle.PrimeiroUid, fim));
             EstadoAlterado?.Invoke(new(id, aviso, NaoLidas));
         }
@@ -375,9 +380,23 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         {
             uint validade = 0, primeiro = 0;
             bool Mudou() => estados.TryGetValue(id, out var a) && a.UidValidity != 0 && a.UidValidity != validade;
-            await foreach (var (geracao, inicio, fim) in avisos.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            var fila = new FilaChegadas(this, remoto);
+            while (!ct.IsCancellationRequested)
             {
+                using var espera = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (fila.Pendente) espera.CancelAfter(TimeSpan.FromSeconds(30));
+                (uint geracao, uint inicio, uint fim) faixa;
+                try { faixa = await avisos.Reader.ReadAsync(espera.Token).ConfigureAwait(false); }
+                catch (ChannelClosedException) { break; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    if (!Mudou() && AvisoAtual(id)?.Online == true)
+                        await fila.RetomarAsync(validade, ct).ConfigureAwait(false);
+                    continue;
+                }
+                var (geracao, inicio, fim) = faixa;
                 if (geracao != validade) (validade, primeiro) = (geracao, inicio);
+                if (!Mudou()) await fila.RetomarAsync(validade, ct).ConfigureAwait(false);
                 // Só avançar depois de confirmar a faixa. Uma falha de FETCH entre
                 // dois avisos IDLE não pode consumir os UIDs recém-chegados.
                 int tentativas = 0;
@@ -397,11 +416,8 @@ public sealed partial class CentralCorreio : IAsyncDisposable
                         i.Chave.ContaId == id && i.Chave.Pasta == "INBOX" && i.Chave.UidValidity == validade).OrderBy(i => i.Chave.Uid))
                     {
                         if (Mudou()) break;
-                        try { await ProcessarChegadaAsync(remoto, item, ct).ConfigureAwait(false); }
-                        catch (Exception) when (!ct.IsCancellationRequested)
-                        {
-                            Informar("Uma mensagem nova requer conferência na Entrada. Confira as regras e os avisos.");
-                        }
+                        if (!await RetornoDaOrganizacaoAsync(remoto, item, ct).ConfigureAwait(false))
+                            await fila.IncluirAsync(item, ct).ConfigureAwait(false);
                     }
                     primeiro = pagina.ProximoUid;
                     if (!Mudou()) await LiberarRetornosAsync(remoto, validade, primeiro, ct).ConfigureAwait(false);
@@ -412,43 +428,17 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         finally { await receber.ConfigureAwait(false); }
     }
 
-    async Task ProcessarChegadaAsync(ICorreioRemoto remoto, Resumo mensagem, CancellationToken ct)
+    async Task AssociarChegadaAsync(ICorreioRemoto remoto, Resumo atual, CancellationToken ct)
     {
-        if (await RetornoDaOrganizacaoAsync(remoto, mensagem, ct).ConfigureAwait(false)) return;
-        var atual = mensagem;
-        foreach (var regra in Opcoes.Regras.Where(r => r.Aplicavel(atual)))
-        {
-            try
-            {
-                if (Opcoes.ChaveAnteriorSemMarcador(atual.Chave.ContaId, regra.Etiqueta, atual.GmailMessageId.HasValue))
-                {
-                    Informar("Escolha um marcador do Gmail para a regra " + regra.Nome + ". Nenhuma ação foi aplicada por essa regra.");
-                    continue;
-                }
-                if (regra.Etiqueta != null || regra.MarcarLida)
-                    atual = await remoto.AlterarAsync(atual.Chave, new(Lida: regra.MarcarLida ? true : null,
-                        Adicionar: regra.Etiqueta != null ? [regra.Etiqueta] : null), ct).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(regra.Pasta) && regra.Pasta != atual.Chave.Pasta)
-                {
-                    var movida = await remoto.MoverAsync(atual.Chave, regra.Pasta, false, ct).ConfigureAwait(false);
-                    try
-                    {
-                        atual = await Operacoes.ConferirDestinoAsync(remoto, atual, regra.Pasta, movida, ct).ConfigureAwait(false);
-                    }
-                    catch (Exception) when (!ct.IsCancellationRequested)
-                    {
-                        Informar("Movimentação sem confirmação. Confira a pasta de destino da regra " + regra.Nome + ".");
-                        return;
-                    }
-                    break;
-                }
-            }
-            catch (Exception) when (!ct.IsCancellationRequested) { Informar("Não foi possível concluir a regra " + regra.Nome + "."); }
-        }
         var opcoes = Opcoes;
         PreferenciaConversa? pref = null;
         if (opcoes.Conversas.Length != 0)
         {
+            if (!ReferenceEquals(opcoes, opcoes.ConferirIdentificador(atual)))
+            {
+                await AlterarAsync(p => p.ConferirIdentificador(atual), ct).ConfigureAwait(false);
+                opcoes = Opcoes;
+            }
             var conversa = Conversas.Agrupar([atual], []).Single();
             pref = opcoes.Configurada(conversa);
             if (pref != null && (pref.EmEspera || pref.Referencia != atual.Chave))
@@ -459,19 +449,26 @@ public sealed partial class CentralCorreio : IAsyncDisposable
                 await AlterarAsync(p => p.Configurada(conversa) == null ? p :
                     p.Alterar(conversa, x =>
                     {
-                        encerrou = x.EmEspera && !(x.EnvioAutomatico > atual.Data) &&
+                        encerrou = x.EmEspera && !x.EnvioNaoLocalizado && !(x.EnvioAutomatico > atual.Data) &&
+                            (x.IdentidadeEnvio == null || x.IdentidadeEnvio != Conversas.Impressao(atual)) &&
                             EsperaDeProcesso.Resposta(remoto.Conta, atual);
                         return encerrou ? x with { Aguardando = false, PrazoAutomatico = null } : x;
                     }), ct).ConfigureAwait(false);
                 if (encerrou) AcompanhamentoAlterado?.Invoke([]);
-                opcoes = Opcoes;
-                pref = opcoes.Configurada(conversa);
             }
         }
+    }
+
+    async Task<Chegada> PrepararAvisoAsync(Resumo atual, CancellationToken ct)
+    {
+        var opcoes = Opcoes;
+        var pref = opcoes.Conversas.Length == 0 ? null : opcoes.Configurada(Conversas.Agrupar([atual], []).Single());
         var notificar = !atual.Lida && opcoes.Notificar && pref?.Silenciada != true && !(pref?.Adiada > DateTimeOffset.Now);
         var token = notificar ? await RegistrarDestinoAsync(atual.Chave, ct).ConfigureAwait(false) : "";
-        Chegou?.Invoke(new(atual, token, opcoes.MostrarPrevia, opcoes.Silenciosa));
+        return new(atual, token, opcoes.MostrarPrevia, opcoes.Silenciosa);
     }
+
+    void PublicarChegada(Chegada chegada) => Chegou?.Invoke(chegada);
 
     async Task<string> RegistrarDestinoAsync(Chave chave, CancellationToken ct)
     {

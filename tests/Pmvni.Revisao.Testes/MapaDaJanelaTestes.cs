@@ -269,6 +269,11 @@ public class MapaDaJanelaTestes
         var doc = new JsonObject { ["_conferencia_chatgpt"] = new JsonObject { ["consulta_qgis"] = new JsonObject { ["feicao"] = 812 } } };
         Assert.Equal(812, MapaDaJanela.Feicao(doc));
         Assert.Null(MapaDaJanela.Feicao(new JsonObject()));
+        var versao = new string('A', 64);
+        Assert.NotNull(MapaDaJanela.RecusaDaBase(doc, null, versao));
+        doc["_conferencia_chatgpt"]!["consulta_qgis"]!["identidade_base"] = versao;
+        Assert.Null(MapaDaJanela.RecusaDaBase(doc, null, versao));
+        Assert.NotNull(MapaDaJanela.RecusaDaBase(doc, "01.05.028.0146.001", new string('B', 64)));
         var dados = new JsonArray
         {
             new JsonObject { ["rotulo"] = "Inscrição", ["valor"] = "01.05.028.0146.001" },

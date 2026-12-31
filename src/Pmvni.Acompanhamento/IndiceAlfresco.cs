@@ -10,6 +10,9 @@ public sealed partial class IndiceAlfresco
 
     private readonly Dictionary<string, (long Tamanho, long ModificadoUtc)> arquivos = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyDictionary<string, (long Tamanho, long ModificadoUtc)> Arquivos => arquivos;
+    readonly List<string> lacunas = [];
+    public IReadOnlyList<string> Lacunas => lacunas;
+    public bool CoberturaCompleta => lacunas.Count == 0;
 
     // O acervo usa, entre outros, "11.175_2005-combinado", "Requerimento 142 2015"
     // e nomes que citam dois processos distintos. Sufixos de cópia ou de parte não são protocolos.
@@ -24,7 +27,10 @@ public sealed partial class IndiceAlfresco
 
     private IndiceAlfresco() { }
 
-    public static IndiceAlfresco Criar(string pasta, CancellationToken cancelamento = default)
+    public static IndiceAlfresco Criar(string pasta, CancellationToken cancelamento = default) =>
+        Criar(pasta, cancelamento, diretorio => diretorio.GetFileSystemInfos());
+
+    internal static IndiceAlfresco Criar(string pasta, CancellationToken cancelamento, Func<DirectoryInfo, FileSystemInfo[]> enumerar)
     {
         var indice = new IndiceAlfresco();
         var raiz = Path.GetFullPath(pasta);
@@ -35,8 +41,13 @@ public sealed partial class IndiceAlfresco
             cancelamento.ThrowIfCancellationRequested();
             FileSystemInfo[] itens;
             // Uma subpasta sem permissão fica de fora, sem interromper a indexação do acervo (a raiz inacessível ainda falha).
-            try { itens = atual.GetFileSystemInfos(); }
-            catch (UnauthorizedAccessException) when (!string.Equals(atual.FullName.TrimEnd('\\'), raiz.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) { continue; }
+            try { itens = enumerar(atual); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException &&
+                !string.Equals(atual.FullName.TrimEnd('\\'), raiz.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                indice.lacunas.Add(Path.GetRelativePath(raiz, atual.FullName));
+                continue;
+            }
             foreach (var item in itens)
             {
                 cancelamento.ThrowIfCancellationRequested();
@@ -85,7 +96,7 @@ public sealed partial class IndiceAlfresco
     }
 
     /// <summary>Todos os PDFs correspondentes, inclusive partes, cópias e exemplares sem capa.
-    /// Um número citado na observação da planilha não identifica o processo da linha.</summary>
+    /// A lista vazia só comprova ausência quando <see cref="CoberturaCompleta"/> é verdadeira.</summary>
     public IReadOnlyList<string> Localizar(Alvara alvara)
     {
         return IdentificarProtocolo(alvara) is { } chave && documentos.TryGetValue(chave, out var arquivos) ? arquivos : [];

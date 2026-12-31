@@ -1050,14 +1050,14 @@ svg.onpointercancel=cancelGesture;
 svg.ondblclick=()=>{if (poly() && points.length>=3) guardGesture(calculate);};
 
 // O retângulo de cada trecho acompanha a direção da escrita no espaço do PDF.
-function positioned(a,lo=-.25,hi=1){
+function positioned(a,lo=-.25,hi=1,from=0,to=1){
   const [u,v,w,h,x,y]=a.transform;
   const len=Math.hypot(u,v)||1;
   const dx=u/len,dy=v/len;
   const height=Math.abs(a.height)||Math.hypot(w,h)||8;
   const width=Math.abs(a.width)||height;
   const at=(s,t)=>[x+s*dx-t*dy,y+s*dy+t*dx];
-  return [at(0,height*lo),at(width,height*lo),at(width,height*hi),at(0,height*hi)];
+  return [at(width*from,height*lo),at(width*to,height*lo),at(width*to,height*hi),at(width*from,height*hi)];
 }
 const normalize = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
 const synonyms = {
@@ -1082,18 +1082,43 @@ function resetSearch(query){
 }
 // A busca livre aceita fragmentos. Um código ou uma cota não pode ser parte de
 // outro identificador ou número, mesmo quando as unidades vêm no próximo trecho.
-function matchesTerm(line,value,q,firstLength,exact){
-  let start=value.indexOf(q);
-  if (start<0 || start>=firstLength) return false;
-  if (!exact) return true;
-  const positions=Array.from(line.matchAll(/\S/g),m=>m.index);
-  while (start>=0 && start<firstLength){
-    const before=line.slice(0,positions[start]), after=line.slice(positions[start+q.length-1]+1);
-    if (!/[\p{L}\p{N}_]$/u.test(before) && !/^[\p{L}\p{N}_]/u.test(after) &&
-        !(/\d[.,]$/.test(before) && /^\d/.test(q)) && !(/\d$/.test(q) && /^[.,]\d/.test(after))) return true;
-    start=value.indexOf(q,start+1);
+// Cada ocorrência pertence ao trecho onde começa. O PDF.js informa a largura
+// do trecho, então estime as bordas internas pela posição dos caracteres.
+function* occurrences(words,i,terms,exact){
+  let line='',value='',firstLength=0;
+  const parts=[],positions=[],max=Math.max(...terms.map(q=>q.length));
+  for (let j=i;j<Math.min(i+12,words.length);j++){
+    const a=words[j],prev=words[j-1];
+    if (j>i && (prev.hasEOL || dist(positioned(prev)[1],positioned(a)[0])>Math.max(prev.height,a.height,4)*2)) break;
+    const text=normalize(a.str);
+    if (line) line+=' ';
+    const begin=line.length;
+    for (const m of text.matchAll(/\S/g)) positions.push(begin+m.index);
+    line+=text;
+    value+=text.replaceAll(' ','');
+    parts.push({a,begin,end:line.length});
+    if (i===j) firstLength=value.length;
+    if (value.length>=firstLength+max) break;
   }
-  return false;
+  for (let start=0;start<firstLength;start++){
+    for (const q of terms){
+      if (!value.startsWith(q,start)) continue;
+      const from=positions[start],to=positions[start+q.length-1]+1;
+      if (exact){
+        const before=line.slice(0,from),after=line.slice(to);
+        if (/[\p{L}\p{N}_]$/u.test(before) || /^[\p{L}\p{N}_]/u.test(after) ||
+            (/\d[.,]$/.test(before) && /^\d/.test(q)) || (/\d$/.test(q) && /^[.,]\d/.test(after))) continue;
+      }
+      const spans=parts.filter(p=>p.begin<to && p.end>from);
+      const area=spans.flatMap(({a,begin,end})=>{
+        const l=Math.max(0,(from-begin)/(end-begin)),r=Math.min(1,(to-begin)/(end-begin));
+        return a.dir==='rtl'?positioned(a,-.25,1,1-r,1-l):positioned(a,-.25,1,l,r);
+      });
+      yield {area,measure:spans.map(p=>p.a.str).join(' ').slice(0,80)};
+      start+=q.length-1;
+      break;
+    }
+  }
 }
 async function locate(text,exact=false){
   const query=String(text||'').trim(), d=active;
@@ -1114,23 +1139,13 @@ async function locate(text,exact=false){
       if (id!==searchId) return;
       const words=t.items.filter(a=>a.str?.trim());
       for (let i=0;i<words.length && matches.length<250;i++){
-        let line='', firstLength=0;
-        for (let j=i;j<Math.min(i+12,words.length);j++){
-          const a=words[j],prev=words[j-1];
-          if (j>i && (prev.hasEOL || dist(positioned(prev)[1],positioned(a)[0])>Math.max(prev.height,a.height,4)*2)) break;
-          line+=(line?' ':'')+a.str;
-          const normalized=normalize(line), value=normalized.replaceAll(' ','');
-          if (i===j) firstLength=value.length;
-          if (terms.some(q=>matchesTerm(normalized,value,q,firstLength,exact))){
-            const [x,y,r,b]=bounds(words.slice(i,j+1).flatMap(a=>positioned(a)));
-            const [l,t,u,v]=p.view;
-            const pts=box([Math.max(l,x-3),Math.max(t,y-3),Math.min(u,r+3),Math.min(v,b+3)]);
-            if (pts[0][0]<pts[2][0] && pts[0][1]<pts[2][1])
-              matches.push({page:n,...origin(d),kind:'Busca',pts,closed:true,measure:line.slice(0,80)});
-            i=j;
-            break;
-          }
-          if (value.length>=firstLength+Math.max(...terms.map(q=>q.length))) break;
+        for (const {area,measure} of occurrences(words,i,terms,exact)){
+          const [x,y,r,b]=bounds(area);
+          const [l,t,u,v]=p.view;
+          const pts=box([Math.max(l,x-3),Math.max(t,y-3),Math.min(u,r+3),Math.min(v,b+3)]);
+          if (pts[0][0]<pts[2][0] && pts[0][1]<pts[2][1])
+            matches.push({page:n,...origin(d),kind:'Busca',pts,closed:true,measure});
+          if (matches.length===250) break;
         }
       }
     }

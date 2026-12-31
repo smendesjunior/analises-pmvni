@@ -76,7 +76,7 @@ public sealed record VereditoDoRelatorio
     /// <summary>O analista mudou alguma coisa: editou, reclassificou ou retirou um item, ou acrescentou um.</summary>
     public bool TemEdicao => Acrescentados.Count > 0 || Itens.Any(i => i.Destino != ItemDoVeredito.Mantido);
 
-    internal static string Data(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    internal static string Data(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
 
     public JsonObject ParaJson()
     {

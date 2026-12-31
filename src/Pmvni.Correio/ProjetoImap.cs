@@ -16,6 +16,33 @@ public sealed record ProjetoImap(string Id, string Nome, int Assinaturas, string
     public string Processo { get; init; } = "";
     public string Etapa { get; init; } = "";
     public int AnoProcesso { get; init; }
+
+    public (string Numero, string Nome, int Ano, long Ordem, string? Chave) Identificar()
+    {
+        var ano = AnoProcesso > 0 ? AnoProcesso : Data.LocalDateTime.Year;
+        var nome = Processo;
+        var origem = Processo;
+        if (string.IsNullOrWhiteSpace(Processo))
+        {
+            // Acervo antigo, gravado por NomePdfAprovado. A data do arquivo não identifica o ano do protocolo.
+            var partes = Path.GetFileNameWithoutExtension(Nome).Split(" - ", 3, StringSplitOptions.TrimEntries);
+            nome = partes[^1];
+            if (partes.Length == 3)
+            {
+                origem = partes[0] + " - " + nome;
+                if (DateOnly.TryParseExact(partes[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data))
+                    ano = data.Year;
+            }
+        }
+        if (Processos.IdentificarNomeEstruturado(origem) is not { } p ||
+            AnoProcesso > 0 && p.Ano != AnoProcesso || p.Identificador.Equals("FINALIZADO", StringComparison.OrdinalIgnoreCase))
+            return ("Sem número", string.IsNullOrWhiteSpace(nome) ? "Requerente não informado" : nome, ano, -1, null);
+        var id = p.Identificador;
+        var numero = Regex.Match(id, "^[0-9]+").Value;
+        var ordem = long.TryParse(numero, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
+        var protocolo = new ProtocoloProcesso(id, p.Ano);
+        return ($"{id}/{p.Ano}", p.Requerente, p.Ano, protocolo.Numero ?? ordem, $"{p.Ano}:{protocolo.Identificador}");
+    }
 }
 
 internal sealed record PastaArquivoImap(string Caminho, int Ano, string Processo, string Etapa)
@@ -157,18 +184,24 @@ internal static class MensagemProjetoImap
     }
 
     // Repetir a mesma gravação apenas reconfere a cópia já existente. O nome pode ter mudado.
-    internal static ProjetoImap? Existente(IEnumerable<ProjetoImap> arquivos, ProjetoImap nova)
+    internal static ProjetoImap? Existente(IEnumerable<ProjetoImap> arquivos, ProjetoImap nova, string? destino = null)
     {
         ProjetoImap? igual = null;
         foreach (var anterior in arquivos.Where(a => a.Id == nova.Id))
         {
             if (anterior.PrimeiroHash != nova.PrimeiroHash ||
-                anterior.Assinaturas == nova.Assinaturas && anterior.Hash != nova.Hash)
+                anterior.Assinaturas == nova.Assinaturas && anterior.Hash != nova.Hash ||
+                anterior.Hash == nova.Hash && (anterior.Assinaturas != nova.Assinaturas || anterior.Tamanho != nova.Tamanho))
                 throw new InvalidDataException("Há uma via incompatível com este documento na pasta do processo.");
             if (anterior.Assinaturas > nova.Assinaturas)
                 throw new InvalidOperationException("A pasta do processo já contém uma via com mais assinaturas.");
-            if (anterior.Hash == nova.Hash) igual = anterior;
+            if (anterior.Hash != nova.Hash) continue;
+            if (igual != null && (igual.Pasta, igual.Validade, igual.Uid) != (anterior.Pasta, anterior.Validade, anterior.Uid))
+                throw new InvalidDataException($"Há cópias do mesmo documento em {igual.Pasta} (UID {igual.Uid}) e {anterior.Pasta} (UID {anterior.Uid}). Confira as duas vias antes de registrar.");
+            igual = anterior;
         }
+        if (igual != null && destino != null && !string.Equals(igual.Pasta, destino, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"O documento já está em outra pasta ({igual.Pasta}, UID {igual.Uid}). Confira o processo e a etapa antes de registrar.");
         return igual;
     }
 }

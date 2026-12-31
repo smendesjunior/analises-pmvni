@@ -58,6 +58,18 @@ internal sealed class ClienteAgendaDav : IDisposable
         var agenda = new List<Compromisso>();
         var indice = assinatura ? new Dictionary<string, string?> { [""] = null } : await ListarAsync(ct).ConfigureAwait(false);
         int lidos = 0, reutilizados = 0, limite = LimiteTotal;
+        void Reutilizar(string recurso)
+        {
+            // Uma ETag evita o GET, mas não elimina o custo do recurso na
+            // coleção final. Conte cada representação UTF-8, inclusive no 304.
+            var bytes = porCartao[recurso].Sum(p => (long)Encoding.UTF8.GetByteCount(p.VCard ?? "")) +
+                porEvento[recurso].Sum(a => (long)Encoding.UTF8.GetByteCount(a.Ics ?? ""));
+            if (bytes > limite || bytes > Intercambio.Limite) throw Excesso();
+            limite -= (int)bytes;
+            pessoas.AddRange(porCartao[recurso]);
+            agenda.AddRange(porEvento[recurso]);
+            reutilizados++;
+        }
         using var duracao = CancellationTokenSource.CreateLinkedTokenSource(ct);
         duracao.CancelAfter(TimeSpan.FromMinutes(5));
         foreach (var (recurso, etag) in indice)
@@ -68,9 +80,7 @@ internal sealed class ClienteAgendaDav : IDisposable
             var revisoes = porCartao[recurso].Select(p => p.Remoto!).Concat(porEvento[recurso].Select(a => a.Remoto!));
             if (Forte(etag) && revisoes.Any() && revisoes.All(r => !r.Ausente && r.ETag == etag))
             {
-                pessoas.AddRange(porCartao[recurso]);
-                agenda.AddRange(porEvento[recurso]);
-                reutilizados++;
+                Reutilizar(recurso);
                 continue;
             }
 
@@ -90,8 +100,7 @@ internal sealed class ClienteAgendaDav : IDisposable
                  resposta.StatusCode == HttpStatusCode.OK && recebido == consultado.ToString()))
             {
                 if (recebido != null && recebido != consultado.ToString()) throw CatalogoAgenda.Conflito();
-                agenda.AddRange(porEvento[recurso]);
-                reutilizados++;
+                Reutilizar(recurso);
                 continue;
             }
             Exigir(resposta, HttpStatusCode.OK);
@@ -117,10 +126,13 @@ internal sealed class ClienteAgendaDav : IDisposable
             lidos++;
         }
 
+        // Uma coleção ICS pode gerar vários componentes com sua própria
+        // moldura VCALENDAR. Também confira o tamanho do resultado normalizado.
+        if (pessoas.Sum(p => (long)Encoding.UTF8.GetByteCount(p.VCard ?? "")) +
+            agenda.Sum(a => (long)Encoding.UTF8.GetByteCount(a.Ics ?? "")) > LimiteTotal) throw Excesso();
         if (pessoas.Any(p => p.Grupo))
         {
             // Membros referenciados por UID podem estar em outros recursos da coleção CardDAV.
-            if (pessoas.Sum(p => (long)(p.VCard?.Length ?? 0)) > LimiteTotal) throw Excesso();
             var resolvidos = Intercambio.LerVCard(string.Concat(pessoas.Select(p => p.VCard)), provedor.ContaId, provedor.Id, ct);
             if (resolvidos.Length != pessoas.Count) throw CatalogoAgenda.Conflito();
             for (int i = 0; i < pessoas.Count; i++)
@@ -293,7 +305,7 @@ internal sealed class ClienteAgendaDav : IDisposable
     }
 
     static InvalidDataException Incompleto() => new("A listagem da coleção está incompleta ou contém um caminho fora do endereço autorizado.");
-    static InvalidDataException Excesso() => new("O provedor excedeu o limite de 4.096 recursos, 8 MiB por item ou 16 MiB nesta atualização.");
+    static InvalidDataException Excesso() => new("Atualização incompleta. A coleção excedeu 4.096 recursos, 8 MiB por item ou 16 MiB no total. Os dados anteriores foram preservados.");
     static InvalidOperationException SomenteLeitura() => new("O recurso é somente leitura. Atualize a coleção ou salve uma cópia local.");
     public void Dispose() => http.Dispose();
 }

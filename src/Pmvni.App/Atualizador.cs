@@ -115,8 +115,8 @@ internal static class Atualizador
                 Agendar(ativa);
             }
         };
-        // Verificação obrigatória sempre que o aplicativo é aberto.
-        _ = VerificarAsync();
+        // A preferência vale desde a abertura. O botão manual funciona em ambos os modos.
+        if (AutomaticaLigada()) _ = VerificarAsync();
     }
 
     static Microsoft.UI.Dispatching.DispatcherQueueTimer? relogio;

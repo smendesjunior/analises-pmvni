@@ -20,7 +20,7 @@ internal sealed class PacoteXlsx
     public IReadOnlyList<(string Nome, string Caminho)> Abas { get; }
     public IReadOnlyList<string> Compartilhados { get; }
     readonly XDocument? estilos;
-    readonly List<int> formatoDoEstilo = [];
+    readonly List<(bool Data, string? Hora, bool Desbloqueado)> estilosDeCelula = [];
     readonly Dictionary<int, string> formatos = [];
 
     // Conversões de atributos XML, inclusive as feitas ao ler tabelas e células, podem falhar
@@ -54,7 +54,13 @@ internal sealed class PacoteXlsx
             foreach (var f in estilos.Root!.Element(S + "numFmts")?.Elements(S + "numFmt") ?? [])
                 formatos[(int?)f.Attribute("numFmtId") ?? -1] = (string?)f.Attribute("formatCode") ?? "";
             foreach (var x in estilos.Root!.Element(S + "cellXfs")?.Elements(S + "xf") ?? [])
-                formatoDoEstilo.Add((int?)x.Attribute("numFmtId") ?? 0);
+            {
+                var (data, hora) = FormatoTemporal((int?)x.Attribute("numFmtId") ?? 0);
+                // Uma célula é bloqueada por padrão. Só uma liberação explícita no estilo permite editar em aba protegida.
+                var desbloqueado = (bool?)x.Attribute("applyProtection") != false
+                    && (bool?)x.Element(S + "protection")?.Attribute("locked") == false;
+                estilosDeCelula.Add((data, hora, desbloqueado));
+            }
         }
     }
 
@@ -145,15 +151,49 @@ internal sealed class PacoteXlsx
         return string.Join('/', partes);
     }
 
-    /// <summary>O estilo da célula mostra data? (formatos 14–22 e 45–47, ou um formato próprio com d/m/a fora das aspas).</summary>
-    public bool EstiloDeData(int estilo)
+    public bool EstiloDeData(int estilo) => estilo >= 0 && estilo < estilosDeCelula.Count && estilosDeCelula[estilo].Data;
+    public bool EstiloDesbloqueado(int estilo) => estilo >= 0 && estilo < estilosDeCelula.Count && estilosDeCelula[estilo].Desbloqueado;
+
+    // Em h:mm o m é minuto. Só os formatos com calendário devem passar por ComoData.
+    (bool Data, string? Hora) FormatoTemporal(int id)
     {
-        if (estilo < 0 || estilo >= formatoDoEstilo.Count) return false;
-        var id = formatoDoEstilo[estilo];
-        if (id is >= 14 and <= 22 or >= 45 and <= 47) return true;
-        if (!formatos.TryGetValue(id, out var codigo)) return false;
-        var limpo = Regex.Replace(codigo, "\"[^\"]*\"|\\\\.|\\[[^\\]]*\\]", "");
-        return limpo.IndexOfAny(['d', 'm', 'y', 'D', 'M', 'Y']) >= 0;
+        if (id is >= 14 and <= 17 or 22) return (true, null);
+        var codigo = id switch
+        {
+            18 => "h:mm am/pm", 19 => "h:mm:ss am/pm", 20 => "h:mm", 21 => "h:mm:ss",
+            45 => "mm:ss", 46 => "[h]:mm:ss", 47 => "mmss.0",
+            _ => formatos.GetValueOrDefault(id, "").ToLowerInvariant()
+        };
+        var limpo = Regex.Replace(codigo, @"""[^""]*""|\\.|_.|\*.|\[(?![hms]+\])[^\]]*\]",
+            m => m.Value is @"\:" or @"\." ? m.Value[1..] : "").Split(';')[0];
+        if (limpo.IndexOfAny(['d', 'y']) >= 0) return (true, null);
+        if (limpo.IndexOfAny(['h', 's']) >= 0 || limpo.Contains("[m")) return (false, limpo);
+        return (limpo.Contains('m'), null);
+    }
+
+    static string Horario(double serial, string formato)
+    {
+        if (!double.IsFinite(serial) || Math.Abs(serial) > 10_000_000) return serial.ToString(CultureInfo.InvariantCulture);
+        var segundos = Math.Abs(serial) * 86400;
+        var decimais = Math.Min(7, Regex.Match(formato, @"[.,](0+)").Groups[1].Length);
+        var unidade = formato.Contains('s') ? 1d : formato.Contains('m') ? 60d : 3600d;
+        var tempo = TimeSpan.FromSeconds(Math.Round(segundos / unidade, decimais, MidpointRounding.AwayFromZero) * unidade);
+        var hora = formato.Contains("am/pm") ? (tempo.Hours + 11) % 12 + 1 : tempo.Hours;
+        var texto = Regex.Replace(formato, @"am/pm|\[[hms]+\]|h+|m+|s+|[.,]0+", m =>
+        {
+            if (m.Value == "am/pm") return tempo.Hours < 12 ? "AM" : "PM";
+            if (m.Value[0] is '.' or ',') return m.Value[0] + tempo.ToString(@"fffffff", CultureInfo.InvariantCulture)[..decimais];
+            var total = m.Value[0] == '[';
+            var token = m.Value.Trim('[', ']');
+            var n = token[0] switch
+            {
+                'h' => total ? tempo.Ticks / TimeSpan.TicksPerHour : hora,
+                'm' => total ? tempo.Ticks / TimeSpan.TicksPerMinute : tempo.Minutes,
+                _ => total ? tempo.Ticks / TimeSpan.TicksPerSecond : tempo.Seconds,
+            };
+            return n.ToString(token.Length > 1 ? "00" : "0", CultureInfo.InvariantCulture);
+        });
+        return serial < 0 ? "-" + texto : texto;
     }
 
     /// <summary>As cores dos estilos diferenciais (dxf), usados pela formatação condicional.</summary>
@@ -197,9 +237,11 @@ internal sealed class PacoteXlsx
                 return new Celula(v == "1" ? "VERDADEIRO" : "FALSO", null, formula);
             default:
                 if (v is null || v.Length == 0) return new Celula("", null, formula);
-                return double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
-                    ? new Celula("", n, formula) { DeslocamentoData = DeslocamentoData }
-                    : new Celula(v, null, formula);
+                if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)) return new Celula(v, null, formula);
+                var estilo = (int?)c.Attribute("s") ?? 0;
+                var hora = estilo >= 0 && estilo < estilosDeCelula.Count ? estilosDeCelula[estilo].Hora : null;
+                return new Celula(hora is null ? "" : Horario(n, hora), n, formula)
+                    { DeslocamentoData = DeslocamentoData, Horario = hora is not null };
         }
     }
 }

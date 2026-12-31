@@ -104,7 +104,19 @@ public sealed partial class Ajustes
     // A janela pode estar com uma lista antiga. Só os arquivos que ela realmente abriu
     // desde a última gravação podem voltar ao topo da lista compartilhada.
     readonly List<(long Ordem, string Caminho)> aberturas = [];
-    long ordemAbertura, ultimaAberturaGravada;
+    long ultimaAberturaGravada;
+    static long ultimoInstante;
+    static long InstanteRecente()
+    {
+        // A ordem deve valer inclusive entre duas janelas que ainda não gravaram.
+        long antes, agora;
+        do
+        {
+            antes = Interlocked.Read(ref ultimoInstante);
+            agora = Math.Max(DateTime.UtcNow.Ticks, antes + 1);
+        } while (Interlocked.CompareExchange(ref ultimoInstante, agora, antes) != antes);
+        return agora;
+    }
 
     int recentesMax = MaxRecentes;
     /// <summary>Quantos recentes ficam (5, 10 ou 20); diminuir corta os mais antigos.</summary>
@@ -246,7 +258,7 @@ public sealed partial class Ajustes
     {
         Recentes.Clear();
         aberturas.Clear();
-        RecentesLimposEmUtc = DateTime.UtcNow.Ticks;
+        RecentesLimposEmUtc = InstanteRecente();
     }
 
     /// <summary>"Restaurar os ajustes": todas as opções da tela voltam ao padrão. Ficam os recentes, os ajustes dos agentes (modo, programa,
@@ -345,6 +357,7 @@ public sealed partial class Ajustes
         PastaAlfrescoAlternativa ?? Path.Combine(PastaKitEfetiva, AlfrescoNoKit));
 
     public Task<string?> ResolverPastaQgisAsync() => PastasQgis.ResolverAsync(Pmvni.Imoveis.FontesQgis.TemFonteQgis);
+    public Task<string?> ResolverPastaQgisAnaliseAsync() => PastasQgis.ResolverAsync(Pmvni.Imoveis.FontesQgis.TemFonteParaAnalise);
     public Task<string?> ResolverPastaAlfrescoAsync() => PastasAlfresco.ResolverAsync();
     public Task<string?> ResolverArquivoAlfrescoAsync(string relativo) => PastasAlfresco.ResolverArquivoAsync(relativo);
 
@@ -470,6 +483,16 @@ public sealed partial class Ajustes
         return ComOrigem(resultado ?? new Ajustes(), arquivo);
     }
 
+    // A consulta do atualizador não deve migrar nem mover um perfil em uso.
+    internal static IReadOnlyList<ExecucaoClaudePendente> ExecucoesDoPerfil(string raizDados)
+    {
+        var arquivo = Path.Combine(raizDados, NomeArquivo);
+        if (!File.Exists(arquivo)) return [];
+        IReadOnlyList<ExecucaoClaudePendente> execucoes = [];
+        RepetirSeOcupado(() => execucoes = LerAjustes(LerObjeto(arquivo)).ExecucoesChatGpt);
+        return execucoes;
+    }
+
     static Ajustes ComOrigem(Ajustes ajustes, string arquivo)
     {
         ajustes.perfil = Path.GetFullPath(arquivo);
@@ -573,7 +596,7 @@ public sealed partial class Ajustes
         Recentes.Insert(0, caminho);
         if (Recentes.Count > recentesMax) Recentes.RemoveRange(recentesMax, Recentes.Count - recentesMax);
         aberturas.RemoveAll(a => string.Equals(a.Caminho, caminho, StringComparison.OrdinalIgnoreCase));
-        aberturas.Insert(0, (++ordemAbertura, caminho));
+        aberturas.Insert(0, (InstanteRecente(), caminho));
         if (aberturas.Count > recentesMax) aberturas.RemoveAt(recentesMax);
     }
 
@@ -761,15 +784,52 @@ public sealed partial class Ajustes
             }
         });
         var j = copia.DeepClone().AsObject();
+        // O instante da abertura acompanha somente os caminhos ainda presentes.
+        // Uma limpeza antiga também pode chegar ao disco depois de uma abertura nova.
+        var instantes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        if (antigo?["recentes_abertos_utc"] is JsonObject registrosDeAbertura)
+            foreach (var (caminho, valor) in registrosDeAbertura)
+                if (valor is JsonValue v && v.TryGetValue<long>(out var tempo) && tempo > 0 && tempo <= DateTime.MaxValue.Ticks)
+                    instantes[caminho] = tempo;
+        foreach (var abertura in gravacao.Aberturas)
+            instantes[abertura.Caminho] = Math.Max(instantes.GetValueOrDefault(abertura.Caminho), abertura.Ordem);
         // Compare com o último estado DESTA janela. Opções que ela não alterou continuam
         // com o valor atual do disco, validado pelo mesmo leitor usado na abertura.
         if (existente is not null && locais is not null && string.Equals(perfil, arquivo, StringComparison.OrdinalIgnoreCase))
         {
+            // A aba só tem significado dentro do arquivo no qual foi escolhida.
+            static bool MesmoPar(JsonObject a, JsonObject b) =>
+                JsonNode.DeepEquals(a["planilha_acompanhamento"], b["planilha_acompanhamento"]) &&
+                JsonNode.DeepEquals(a["planilha_aba"], b["planilha_aba"]);
+            bool mudouPlanilha = !MesmoPar(copia, locais);
+            if (mudouPlanilha && !MesmoPar(existente, locais) && !MesmoPar(existente, copia))
+                throw new IOException("Outra janela alterou a planilha ou a aba. Reabra o Editor e confira a seleção antes de trocar.");
             foreach (var (chave, valor) in copia)
             {
+                if (mudouPlanilha && chave is "planilha_acompanhamento" or "planilha_aba") continue;
                 if (JsonNode.DeepEquals(valor, locais[chave]))
                 {
                     if (!JsonNode.DeepEquals(valor, existente[chave])) j[chave] = existente[chave]?.DeepClone();
+                }
+                else if (chave == "execucoes_chatgpt")
+                {
+                    // Aplique apenas as inclusões e baixas desta janela sobre o disco.
+                    // Um registro inalterado localmente pode já ter sido concluído.
+                    static Dictionary<string, JsonNode> Registros(JsonObject dados)
+                    {
+                        var itens = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var item in dados["execucoes_chatgpt"]!.AsArray())
+                            itens[Path.TrimEndingDirectorySeparator(item!["registro"]!.GetValue<string>())] = item;
+                        return itens;
+                    }
+                    var anteriores = Registros(locais);
+                    var atuais = Registros(copia);
+                    var finais = Registros(existente);
+                    foreach (var id in anteriores.Keys)
+                        if (!atuais.ContainsKey(id)) finais.Remove(id);
+                    foreach (var (id, item) in atuais)
+                        if (!anteriores.ContainsKey(id)) finais.TryAdd(id, item);
+                    j[chave] = new JsonArray(finais.Values.Select(n => n.DeepClone()).ToArray());
                 }
                 else if (chave == "agentes")
                 {
@@ -794,13 +854,17 @@ public sealed partial class Ajustes
                     CombinarMapa(j[chave]!.AsObject(), locais[chave]!.AsObject(), existente[chave]!.AsObject());
             }
             // Limpar deve prevalecer mesmo quando esta janela já via uma lista vazia.
-            if (!JsonNode.DeepEquals(copia["recentes_limpos_utc"], locais["recentes_limpos_utc"]))
-                j["recentes"] = copia["recentes"]!.DeepClone();
-            else if (!JsonNode.DeepEquals(existente["recentes"], locais["recentes"]))
+            long corte = existente["recentes_limpos_utc"]!.GetValue<long>();
+            long limpeza = copia["recentes_limpos_utc"]!.GetValue<long>();
+            j["recentes_limpos_utc"] = Math.Max(corte, limpeza);
+            if (corte != limpeza || !JsonNode.DeepEquals(existente["recentes"], locais["recentes"]))
             {
-                var novos = gravacao.Aberturas.TakeWhile(a => a.Ordem > ultimaAberturaGravada).Select(a => a.Caminho);
+                var novos = gravacao.Aberturas.TakeWhile(a => a.Ordem > Math.Max(corte, ultimaAberturaGravada)).Select(a => a.Caminho);
                 var disco = existente["recentes"]!.AsArray().Select(r => r!.GetValue<string>());
-                var combinados = novos.Concat(disco).Distinct(StringComparer.OrdinalIgnoreCase);
+                var combinados = limpeza > corte
+                    ? novos.Concat(disco).Where(c => instantes.GetValueOrDefault(c) > limpeza)
+                        .Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(c => instantes[c])
+                    : novos.Concat(disco).Distinct(StringComparer.OrdinalIgnoreCase);
                 var limite = j["recentes_max"]!.GetValue<int>();
                 if (gravacao.Importacao?.Muda("recentes_max") == true && combinados.Skip(limite).Any())
                     throw new InvalidDataException("A lista de arquivos recentes mudou. Importe novamente.");
@@ -816,6 +880,13 @@ public sealed partial class Ajustes
             local.RestaurarPadrao();
             copia = local.DadosParaGravacao();
         }
+        var tempos = new JsonObject();
+        foreach (var recente in j["recentes"]!.AsArray())
+        {
+            var caminho = recente!.GetValue<string>();
+            if (instantes.TryGetValue(caminho, out var tempo)) tempos[caminho] = tempo;
+        }
+        j["recentes_abertos_utc"] = tempos;
         j["versao_gravada"] = versao;
         if (antigo is not null)
             foreach (var (chave, valor) in antigo)

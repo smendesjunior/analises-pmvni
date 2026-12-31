@@ -209,12 +209,14 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
     }
 
     internal async Task<bool> ConferirConteudoAsync(ICorreioRemoto remoto, Chave chave, MimeMessage referencia,
-        CancellationToken ct)
+        CancellationToken ct, bool conferirDestinatarios = false)
     {
         await using var original = cofre.Temporario();
         await remoto.OriginalAsync(chave, original, ct).ConfigureAwait(false);
         original.Position = 0;
         using var mensagem = await MimeMessage.LoadAsync(original, MimeContentStorage.Source, ct).ConfigureAwait(false);
+        if (conferirDestinatarios && (mensagem.To.ToString() != referencia.To.ToString() ||
+            mensagem.Cc.ToString() != referencia.Cc.ToString() || mensagem.Bcc.ToString() != referencia.Bcc.ToString())) return false;
         return Conversas.Id(mensagem.MessageId) == Conversas.Id(referencia.MessageId) &&
             await MesmasPartesAsync(referencia.Body, mensagem.Body, ct).ConfigureAwait(false);
     }
@@ -279,7 +281,7 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
         estado = estado with { CopiaConfirmada = true };
         await RegistrarAsync(estado).ConfigureAwait(false);
         if (primeiraConfirmacao) Arquivada?.Invoke(encontrada);
-        if (estado.Aceite is AceiteSmtp.Parcial or AceiteSmtp.Incerto)
+        if (estado.Aceite != AceiteSmtp.Aceito)
             return Resultado(estado); // Uma cópia não é prova de entrega a todos os destinatários.
         await FinalizarAsync(estado, ct).ConfigureAwait(false);
         return Resultado(estado);
@@ -370,6 +372,18 @@ public sealed class Entrega(CofreCorreio cofre, Func<string, ICorreioRemoto> ses
         await remoto.ExcluirAsync(rascunho, ct).ConfigureAwait(false);
         var local = Recuperacao(rascunho.ContaId, antes.MessageId);
         if (revisoes.TryGetValue(local, out var revisao) && revisao.Chave == rascunho) revisoes.TryRemove(local, out _);
+    }
+
+    internal async Task<bool> RascunhoUnicoAsync(Chave chave, string id, CancellationToken ct)
+    {
+        var remoto = sessao(chave.ContaId);
+        if (chave.Pasta != await PastaAsync(remoto, FuncaoPasta.Rascunhos, ct).ConfigureAwait(false)) return false;
+        // A busca usada ao salvar sem UIDPLUS pode preferir o último UID. Aqui
+        // precisamos confirmar a unicidade, inclusive se o UID antigo ainda existir.
+        var pagina = await remoto.BuscarAsync(chave.Pasta, new(MessageId: id), null, 2, ct).ConfigureAwait(false);
+        return !pagina.HaMais && pagina.UidValidity == chave.UidValidity && pagina.Itens is [var unica] &&
+            unica.Chave == chave && unica.Rascunho && Conversas.Id(unica.MessageId) == Conversas.Id(id) &&
+            ReferenceEquals(remoto, sessao(chave.ContaId));
     }
 
     public async Task<Chave> SalvarRascunhoAsync(string contaId, MimeMessage mensagem, Chave? anterior, long revisao, CancellationToken ct)

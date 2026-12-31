@@ -1,4 +1,5 @@
 using Pmvni.Composicao;
+using Pmvni.App;
 using Xunit;
 
 namespace Pmvni.Revisao.Testes;
@@ -14,6 +15,37 @@ public class AmbienteNovoTestes
     {
         var c = Importador.Importar(File.ReadAllBytes(Ambiente.Corpus("longo.json")), Ambiente.Corpus("longo.json"), Modelo, Ambiente.Contexto());
         return new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+    }
+
+    [Fact]
+    public void rascunho_numerico_volta_com_refazer_e_nao_muda_para_outro_ambiente()
+    {
+        var s = Sessao();
+        var id = TabelasRevisao.ProximoAmbiente(s.Projeto)!;
+        s.Aplicar(new AcrescentarAmbiente(id, "Banheiro", 3.5m, 8m, "Térreo"));
+        var primeira = s.CriacaoDaLinha(id);
+        Assert.NotNull(primeira);
+        var rascunho = new EdicoesPendentes();
+        var parcial = new DigitacaoNumerica("3,", "", OperadorConta.Divisao);
+        rascunho.Ilegivel("mínimo", parcial);
+        s.Desfazer();
+        Assert.Equal(1, rascunho.Guardar(id, primeira));
+        Assert.Contains(id, rascunho.AvisoDeGravacao(x => x));
+        s.Refazer();
+        Assert.Equal(1, rascunho.Retomar(id, _ => "", s.CriacaoDaLinha(id)));
+        Assert.Equal(parcial, rascunho.Digitacao("mínimo"));
+        Assert.Null(rascunho.Texto("mínimo"));
+        Assert.Empty(rascunho.Todas());
+        Assert.Null(rascunho.AvisoDeGravacao(x => x));
+        rascunho.Digitado("nome", "Texto pendente", "Banheiro");
+        s.Desfazer();
+        Assert.Equal(2, rascunho.Guardar(id, primeira));
+        Assert.Equal(id, TabelasRevisao.ProximoAmbiente(s.Projeto));
+        s.Aplicar(new AcrescentarAmbiente(id, "Quarto", 8m, 6m, "Térreo"));
+        Assert.NotEqual(primeira, s.CriacaoDaLinha(id));
+        Assert.Equal(0, rascunho.Retomar(id, _ => "", s.CriacaoDaLinha(id)));
+        Assert.Equal(2, rascunho.Guardadas(id, primeira));
+        Assert.Equal(0, rascunho.Quantidade);
     }
 
     [Fact]

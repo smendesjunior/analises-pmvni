@@ -53,7 +53,7 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
     // A leitura do histórico ainda precisa confirmar o processo e o analista.
     internal static bool Candidato(Resumo mensagem, Conta conta, string pastaEnviados, Preferencias? opcoes = null) =>
         (AnexosDoCorreio.DoAssunto(mensagem.Assunto) != null || Vinculada(mensagem, opcoes)) &&
-        EnvioValido(mensagem, conta, pastaEnviados);
+        EnvioValido(mensagem, conta, pastaEnviados, opcoes);
 
     static bool Vinculada(Resumo mensagem, Preferencias? opcoes)
     {
@@ -67,7 +67,7 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
             p.Vinculos != null && referencias.Overlaps(p.Vinculos));
     }
 
-    static bool EnvioValido(Resumo mensagem, Conta conta, string pastaEnviados)
+    static bool EnvioValido(Resumo mensagem, Conta conta, string pastaEnviados, Preferencias? opcoes)
     {
         if (mensagem.Chave.ContaId != conta.Id || mensagem.Chave.Pasta != pastaEnviados ||
             string.IsNullOrEmpty(pastaEnviados) || pastaEnviados.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ||
@@ -76,7 +76,13 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
 
         var id = Conversas.Id(mensagem.MessageId);
         if (mensagem.GmailThreadId is not > 0 && (id.Length is 0 or > 998 || id.Any(char.IsControl))) return false;
-        return MailboxAddress.TryParse(mensagem.De, out var de) && conta.Minha(de.Address) &&
+        // Remover um alias não altera a autoria do envio que já originou uma espera.
+        // Uma mensagem qualquer copiada para Enviados não ganha essa autorização.
+        bool Historico() => opcoes?.Conversas.Any(p => p.PrazoAutomatico != null &&
+            p.Referencia?.ContaId == conta.Id && p.EnvioAutomatico == mensagem.Data &&
+            (p.Referencia == mensagem.Chave || p.IdentidadeEnvio != null &&
+                p.IdentidadeEnvio == Conversas.Impressao(mensagem))) == true;
+        return MailboxAddress.TryParse(mensagem.De, out var de) && (conta.Minha(de.Address) || Historico()) &&
             !Aviso(de, mensagem.Assunto) && (TemTerceiro(mensagem.Para) || TemTerceiro(mensagem.Cc));
 
         bool TemTerceiro(string texto) => InternetAddressList.TryParse(texto, out var lista) &&
@@ -92,9 +98,12 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
         for (int i = conversa.Cartoes.Count - 1; i >= 0; i--)
         {
             var cartao = conversa.Cartoes[i];
-            if (Resposta(conta, cartao.Mensagem)) return null;
             var envio = cartao.Ocorrencias.FirstOrDefault(m => m.Chave.Pasta == pastaEnviados);
-            if (envio == null || !EnvioValido(envio, conta, pastaEnviados)) continue;
+            if (envio == null || !EnvioValido(envio, conta, pastaEnviados, opcoes))
+            {
+                if (Resposta(conta, cartao, pastaEnviados, opcoes)) return null;
+                continue;
+            }
             if (!filtro.Aceita(cartao)) return null;
             // Uma reiteração pode mudar o assunto. Só use sua data se houver
             // envio do processo na mesma conversa, sem resposta entre os dois.
@@ -106,9 +115,17 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
         return null;
     }
 
+    // Uma resposta externa também pode ter sido copiada para Enviados. Só
+    // descarte a ocorrência recebida se a autoria da saída foi estabelecida.
+    internal static bool Resposta(Conta conta, Cartao cartao, string pastaEnviados, Preferencias opcoes) =>
+        cartao.Ocorrencias.Any(m => m.Chave.Pasta != pastaEnviados && Resposta(conta, m)) &&
+        !cartao.Ocorrencias.Any(m => m.Chave.Pasta == pastaEnviados && EnvioValido(m, conta, pastaEnviados, opcoes));
+
     // O vínculo por referência ou thread é conferido por quem localiza a conversa.
     internal static bool Resposta(Conta conta, Resumo mensagem) =>
         mensagem.Chave.ContaId == conta.Id && !mensagem.Rascunho && !mensagem.Automatica &&
+        (mensagem.Chave.Pasta.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ||
+            mensagem.Chave.Pasta != conta.Pastas.GetValueOrDefault(FuncaoPasta.Enviados)) &&
         MailboxAddress.TryParse(mensagem.De, out var de) && !string.IsNullOrEmpty(de.Domain) &&
         !conta.Minha(de.Address) && !Aviso(de, mensagem.Assunto);
 

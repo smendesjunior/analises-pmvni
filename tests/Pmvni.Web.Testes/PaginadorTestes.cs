@@ -355,6 +355,16 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
     }
 
     [Fact]
+    public async Task RecusaImagemIncompletaMesmoComCompleteVerdadeiro()
+    {
+        var documento = Ambiente.Resultado("""<img src="data:image/png;base64,iVBORw0KGgo=">""");
+        await host.Documento.CarregarAsync(documento, Ambiente.Cfg);
+        var ex = await Assert.ThrowsAsync<Pmvni.Composicao.Web.Ponte.ErroWebException>(() => host.Documento.ComporDetalhadoAsync());
+        Assert.Equal("instavel", ex.Codigo);
+        Assert.Contains("imagem", ex.Dados.GetProperty("mensagem").GetString());
+    }
+
+    [Fact]
     public async Task documento_que_nao_estabiliza_falha_com_instavel()
     {
         // A imagem nunca chega: em vez de um plano medido sobre layout instável, compor falha com código "instavel".

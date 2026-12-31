@@ -1628,11 +1628,11 @@
    folha e a altura disponível para Ajustar à janela permanecem os mesmos. */
 @media screen and (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
   @supports (backdrop-filter: blur(1px)) {
-    body:not(.sem-vidro-ui) #faixa {
-      background:linear-gradient(122deg,light-dark(#ffffff4a,#ffffff08),transparent 37%,transparent 75%,light-dark(#ffffff22,#ffffff02)),light-dark(#ededf0ba,#25262bc7);
-      backdrop-filter:blur(10px) saturate(.7);
+    #faixa {
+      background:linear-gradient(122deg,light-dark(#ffffff4a,#ffffff08),transparent 37%,transparent 75%,light-dark(#ffffff22,#ffffff02)),var(--pmvni-vidro-faixa,light-dark(#eeeef0,#25262b));
+      backdrop-filter:var(--pmvni-desfoque,none);
     }
-    body:not(.sem-vidro-ui) #centro>main {
+    #centro>main {
       margin-top:calc(-1 * var(--altura-faixa-ui,0px));
       padding-top:calc(var(--recuo-folha) + var(--altura-faixa-ui,0px));
       scroll-padding-top:calc(var(--altura-faixa-ui,0px) + 8px);
@@ -1660,8 +1660,6 @@
   .popup.menu button:enabled:focus-visible,#popRevisaoIa button:enabled:focus-visible {
     outline:1px solid var(--realce);outline-offset:-1px}
   #popRevisaoIa button svg {color:light-dark(#50535b,#c4c6ce)}
-  body.sem-vidro-ui :is(.popup,dialog,#busca,#lateral) {background:var(--faixa);backdrop-filter:none}
-  body.sem-vidro-ui header select::picker(select){background:var(--faixa);backdrop-filter:none}
 }
 
 
@@ -4747,21 +4745,37 @@ SOFTWARE.
       }
       return [nos[0][0], 0];
     }
+    const grafemas = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+    function textoParaBusca(texto) {
+      if (/^[\x00-\x7f]*$/.test(texto)) return { linha: texto, pos: i => i };
+      // Só os limites entre grafemas podem iniciar ou terminar uma substituição.
+      // Os índices de Range continuam em UTF-16, inclusive entre dois estilos.
+      const limites = [];
+      let linha = '';
+      for (const { segment, index } of grafemas.segment(texto)) {
+        limites[linha.length] = index;
+        linha += segment.normalize('NFC');
+      }
+      limites[linha.length] = texto.length;
+      return { linha, pos: i => limites[i] };
+    }
     function procurar(manter) {
       const q = $('#buscaTexto').value,
         sens = $('#buscaCaixa').checked,
-        inteira = $('#buscaInteira').checked,
-        letra = /[\p{L}\p{N}]/u;
+        inteira = $('#buscaInteira').checked;
       achados = [];
       if (q && !$('#busca').hidden) {
-        // Busque no original. Converter toda a linha para minúsculas pode deslocar os índices (por exemplo, İ).
-        const alvo = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sens ? 'gu' : 'giu');
+        const literal = q.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const alvo = new RegExp(inteira ? '(?<![\\p{L}\\p{M}\\p{N}])' + literal + '(?![\\p{L}\\p{M}\\p{N}])' : literal,
+          sens ? 'gu' : 'giu');
         for (const { texto, nos } of trechosDaBusca()) {
-          for (const { index: i, 0: trecho } of texto.matchAll(alvo)) {
-            if (inteira && (letra.test(texto[i - 1] || '') || letra.test(texto[i + trecho.length] || ''))) continue;
+          const { linha, pos } = textoParaBusca(texto);
+          for (const { index: i, 0: trecho } of linha.matchAll(alvo)) {
+            const de = pos(i), ate = pos(i + trecho.length);
+            if (de === undefined || ate === undefined) continue;
             const r = document.createRange();
-            r.setStart(...ponto(nos, i, false));
-            r.setEnd(...ponto(nos, i + trecho.length, true));
+            r.setStart(...ponto(nos, de, false));
+            r.setEnd(...ponto(nos, ate, true));
             achados.push(r);
           }
         }
@@ -5238,7 +5252,7 @@ SOFTWARE.
     function centroDaCorrecao(regra, trecho) {
       const tipo = regra === 'espaco-duplo' ? 'espaco' : regra === 'espaco-antes-pontuacao' ? 'antes' : null;
       const m = tipo ? /[ \u00a0]+/.exec(trecho) : regra === 'falta-espaco' ? /[,;:!?.]/.exec(trecho) : null;
-      return m && { tipo, inicio: m.index, fim: m.index + m[0].length,
+      return m && { tipo: tipo || 'depois', inicio: m.index, fim: m.index + m[0].length,
         novo: tipo === 'espaco' ? ' ' : tipo === 'antes' ? '' : m[0] + ' ' };
     }
     function achadosDoTexto() {
@@ -5322,7 +5336,8 @@ SOFTWARE.
           if (!a.campo.isConnected || !a.intervalo.startContainer.isConnected) continue;
           if (!fontes.has(a.campo)) fontes.set(a.campo, textoDoCampo(a.campo));
           const alvo = { de: a.de, faixa: a.intervalo, trecho: a.original };
-          if (trocarTrecho(a.campo, alvo, a.tipo === 'espaco' ? ' ' : '', fontes.get(a.campo))) {
+          const novo = a.tipo === 'depois' ? a.original + ' ' : a.tipo === 'espaco' ? ' ' : '';
+          if (trocarTrecho(a.campo, alvo, novo, fontes.get(a.campo))) {
             alterados.add(a.campo);
             n++;
           }

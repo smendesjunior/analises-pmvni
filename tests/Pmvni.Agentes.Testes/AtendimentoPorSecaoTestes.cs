@@ -10,7 +10,9 @@ public sealed class AtendimentoPorSecaoTestes : IDisposable
 {
     readonly PastaTeste baseTeste=Ambiente.PastaDeTeste("secoes");
     readonly string pasta,registro;
-    readonly string sessao=Guid.NewGuid().ToString("D");
+    string sessao=Guid.NewGuid().ToString("D");
+    string? recusaDaRetomada;
+    readonly List<string> recusadas = [];
     string? ultima;
     readonly JsonObject entrada,inventario;
     readonly List<string> perguntas=[];
@@ -64,6 +66,17 @@ public sealed class AtendimentoPorSecaoTestes : IDisposable
     }
     Task<(string,JsonObject)> Agente(string pedido,string? id,JsonObject esquema,IReadOnlyList<string>? imagens)
     {
+        if (recusaDaRetomada is not null && id == recusaDaRetomada)
+        {
+            recusadas.Add(id);
+            O.ConferirRetomada(id, null, 1, "grupo-04");
+        }
+        if (recusaDaRetomada is not null && id is null)
+        {
+            Assert.Contains("solicitação pendente", pedido);
+            sessao = Guid.NewGuid().ToString("D");
+            ultima = null;
+        }
         Assert.Equal(ultima,id);
         ultima=sessao;
         Assert.True(imagens==null || imagens.Count==0);
@@ -96,7 +109,24 @@ public sealed class AtendimentoPorSecaoTestes : IDisposable
     O.AtendimentoPorSecao Fila(params string[] alvo)=>new(new O.FrenteDeSecoes(pasta,registro,pasta,execucao,null,4,[5,23],
         new PerfilDoPlugin("teste","medium"),entrada,inventario,new JsonArray(new JsonObject { ["id"]="OF-ZONA-QUADRO",
             ["grupo_dono"]=4,["secoes"]=new JsonArray(5),["titulo"]="Verificar zona" }),4,new O.CacheDeVistas(pasta,Kit),
-        (_,_)=>throw new InvalidOperationException(),Kit,Agente,_=>{},()=>negarSessao?null:ultima,CancellationToken.None),"",alvo);
+        (_,_)=>throw new InvalidOperationException(),Kit,Agente,_=>{},()=>negarSessao?null:ultima,CancellationToken.None,
+        ReciboDaSessao: id => id == recusaDaRetomada),"",alvo);
+
+    [Fact]
+    public async Task RetomadaDaAnalise_SessaoRecusadaReabreApenasPendenciaEConfirmaNovoVinculo()
+    {
+        await Fila().Executar();
+        recusaDaRetomada = sessao;
+        perguntas.Clear();
+        var nova = await Fila("OF-ZONA-QUADRO").Executar();
+        Assert.NotEqual(recusaDaRetomada, nova.Id);
+        Assert.Equal(sessao, nova.Id);
+        Assert.Equal(["5"], perguntas);
+        perguntas.Clear();
+        await Fila().Executar();
+        Assert.Single(recusadas);
+        Assert.Empty(perguntas);
+    }
 
     [Fact] public async Task GravaFontesReusaSecoesESoReabreOItemDevolvido()
     {

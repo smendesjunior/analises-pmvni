@@ -24,12 +24,13 @@ public static class RecortePrancha
         {
             // PROJETO (e PROJETOS/PRANCHAS) em qualquer profundidade: INICIAL, REVISÃO NN, DERIVADOS e subpastas. Depois DOCUMENTOS e o
             // resto da pasta do processo (até dois níveis). Nunca .pmvni-ai nem as pastas de despacho (são saídas, não o projeto).
-            var todos = Directory.EnumerateFiles(pasta, "*.pdf", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 8, IgnoreInaccessible = true })
+            var todos = ArquivosDaPrancha.Listar(pasta, profundidade: 8, ignorar: x =>
+                    x.StartsWith(".pmvni-ai", StringComparison.OrdinalIgnoreCase) || Pmvni.Revisao.Etapas.PastaDeRelatorio(x) ||
+                    x.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase), ocultos: FileAttributes.Hidden | FileAttributes.System).Caminhos
                 .Where(f =>
                 {
                     var rel = System.IO.Path.GetRelativePath(pasta, f);
                     var partes = rel.Split(sep);
-                    if (partes.Any(x => x.StartsWith(".pmvni-ai", StringComparison.OrdinalIgnoreCase) || Pmvni.Revisao.Etapas.PastaDeRelatorio(x) || x.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase))) return false;
                     return Grupo(rel) < 2 || partes.Length <= 3;
                 })
                 .ToList();

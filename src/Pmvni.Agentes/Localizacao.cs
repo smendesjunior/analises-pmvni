@@ -70,6 +70,7 @@ public sealed record Pecas(string? Codex, string? Claude)
     /// <summary>A pasta da skill do plugin analise-claude achado (no kit ou no Claude Code); null = não achado.</summary>
     public string? AnaliseClaude { get; init; }
     public string? VersaoAnaliseClaude { get; init; }
+    internal string? FalhaAnaliseClaude { get; init; }
     /// <summary>2026-12-11: o Antigravity CLI (<c>agy.exe</c>, em <c>%LOCALAPPDATA%\agy\bin</c> ou no PATH); null = não achado.</summary>
     public string? Antigravity { get; init; }
     /// <summary>2026-12-11: a pasta da skill do plugin analise-antigravity achado (no kit ou nos plugins do Antigravity); null = não achado.</summary>
@@ -136,14 +137,23 @@ public static class Localizacao
         const string nomeClaude = OrquestradorAnalise.NomeAnaliseClaude;
         var fontesClaude = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeClaude));
         if (o.PastaClaude is not null)
+            fontesClaude = fontesClaude.Concat(PastasDeVersoes(Path.Combine(o.PastaClaude, "plugins", "cache", "pmvni-local", nomeClaude)));
+        var falhasClaude = new List<string>();
+        bool RecursosClaude(string skill, string versao)
         {
-            var (_, instalado) = MaiorVersao(Path.Combine(o.PastaClaude, "plugins", "cache", "pmvni-local", nomeClaude));
-            if (instalado is not null) fontesClaude = fontesClaude.Append(instalado);
+            // A preparação sempre cria os agentes dos grupos e o auditor a partir destes modelos.
+            var pacote = Directory.GetParent(skill)!.Parent!.FullName;
+            var faltam = new[] { "SKILL.md", "references/grupos.json", "references/perfil-auditoria.json" }
+                .Where(a => !File.Exists(Path.Combine(skill, a)))
+                .Concat(new[] { "agents/grupo.md", "agents/auditor.md" }.Where(a => !File.Exists(Path.Combine(pacote, a)))).ToArray();
+            if (faltam.Length == 0) return true;
+            falhasClaude.Add($"Versão {versao} em {pacote}. Arquivos ausentes ou inacessíveis — {string.Join(", ", faltam)}.");
+            return false;
         }
         var (skillClaude, versaoClaude) = fontesClaude
             .Select(p => (Skill: Path.Combine(p, "skills", nomeClaude), Versao: VersaoDoPluginJson(Path.Combine(p, ".claude-plugin", "plugin.json"))))
             .Where(p => Version.TryParse(p.Versao, out var v) && v >= new Version(OrquestradorAnalise.VersaoMinimaAnaliseClaude)
-                && File.Exists(Path.Combine(p.Skill, "SKILL.md")))
+                && RecursosClaude(p.Skill, p.Versao!))
             .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
         // 2026-12-11: o analise-antigravity, no kit (raízes acima) ou instalado nos plugins do Antigravity (~\.gemini\config\plugins); o manifesto
         // é o plugin.json da raiz do plugin, como o agy lê.
@@ -161,6 +171,8 @@ public static class Localizacao
         var (cmpAgy, versaoCmpAgy) = Comparativo(o, raizes, Provedor.Antigravity);
         return new Pecas(codex, claude)
         {
+            FalhaAnaliseClaude = skillClaude is null && falhasClaude.Count > 0
+                ? "Plugin analise-claude incompleto. Atualize o kit PMVNI. " + string.Join(" ", falhasClaude) : null,
             Antigravity = AcharAntigravity(o), AnaliseAntigravity = skillAgy, VersaoAnaliseAntigravity = versaoAgy,
             CodexHome = o.CodexHome, AnaliseChatGpt = skillChatGpt, VersaoAnaliseChatGpt = versaoChatGpt, AnaliseClaude = skillClaude, VersaoAnaliseClaude = versaoClaude, Node = node,
             ComparativoChatGpt = cmpChatGpt, VersaoComparativoChatGpt = versaoCmpChatGpt, ComparativoClaude = cmpClaude, VersaoComparativoClaude = versaoCmpClaude,
@@ -269,20 +281,29 @@ public static class Localizacao
         return NoPath(o, "codex.exe");
     }
 
-    /// <summary>A maior versão (por <see cref="Version"/>, não por texto) entre as subpastas de nome numérico.</summary>
-    internal static (string? Versao, string? Pasta) MaiorVersao(string pasta)
+    static string[] PastasDeVersoes(string pasta)
     {
         try
         {
-            if (!Directory.Exists(pasta)) return (null, null);
-            var melhor = Directory.EnumerateDirectories(pasta)
-                .Select(d => (Nome: Path.GetFileName(d), Pasta: d, Ok: Version.TryParse(Path.GetFileName(d), out var v), V: v))
-                .Where(x => x.Ok)
-                .OrderByDescending(x => x.V)
-                .FirstOrDefault();
-            return melhor.Nome is null ? (null, null) : (melhor.Nome, melhor.Pasta);
+            return Directory.EnumerateDirectories(pasta).Where(d => Version.TryParse(Path.GetFileName(d), out _)).ToArray();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, null); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>A maior versão (por <see cref="Version"/>, não por texto) entre as subpastas de nome numérico.</summary>
+    internal static (string? Versao, string? Pasta) MaiorVersao(string pasta)
+    {
+        var melhor = PastasDeVersoes(pasta).MaxBy(d => Version.Parse(Path.GetFileName(d)));
+        return (Path.GetFileName(melhor), melhor);
+    }
+
+    internal static string? VersaoDaSkill(string skill, Provedor provedor)
+    {
+        var pacote = Directory.GetParent(skill)?.Parent?.FullName;
+        if (pacote is null || !string.Equals(PerfisDoPlugin.SkillDoPacote(pacote, provedor),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(skill)), StringComparison.OrdinalIgnoreCase)) return null;
+        var pasta = provedor switch { Provedor.ChatGpt => ".codex-plugin", Provedor.Claude => ".claude-plugin", _ => "" };
+        return VersaoDoPluginJson(Path.Combine(pacote, pasta, "plugin.json"));
     }
 
     static string? VersaoDoPluginJson(string json)

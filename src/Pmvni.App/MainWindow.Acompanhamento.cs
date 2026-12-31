@@ -181,8 +181,16 @@ public sealed partial class MainWindow
                 MostrarPlanilha();
                 return;
             }
+            var anterior = ajustes.PlanilhaAba;
             ajustes.PlanilhaAba = aba;
-            SalvarAjustes();
+            if (!SalvarAjustes())
+            {
+                ajustes.PlanilhaAba = anterior;
+                MostrarPlanilha();
+                MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A aba não foi trocada",
+                    "Confira a seleção nas outras janelas e o acesso à pasta de ajustes. Reabra o Editor se outra janela mudou a planilha.");
+                return;
+            }
             LimparContextoDaPlanilha();
             LimparFiltros();
             await CarregarPlanilhaAsync();
@@ -290,7 +298,11 @@ public sealed partial class MainWindow
             if (planilha.AbaPedidaAusente)
                 MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, $"A aba \"{aba}\" não está disponível para acompanhamento",
                     $"Mostrando a aba \"{planilha.Aba}\" só para leitura. Escolha a aba certa ao lado do título; até lá, nada é gravado.");
-            else if (aba is null) { ajustes.PlanilhaAba = planilha.Aba; SalvarAjustes(); }
+            else if (aba is null)
+            {
+                ajustes.PlanilhaAba = planilha.Aba;
+                if (!SalvarAjustes()) ajustes.PlanilhaAba = null;
+            }
             MostrarPlanilha();
             if (pendentesPlanilha.Count > 0 && !gravandoPlanilha) _ = GravarPendentesAsync(manual: false);
         }
@@ -1268,8 +1280,12 @@ public sealed partial class MainWindow
             var coluna = ColunasVisiveis[i];
             var celula = linha.Celulas[i];
             var valor = p.TextoDe(processo, coluna);
-            if (valor == celula.Valor && linha.Tema == tema) continue;
+            if (valor == celula.Valor && linha.Tema == tema && coluna.Chave != ChaveColuna.DiasSemAtualizacao) continue;
             AtualizarCelula(celula, coluna, valor);
+            if (coluna.Chave == ChaveColuna.DiasSemAtualizacao && processo.DiasCalculadosNoExcel && celula.Selo is { } selo)
+                ToolTipService.SetToolTip(selo, valor.Length == 0
+                    ? "O Excel ainda não salvou o resultado desta fórmula. Recalcule e salve a planilha no Excel."
+                    : "Último resultado salvo pelo Excel. Para atualizar, recalcule e salve a planilha no Excel.");
             celula.Valor = valor;
         }
         linha.Tema = tema;
@@ -1481,10 +1497,11 @@ public sealed partial class MainWindow
         m.Items.Add(editar);
         void Submenu(ChaveColuna k, string titulo, string glifo)
         {
-            if (planilha?.Coluna(k) is not { } c) return;
+            if (planilha?.Coluna(k) is not { } c || planilha.CampoEditavel(c, l) is not { } campo) return;
             var sub = new MenuFlyoutSubItem { Text = titulo, Icon = new FontIcon { Glyph = glifo, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
             Dicas.Aplicar(sub, sub.Text, $"Mostra as opções do campo {c.Titulo} para este processo.");
-            foreach (var op in planilha.Opcoes(k).Concat(k == ChaveColuna.Aprovacao ? [""] : []))
+            var opcoes = campo.Tipo == TipoColuna.Lista ? campo.Opcoes : planilha.Opcoes(k);
+            foreach (var op in opcoes.Concat(k == ChaveColuna.Aprovacao ? [""] : []))
             {
                 var item = new ToggleMenuFlyoutItem { Text = op.Length == 0 ? "Sem decisão" : op, IsChecked = string.Equals(Planilha.Normal(l.Texto(k)), Planilha.Normal(op), StringComparison.Ordinal) };
                 Dicas.Aplicar(item, item.Text, op.Length == 0 ? "Limpa a decisão de aprovação deste processo." : $"Atualiza o campo {c.Titulo} deste processo na planilha.");
@@ -1511,7 +1528,7 @@ public sealed partial class MainWindow
         var excluir = new MenuFlyoutItem { Text = "Excluir da planilha…", Icon = new FontIcon { Glyph = Glifos.Excluir, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             KeyboardAcceleratorTextOverride = "Del" };
         Dicas.Aplicar(excluir, excluir.Text, "Pede confirmação para remover este processo da planilha.", "Del");
-        excluir.IsEnabled = podeEditar;
+        excluir.IsEnabled = podeEditar && planilha?.Protegida != true;
         excluir.Click += async (_, _) => await ExcluirProcessoAsync(l);
         m.Items.Add(excluir);
     }
@@ -2024,13 +2041,19 @@ public sealed partial class MainWindow
         if (planilha is not { } p || !PodeEditarPlanilha(p) || !p.Linhas.Contains(l) || !p.Colunas.Contains(c)) return;
         if (string.Equals(l.Texto(c.Chave), valor, StringComparison.Ordinal)) return;
         var valores = new Dictionary<int, ValorNovo> { [c.Indice] = valor.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: valor) };
-        if (c.Chave != ChaveColuna.Prioridade && planilha?.Coluna(ChaveColuna.Atualizacao) is { } at) valores[at.Indice] = new ValorNovo(Data: DateTime.Today);
+        if (c.Chave != ChaveColuna.Prioridade && p.Coluna(ChaveColuna.Atualizacao) is { } at &&
+            p.CampoEditavel(at, l) is { Tipo: TipoColuna.Data }) valores[at.Indice] = new ValorNovo(Data: DateTime.Today);
         await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, valores)], $"{c.Titulo} de {l.Processo}: {(valor.Length == 0 ? "sem decisão" : valor)}");
     }
 
     async Task ExcluirProcessoAsync(LinhaAc? l)
     {
         if (l is null || planilha is not { } p || !PodeEditarPlanilha(p) || !p.Linhas.Contains(l)) return;
+        if (p.Protegida)
+        {
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Aba protegida", "Exclua o processo pelo Excel.");
+            return;
+        }
         if (!await Perguntas.Atual.ConfirmarAsync($"Excluir o processo {l.Processo} da planilha?", $"A linha de {Titulo(l.Texto(ChaveColuna.Requerente))} será apagada da planilha de acompanhamento. Antes, o app guarda uma cópia da planilha na pasta de dados.", "Excluir processo", "Manter")) return;
         // A faixa acompanha a seleção e deixa de oferecer a edição da linha excluída.
         Ac.Lista.SelectedItem = null;
@@ -2200,11 +2223,7 @@ public sealed partial class MainWindow
         }
     }
 
-    static (int Numero, int Ano)? NumeroAno(string processo)
-    {
-        var m = Regex.Match(Planilha.ProcessoNormal(processo), @"^0*([0-9]{1,6})/([0-9]{4})(?!\d)");
-        return m.Success ? (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)) : null;
-    }
+    static ProtocoloProcesso? NumeroAno(string processo) => ProtocoloProcesso.Ler(processo);
 
     async Task<IReadOnlyList<Processo>> PastasDeProcessoAsync()
     {
@@ -2213,13 +2232,13 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    async Task<IReadOnlyDictionary<(int Numero, int Ano), Processo?>> PastasPorProtocoloAsync(CancellationToken ct)
+    async Task<IReadOnlyDictionary<ProtocoloProcesso, Processo?>> PastasPorProtocoloAsync(CancellationToken ct)
     {
         var raiz = ajustes.PastaProcessosEfetiva;
         try { return await Task.Run(() => DetectorProcesso.IndexarPastas(Processos.Listar(raiz, ct).Itens, ct), ct); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new Dictionary<(int, int), Processo?>();
+            return new Dictionary<ProtocoloProcesso, Processo?>();
         }
     }
 
@@ -2258,7 +2277,7 @@ public sealed partial class MainWindow
         var colAutor = p.Coluna(ChaveColuna.Profissional);
         // Sem a coluna, a inscrição vai para a coluna nova (criada só se alguma for achada).
         var colInsc = p.Coluna(ChaveColuna.Inscricao) ?? FormularioProcesso.ColunaDeInscricaoNova(p)!;
-        bool Falta(LinhaAc l, Coluna? c) => c is not null && p.TextoDe(l, c).Trim().Length == 0;
+        bool Falta(LinhaAc l, Coluna? c) => c is not null && p.CampoEditavel(c, l) is not null && p.TextoDe(l, c).Trim().Length == 0;
         var alvos = p.Linhas.Where(l => so is null || string.Equals(l.ProcessoNormalizado, so, StringComparison.OrdinalIgnoreCase))
             .Where(l => Falta(l, colLocal) || Falta(l, colAutor) || Falta(l, colInsc)).ToList();
         if (alvos.Count == 0)
@@ -2284,6 +2303,7 @@ public sealed partial class MainWindow
                 baseQgis = pastaQgis is null ? null : await CarregarBaseAsync(pastaQgis);
             }
             int ambiguas = 0;
+            var conflitos = new List<string>();
             var achados = await Task.Run(() =>
             {
                 var r = new List<(LinhaAc L, Descoberta D)>();
@@ -2293,12 +2313,24 @@ public sealed partial class MainWindow
                     if (NumeroAno(l.Processo) is not { } na || !pastas.TryGetValue(na, out var pasta)) continue;
                     if (pasta is null) { ambiguas++; continue; }
                     var d = DetectorProcesso.Descobrir(pasta, baseQgis, ct);
+                    if (d.Conflito is { } motivo)
+                    {
+                        conflitos.Add($"{l.Processo} — {motivo}");
+                        continue;
+                    }
+                    if (!DadosDoProcesso.EnderecoCompativel(l.Texto(ChaveColuna.Inscricao), d.Inscricao))
+                    {
+                        conflitos.Add($"{l.Processo} — A inscrição da planilha difere da inscrição encontrada na pasta.");
+                        continue;
+                    }
                     if (!d.Vazia) r.Add((l, d));
                 }
                 return r;
             }, ct);
             if (!AindaVale()) return;
             var motivoAmbiguas = ambiguas == 0 ? "" : $" Linhas preservadas por haver mais de uma pasta com o mesmo número e ano: {ambiguas}.";
+            var avisoFontes = conflitos.Count == 0 ? "" : $" Linhas preservadas para conferência: {conflitos.Count}. " +
+                string.Join(" ", conflitos.Take(3));
             var alteracoes = new List<Alteracao>();
             var notas = new List<(string Processo, ChaveColuna Campo, string Fonte)>();
             var valoresDetectados = new Dictionary<(string, ChaveColuna), string>();
@@ -2308,19 +2340,20 @@ public sealed partial class MainWindow
                 void Por(Coluna? c, ChaveColuna campo, string? valor, string? fonte)
                 {
                     if (c is null || !Falta(l, c) || string.IsNullOrWhiteSpace(valor)) return;
+                    if (p.CampoEditavel(c, l) is { Tipo: TipoColuna.Lista } lista && !lista.Opcoes.Contains(valor, StringComparer.OrdinalIgnoreCase)) return;
                     v[c.Indice] = new ValorNovo(Texto: valor);
                     valoresDetectados[(l.ProcessoNormalizado, campo)] = valor;
                     notas.Add((l.ProcessoNormalizado, campo, fonte ?? ""));
                 }
-                if (DadosDoProcesso.EnderecoCompativel(l.Texto(ChaveColuna.Inscricao), d.Inscricao))
-                    Por(colLocal, ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
+                Por(colLocal, ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
                 Por(colAutor, ChaveColuna.Profissional, d.Autor is null ? null : DadosDoProcesso.ParaPlanilha(d.Autor), d.FonteAutor);
                 Por(colInsc, ChaveColuna.Inscricao, d.Inscricao is null ? null : DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao), d.FonteInscricao);
                 if (v.Count > 0) alteracoes.Add(new Alteracao(l.Linha, l.Processo, v, SomenteSeVazias: true));
             }
             if (alteracoes.Count == 0)
             {
-                if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS, BCI e pranchas) e não achei local, autor nem inscrição novos."
+                if (conflitos.Count > 0) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Confira as fontes do processo", (avisoFontes + motivoAmbiguas).Trim());
+                else if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS, BCI e pranchas) e não achei local, autor nem inscrição novos."
                     + (baseQgis is null ? " A base QGIS ficou indisponível para esta consulta." : "") + motivoAmbiguas);
                 return;
             }
@@ -2329,7 +2362,7 @@ public sealed partial class MainWindow
             foreach (var (proc, campo, fonte) in notas)
                 notasAguardando.Add((proc, campo, valoresDetectados.GetValueOrDefault((proc, campo)) ?? "", fonte));
             var novaColuna = alteracoes.Any(a => a.Valores.ContainsKey(colInsc.Indice)) && p.Coluna(ChaveColuna.Inscricao) is null ? colInsc.Titulo : null;
-            await GravarNaPlanilhaAsync(alteracoes, $"Campos preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}." + motivoAmbiguas, novaColuna, origem: p);
+            await GravarNaPlanilhaAsync(alteracoes, $"Campos preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}." + motivoAmbiguas + avisoFontes, novaColuna, origem: p);
             ConferirNotasAguardando();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

@@ -29,6 +29,7 @@ public sealed partial class MainWindow
 
     TaskCompletionSource paginaCadPronta = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly CancellationTokenSource vidaCad = new();
+    CancellationTokenSource? aberturaCad;
     readonly SemaphoreSlim operacaoCad = new(1);
     WebView2? webCad;
     Task? iniciandoCad;
@@ -460,23 +461,36 @@ public sealed partial class MainWindow
 
     async Task AbrirDocumentoCadAsync(string caminho, bool revisao)
     {
-        var novo = await Task.Run(() => DocumentoCad.Abrir(caminho));
-        await MostrarDocumentoCadAsync(novo, revisao, false);
-        nomeRevisaoCad = revisao ? novo.Nome : null;
-        if (revisao) return;
-        documentoCad = novo;
-        cadModificado = false;
-        AtualizarTelaCad();
+        using var abertura = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
+        aberturaCad = abertura;
+        try
+        {
+            var novo = await Task.Run(() => DocumentoCad.Abrir(caminho), abertura.Token);
+            await MostrarDocumentoCadAsync(novo, revisao, false, cancelamento: abertura.Token);
+            nomeRevisaoCad = revisao ? novo.Nome : null;
+            if (revisao) return;
+            documentoCad = novo;
+            cadModificado = false;
+            AtualizarTelaCad();
+        }
+        catch (OperationCanceledException) when (abertura.IsCancellationRequested)
+        {
+            EnviarCad(new { tipo = "cancelado", mensagem = "Abertura do desenho cancelada." });
+        }
+        finally { aberturaCad = null; }
     }
 
-    async Task MostrarDocumentoCadAsync(DocumentoCad doc, bool revisao, bool atualizacao, string? selecionado = null)
+    async Task MostrarDocumentoCadAsync(DocumentoCad doc, bool revisao, bool atualizacao, string? selecionado = null,
+        CancellationToken cancelamento = default)
     {
-        var json = await Task.Run(() => doc.MensagemParaVisor(revisao, atualizacao, selecionado));
+        var json = await Task.Run(() => doc.MensagemParaVisor(revisao, atualizacao, selecionado, cancelamento), cancelamento);
+        cancelamento.ThrowIfCancellationRequested();
         if (!fechada) webCad?.CoreWebView2?.PostWebMessageAsJson(json);
     }
 
     async Task<bool> PodeFecharCadAsync()
     {
+        aberturaCad?.Cancel();
         await operacaoCad.WaitAsync();
         try { return await ResolverAlteracoesCadAsync(); }
         finally { operacaoCad.Release(); }

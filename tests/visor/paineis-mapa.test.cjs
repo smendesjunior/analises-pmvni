@@ -51,7 +51,7 @@ async function conferirMargens(conteudo){
     assert.deepEqual(medidas.slice(4),[0,0]);
 }
 
-async function abrirVisor(t){
+async function abrirVisor(t,perfil=''){
     const navegador=await chromium.launch({channel:'msedge',headless:true});
     t.after(()=>navegador.close());
     const pagina=await navegador.newPage({viewport:{width:960,height:620}});
@@ -60,6 +60,11 @@ async function abrirVisor(t){
     await pagina.route('**/*',rota=>{
         const url=new URL(rota.request().url()),nome=url.pathname.slice(1);
         if(url.host!=='visor.test')return rota.abort();
+        if(perfil && /^(visor|cena3d)\.html$/.test(nome)){
+            const html=require('node:fs').readFileSync(join(base,nome),'utf8');
+            return rota.fulfill({contentType:'text/html; charset=utf-8',
+                body:html.replace('</style>','</style><style id="pmvni-perfil" media="screen">'+perfil+'</style>')});
+        }
         if(nome==='camadas.json')return rota.fulfill({json:camadas});
         if(nome==='lugares.json')return rota.fulfill({json:{crs:31984,origem:[0,0],pontos}});
         if(nome==='trevos.json'||nome==='alturas.json')return rota.fulfill({json:[]});
@@ -192,6 +197,26 @@ test('o rodapé do mapa usa a última posição do quadro sem reescrever a mesma
         return [total,!!ultimo && campo.textContent===ultimo];
     });
     assert.deepEqual(escritas,[1,true]);
+});
+
+test('o vidro da cena 3D acompanha a preferência ao abrir, mudar e reabrir o mapa',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const {pagina}=await abrirVisor(t,':root{--pmvni-desfoque:blur(4px)}');
+    await pagina.locator('#aviso').waitFor({state:'hidden'});
+    const mudar=valor=>pagina.locator('#pmvni-perfil').evaluate((e,v)=>e.textContent=':root{--pmvni-desfoque:'+v+'}',valor);
+    const verificar=async valor=>{
+        const painel=pagina.frameLocator('#cena3d').locator('aside');
+        await painel.locator('[role="separator"][aria-valuetext]').waitFor();
+        assert.equal(await painel.evaluate(e=>getComputedStyle(e).backdropFilter),valor);
+    };
+    await mudar('none');
+    await pagina.locator('#modo3d').click();
+    await verificar('none');
+    await mudar('blur(21px)');
+    await verificar('blur(21px)');
+    await pagina.locator('#modo3d').click();
+    await pagina.locator('#modo3d').click();
+    await verificar('blur(21px)');
 });
 
 test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha nativa',

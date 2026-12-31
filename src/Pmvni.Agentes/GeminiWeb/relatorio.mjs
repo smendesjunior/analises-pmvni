@@ -486,6 +486,7 @@ const consultaQgisConf = {
   situacao: resultadoQgis === 'SEM_ACESSO' ? 'INDISPONIVEL' : 'CONSULTADA',
   resultado: resultadoQgis,
   fonte: limparCampo(qgis?.fonte, 'Base municipal QGIS'),
+  ...(/^[\da-f]{64}$/i.test(qgis?.identidade_base ?? '') ? { identidade_base: qgis.identidade_base } : {}),
   ...(Number.isInteger(qgis?.feicao) && qgis.feicao >= 0 ? { feicao: qgis.feicao } : {}),
   ...(limparCampo(qgis?.inscricao, '') ? { inscricao: limparCampo(qgis?.inscricao, '') } : {}),
   buscas: {

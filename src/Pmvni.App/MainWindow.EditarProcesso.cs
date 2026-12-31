@@ -61,6 +61,16 @@ public sealed partial class MainWindow
         if (planilha is not { AbaPedidaAusente: false } p || !PodeEditarPlanilha(p)) return;
         if (l is not null && !p.Linhas.Contains(l)) return;
         var novo = l is null;
+        if (novo && p.ImpedimentoParaIncluir is { } motivo)
+        {
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Não foi possível incluir um processo", motivo);
+            return;
+        }
+        if (!novo && p.Protegida && !p.Colunas.Any(c => p.CampoEditavel(c, l) is not null))
+        {
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Aba protegida", "Esta linha não tem campos desbloqueados para edição.");
+            return;
+        }
         var hoje = DateTime.Today;
         var campos = new List<CampoDoProcesso>();
         Action atualizar = () => { };
@@ -70,8 +80,9 @@ public sealed partial class MainWindow
             : FormularioProcesso.NumeroDoProcesso(campoProcesso.Ler() ?? ValorNovo.Vazio);
         Control? focoInicial = null;
         CheckBox? atualizarHoje = null;
-        var colAtualizacao = p.Coluna(ChaveColuna.Atualizacao);
-        var colStatus = p.Coluna(ChaveColuna.Status);
+        var andamento = FormularioProcesso.Campos(p, SecaoFormulario.Andamento, l);
+        var colAtualizacao = andamento.FirstOrDefault(c => c.Chave == ChaveColuna.Atualizacao && c.Tipo == TipoColuna.Data);
+        var colStatus = andamento.FirstOrDefault(c => c.Chave == ChaveColuna.Status) ?? (novo ? null : p.Coluna(ChaveColuna.Status));
         detectados.TryGetValue(l?.ProcessoNormalizado ?? "", out var achados);
         // Local, Profissional e Inscrição: a caixa e a nota "Detectado…" embaixo dela (preenchimento automático ao abrir e endereço pela inscrição).
         var automaticos = new Dictionary<ChaveColuna, (TextBox Caixa, Action<string?> Nota)>();
@@ -237,6 +248,12 @@ public sealed partial class MainWindow
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("acompanhamento.detectar-dialogo", e); return; }
             if (fechado || tokenLeitura.IsCancellationRequested || !ajustes.AcompanhamentoDetectar || raiz != ajustes.PastaProcessosEfetiva ||
                 !string.Equals(NumeroNoFormulario(), l.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase)) return;
+            var digitada = automaticos.TryGetValue(ChaveColuna.Inscricao, out var campo) ? campo.Caixa.Text : l.Texto(ChaveColuna.Inscricao);
+            if (d.Conflito is not null || !DadosDoProcesso.EnderecoCompativel(digitada, d.Inscricao))
+            {
+                resumoOrigens.Mostrar(d.Conflito ?? "A inscrição da planilha difere da inscrição encontrada na pasta. Confira a unidade do imóvel.");
+                return;
+            }
             void Por(ChaveColuna k, string? valor, string? fonte)
             {
                 if (string.IsNullOrWhiteSpace(valor) || !automaticos.TryGetValue(k, out var a) || a.Caixa.Text.Trim().Length > 0) return;
@@ -245,9 +262,7 @@ public sealed partial class MainWindow
                 if (k == ChaveColuna.Local) localAutomatico = valor;
             }
             Por(ChaveColuna.Inscricao, d.Inscricao is null ? null : DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao), d.FonteInscricao);
-            var digitada = automaticos.TryGetValue(ChaveColuna.Inscricao, out var campo) ? campo.Caixa.Text : l.Texto(ChaveColuna.Inscricao);
-            if (DadosDoProcesso.EnderecoCompativel(digitada, d.Inscricao))
-                Por(ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
+            Por(ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
             Por(ChaveColuna.Profissional, d.Autor is null ? null : DadosDoProcesso.ParaPlanilha(d.Autor), d.FonteAutor);
         }
 
@@ -275,7 +290,7 @@ public sealed partial class MainWindow
         // ---- Identificação ----
         // Processo, Nº e Inscrição (curtos) dividem a primeira linha; Requerente, Local e Profissional (nomes e endereços longos) têm cada um a
         // linha inteira. A Inscrição vem para o lado do Nº mesmo que a planilha a tenha em outra posição.
-        var ident = FormularioProcesso.Campos(p, SecaoFormulario.Identificacao)
+        var ident = FormularioProcesso.Campos(p, SecaoFormulario.Identificacao, l)
             .OrderBy(c => c.Chave switch { ChaveColuna.Processo => 0, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 2, _ => 3 }).ToList();
         var corpoIdent = new StackPanel { Spacing = 13 };
         var curtos = new Grid { ColumnSpacing = 10 };
@@ -321,7 +336,6 @@ public sealed partial class MainWindow
         corpoIdent.Children.Add(resumoOrigens.Nota);
 
         // ---- Andamento: etiquetas em cima, datas embaixo ----
-        var andamento = FormularioProcesso.Campos(p, SecaoFormulario.Andamento);
         var corpoAndamento = new StackPanel { Spacing = 15 };
         foreach (var c in andamento.Where(c => c.Tipo == TipoColuna.Lista)) corpoAndamento.Children.Add(Campo(c));
         var datas = andamento.Where(c => c.Tipo != TipoColuna.Lista).ToList();
@@ -342,7 +356,7 @@ public sealed partial class MainWindow
         }
 
         // ---- Observação e marcas; outras colunas de texto ----
-        var outras = FormularioProcesso.Campos(p, SecaoFormulario.Outras);
+        var outras = FormularioProcesso.Campos(p, SecaoFormulario.Outras, l);
         var marcadores = outras.Where(c => FormularioProcesso.EhMarcador(p, c)).ToList();
         // A Observação estica para o cartão acabar na mesma altura do Andamento (os dois cartões alinhados embaixo).
         var corpoObs = new Grid { RowSpacing = 13 };
@@ -352,7 +366,7 @@ public sealed partial class MainWindow
             Grid.SetRow(el, corpoObs.RowDefinitions.Count - 1);
             corpoObs.Children.Add(el);
         }
-        foreach (var c in FormularioProcesso.Campos(p, SecaoFormulario.Observacao)) NoCorpoObs(Campo(c), true);
+        foreach (var c in FormularioProcesso.Campos(p, SecaoFormulario.Observacao, l)) NoCorpoObs(Campo(c), true);
         foreach (var c in outras.Except(marcadores)) NoCorpoObs(Campo(c), false);
         if (marcadores.Count > 0)
         {

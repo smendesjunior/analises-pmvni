@@ -207,6 +207,7 @@ internal sealed class ServidorEmMemoria : ICorreioRemoto, IListaPorData
     public bool FalharAppend, PerderConfirmacao;
     public int Submissoes;
     public int FalhasDePagina, Alteracoes, Movimentos;
+    public uint ValidadePagina { get; set; } = 4;
     public Func<Action<AvisoCaixa>, CancellationToken, Task>? Vigia { get; set; }
     public AceiteSmtp Aceite = AceiteSmtp.Aceito;
     uint uid;
@@ -253,7 +254,7 @@ internal sealed class ServidorEmMemoria : ICorreioRemoto, IListaPorData
         if (FalhasDePagina > 0) { FalhasDePagina--; throw new IOException(); }
         var resumos = Itens.Values.Select(x => x.Resumo).Where(m => m.Chave.Pasta == pasta &&
             (antesUid == null || m.Chave.Uid < antesUid)).OrderByDescending(m => m.Chave.Uid).ToArray();
-        return Task.FromResult(new PaginaRemota(resumos.Take(limite).ToArray(), resumos.Length > limite, 4));
+        return Task.FromResult(new PaginaRemota(resumos.Take(limite).ToArray(), resumos.Length > limite, ValidadePagina));
     }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public Task TestarAsync(CancellationToken ct) => throw new NotSupportedException();

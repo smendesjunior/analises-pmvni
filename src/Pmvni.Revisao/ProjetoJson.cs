@@ -59,6 +59,7 @@ public static class ProjetoJson
                 TextosRevisados.MigrarTextosDaCapa(p);
                 // E o texto da localização (janela do mapa, 28/11/2026) passa para a linha localizacao/01.
                 TextosRevisados.MigrarTextoDaLocalizacao(p);
+                MapaDoRelatorio.MigrarVisibilidade(p);
             }
             return p;
         }

@@ -106,6 +106,7 @@ internal static class MotorInterface
           @media (forced-colors:none) and (not (prefers-reduced-transparency:reduce)) {
             :root:has(#pmvni-base-amostra){--pmvni-base-amostra:url(#pmvni-base-amostra)}
             :root{--pmvni-vidro:light-dark(#ffffff{{Alfa(.58)}},#1c1c1e{{Alfa(.64)}});--pmvni-desfoque:blur({{DesfoqueDoFundo.RaioMenu}}px) saturate({{DesfoqueDoFundo.SaturacaoMenu}}%) var(--pmvni-base-amostra,)}
+            #faixa{--pmvni-vidro-faixa:light-dark(#ededf0{{Alfa(.73)}},#25262b{{Alfa(.78)}})}
             .popup,[role=tooltip]{--pmvni-vidro:light-dark(#ffffff{{Alfa(DesfoqueDoFundo.TintaMenuClaro)}},#101010{{Alfa(DesfoqueDoFundo.TintaMenuEscuro)}})}
             #dica-pmvni[role=tooltip]{background:var(--pmvni-vidro);backdrop-filter:var(--pmvni-desfoque);color:light-dark(#141519,#ffffff)}
           }
@@ -305,6 +306,8 @@ internal static class MotorInterface
             AparenciaDoMotor.Mudou += Atualizar;
         }
         web.Loaded += (_, _) => { Ligar(); Atualizar(); };
+        // A navegação pode ter começado com outra preferência ou uma cópia em memória.
+        web.NavigationCompleted += (_, e) => { if (e.IsSuccess) Atualizar(); };
         web.Unloaded += (_, _) => AparenciaDoMotor.Mudou -= Atualizar;
         if (web.IsLoaded) Ligar();
     }

@@ -54,7 +54,8 @@ public static class LicoesDoAnalista
                 else mantidos++;
                 if (i.Id is null) semId++;
             }
-            foreach (var g in v.Itens.Where(i => i.Id is not null).GroupBy(i => i.Id!, StringComparer.Ordinal))
+            foreach (var g in v.Itens.Where(i => i.Id is not null && VereditoDoAnalista.IdNormalizado(i.Id) == i.Id)
+                .GroupBy(i => i.Id!, StringComparer.Ordinal))
             {
                 if (!porId.TryGetValue(g.Key, out var s)) porId[g.Key] = s = new Soma();
                 s.Relatorios++;
@@ -120,7 +121,7 @@ public static class LicoesDoAnalista
         if (r.Relatorios == 0 && orientacoes.Count == 0) return null;
         static JsonNode? N(int? n) => n is { } v ? JsonValue.Create(v) : null;
         var itens = new JsonArray();
-        foreach (var i in r.Itens.Take(MaximoDeItens))
+        foreach (var i in r.Itens.Where(i => VereditoDoAnalista.IdNormalizado(i.Id) == i.Id).Take(MaximoDeItens))
         {
             var o = new JsonObject
             {
@@ -169,7 +170,9 @@ public static class LicoesDoAnalista
             try
             {
                 var aprovadas = CentralDeConhecimento.Ler(raizDados).Where(o => o.Ativa).OrderBy(o => o.Tema, StringComparer.Ordinal).ToList();
-                json = Json(Resumir(ArmazemDeVereditos.Ler(raizDados)), agora, aprovadas);
+                // Vereditos de versões anteriores podem conter IDs livres. Só o catálogo pode sair da máquina.
+                var resumo = Resumir(ArmazemDeVereditos.Ler(raizDados));
+                json = Json(resumo with { Itens = resumo.Itens.Where(i => VereditoDoAnalista.TemaConhecido(i.Id)).ToArray() }, agora, aprovadas);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
             {

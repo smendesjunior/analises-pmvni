@@ -84,7 +84,10 @@ public sealed partial class PainelAgenda
 
     async Task ResponderConviteAsync(CancellationToken ct)
     {
-        if (Selecionada?.Compromisso is not { } evento || ConviteAgenda.Ler(evento) is not { } convite) return;
+        if (Selecionada?.Compromisso is not { FusoPendente: false } evento || ConviteAgenda.Ler(evento) is not { } convite) return;
+        if (evento.Remoto?.Ausente == true && !await ConfirmarAsync("Usar uma cópia antiga?",
+            "Este convite está ausente no servidor. Confira o organizador e a data antes de preparar a resposta.",
+            "Usar cópia preservada", ct)) return;
         var destino = central.Opcoes.Contas.Single(c => c.Id == conta && c.Ativa);
         var identidades = convite.Convidados(destino);
         if (identidades.Length == 0 || evento.ContaId != conta) return;
@@ -116,6 +119,9 @@ public sealed partial class PainelAgenda
     {
         if (!CatalogoAgenda.DaConta(pessoa.ContaId, conta) || !Enderecamento.TentarLer(pessoa.Enderecos, out var lista) || lista.Length == 0)
             throw new FormatException("Este contato não tem um endereço disponível para a conta.");
+        if (pessoa.Remoto?.Ausente == true && !await ConfirmarAsync("Usar uma cópia antiga?",
+            $"O contato está ausente no servidor. Confira os endereços antes de usar a cópia preservada.\n{pessoa.Enderecos}",
+            "Usar cópia preservada", ct)) return;
         string para = pessoa.Enderecos, cco = "";
         if (pessoa.Grupo)
         {
@@ -132,6 +138,8 @@ public sealed partial class PainelAgenda
                 emails.SelectedIndex < 0) return;
             para = lista[emails.SelectedIndex].Address;
         }
+        // O diretório LDAP também permite escrever sem importar o contato.
+        if (pessoa.Remoto != null && !central.Opcoes.Pessoas.Contains(pessoa)) throw CatalogoAgenda.Conflito();
         await compositor.NovaAsync(conta, para: para, cco: cco, ct: ct);
     }
 
@@ -159,7 +167,7 @@ public sealed partial class PainelAgenda
             return lido.Preparar(central.Opcoes);
         }, ct);
         ct.ThrowIfCancellationRequested();
-        if (lote.Total == 0)
+        if (lote.Total == 0 && lote.Revisoes.Length == 0)
         {
             avisar("Os itens já aparecem nesta conta. Nenhuma versão existente foi substituída.");
             return;
@@ -173,24 +181,50 @@ public sealed partial class PainelAgenda
             resumo.Children.Add(Texto($"Compromissos · {lote.Agenda.Count(a => !a.Tarefa)}     Tarefas · {lote.Agenda.Count(a => a.Tarefa)}"));
             resumo.Children.Add(Texto("A importação não envia respostas ao organizador e não executa alarmes ou anexos do arquivo."));
         }
-        if (lote.Ignorados > 0) resumo.Children.Add(Texto($"Já existentes ou repetidos · {lote.Ignorados}. As versões existentes serão mantidas."));
+        int repetidos = lote.Ignorados - lote.Revisoes.Length;
+        if (repetidos > 0) resumo.Children.Add(Texto($"Já existentes ou repetidos · {repetidos}. As versões existentes serão mantidas."));
+        if (lote.Agenda.Any(a => a.FusoPendente))
+            resumo.Children.Add(Texto("Itens com fuso desconhecido ficarão no histórico, sem horário ativo. Exporte o ICS para conferi-los."));
+        var escolhas = new List<(CheckBox Caixa, RevisaoAgenda Revisao)>();
+        if (lote.Revisoes.Length > 0)
+        {
+            resumo.Children.Add(Texto("O arquivo traz versões diferentes. Marque somente as alterações que deseja aplicar neste computador."));
+            foreach (var revisao in lote.Revisoes)
+            {
+                string acao = Intercambio.Cancelado(revisao.Nova) ? "Cancelar" : "Atualizar";
+                var texto = $"{acao} · {revisao.Anterior.Titulo}\nAtual · {CatalogoAgenda.Quando(revisao.Anterior)} · revisão {revisao.SequenciaAnterior}" +
+                    $"\nArquivo · {revisao.Nova.Titulo} · {CatalogoAgenda.Quando(revisao.Nova)} · revisão {revisao.SequenciaNova}";
+                if (!revisao.PodeSubstituir)
+                {
+                    resumo.Children.Add(Texto(texto + "\nVersão incompatível ou anterior. O item atual será mantido."));
+                    continue;
+                }
+                var caixa = new CheckBox { Content = Texto(texto), IsChecked = false };
+                AutomationProperties.SetName(caixa, texto);
+                escolhas.Add((caixa, revisao));
+                resumo.Children.Add(caixa);
+            }
+        }
         var linhas = lote.Pessoas.Select(p => p.ToString()).Concat(lote.Agenda.Select(a => $"{a.Titulo} · {CatalogoAgenda.Quando(a)}"));
         var previa = new ListView { SelectionMode = ListViewSelectionMode.None, MaxHeight = 210, ItemsSource = linhas.Take(100).ToArray() };
         AutomationProperties.SetName(previa, "Prévia da importação");
         resumo.Children.Add(previa);
         if (lote.Total > 100) resumo.Children.Add(Texto("A prévia mostra os primeiros 100 itens."));
         if (await MostrarAsync(Dialogo("Importar neste computador?", resumo, "Importar"), ct) != ContentDialogResult.Primary) return;
+        var confirmadas = escolhas.Where(x => x.Caixa.IsChecked == true).Select(x => x.Revisao).ToArray();
+        int total = lote.Total + confirmadas.Length;
+        if (total == 0) { avisar("Nenhuma versão existente foi substituída."); return; }
         await central.AlterarAsync(opcoes =>
         {
             if (!opcoes.Contas.Any(c => c.Id == contaId && c.Endereco == destino.Endereco)) throw CatalogoAgenda.Conflito();
-            return lote.Adicionar(opcoes);
+            return lote.Adicionar(opcoes, confirmadas);
         }, ct);
         if (conta == contaId && area != 0)
         {
             await AtualizarCalendarioAsync(ct);
             Recarregar();
         }
-        avisar(lote.Total == 1 ? "Item importado neste computador." : $"{lote.Total} itens importados neste computador.");
+        avisar(total == 1 ? "Item importado neste computador." : $"{total} itens importados neste computador.");
     }
 
     async Task ExportarAsync(CancellationToken ct)

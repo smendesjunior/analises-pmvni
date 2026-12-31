@@ -143,7 +143,7 @@ export async function esperarEstabilidade(raiz: HTMLElement, limiteMs = LIMITE_E
   for (;;) {
     await comLimite(document.fonts.ready, resta());
     const imagens = Array.from(document.images);
-    await comLimite(Promise.all(imagens.map((i) => i.decode().catch(() => undefined))), resta());
+    await decodificar(imagens, resta());
     const antes = raiz.getBoundingClientRect().height;
     await quadro();
     await quadro();
@@ -160,14 +160,21 @@ export async function esperarEstabilidade(raiz: HTMLElement, limiteMs = LIMITE_E
   }
 }
 
-/** Espera as imagens de `raiz` ainda não carregadas; se não terminarem em `limiteMs`, falha com 'instavel'. */
+/** complete também vale para uma imagem quebrada. Exigir decodificação e dimensões antes de imprimir. */
+async function decodificar(imagens: HTMLImageElement[], limiteMs: number): Promise<void> {
+  if (!imagens.length) return;
+  const prontas = Promise.all(imagens.map(async (i) => {
+    try { await i.decode(); }
+    catch { throw new ErroComposicao('instavel', 'Não foi possível decodificar uma imagem do relatório.'); }
+    if (!i.complete || !i.naturalWidth || !i.naturalHeight)
+      throw new ErroComposicao('instavel', 'Uma imagem do relatório não tem dimensões válidas.');
+  }));
+  if (await comLimite(prontas, limiteMs) === ESGOTADO)
+    throw new ErroComposicao('instavel', 'Uma imagem do relatório não carregou no tempo previsto.');
+}
+
 export async function imagensProntas(raiz: ParentNode, limiteMs = LIMITE_ESTABILIDADE_MS): Promise<void> {
-  const pendentes = Array.from(raiz.querySelectorAll('img')).filter((i) => !i.complete);
-  if (!pendentes.length) return;
-  const r = await comLimite(Promise.all(pendentes.map((i) => i.decode().catch(() => undefined))), limiteMs);
-  if (r === ESGOTADO) {
-    throw new ErroComposicao('instavel', `${pendentes.filter((i) => !i.complete).length} imagem(ns) não carregaram em ${limiteMs} ms.`);
-  }
+  await decodificar(Array.from(raiz.querySelectorAll('img')), limiteMs);
 }
 
 // ---------- linhas de texto ----------

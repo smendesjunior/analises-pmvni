@@ -58,6 +58,43 @@ public static class MapaDoRelatorio
     /// <summary>O campo de visibilidade de uma linha da ficha (pelo rótulo: segue a linha quando o mapa é refeito).</summary>
     public static string CampoDoDado(string rotulo) => PrefixoDado + rotulo;
 
+    // Duas origens podem usar o mesmo rótulo na mesma ficha. A chave acompanha a linha
+    // ao reordenar a base e independe do texto revisado.
+    public static string IdDoDado(JsonArray ficha, int indice)
+    {
+        if (ficha[indice] is not JsonObject dado) return "";
+        var chave = Chave(dado);
+        var id = chave.Rotulo + " · " + (chave.Pecas ? "peças" : "base") + " · " + chave.Grupo;
+        var iguais = ficha.OfType<JsonObject>().Where(d => Chave(d) == chave).ToList();
+        if (iguais.Count > 1)
+        {
+            var valor = dado["valor"]?.ToString() ?? "";
+            var ordem = iguais.TakeWhile(d => !ReferenceEquals(d, dado)).Count(d => d["valor"]?.ToString() == valor);
+            id += " · " + ResumoId(valor) + "-" + ordem.ToString(CultureInfo.InvariantCulture);
+        }
+        return id.Length <= 120 ? id : id[..85] + " · " + ResumoId(id);
+
+        static string ResumoId(string valor) => Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(valor)).AsSpan(0, 12));
+    }
+
+    public static string VisibilidadeDoValor(Projeto p, string campo) =>
+        IndiceDoValor(campo) is { } i && Efetivo(p, "dados") is JsonArray ficha && i < ficha.Count
+            ? CampoDoDado(IdDoDado(ficha, i)) : campo;
+
+    internal static void MigrarVisibilidade(Projeto p)
+    {
+        if (Efetivo(p, "dados") is not JsonArray ficha) return;
+        foreach (var rotulo in Ocultos(p))
+        {
+            var linhas = Enumerable.Range(0, ficha.Count).Where(i => Rotulo(ficha[i]) == rotulo).ToList();
+            if (linhas.Count == 0) continue;
+            p.TextosDoModelo.Remove(TextosRevisados.ChaveCampo(Linha, CampoDoDado(rotulo)));
+            foreach (var i in linhas)
+                p.TextosDoModelo[TextosRevisados.ChaveCampo(Linha, CampoDoDado(IdDoDado(ficha, i)))] = false;
+        }
+    }
+
     /// <summary>O campo editável do valor da linha <paramref name="indice"/> da ficha ("Dados do imóvel", 6.1.0): <c>dados/N/valor</c>.
     /// Pela posição, porque o rótulo pode trazer "/" ("Lote / quadra") e não serve de caminho.</summary>
     public static string CampoDoValor(int indice) => PrefixoDado + indice.ToString(CultureInfo.InvariantCulture) + "/valor";
@@ -103,6 +140,21 @@ public static class MapaDoRelatorio
     /// <summary>Todas as linhas da ficha (cópia), inclusive as tiradas do relatório.</summary>
     public static JsonArray Dados(Projeto p) => Efetivo(p, "dados")?.DeepClone() as JsonArray ?? [];
 
+    /// <summary>A cópia da ficha com as correções validadas, ainda com a origem e as linhas ocultas.</summary>
+    public static JsonArray DadosRevisados(Projeto p)
+    {
+        var ficha = Dados(p);
+        AplicarValores(p, ficha);
+        return ficha;
+    }
+
+    static void AplicarValores(Projeto p, JsonArray ficha)
+    {
+        if (!p.Linhas.TryGetValue(Linha, out var r)) return;
+        foreach (var (campo, texto) in r.Campos)
+            if (IndiceDoValor(campo) is { } i && i < ficha.Count && ficha[i] is JsonObject d && d["valor"] is JsonValue) d["valor"] = texto;
+    }
+
     /// <summary>A fonte que sai no relatório.</summary>
     public static string? Fonte(Projeto p) => Efetivo(p, "fonte") is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
@@ -142,6 +194,7 @@ public static class MapaDoRelatorio
     // Na importação, só a origem distingue uma linha documental de outra da base com o mesmo grupo e rótulo.
     // A marca acompanha a linha mesmo após reposicionamento e não sai no dados.json efetivo.
     const string DadoDasPecas = "_dado_das_pecas";
+    const string DadoDaBase = "_dado_da_base";
     internal static bool DasPecas(JsonObject dado) => dado[DadoDasPecas] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     static (string Grupo, string Rotulo, bool Pecas) Chave(JsonObject dado) =>
         (dado["grupo"]?.ToString() ?? "", Rotulo(dado), DasPecas(dado));
@@ -151,6 +204,7 @@ public static class MapaDoRelatorio
     public static JsonArray Mesclar(JsonArray novos, JsonArray? anteriores, bool importacao = false)
     {
         var r = (JsonArray)novos.DeepClone();
+        foreach (var d in r.OfType<JsonObject>()) d[DadoDaBase] = true;
         var baseNova = novos.OfType<JsonObject>().ToLookup(Chave);
         var antigas = (anteriores ?? []).OfType<JsonObject>().Where(d => !NotaGerada(d)).ToList();
         var porChave = antigas.ToLookup(Chave);
@@ -159,6 +213,13 @@ public static class MapaDoRelatorio
         {
             var chave = Chave(linha);
             var candidatas = baseNova[chave];
+            // As camadas podem deixar de incidir sobre o lote. Nas fichas antigas, sem marca de
+            // origem, reconheça somente as linhas condicionais próprias da base municipal.
+            var veioDaBase = linha[DadoDaBase] is JsonValue origem && origem.TryGetValue<bool>(out var daBase) && daBase;
+            var condicional = chave.Grupo == "Zona e condicionantes" &&
+                (chave.Rotulo is "Faixa do DER" or "Área verde / APP" or "BR-262" or "Cobertura incompleta" ||
+                 Regex.IsMatch(chave.Rotulo, @"^Zona( \([0-9]{4}\))?$", RegexOptions.CultureInvariant));
+            if (!chave.Pecas && !candidatas.Any() && (veioDaBase || !importacao && condicional)) continue;
             var atualizando = !importacao || porChave.Contains((chave.Grupo, chave.Rotulo, true));
             var igual = candidatas.FirstOrDefault(d => !usadas.Contains(d) && JsonNode.DeepEquals(d["valor"], linha["valor"]));
             if (atualizando && candidatas.Any())
@@ -325,16 +386,18 @@ public static class MapaDoRelatorio
         }
         // Os valores da ficha editados na janela ("Dados do imóvel", 6.1.0): pela posição, sobre a ficha efetiva (a do mapa refeito, se
         // houver). Uma posição que a ficha atual não tem (o mapa foi refeito com menos linhas) é ignorada.
-        if (loc["dados"] is JsonArray ficha && p.Linhas.TryGetValue(Linha, out var r))
-            foreach (var (campo, texto) in r.Campos)
-                if (IndiceDoValor(campo) is { } i && i < ficha.Count && ficha[i] is JsonObject d && d["valor"] is JsonValue) d["valor"] = texto;
+        if (loc["dados"] is JsonArray ficha) AplicarValores(p, ficha);
         EdificacoesDoRelatorio.Aplicar(p, loc);
-        if (loc["dados"] is JsonArray publicadas)
-            foreach (var dado in publicadas.OfType<JsonObject>()) dado.Remove(DadoDasPecas);
         var ocultos = Ocultos(p);
-        if (ocultos.Count > 0 && loc["dados"] is JsonArray dados)
+        if (ocultos.Count > 0 && loc["dados"] is JsonArray dados && Efetivo(p, "dados") is JsonArray original)
             for (var i = dados.Count - 1; i >= 0; i--)
-                if (ocultos.Contains(Rotulo(dados[i]))) dados.RemoveAt(i);
+                if (ocultos.Contains(Rotulo(dados[i])) || i < original.Count && ocultos.Contains(IdDoDado(original, i))) dados.RemoveAt(i);
+        if (loc["dados"] is JsonArray publicadas)
+            foreach (var dado in publicadas.OfType<JsonObject>())
+            {
+                dado.Remove(DadoDasPecas);
+                dado.Remove(DadoDaBase);
+            }
     }
 
     /// <summary>A situação aceita para a identificação (as do kit).</summary>

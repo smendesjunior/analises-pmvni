@@ -12,6 +12,7 @@ public sealed class CamadaCarregada
     public ArquivoFonte Fonte { get; }
     public IReadOnlyList<Feicao> Feicoes { get; }
     public bool Geografica { get; }
+    public bool CoberturaIncompleta { get; init; }
     readonly STRtree<Feicao> indice = new();
 
     public CamadaCarregada(Camada camada, ArquivoFonte fonte, IReadOnlyList<Feicao> feicoes, bool geografica)
@@ -33,6 +34,7 @@ public sealed class BaseQgis
 {
     public MobilidadePmu Mobilidade { get; private set; } = new();
     public Inventario Inventario { get; }
+    public string Identidade => Inventario.Identidade;
     public Cadastro Cadastro { get; }
     public DateTimeOffset LidaEm { get; }
     readonly Dictionary<Camada, CamadaCarregada> camadas = [];
@@ -154,12 +156,14 @@ public sealed class BaseQgis
                     else validas.Add(f);
                 }
                 var rotulo = FontesQgis.Rotulo(camada);
-                var semForma = feicoes.Count - validas.Count - descartadas;
-                if (semForma > 0) avisos.Add($"{rotulo} tem {semForma} registro(s) sem geometria ou excluído(s).");
+                var semForma = feicoes.Count - validas.Count - descartadas - feicoes.Count(f => f.Excluida);
+                if (semForma > 0) avisos.Add($"{rotulo} tem {semForma} registro(s) sem geometria.");
                 if (corrigidas > 0) avisos.Add($"{rotulo} teve {corrigidas} geometria(s) inválida(s) corrigida(s) só na memória (buffer 0) para os cálculos.");
-                if (descartadas > 0) avisos.Add($"{rotulo} teve {descartadas} geometria(s) inválida(s) descartada(s). A cobertura é incompleta.");
+                if (descartadas > 0) avisos.Add($"{rotulo} teve {descartadas} geometria(s) inválida(s) descartada(s).");
                 if (validas.Count == 0) { avisos.Add($"{rotulo} sem geometrias utilizáveis. Cruzamento indisponível."); continue; }
-                b.camadas[camada] = new CamadaCarregada(camada, fonte, validas, geografica);
+                var parcial = semForma + corrigidas + descartadas > 0;
+                if (parcial) avisos.Add($"{rotulo} com cobertura incompleta. Confira as feições na fonte.");
+                b.camadas[camada] = new CamadaCarregada(camada, fonte, validas, geografica) { CoberturaIncompleta = parcial };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
@@ -445,27 +449,28 @@ public sealed class AnaliseImovel
         }
         ct.ThrowIfCancellationRequested();
 
-        // Frente: logradouros a até 40 m; a testada é a parte da borda do lote a até (distância mínima + 5 m) do eixo da via.
+        // Trechos do mesmo logradouro podem dividir ou duplicar a frente.
         var frentes = new List<Frente>();
         if (b[Camada.Logradouros] is { } ruas)
         {
             var env = lote.EnvelopeInternal.Copy();
             env.ExpandBy(RaioRua);
             var candidatos = ruas.Perto(env).Select(f => (F: f, D: f.Geometria!.Distance(lote))).Where(x => x.D <= RaioRua)
-                .GroupBy(x => x.F.Atributo("NomeLogra") ?? "(sem nome)").Select(g => g.OrderBy(x => x.D).First()).OrderBy(x => x.D).Take(3).ToList();
-            foreach (var (f, d) in candidatos)
+                .GroupBy(x => x.F.Atributo("NomeLogra") ?? "(sem nome)", StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Min(x => x.D));
+            var vizinhos = b[Camada.Lotes]?.Perto(env).Where(f => !lotes.Contains(f)).ToArray() ?? [];
+            foreach (var grupo in candidatos)
             {
-                double testada;
-                try { testada = lote.Boundary.Intersection(f.Geometria!.Buffer(d + 5)).Length; }
-                catch (TopologyException) { continue; }
-                frentes.Add(new Frente(f.Atributo("NomeLogra") ?? "(sem nome)", d, testada));
+                ct.ThrowIfCancellationRequested();
+                var testada = TestadaEstimada.Medir(lote, grupo.Select(x => x.F.Geometria!), vizinhos, RaioRua);
+                if (testada >= 0.5) frentes.Add(new Frente(grupo.Key, grupo.Min(x => x.D), testada));
+                if (frentes.Count == 3) break;
             }
         }
 
         var edificacoes = ProjecoesNoLote(b, lote);
 
         var ponto = lote.InteriorPoint;
-        string? Contem(Camada c, string campo) => b[c]?.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto))?.Atributo(campo);
         var quadra = b[Camada.Quadras]?.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto));
         var numeros = b.NumerosNoLote(lote, lotes);
         var perUrb = CondicionantesTerritoriais.Cobertura(b, lote, Camada.PerimetroUrbano, "NOME");
@@ -476,7 +481,7 @@ public sealed class AnaliseImovel
             Registro = r, Vinculo = vinculo, Lotes = lotes, Lote = lote, AreaArmazenada = areaArm, Zonas = zoneamento.Partes, Zoneamento = zoneamento,
             Confrontantes = confrontantes, Frentes = frentes, Edificacoes = edificacoes,
             PerimetroUrbano = perUrb == "" ? "Fora do perímetro urbano da base" : perUrb, Auc = auc,
-            Loteamento = Contem(Camada.Loteamentos, "nome"), Quadra = quadra?.Atributo("QUADRA"), ZonaDaQuadra = quadra?.Atributo("ZONA"),
+            Loteamento = CondicionantesTerritoriais.Cobertura(b, lote, Camada.Loteamentos, "nome"), Quadra = quadra?.Atributo("QUADRA"), ZonaDaQuadra = quadra?.Atributo("ZONA"),
             NumeroLoteDesenho = numeros is { Count: > 0 } ? string.Join(", ", numeros) : null,
             UnidadesDoTerreno = unidades, NaoConsultadas = naoConsultadas,
         };

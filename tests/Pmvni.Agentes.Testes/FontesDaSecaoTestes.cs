@@ -105,6 +105,26 @@ public sealed class FontesDaSecaoTestes
     }
 
     [Fact]
+    public async Task ReciboComplementarDependeDoTextoECatalogoMesmoQuandoPdfNaoMuda()
+    {
+        var fonte=Base();
+        fonte["sha256_norma"]=new string('c',64);
+        fonte["caminho_pdf"]=Path.Combine(Path.GetTempPath(),"ensaio.pdf");
+        var origens=new O.OrigensNormativas();
+        origens.Anotar(fonte);
+        var r=await F.Consultar(Plano(Pedido()),Fontes(),(_,_)=>Task.FromResult(fonte));
+        var pacote=new JsonObject();
+        F.Unir(pacote,r,[]);
+        var recibo=Assert.Single(origens.Recibos(22,pacote))!;
+        Assert.Equal("destinação",(string?)recibo["dispositivos"]![0]!["consulta"]);
+        Assert.Equal(2,(int)recibo["dispositivos"]![0]!["paginas"]![0]!);
+        var alterado=pacote.DeepClone().AsObject();
+        alterado["pesquisa_da_ia"]!["fontes"]!["nt-02"]!["sha256_norma"]=new string('d',64);
+        Assert.NotEqual(O.VersaoDasConsultas(pacote),O.VersaoDasConsultas(alterado));
+        Assert.Throws<InvalidDataException>(()=>F.Unir(new JsonObject(),r,[alterado]));
+    }
+
+    [Fact]
     public async Task PerdeVinculoQuandoMudaAFonteEntreConsultas()
     {
         var r=await F.Consultar(Plano(Pedido(),Pedido("termox")),Fontes(),(_,args)=>{

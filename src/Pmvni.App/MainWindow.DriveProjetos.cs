@@ -169,9 +169,7 @@ public sealed partial class MainWindow
         try
         {
             var bytes = await File.ReadAllBytesAsync(arquivo);
-            if (await RetomarRegistroDespachoAsync(bytes, chave)) return;
-            if (await Task.Run(() => QrDoDespacho.TemQrDespacho(bytes)))
-                throw new InvalidDataException("Este PDF é um despacho com QR sem pendência local nesta estação. Se ele foi emitido em outro computador, conclua o registro por lá ou consulte o código pelo QR.");
+            if (await RetomarRegistroDespachoAsync(arquivo, bytes, chave)) return;
             var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
             if (RegistroProjeto.UsaImap(via.Id) && via.Assinaturas != 1)
                 throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");

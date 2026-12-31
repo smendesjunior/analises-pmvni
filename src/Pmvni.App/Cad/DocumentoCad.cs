@@ -57,15 +57,27 @@ internal sealed partial class DocumentoCad
             destino.Add($"{etapa} ({e.NotificationType}): {e.Message}");
     }
 
-    internal object Modelo()
+    internal object Modelo(CancellationToken cancelamento = default, int limiteVisitas = 2_000_000)
     {
         lock (sincronismo)
         {
+            cancelamento.ThrowIfCancellationRequested();
             editaveis.Clear();
             feicoes.Clear();
             var entidades = new List<FeicaoCad>();
             var layouts = new List<string>();
-            var semDesenho = new Dictionary<string, int>();
+            var omissoes = new Dictionary<(string Camada, string Motivo), int>();
+            var mensagens = new HashSet<string>(avisos, StringComparer.Ordinal);
+            var esgotado = false;
+            int visitas = 0;
+            // Cada célula da matriz custa uma visita, mesmo quando o bloco não tem filhos visíveis.
+            bool Visitar()
+            {
+                cancelamento.ThrowIfCancellationRequested();
+                if (visitas < limiteVisitas) { visitas++; return true; }
+                esgotado = true;
+                return false;
+            }
             var coresRgb = new Dictionary<int, string>();
             var unidade = documento.Header.InsUnits;
             var metros = Metros(unidade);
@@ -76,15 +88,28 @@ internal sealed partial class DocumentoCad
                 layouts.Add(layout);
                 var visitados = new HashSet<BlockRecord> { bloco };
                 foreach (var e in bloco.Entities)
+                {
                     Incluir(e, layout, bloco.Layout, "", p => p, null, PaletaAci[7], 0);
+                    if (esgotado) break;
+                }
+                if (esgotado) break;
 
                 void Incluir(Entity e, string nomeLayout, Layout? papel, string prefixo, Func<XYZ, XYZ> mundo,
                     Layer? herdada, string corBloco, int nivel)
                 {
+                    if (!Visitar()) return;
                     // Na camada 0 a peça herda a camada da inserção. BYBLOCK herda sua cor, que pode ser outra.
                     var camada = e.Layer;
                     if (herdada != null && camada is null or { Name: "0" }) camada = herdada;
-                    if (e.IsInvisible || camada?.IsOn == false || camada?.Flags.HasFlag(LayerFlags.Frozen) == true || e is AttributeDefinition) return;
+                    void Omitir(string motivo)
+                    {
+                        var chave = (camada?.Name ?? "0", motivo);
+                        omissoes[chave] = omissoes.GetValueOrDefault(chave) + 1;
+                    }
+                    if (e is AttributeDefinition) return;
+                    if (camada?.IsOn == false) { Omitir("camada desligada"); return; }
+                    if (camada?.Flags.HasFlag(LayerFlags.Frozen) == true) { Omitir("camada congelada"); return; }
+                    if (e.IsInvisible) { Omitir("entidade invisível"); return; }
                     string id = prefixo + e.Handle.ToString("X");
                     var tinta = e.Color;
                     var cor = tinta.IsByBlock ? corBloco :
@@ -93,16 +118,19 @@ internal sealed partial class DocumentoCad
                     {
                         if (insercao.Block is not { } refBloco || nivel >= 24 || !visitados.Add(refBloco))
                         {
-                            avisos.Add("Há referências de bloco ausentes, cíclicas ou excessivamente aninhadas.");
+                            Omitir("referência de bloco ausente, cíclica ou excessivamente aninhada");
                             return;
                         }
                         try
                         {
                             if (refBloco.IsUnloaded || refBloco.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.XRef) && refBloco.Entities.Count == 0)
-                                avisos.Add($"Referência externa sem geometria incorporada: {refBloco.Name}.");
+                                Omitir($"referência externa sem geometria incorporada ({refBloco.Name})");
                             var t = insercao.GetTransform();
                             foreach (var atributo in insercao.Attributes)
+                            {
                                 Incluir(atributo, nomeLayout, papel, prefixo, mundo, camada, cor, nivel);
+                                if (esgotado) return;
+                            }
                             // Em uma matriz, o espaçamento é medido nos eixos girados da inserção, antes da escala do bloco.
                             var giro = Transform.CreateRotation(XYZ.AxisZ, insercao.Rotation);
                             int linhas = Math.Max(1, (int)insercao.RowCount), colunas = Math.Max(1, (int)insercao.ColumnCount);
@@ -110,11 +138,15 @@ internal sealed partial class DocumentoCad
                             for (int r = 0; r < linhas; r++)
                                 for (int c = 0; c < colunas; c++)
                                 {
+                                    if (!Visitar()) return;
                                     XYZ delta = giro.ApplyRotation(new XYZ(c * insercao.ColumnSpacing, r * insercao.RowSpacing, 0));
                                     string prefixoFilhos = linhas * colunas == 1 ? id + "/" : $"{id}[{r},{c}]/";
                                     Func<XYZ, XYZ> mundoFilhos = p => mundo(t.ApplyTransform(p) + delta);
                                     foreach (var filho in refBloco.Entities)
+                                    {
                                         Incluir(filho, nomeLayout, papel, prefixoFilhos, mundoFilhos, camada, cor, nivel + 1);
+                                        if (esgotado) return;
+                                    }
                                 }
                         }
                         finally { visitados.Remove(refBloco); }
@@ -131,7 +163,7 @@ internal sealed partial class DocumentoCad
                     if (!projetado)
                     {
                         string tipo = e.ObjectName ?? e.GetType().Name;
-                        semDesenho[tipo] = semDesenho.GetValueOrDefault(tipo) + 1;
+                        Omitir($"{tipo} sem representação neste visor");
                         return;
                     }
                     if (entidades.Count >= 1000000) throw new InvalidDataException("O desenho ultrapassa um milhão de entidades visíveis.");
@@ -143,9 +175,13 @@ internal sealed partial class DocumentoCad
                     feicoes[id] = feicao;
                 }
             }
-            MarcarEdicao(entidades);
-            var mensagens = avisos.Concat(semDesenho.Select(par => $"{par.Key}: {par.Value} entidade(s) sem representação neste visor.")).ToArray();
-            return new { nome = origem == null ? "Desenho novo.dwg" : Path.GetFileName(origem), unidade = unidade.ToString(), metrosPorUnidade = metros, layouts, entidades, avisos = mensagens };
+            MarcarEdicao(entidades, cancelamento);
+            if (esgotado)
+                mensagens.Add($"Geometria parcial. O visor atingiu o limite global de {limiteVisitas} visitas a entidades e instâncias de blocos.");
+            foreach (var (chave, quantidade) in omissoes)
+                mensagens.Add($"Camada {chave.Camada} · {quantidade} ocorrência(s) omitida(s) por {chave.Motivo}.");
+            return new { nome = origem == null ? "Desenho novo.dwg" : Path.GetFileName(origem), unidade = unidade.ToString(), metrosPorUnidade = metros,
+                layouts, entidades, avisos = mensagens.ToArray(), projecaoParcial = esgotado };
         }
     }
 

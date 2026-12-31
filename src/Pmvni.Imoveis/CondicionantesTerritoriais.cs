@@ -12,6 +12,7 @@ internal static partial class CondicionantesTerritoriais
 {
     internal const int MaiorFaixa = 500, RaioConsulta = 250;
     internal const string Indisponivel = "Camada indisponível na base consultada";
+    internal const string Incompleta = "Cobertura incompleta · conferir na fonte";
     internal const string Ressalva = "Triagem cartográfica. Confira o PDM vigente, as margens, o diagnóstico socioambiental e os limites oficiais das faixas viárias. A base não avalia todas as restrições, como nascentes, risco de inundação e declividade.";
 
     // 1530 e 3015 são as classes efetivamente documentadas nos dois projetos QGIS municipais.
@@ -73,7 +74,7 @@ internal static partial class CondicionantesTerritoriais
             .ThenBy(r => r.Distancia).ThenBy(r => r.Feicao).ToList();
     }
 
-    public static string? FaltaEixoBr262(BaseQgis b) => b.TemEixoBr262 ? null :
+    public static string? FaltaEixoBr262(BaseQgis b) => b[Camada.Logradouros]?.CoberturaIncompleta == true ? Incompleta : b.TemEixoBr262 ? null :
         b[Camada.Logradouros] is not { Feicoes.Count: > 0 } ? Indisponivel : "Eixo não identificado na camada de logradouros";
 
     public static FaixaBr262? Rodovia(BaseQgis b, Geometry lote, double dominio)
@@ -110,10 +111,16 @@ internal static partial class CondicionantesTerritoriais
                 partes.Add(f.Geometria);
                 integral |= f.Geometria.Covers(lote);
             }
-            if (partes.Count == 0) return "";
+            if (partes.Count == 0) return camada.CoberturaIncompleta ? Incompleta : "";
             if (!integral && partes.Count > 1) integral = UnaryUnionOp.Union(partes).Covers(lote);
             var descricao = nomes.Count > 0 ? string.Join(" / ", nomes) : "sem identificação na camada";
-            return integral ? descricao : $"Cobertura parcial · {descricao}";
+            if (chave == Camada.Loteamentos && partes.Count > 1)
+            {
+                var sobrepostas = partes.Sum(p => p.Intersection(lote).Area) - UnaryUnionOp.Union(partes).Intersection(lote).Area > 0.0001;
+                descricao = (sobrepostas ? "Loteamentos sobrepostos" : "Mais de um loteamento") + " · " + descricao;
+            }
+            if (!integral) descricao = "Cobertura parcial · " + descricao;
+            return camada.CoberturaIncompleta ? Incompleta + " · " + descricao : descricao;
         }
         catch (TopologyException) { return "Geometria a conferir"; }
     }
@@ -145,6 +152,8 @@ internal static partial class CondicionantesTerritoriais
     {
         const string grupo = MapaLocalizacao.GrupoZona, rotulo = "APP / rio";
         if (b[Camada.HidroApp] is not { Feicoes.Count: > 0 }) return new(grupo, rotulo, Indisponivel);
+        var incompleta = b[Camada.HidroApp]!.CoberturaIncompleta;
+        if (incompleta && cursos.Count == 0) return new(grupo, rotulo, Incompleta, "A CONFERIR", "a");
         if (cursos.Count == 0)
             return new(grupo, rotulo, $"Sem eixo municipal a até {RaioConsulta} m. Conferir em campo.");
         var rio = cursos[0];
@@ -160,7 +169,8 @@ internal static partial class CondicionantesTerritoriais
                 : " Conferir também a canalização e o diagnóstico socioambiental.";
         else if (outros.Length > 0) nota += " Há outros trechos a verificar.";
         if (outros.Any(c => c.App.Count == 0)) nota += " Há trecho sem largura informada.";
-        if (!rio.AtingeLote && !rio.ConferirFaixa)
+        if (incompleta) nota = Incompleta + ". " + nota;
+        if (!incompleta && !rio.AtingeLote && !rio.ConferirFaixa)
             return new(grupo, rotulo, "Sem sobreposição na base · " + valor, Nota: nota);
         return new(grupo, rotulo, valor, rio.AtingeLote ? "SOBREPOSIÇÃO NA BASE" : "FAIXA A CONFERIR",
             rio.AtingeLote ? "r" : "a", nota);
@@ -171,10 +181,15 @@ internal sealed record ZoneamentoLote(string Zona, string Motivo, IReadOnlyList<
 {
     public string Descricao => Zona.Length > 0 ? Zona : Motivo;
 
-    public static ZoneamentoLote Consultar(BaseQgis b, Geometry lote) =>
-        b[Camada.Zoneamento] is { Feicoes.Count: > 0 } camada
-            ? Cruzar(lote, camada.Perto(lote.EnvelopeInternal))
-            : new("", CondicionantesTerritoriais.Indisponivel, []);
+    public static ZoneamentoLote Consultar(BaseQgis b, Geometry lote)
+    {
+        if (b[Camada.Zoneamento] is not { Feicoes.Count: > 0 } camada)
+            return new("", CondicionantesTerritoriais.Indisponivel, []);
+        var resultado = Cruzar(lote, camada.Perto(lote.EnvelopeInternal));
+        return camada.CoberturaIncompleta
+            ? resultado with { Zona = "", Motivo = CondicionantesTerritoriais.Incompleta }
+            : resultado;
+    }
 
     public static ZoneamentoLote Cruzar(Geometry lote, IEnumerable<Feicao> zonas)
     {

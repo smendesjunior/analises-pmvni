@@ -7,6 +7,24 @@ namespace Pmvni.Revisao.Testes;
 public class PastasDaBaseTestes
 {
     [Fact]
+    public async Task consultas_simultaneas_compartilham_sondagem_mas_o_proximo_acesso_tenta_de_novo()
+    {
+        var pasta = new PastasDaBase("origem-ficticia", "");
+        var chamadas = 0;
+        using var inicio = new ManualResetEventSlim();
+        using var sair = new ManualResetEventSlim();
+        bool Conferir(string _) { Interlocked.Increment(ref chamadas); inicio.Set(); return sair.Wait(TimeSpan.FromSeconds(6)); }
+        var primeira = pasta.ResolverAsync(Conferir);
+        Assert.True(inicio.Wait(TimeSpan.FromSeconds(2)));
+        var segunda = pasta.ResolverAsync(Conferir);
+        sair.Set();
+        await Task.WhenAll(primeira, segunda);
+        Assert.Equal(1, chamadas);
+        Assert.Equal("origem-ficticia", await pasta.ResolverAsync(Conferir));
+        Assert.Equal(2, chamadas);
+    }
+
+    [Fact]
     public async Task resolver_ignora_origens_em_branco_antes_de_consultar_o_disco()
     {
         var consultadas = new List<string>();

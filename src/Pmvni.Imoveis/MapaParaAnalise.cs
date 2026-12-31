@@ -59,8 +59,8 @@ public static class MapaParaAnalise
 
     static void ConferirCamadas(BaseQgis b, bool exigirCompleto)
     {
-        var obrigatorias = new[] { Camada.Edificacoes, Camada.Zoneamento, Camada.Logradouros, Camada.HidroApp };
-        var ausentes = obrigatorias.Where(c => b[c] is null).Select(FontesQgis.Rotulo).ToArray();
+        var obrigatorias = new[] { Camada.Lotes, Camada.Edificacoes, Camada.Zoneamento, Camada.Logradouros, Camada.HidroApp };
+        var ausentes = obrigatorias.Where(c => b[c] is not { CoberturaIncompleta: false }).Select(FontesQgis.Rotulo).ToArray();
         if (exigirCompleto && ausentes.Length > 0)
             throw new InvalidDataException("Base incompleta para o mapa de localização. Confira as camadas: " + string.Join(", ", ausentes));
     }

@@ -19,6 +19,7 @@ public sealed class AnexoNovo(string origem, long tamanho, DestinoAnexo destino,
     public string? Compactado => Extracao?.Compactado;
     public string? Interno => Extracao?.Interno;
     public string OrigemDaSelecao { get; init; } = origem;
+    public string? Sha256Selecao { get; init; }
     public string Nome { get; } = Path.GetFileName(origem);
     public long Tamanho { get; } = tamanho;
     public DestinoAnexo Destino { get; set; } = destino;
@@ -122,8 +123,9 @@ public sealed partial class MainWindow
             }
         }
         return await PartirAsync(async ct => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
-            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit,
-            pastaKitSessao: ajustes.PastaKitEfetiva, cancelarPreparo: ct), enviados);
+            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAnaliseAsync(), pastaKit: ajustes.PastaKit,
+            pastaKitSessao: ajustes.PastaKitEfetiva, cancelarPreparo: ct,
+            conteudosSelecionados: enviados?.Select(a => a.Sha256Selecao).ToArray()), enviados);
     }
 
     internal string PedidoTexto
@@ -688,7 +690,7 @@ public sealed partial class MainWindow
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     { recusa = string.Format(Arquivamento.MsgIlegivel, Path.GetFileName(x.Origem), Erro(e)); }
                 }
-                return (x.Origem, Recusa: recusa, Tamanho: tamanho, Padrao: padrao);
+                return (x.Origem, Recusa: recusa, Tamanho: tamanho, Padrao: padrao, x.Sha256);
             }).ToList();
         });
         if (fechada || pasta != processoNR?.Pasta) return;
@@ -698,10 +700,14 @@ public sealed partial class MainWindow
         // pois cada nova extração recebe uma pasta temporária diferente.
         static string ChaveAnexo(DestinoAnexo destino, string origem, string? interno) =>
             $"{(int)CategoriaDoDestino(destino)}\0{origem}\0{interno}";
-        var presentes = anexosNR.Select(a => ChaveAnexo(a.Destino, a.OrigemDaSelecao, a.Interno))
+        var presentes = anexosNR.Select(a => ChaveAnexo(a.Destino, a.OrigemDaSelecao, a.Extracao?.Chave))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var versoes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var alterados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in anexosNR)
+            if (a.Extracao is { } extraida) versoes[a.OrigemDaSelecao] = extraida.VersaoCompactado;
         var adicionados = 0;
-        foreach (var (origem, recusa, tamanho, padrao) in conferidos)
+        foreach (var (origem, recusa, tamanho, padrao, sha256) in conferidos)
         {
             if (recusa is not null) { recusasNR.Add(recusa); continue; }
             var deArquivo = deCompactado.TryGetValue(origem, out var entrada);
@@ -713,14 +719,29 @@ public sealed partial class MainWindow
                 { } escolhido => escolhido,
                 _ => extraido is null ? padrao : Compactados.SugerirDestino(extraido.Interno, padrao)
             };
-            if (!presentes.Add(ChaveAnexo(destino, origemDaSelecao, extraido?.Interno)))
+            if (extraido is not null)
+            {
+                if (extraido.Sha256 != sha256)
+                {
+                    recusasNR.Add(Path.GetFileName(origem) + " mudou após a extração. Abra o compactado novamente.");
+                    continue;
+                }
+                if (versoes.TryGetValue(origemDaSelecao, out var anterior) && anterior != extraido.VersaoCompactado)
+                {
+                    if (alterados.Add(origemDaSelecao))
+                        recusasNR.Add(Path.GetFileName(origemDaSelecao) + " mudou. Mantive os anexos anteriores. Para usar a nova versão, remova os anteriores e abra o compactado novamente.");
+                    continue;
+                }
+                versoes[origemDaSelecao] = extraido.VersaoCompactado;
+            }
+            if (!presentes.Add(ChaveAnexo(destino, origemDaSelecao, extraido?.Chave)))
             {
                 recusasNR.Add(Path.GetFileName(origem) + " já está nesta categoria.");
                 continue;
             }
             adicionados++;
             anexosNR.Add(new AnexoNovo(origem, tamanho, destino, extraido)
-                { OrigemDaSelecao = origemDaSelecao, Escolhido = CategoriaDoDestino(destino) != DestinoAnexo.ProjetoInicial });
+                { OrigemDaSelecao = origemDaSelecao, Sha256Selecao = sha256, Escolhido = CategoriaDoDestino(destino) != DestinoAnexo.ProjetoInicial });
             if (deArquivo) deCompactado.Remove(origem);
         }
         MostrarResultadoDosAnexos(abertos, adicionados);
@@ -1373,6 +1394,11 @@ public sealed partial class MainWindow
                             EsquecerPendenteChatGpt(e.Registro.Pasta);
                         }
                         fim = fim with { Situacao = situacao, Documento = destino };
+                        break;
+                    }
+                    catch (OrquestradorAnalise.PublicacaoEditada ex)
+                    {
+                        fim = fim with { Mensagem = ex.Message };
                         break;
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException)

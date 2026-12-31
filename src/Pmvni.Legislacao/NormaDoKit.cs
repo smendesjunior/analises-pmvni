@@ -66,26 +66,52 @@ public static class NormaDoKit
         finally { File.Delete(tmp); }
     }
 
-    // Um Editor antigo pode ter registrado bytes e data corretos de um índice que ainda omite artigos.
-    // Confira uma vez usando o próprio texto do kit. Nas normas já completas, só o recibo local muda.
-    static bool ConferirDispositivos(string path, JsonObject recibo, string caminhoRecibo)
+    // A cópia autorizada pode chegar depois da referência. Preserve o id e os dados
+    // de curadoria, inclusive vigência e assuntos. Só o índice técnico é atualizado.
+    static bool AtualizarCatalogoLicenciado(string caminho, string kit, string sidecar, string referencia,
+        Anexo anexo, IReadOnlyList<string> paginas)
     {
-        if (recibo["versao_dispositivos"] is JsonValue v && v.TryGetValue<int>(out var versao) && versao >= VersaoDispositivos)
-            return true;
-        JsonObject indice;
-        try
+        if (!File.Exists(caminho)) return false; // a geração inicial do catálogo é do atualizar-indice.mjs
+        if (JsonNode.Parse(File.ReadAllBytes(caminho)) is not JsonObject catalogo ||
+            catalogo["esquema"]?.ToString() is not (null or "pmvni.catalogo_legislacao.v1") ||
+            catalogo["normas"] is not JsonArray normas)
+            throw new InvalidDataException("Catálogo de legislação inválido ou incompatível.");
+        string Relativo(string nome) => Path.GetRelativePath(kit, nome).Replace('\\', '/');
+        JsonObject? Linha(string arquivo) => normas.OfType<JsonObject>().FirstOrDefault(n =>
+            string.Equals(n["json"]?.ToString(), Relativo(arquivo), StringComparison.OrdinalIgnoreCase));
+        var anterior = Linha(referencia);
+        if (anterior?["modo"]?.ToString() != "licenciada" || anterior["sha256"]?.ToString() != anexo.Sha256)
+            anterior = null;
+        var existente = Linha(sidecar);
+        var linha = (existente ?? anterior)?.DeepClone().AsObject();
+        if (linha is null)
         {
-            if (JsonNode.Parse(File.ReadAllBytes(path)) is not JsonObject objeto) return false;
-            indice = objeto;
+            var sigla = Regex.Match(anexo.ArquivoOriginal, @"NBR[\s_-]*([0-9]{3,6})(?![0-9])", RegexOptions.IgnoreCase);
+            var baseId = sigla.Success ? "nbr-" + sigla.Groups[1].Value : "norma-" + anexo.Sha256[..16];
+            string id = baseId;
+            for (int i = 2; normas.OfType<JsonObject>().Any(n => n["id"]?.ToString() == id); i++) id = $"{baseId}-{i}";
+            linha = new JsonObject {
+                ["id"] = id, ["titulo"] = anexo.Titulo, ["esfera"] = "abnt",
+                ["vigencia"] = new JsonObject { ["situacao"] = "a_confirmar" }, ["assuntos"] = new JsonArray()
+            };
         }
-        catch (JsonException) { return false; }
-        // Só chega aqui a norma com PDF no kit: a que ainda é só referência foi gravada por um Editor anterior e é refeita com o texto.
-        if (indice["modo"]?.ToString() == "referencia_licenciada") return false;
-        if (indice["paginas"] is not JsonArray paginas ||
-            !JsonNode.DeepEquals(indice["dispositivos"], Dispositivos(paginas.Select(p => p?["texto"]?.ToString() ?? "").ToArray())))
-            return false;
-        recibo["versao_dispositivos"] = VersaoDispositivos;
-        Gravar(caminhoRecibo, JsonSerializer.SerializeToUtf8Bytes(recibo, Json));
+        linha["json"] = Relativo(sidecar);
+        linha["pdf"] = Path.GetFileName(Path.ChangeExtension(sidecar, ".pdf"));
+        linha["modo"] = "texto";
+        linha["total_paginas"] = paginas.Count;
+        linha["sha256"] = anexo.Sha256;
+        linha["integridade"] = "ok";
+        linha["licenca"] = NotaLicenca;
+        linha["paginas_sem_texto"] = JsonSerializer.SerializeToNode(new ResultadoExtracao(paginas).PaginasSemTexto);
+        if (linha["observacao"]?.ToString().StartsWith("Referência licenciada: o kit não tem o texto", StringComparison.Ordinal) == true)
+            linha.Remove("observacao");
+        if (anterior == null && JsonNode.DeepEquals(linha, existente)) return false;
+        if (existente != null) normas[normas.IndexOf(existente)] = linha;
+        else normas.Add(linha);
+        if (anterior != null && anterior != existente) normas.Remove(anterior);
+        catalogo["total"] = normas.Count;
+        catalogo["gerado_em"] = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        Gravar(caminho, JsonSerializer.SerializeToUtf8Bytes(catalogo, Json));
         return true;
     }
 
@@ -99,28 +125,22 @@ public static class NormaDoKit
         var pasta = Path.Combine(kit, "03 - LEGISLACAO");
         var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
         var recibo = Path.Combine(acervo.Pasta, "indices-kit", anexo.Id + ".json");
-        if (File.Exists(recibo))
-        {
-            JsonNode? r;
-            try { r = JsonNode.Parse(File.ReadAllText(recibo)); } catch (JsonException) { r = null; }
-            if (r is JsonObject dados && r["kit"]?.ToString() == kit && r["sha256"]?.ToString() == anexo.Sha256 &&
-                r["esquema"]?.ToString() == "2" && r["titulo"]?.ToString() == anexo.Titulo && r["indice"]?.ToString() is { } path &&
-                path.StartsWith(pasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
-                r["pdf_no_kit"] is JsonValue p && p.TryGetValue<bool>(out var comPdf) && (!comPdf || File.Exists(Path.ChangeExtension(path, ".pdf"))) &&
-                r["bytes"] is JsonValue b && b.TryGetValue<long>(out var tamanho) && File.Exists(path) && new FileInfo(path).Length == tamanho &&
-                r["gravado"] is JsonValue g && g.TryGetValue<long>(out var ticks) && File.GetLastWriteTimeUtc(path).Ticks == ticks &&
-                (!comPdf || ConferirDispositivos(path, dados, recibo))) return;
-        }
-        var original = acervo.CaminhoPdf(anexo.Id);
-        var paginas = acervo.TextoPorPagina(anexo.Id);
-        if (original is null || paginas is null) return;
         var trava = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kit.ToUpperInvariant())));
         using var mutex = new Mutex(false, @"Local\PMVNI-inventario-" + trava);
         try { if (!mutex.WaitOne(TimeSpan.FromSeconds(20))) throw new IOException("Inventário em uso."); }
         catch (AbandonedMutexException) { }
         try
         {
-            if (!acervo.Listar().Any(a => a.Id == anexo.Id && a.Sha256 == anexo.Sha256 && a.Titulo == anexo.Titulo)) return;
+            if (!acervo.Listar().Any(a => a.Id == anexo.Id && a.Sha256 == anexo.Sha256 && a.Titulo == anexo.Titulo &&
+                a.ArquivoOriginal == anexo.ArquivoOriginal)) return;
+            var original = acervo.CaminhoPdf(anexo.Id, anexo.Sha256);
+            var paginas = acervo.TextoPorSha(anexo.Sha256);
+            if (original is null || paginas is null) return;
+            // A extração pode mudar sem trocar o PDF. A identidade é a das páginas que serão publicadas.
+            var hashFonte = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(paginas)));
+            JsonObject? anterior = null;
+            if (File.Exists(recibo))
+                try { anterior = JsonNode.Parse(File.ReadAllBytes(recibo)) as JsonObject; } catch (JsonException) { }
             var indice = JsonNode.Parse(File.ReadAllText(inventario))!.AsObject();
             var arquivos = indice["arquivos"]!.AsArray();
             var fonte = arquivos.OfType<JsonObject>().FirstOrDefault(x =>
@@ -131,14 +151,20 @@ public static class NormaDoKit
             var importada = Path.Combine(pasta, "IMPORTADAS PELO EDITOR", anexo.Id, "norma.pdf");
             string pdf = fonte is null ? (restrita ? Path.Combine(Path.GetDirectoryName(importada)!, "referencia.pdf") : importada) :
                 Path.GetFullPath(Path.Combine(kit, fonte["caminho"]!.ToString()));
-            if (!pdf.StartsWith(pasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!pdf.StartsWith(pasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Path.GetExtension(pdf), ".pdf", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Origem da norma fora do acervo.");
             var doEditor = string.Equals(pdf, importada, StringComparison.OrdinalIgnoreCase);
             var restaurar = fonte is not null && doEditor && !restrita && !File.Exists(pdf);
+            var mudouInventario = false;
             if (fonte is not null && !restaurar)
             {
                 if (Hash(pdf) != anexo.Sha256.ToLowerInvariant()) throw new IOException("O PDF do kit mudou.");
-                if (doEditor && !restrita) fonte["o_que_e"] = anexo.Titulo;
+                if (doEditor && !restrita && fonte["o_que_e"]?.ToString() != anexo.Titulo)
+                {
+                    fonte["o_que_e"] = anexo.Titulo;
+                    mudouInventario = true;
+                }
             }
             else if (!restrita)
             {
@@ -162,28 +188,83 @@ public static class NormaDoKit
             // licenciada importada pelo Editor não tem o PDF copiado no kit: o índice diz isso (pdf_no_kit) e guarda o nome original.
             // 2026-12-21: a licenciada cujo PDF o analista pôs no kit (está no inventário) ganha o texto, com o aviso de licença.
             var semPdf = fonte is null && restrita;
-            Gravar(sidecar, Criar(Path.GetFileName(pdf), anexo.Sha256.ToLowerInvariant(), paginas, licenciada: semPdf, anexo.Titulo,
-                pdfNoKit: !semPdf, arquivoOriginal: semPdf ? anexo.ArquivoOriginal : null, licenca: restrita && !semPdf ? NotaLicenca : null));
-            Registrar(sidecar, "json", "Índice de consulta da norma " + anexo.Titulo);
-            indice["total_arquivos"] = arquivos.Count;
-            indice["gerado_em"] = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
-            Gravar(inventario, JsonSerializer.SerializeToUtf8Bytes(indice, Json));
+            var referencia = Path.Combine(Path.GetDirectoryName(importada)!, "referencia.json");
+            var catalogo = Path.Combine(kit, "00 - INDICE DO KIT", "catalogo_legislacao.json");
+            var publicado = File.Exists(sidecar) ? Hash(sidecar) : null;
+            var registrado = Registro(sidecar);
+            var conferido = publicado != null && registrado?["tipo"]?.ToString() == "json" &&
+                string.Equals(registrado["sha256"]?.ToString(), publicado, StringComparison.OrdinalIgnoreCase);
+            // Confira a disponibilidade e a licença no inventário atual antes de aceitar o recibo.
+            if (!mudouInventario && conferido && anterior is { } r &&
+                r["kit"]?.ToString() == kit && r["sha256"]?.ToString() == anexo.Sha256 &&
+                r["esquema"]?.ToString() == "2" && r["titulo"]?.ToString() == anexo.Titulo &&
+                r["indice"]?.ToString() == sidecar && r["sha256_indice_fonte"]?.ToString() == hashFonte &&
+                r["sha256_indice_kit"]?.ToString() == publicado &&
+                JsonNode.DeepEquals(r["versao_dispositivos"], JsonValue.Create(VersaoDispositivos)) &&
+                JsonNode.DeepEquals(r["pdf_no_kit"], JsonValue.Create(!semPdf)) &&
+                JsonNode.DeepEquals(r["licenciada"], JsonValue.Create(restrita)) &&
+                JsonNode.DeepEquals(r["bytes"], JsonValue.Create(new FileInfo(sidecar).Length)) &&
+                JsonNode.DeepEquals(r["gravado"], JsonValue.Create(File.GetLastWriteTimeUtc(sidecar).Ticks))) return;
+
+            var conteudo = Criar(Path.GetFileName(pdf), anexo.Sha256.ToLowerInvariant(), paginas, licenciada: semPdf, anexo.Titulo,
+                pdfNoKit: !semPdf, arquivoOriginal: semPdf ? anexo.ArquivoOriginal : null, licenca: restrita && !semPdf ? NotaLicenca : null);
+            var hashKit = Convert.ToHexStringLower(SHA256.HashData(conteudo));
+            if (publicado != hashKit) Gravar(sidecar, conteudo);
+            if (!conferido || publicado != hashKit)
+                Registrar(sidecar, "json", "Índice de consulta da norma " + anexo.Titulo);
+
+            // A referência sem texto era gerada pelo Editor. Só retirar a cópia ainda idêntica à publicada.
+            if (restrita && !semPdf && AtualizarCatalogoLicenciado(catalogo, kit, sidecar, referencia, anexo, paginas)
+                && Registro(catalogo) is { } entradaCatalogo)
+            {
+                AtualizarMarca(catalogo, entradaCatalogo);
+                mudouInventario = true;
+            }
+            if (!semPdf && !string.Equals(sidecar, referencia, StringComparison.OrdinalIgnoreCase) &&
+                Registro(referencia) is { } antiga && antiga["tipo"]?.ToString() == "json" &&
+                File.Exists(referencia) && Hash(referencia) == antiga["sha256"]?.ToString() &&
+                JsonNode.Parse(File.ReadAllBytes(referencia)) is JsonObject refAnterior &&
+                refAnterior["modo"]?.ToString() == "referencia_licenciada" && refAnterior["sha256"]?.ToString() == anexo.Sha256 &&
+                JsonNode.DeepEquals(refAnterior["pdf_no_kit"], JsonValue.Create(false)))
+            {
+                File.Delete(referencia);
+                arquivos.Remove(antiga);
+                mudouInventario = true;
+            }
+            if (mudouInventario)
+            {
+                indice["total_arquivos"] = arquivos.Count;
+                indice["gerado_em"] = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                Gravar(inventario, JsonSerializer.SerializeToUtf8Bytes(indice, Json));
+            }
             Gravar(recibo, JsonSerializer.SerializeToUtf8Bytes(new { kit, sha256 = anexo.Sha256, esquema = 2,
+                sha256_indice_fonte = hashFonte, sha256_indice_kit = hashKit, licenciada = restrita,
                 versao_dispositivos = VersaoDispositivos, titulo = anexo.Titulo, pdf_no_kit = !semPdf,
                 indice = sidecar, bytes = new FileInfo(sidecar).Length, gravado = File.GetLastWriteTimeUtc(sidecar).Ticks }));
 
-            void Registrar(string path, string tipo, string descricao)
+            JsonObject? Registro(string path)
             {
                 var rel = Path.GetRelativePath(kit, path).Replace('\\', '/');
-                var item = arquivos.OfType<JsonObject>().FirstOrDefault(x => string.Equals(x["caminho"]?.ToString(), rel, StringComparison.OrdinalIgnoreCase));
+                return arquivos.OfType<JsonObject>().FirstOrDefault(x => string.Equals(x["caminho"]?.ToString(), rel, StringComparison.OrdinalIgnoreCase));
+            }
+
+            void Registrar(string path, string tipo, string descricao)
+            {
+                mudouInventario = true;
+                var item = Registro(path);
                 if (item is null) { item = new JsonObject(); arquivos.Add(item); }
-                var info = new FileInfo(path);
-                item["caminho"] = rel;
-                item["sha256"] = Hash(path);
+                item["caminho"] = Path.GetRelativePath(kit, path).Replace('\\', '/');
                 item["tipo"] = tipo;
-                item["tamanho_kb"] = ((info.Length + 1023) / 1024).ToString();
                 item["o_que_e"] = descricao;
                 item["situacao"] = "MANTER";
+                AtualizarMarca(path, item);
+            }
+
+            static void AtualizarMarca(string path, JsonObject item)
+            {
+                var info = new FileInfo(path);
+                item["sha256"] = Hash(path);
+                item["tamanho_kb"] = ((info.Length + 1023) / 1024).ToString();
                 item["marca"] = $"{info.Length}:{new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeSeconds()}";
             }
         }

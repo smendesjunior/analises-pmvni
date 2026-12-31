@@ -5,6 +5,37 @@ namespace Pmvni.Correio.Testes;
 public sealed class AnexosMunicipaisTestes
 {
     [Fact]
+    public void LimpezaSoRemoveAnexosDeSessoesInterrompidas()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var diretorio = Directory.CreateTempSubdirectory("pmvni-sessoes-");
+        try
+        {
+            string Baixado()
+            {
+                var pasta = diretorio.CreateSubdirectory(Guid.NewGuid().ToString("N"));
+                var arquivo = Path.Combine(pasta.FullName, Guid.NewGuid().ToString("N") + ".anexo");
+                File.WriteAllText(arquivo, "ensaio");
+                return arquivo;
+            }
+            var anterior = Baixado();
+            var ativo = Baixado();
+            var externo = Path.Combine(Path.GetDirectoryName(anterior)!, "outro.tmp");
+            File.WriteAllText(externo, "manter");
+            using (AnexosMunicipais.Reservar(Path.GetDirectoryName(ativo)!))
+            {
+                AnexosMunicipais.LimparOrfas(diretorio.FullName);
+                Assert.True(File.Exists(ativo));
+                Assert.False(File.Exists(anterior));
+            }
+            AnexosMunicipais.LimparOrfas(diretorio.FullName);
+            Assert.False(File.Exists(ativo));
+            Assert.True(File.Exists(externo));
+        }
+        finally { diretorio.Delete(true); }
+    }
+
+    [Fact]
     public async Task TemporarioEmUsoNaoEscondeComprovanteNemImpedeDesfazer()
     {
         if (!OperatingSystem.IsWindows()) return;

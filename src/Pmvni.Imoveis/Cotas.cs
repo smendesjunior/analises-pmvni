@@ -88,10 +88,16 @@ public static class Cotas
     /// <summary>A largura da rua em frente ao lote, medida na base: do ponto do lote mais perto do eixo (<paramref name="pontoLote"/>),
     /// perpendicular ao eixo (<paramref name="pontoEixo"/>, o pé da perpendicular), atravessando-o até a primeira borda de lote ou quadra do
     /// outro lado (até <paramref name="alcance"/> metros além do eixo). Sem nada do outro lado: só do eixo ao alinhamento.</summary>
-    public static LarguraRua? LarguraDaRua(Coordinate pontoLote, Coordinate pontoEixo, IEnumerable<Geometry> outroLado, double alcance = 40)
+    public static LarguraRua? LarguraDaRua(Coordinate pontoLote, Coordinate pontoEixo, IEnumerable<Geometry> outroLado, double alcance = 40) =>
+        LarguraDaRua(pontoLote, pontoEixo, outroLado, out _, alcance);
+
+    internal static LarguraRua? LarguraDaRua(Coordinate pontoLote, Coordinate pontoEixo, IEnumerable<Geometry> outroLado,
+        out bool conflito, double alcance = 40)
     {
+        conflito = false;
         var meia = pontoLote.Distance(pontoEixo);
         if (meia <= 0.01) return null;
+        var eixo = Shapefile.Fabrica.CreatePoint(pontoEixo);
         double ux = (pontoEixo.X - pontoLote.X) / meia, uy = (pontoEixo.Y - pontoLote.Y) / meia;
         var raio = Shapefile.Fabrica.CreateLineString([
             new Coordinate(pontoEixo.X + ux * 0.01, pontoEixo.Y + uy * 0.01),
@@ -100,10 +106,15 @@ public static class Cotas
         var dMelhor = double.MaxValue;
         foreach (var g in outroLado)
         {
-            if (!g.EnvelopeInternal.Intersects(raio.EnvelopeInternal)) continue;
             Geometry corte;
-            try { corte = raio.Intersection(g is Polygon or MultiPolygon ? g.Boundary : g); }
-            catch (TopologyException) { continue; }
+            try
+            {
+                // Se o eixo já está no outro lote, a primeira saída pelo raio seria o fundo, não o alinhamento.
+                if (g is Polygon or MultiPolygon && g.Covers(eixo)) { conflito = true; return null; }
+                if (!g.EnvelopeInternal.Intersects(raio.EnvelopeInternal)) continue;
+                corte = raio.Intersection(g is Polygon or MultiPolygon ? g.Boundary : g);
+            }
+            catch (TopologyException) { conflito = true; return null; }
             foreach (var c in corte.Coordinates)
             {
                 var d = c.Distance(pontoEixo);

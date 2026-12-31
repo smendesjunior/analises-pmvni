@@ -9,6 +9,7 @@ namespace Pmvni.App;
 public sealed class DiarioDaSessao(string raizDados) : IDisposable
 {
     Diario? diario;
+    bool escritaInterrompida;
     (string Pacote, string Sha)? alvo; // o diário que deveria estar aberto (para tentar de novo depois de uma falha)
 
     /// <summary>Órfãos (<c>*.orfao-*.jsonl</c>) parados há mais de <see cref="IdadeOrfao"/> saem na abertura do app (T10-C1).</summary>
@@ -64,7 +65,7 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
     }
 
     /// <summary>O diário está aberto e recebendo os registros.</summary>
-    public bool Ativo => diario is not null;
+    public bool Ativo => diario is not null && !escritaInterrompida;
 
     /// <summary>O motivo da última falha (null depois de um começo bem-sucedido).</summary>
     public string? UltimoErro { get; private set; }
@@ -79,9 +80,10 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
         try
         {
             var d = Diario.Iniciar(raizDados, pacote, sha256Base);
-            try { foreach (var r in pendentes) d.Registrar(r); }
-            catch { d.Dispose(); throw; }
             diario = d;
+            escritaInterrompida = true;
+            foreach (var r in pendentes) d.Registrar(r);
+            escritaInterrompida = false;
             UltimoErro = null;
             return true;
         }
@@ -90,11 +92,11 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
 
     /// <summary>Acrescenta o registro (descarregado no disco). <c>false</c> se o diário não está aberto ou a escrita falhou. Com
     /// <paramref name="pendentes"/> (todos os registros que o pacote ainda não tem, este incluído), um diário que não pôde começar (ou que
-    /// falhou numa escrita e foi fechado) é começado de novo com eles (T10-C2): nada fica só na memória por causa de uma falha passageira.</summary>
+    /// falhou numa escrita) é começado de novo com eles (T10-C2): nada fica só na memória por causa de uma falha passageira.</summary>
     public bool Registrar(RegistroHistorico r, IReadOnlyList<RegistroHistorico>? pendentes = null)
     {
-        if (diario is null && pendentes is not null && alvo is { } a) return Iniciar(a.Pacote, a.Sha, pendentes);
-        if (diario is not { } d)
+        if (!Ativo && pendentes is not null && alvo is { } a) return Iniciar(a.Pacote, a.Sha, pendentes);
+        if (escritaInterrompida || diario is not { } d)
         {
             UltimoErro ??= "o diário de recuperação não está aberto";
             return false;
@@ -103,12 +105,9 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
         catch (Exception e) when (Falha(e))
         {
             UltimoErro = MensagensDeErro.ParaUsuario(e);
-            // Uma escrita pela metade deixaria o resto do arquivo ilegível: fecha (guardando) e o próximo registro recomeça com tudo.
-            if (pendentes is not null)
-            {
-                diario = null;
-                try { d.Dispose(); } catch (Exception e2) when (Falha(e2)) { }
-            }
+            // Não acrescente registros após uma linha incompleta. Preserve o handle para que o descarte
+            // ainda possa truncar este diário exato. A próxima tentativa fecha e recomeça com tudo.
+            escritaInterrompida = true;
             return false;
         }
     }
@@ -141,14 +140,32 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
 
     /// <summary>Fecha o diário: <paramref name="guardar"/> = true deixa o arquivo para uma recuperação (há alterações não gravadas);
     /// false o apaga (tudo está no pacote).</summary>
-    public void Fechar(bool guardar)
+    public bool Fechar(bool guardar)
     {
         var d = diario;
+        var anterior = alvo;
         diario = null;
+        escritaInterrompida = false;
         alvo = null;
-        if (d is null) return;
-        try { if (guardar) d.Dispose(); else d.Descartar(); }
-        catch (Exception e) when (Falha(e)) { UltimoErro = MensagensDeErro.ParaUsuario(e); }
+        try
+        {
+            if (guardar) d?.Dispose();
+            else if (d != null) d.Descartar();
+            else if (anterior is { } a)
+            {
+                // A abertura falhou. Não apague pelo nome uma recuperação que pode pertencer a outra sessão.
+                try { File.GetAttributes(Diario.CaminhoDe(raizDados, a.Pacote)); }
+                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return true; }
+                throw new IOException("Existe um diário anterior cuja exclusão não pôde ser confirmada.");
+            }
+            return true;
+        }
+        catch (Exception e) when (Falha(e))
+        {
+            alvo = anterior;
+            UltimoErro = MensagensDeErro.ParaUsuario(e);
+            return false;
+        }
     }
 
     /// <summary>Fecha e guarda o diário do <paramref name="pacote"/> como órfão (Recarregar, recuperação recusada ou de outra versão);
@@ -178,7 +195,18 @@ public static class RecuperacaoAbertura
     /// <summary>Diário da mesma versão do pacote, sem divergência com o histórico dele e com registros que o pacote não tem ⇒ perguntar.
     /// De outra versão ou divergente ⇒ guardar como órfão, sem aplicar nada (nunca em silêncio). Sem diário, ou com tudo já no pacote ⇒
     /// nada (o <see cref="Diario.Iniciar"/> seguinte guarda o antigo).</summary>
-    public static DecisaoRecuperacao Decidir(Recuperacao? rec, IReadOnlyList<RegistroHistorico> historicoDoPacote)
+    public static DecisaoRecuperacao Decidir(Recuperacao? rec, IReadOnlyList<RegistroHistorico> historicoDoPacote, string? aviso = null)
+    {
+        var resultado = Avaliar(rec, historicoDoPacote);
+        if (aviso == null) return resultado;
+        return resultado with
+        {
+            Acao = resultado.Acao == AcaoRecuperacao.Nada ? AcaoRecuperacao.Arquivar : resultado.Acao,
+            Motivo = resultado.Motivo == null ? aviso : aviso + " " + resultado.Motivo
+        };
+    }
+
+    static DecisaoRecuperacao Avaliar(Recuperacao? rec, IReadOnlyList<RegistroHistorico> historicoDoPacote)
     {
         ArgumentNullException.ThrowIfNull(historicoDoPacote);
         if (rec is null) return new(AcaoRecuperacao.Nada);

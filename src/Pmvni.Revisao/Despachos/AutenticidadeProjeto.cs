@@ -36,6 +36,11 @@ public static class AutenticidadeProjeto
     {
         var fins = VerificarAssinaturas(pdf);
         using var doc = PdfReader.Open(new MemoryStream(pdf, 0, fins[0], false), PdfDocumentOpenMode.Import);
+        if (fins.Length == 2)
+        {
+            using var final = PdfReader.Open(new MemoryStream(pdf, false), PdfDocumentOpenMode.Import);
+            IntegridadeCoassinatura.Conferir(doc, final);
+        }
         var id = doc.Info.Elements.GetString("/PMVNIProjeto");
         var url = Url(chave, id);
         var lidos = LerCodigos(doc).Distinct().Take(2).ToArray();

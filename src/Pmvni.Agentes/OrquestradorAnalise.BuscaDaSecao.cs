@@ -15,6 +15,7 @@ public sealed partial class OrquestradorAnalise
         int fontesIndisponiveis;
         JsonObject? escolha;
         readonly Dictionary<int,JsonObject> consultasDaSecao=new();
+        readonly Dictionary<int,JsonArray> recibosDaSecao=new();
 
         async Task AbrirBusca()
         {
@@ -106,7 +107,14 @@ public sealed partial class OrquestradorAnalise
         {
             if(consultasDaSecao.TryGetValue(secao,out var anterior)) return anterior;
             // Sem referência própria, não importar os dispositivos de outra seção do grupo.
-            var pacote=await NormasDaFilaAsync(f.Ocorrencias,ids.Length==0 ? [] : [n],ids,f.Script,porSecao:true);
+            var origens=new OrigensNormativas();
+            async Task<JsonObject> Consultar(string nome,string[] argumentos)
+            {
+                var resposta=await f.Script(nome,argumentos);
+                origens.Anotar(resposta);
+                return resposta;
+            }
+            var pacote=await NormasDaFilaAsync(f.Ocorrencias,ids.Length==0 ? [] : [n],ids,Consultar,porSecao:true);
             var chave=secao.ToString(CultureInfo.InvariantCulture);
             var pedidosDoGrupo=(escolha?["consultas"] as JsonArray ?? []).OfType<JsonObject>()
                 .Where(o=>f.Secoes.Any(s=>TextoProva(o["secao"])==s.ToString(CultureInfo.InvariantCulture)))
@@ -117,12 +125,13 @@ public sealed partial class OrquestradorAnalise
             if (pedidos.Length>0 || n==13)
             {
                 var plano=new JsonObject { ["consultas"]=new JsonArray(pedidos.Select(o=>o.DeepClone()).ToArray()) };
-                var complemento=await FontesDaSecao.Consultar(plano,catalogoDeFontes,f.Script);
+                var complemento=await FontesDaSecao.Consultar(plano,catalogoDeFontes,Consultar);
                 FontesDaSecao.Unir(pacote,complemento,consultasDaSecao.Values);
                 var quantidade=complemento["fontes"]!.AsObject().Count;
                 f.Avisar($"G{n} · seção {secao} · {quantidade} fontes adicionais conferidas no kit.");
             }
             else FontesDaSecao.Unir(pacote,null,consultasDaSecao.Values);
+            recibosDaSecao[secao]=origens.Recibos(secao,pacote);
             consultasDaSecao[secao]=pacote;
             return pacote;
         }

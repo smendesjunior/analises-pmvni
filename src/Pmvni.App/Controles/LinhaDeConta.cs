@@ -345,18 +345,28 @@ public sealed partial class LinhaDeConta : UserControl
 
     void MudarOperador(OperadorConta op)
     {
+        MostrarOperador(op);
+        Recompor();
+    }
+
+    void MostrarOperador(OperadorConta op)
+    {
         operador = op;
         MarcarNoMenu(MenuDoOperador!, op == OperadorConta.Divisao ? "÷" : "×");
         // "× 100" só vale na divisão de uma taxa (a multiplicação não tem a porcentagem).
         textoVezesCem!.Visibility = op == OperadorConta.Divisao && conta?.VezesCem == true ? Visibility.Visible : Visibility.Collapsed;
-        Recompor();
     }
 
     void MudarSentido(SentidoDoLimite s)
     {
+        MostrarSentido(s);
+        Recompor();
+    }
+
+    void MostrarSentido(SentidoDoLimite s)
+    {
         sentido = s;
         MarcarNoMenu(MenuDaComparacao!, s == SentidoDoLimite.NoMinimo ? "≥" : "≤");
-        Recompor();
     }
 
     bool TemFoco => XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is DependencyObject f
@@ -411,8 +421,7 @@ public sealed partial class LinhaDeConta : UserControl
     {
         if (conta is null) return;
         var nova = CalculoAtual();
-        var pct = conta.VezesCem || ContaIndice.Ler(gravado)?.Resultado.Unidade == "%";
-        textoChip.Text = nova is not null ? RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado)
+        textoChip.Text = nova is not null ? RecalculoLinha.Formatar(nova.Resultado, nova.Casas, nova.Percentual ? "%" : unidadeDoResultado)
             : operador == OperadorConta.Divisao && CaixaB?.Ler()?.Valor == 0 ? "Divisor zero" : "Número inválido";
     }
 
@@ -439,8 +448,7 @@ public sealed partial class LinhaDeConta : UserControl
                 CaixaA.Trocar(RecalculoLinha.Formatar(l.Valor, l.Valor.Scale, ""));
                 CaixaA.DefinirUnidade(l.Unidade);
                 unidadeDoValor = l.Unidade;
-                sentido = l.Comparacao;
-                MarcarNoMenu(MenuDaComparacao!, l.Comparacao == SentidoDoLimite.NoMinimo ? "≥" : "≤");
+                MostrarSentido(l.Comparacao);
                 break;
         }
         AtualizarValidavel();
@@ -448,14 +456,24 @@ public sealed partial class LinhaDeConta : UserControl
 
     static string Numero(decimal v, string unidade) => RecalculoLinha.Formatar(v, Math.Max(v.Scale, unidade == "m²" ? ContaIndice.CasasDeArea : 0), "");
 
+    public DigitacaoNumerica Digitacao() => new(CaixaA.Caixa.Text, CaixaB?.Caixa.Text, operador, sentido);
+
     /// <summary>O texto gravado do campo: as caixas só são trocadas se o usuário não estiver nelas e sem pendência. Com
     /// <paramref name="textoPendente"/> (janela remontada com edição não validada), as caixas mostram o texto pendente.</summary>
-    public void Mostrar(string textoGravado, bool alterado, bool? visivel, bool pendente, string? textoPendente)
+    public void Mostrar(string textoGravado, bool alterado, bool? visivel, bool pendente, string? textoPendente, DigitacaoNumerica? literal = null)
     {
         gravado = textoGravado;
         if (Modo == Tipo.Calculo) conta = ContaEditavel.De(textoGravado);
         if (Modo == Tipo.Limite && LimiteEditavel.De(textoGravado) is { } l) unidadeDoValor = l.Unidade;
-        if (!pendente && (!TemFoco || TextoAtual() != textoGravado)) Preencher(textoGravado);
+        if (literal != null && !TemFoco)
+        {
+            Preencher(textoGravado);
+            CaixaA.Trocar(literal.Primeira);
+            if (literal.Segunda != null) CaixaB?.Trocar(literal.Segunda);
+            if (Modo == Tipo.Calculo && literal.Operador is { } op) MostrarOperador(op);
+            if (Modo == Tipo.Limite && literal.Sentido is { } s) MostrarSentido(s);
+        }
+        else if (!pendente && (!TemFoco || TextoAtual() != textoGravado)) Preencher(textoGravado);
         else if (pendente && textoPendente is not null && !TemFoco && TextoAtual() != textoPendente) Preencher(textoPendente);
         if (Modo == Tipo.Calculo) MostrarResultado();
         marcaAlterado.Visibility = Restaurar.Visibility = alterado ? Visibility.Visible : Visibility.Collapsed;

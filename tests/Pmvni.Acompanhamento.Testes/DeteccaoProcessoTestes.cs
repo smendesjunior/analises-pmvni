@@ -6,6 +6,51 @@ namespace Pmvni.Acompanhamento.Testes;
 public sealed class DeteccaoProcessoTestes
 {
     [Theory]
+    [InlineData("01011180077002", true)]
+    [InlineData("01.01.118.0077.001", false)]
+    [InlineData("01011180077", false)]
+    public void Relatorio_compara_a_localizacao_a_raiz_e_o_apoio_da_capa(string segunda, bool conflito)
+    {
+        var json = $$$"""
+            {"localizacao":{"dados":[{"rotulo":"Inscrição imobiliária","valor":"01011180077001"},
+            {"rotulo":"Inscrição anterior","valor":"01011180088002"}]},"inscricao":"{{{segunda}}}",
+            "campos":{"inscricao":"01011180077001"},"capa":{"quadros":[{"apoio":"Inscrição 01.01.118.0077.001"}]}}
+            """;
+        var d = DadosDoProcesso.DaCapa(Encoding.UTF8.GetBytes(json), "relatório");
+        Assert.Equal(conflito, d.Conflito is not null);
+        Assert.Equal(conflito ? null : "01011180077001", d.Inscricao);
+    }
+
+    [Fact]
+    public void Fontes_incompativeis_nao_combinam_autor_endereco_e_unidade()
+    {
+        var cadastro = new Descoberta(null, null, "Profissional Exemplo", "projeto", "01011180077001", "BCI");
+        var capa = new Descoberta("Rua Exemplo", "capa", null, null, "01011180077002", "relatório");
+        var d = cadastro.CombinarFontes(capa);
+        Assert.NotNull(d.Conflito);
+        Assert.True(d.Vazia);
+        Assert.True(d.CombinarFontes(capa).Vazia);
+        var lote = new Descoberta(null, null, null, null, "01011180077", "consulta");
+        var especifica = lote.CombinarFontes(cadastro);
+        Assert.Equal(cadastro.Inscricao, especifica.Inscricao);
+        Assert.Equal(cadastro.FonteInscricao, especifica.FonteInscricao);
+        Assert.NotNull(especifica.CombinarFontes(capa).Conflito);
+        var outraConsulta = DadosDoProcesso.DaConsulta("""{"processo":"2/2099","inscricao":"01011180077002"}"""u8, new("1", 2099));
+        Assert.True(outraConsulta.Vazia);
+        Assert.NotNull(outraConsulta.Conflito);
+    }
+
+    [Fact]
+    public void Capa_com_mais_de_uma_unidade_no_mesmo_apoio_exige_conferencia()
+    {
+        var d = DadosDoProcesso.DaCapa("""
+            {"inscricao":"01011180077001","capa":{"quadros":[{"apoio":"Inscrição 01011180077001 ou 01011180077002"}]}}
+            """u8, "relatório");
+        Assert.True(d.Vazia);
+        Assert.NotNull(d.Conflito);
+    }
+
+    [Theory]
     [InlineData("01.01.118.0077.001", "01011180077002", false)]
     [InlineData("01011180077", "01011180077002", true)]
     [InlineData("01.01.118.0077.001", "01011180077001", true)]

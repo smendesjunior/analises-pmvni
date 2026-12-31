@@ -7,7 +7,8 @@ using System.Text.Json.Nodes;
 namespace Pmvni.Revisao;
 
 /// <summary>O <c>&lt;nome&gt;.recibo-editor.json</c> ao lado do despacho (desenho §10.9): de onde ele veio e o que foi conferido.
-/// Só dados que já estão no próprio despacho, mais hashes e versões.</summary>
+/// Contém os dados de emissão, hashes e versões. Quando o QR está configurado, também guarda os dados
+/// do registro público e o destino institucional da via para retomada verificada em outra estação.</summary>
 public static class ReciboDespacho
 {
     public const int Versao = 1;
@@ -34,7 +35,7 @@ public static class ReciboDespacho
     internal static string Utc(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>O PDF no recibo. Assinado digitalmente (2026-11-16), leva também <c>assinatura_digital</c>: a hora, a impressão digital e
-    /// a validade do certificado e a página da assinatura visível (o titular fica só no próprio PDF; a senha, em lugar nenhum).</summary>
+    /// a validade do certificado e a página da assinatura visível. O registro do QR pode incluir o nome público do emitente.</summary>
     internal static JsonObject? Pdf(string arquivo, byte[] pdf, int paginas, IReadOnlyList<string> fontes, string? motor, AssinaturaAplicada? assinatura = null)
     {
         var o = new JsonObject
@@ -88,6 +89,7 @@ public static class ReciboDespacho
                 ["pasta"] = etapa.Nome,
                 ["numero"] = etapa.Numero,
                 ["data"] = etapa.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["data_emissao"] = d.DataEmissao.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["nova"] = etapa.Nova,
             },
             ["exigencias"] = new JsonArray(d.Tipo != TipoDespacho.Correcao ? Array.Empty<JsonNode?>() : r.Pendencias.Where(p => p.Incluida)

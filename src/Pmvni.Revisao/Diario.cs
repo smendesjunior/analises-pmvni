@@ -84,7 +84,8 @@ public sealed class Diario : IDisposable
             if (cabecalho) return false;
             try
             {
-                if (JsonFiel.Ler(Encoding.UTF8.GetBytes(linha))["tipo"]?.GetValue<string>() != "cabecalho") return false;
+                var cab = JsonFiel.Ler(Encoding.UTF8.GetBytes(linha));
+                if (cab["tipo"]?.GetValue<string>() != "cabecalho" || string.IsNullOrWhiteSpace(cab["sha256_base"]?.GetValue<string>())) return false;
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
             cabecalho = true;
@@ -134,39 +135,61 @@ public sealed class Diario : IDisposable
 
     /// <summary>Lê o diário do pacote, ou null se não há ou não tem registros. Uma linha final truncada (queda no meio da escrita)
     /// é ignorada; uma linha inválida no meio encerra a leitura ali (o que vem depois não é confiável).</summary>
-    public static Recuperacao? Ler(string raizDados, string pacote, string sha256Atual)
+    public static Recuperacao? Ler(string raizDados, string pacote, string sha256Atual) =>
+        Ler(raizDados, pacote, sha256Atual, out _);
+
+    /// <summary>Informa separadamente a falha de leitura ou a primeira linha que impediu recuperar o restante.</summary>
+    public static Recuperacao? Ler(string raizDados, string pacote, string sha256Atual, out string? aviso)
     {
+        aviso = null;
         var caminho = CaminhoDe(raizDados, pacote);
-        if (!File.Exists(caminho)) return null;
         using var memoria = new MemoryStream();
         try
         {
             using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             f.CopyTo(memoria);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            aviso = "Não foi possível ler o diário de recuperação (" + MensagensDeErro.ParaUsuario(e) + "). Confira a pasta de recuperação antes de editar.";
+            return null;
+        }
 
         // Valide os bytes de cada linha antes de decodificar. Um byte inválido não pode virar texto recuperado.
         ReadOnlySpan<byte> bytes = memoria.GetBuffer().AsSpan(0, (int)memoria.Length);
         var linhas = bytes.Split((byte)'\n');
+        int numeroLinha = 0;
         do
         {
             if (!linhas.MoveNext()) return null;
+            numeroLinha++;
         } while (string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(bytes[linhas.Current])));
         string? sha;
         try
         {
             var cab = JsonFiel.Ler(bytes[linhas.Current].ToArray());
-            if (cab["tipo"]?.GetValue<string>() != "cabecalho") return null;
             sha = cab["sha256_base"]?.GetValue<string>();
+            if (cab["tipo"]?.GetValue<string>() != "cabecalho" || string.IsNullOrWhiteSpace(sha)) throw new JsonException();
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            aviso = "O cabeçalho do diário de recuperação está inválido. Nenhuma alteração foi aplicada.";
+            return null;
+        }
 
         var registros = new List<RegistroHistorico>();
         while (linhas.MoveNext())
         {
+            numeroLinha++;
             try { registros.AddRange(HistoricoJsonl.Ler(bytes[linhas.Current].ToArray())); }
-            catch (JsonException) { break; }
+            catch (JsonException)
+            {
+                aviso = $"A leitura do diário parou na linha {numeroLinha}. " + (registros.Count == 0
+                    ? "Nenhum registro pôde ser lido."
+                    : $"O último registro legível é o de número {registros[^1].N}. Só as alterações até ele podem ser recuperadas.");
+                break;
+            }
         }
         if (registros.Count == 0) return null;
         return new Recuperacao(registros, registros.Max(r => r.DataUtc), string.Equals(sha, sha256Atual, StringComparison.OrdinalIgnoreCase));

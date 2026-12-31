@@ -80,7 +80,7 @@
  #info,#lotDetails{overflow-wrap:anywhere}
  #info{display:block;font-size:15px;font-weight:600}
  #pendencia{display:block;color:var(--texto);border-left:3px solid #b27836;padding-left:9px}
- #pendencia:empty{display:none}
+ #pendencia:empty,#sobreposicao:empty,#avisoModelo:empty,#avisoRelevo:empty{display:none}
  #avisoTextura:not([hidden]){display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--borda);color:var(--secundario)}
  #conteudoCena #avisoTextura svg{color:light-dark(#9d5900,#ffce79);margin-top:1px}
  #avisoTextura strong{display:block;font-size:14px;font-weight:600;color:var(--texto);margin-bottom:2px}
@@ -120,6 +120,9 @@
   <div id="conteudoCena">
   <output id="info" aria-live="polite">Carregando o município…</output><div id="lotDetails"></div>
   <output id="pendencia" aria-live="polite"></output>
+  <output id="sobreposicao" aria-live="polite"></output>
+  <output id="avisoModelo" aria-live="polite"></output>
+  <output id="avisoRelevo" aria-live="polite"></output>
   <div id="avisoTextura" role="status" hidden>
    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.8v.4"/></svg>
    <div><strong>Imagem de cobertura do solo indisponível</strong>O relevo usa cor neutra.</div>
@@ -149,7 +152,7 @@
     <p id="perfilBr"></p>
     <p>As calçadas representam a largura média do trecho no SQLink PMU. Como o eixo não informa o lado, a cena ilustra as duas margens. Uma lacuna pode indicar falta de dados.</p>
     <h3>Fonte das alturas estimadas</h3>
-    <p>GlobalBuildingAtlas, Zhu et al. (TUM), CC BY-NC 4.0. Dados complementares aplicados somente a projeções sem altura disponível.</p>
+    <p>GlobalBuildingAtlas, Zhu et al. (TUM), CC BY-NC 4.0. As alturas são estimativas visuais. A tabela antiga usa apenas a caixa envolvente, sem confirmar o contorno. Não use essas estimativas para licenciamento ou para conferir gabarito.</p>
    </div>
   </details>
   </div>
@@ -177,6 +180,24 @@ function caixaAnel(anel){
 }
 function chaveAltura(c,ox,oy){
  return [ox+c.x0,oy-c.z1,ox+c.x1,oy-c.z0].map(x=>Math.round(x*10)).join(',');
+}
+// Mesma impressão do contorno em decímetros de tools/estimar_alturas.py, incluindo os pátios.
+function assinaturaContorno(aneis,ox,oy){
+ function anel(pontos){
+  const ps=[];
+  for(const [x,z] of pontos){
+   const p=Math.round((ox+x)*10)+','+Math.round((oy-z)*10);
+   if(ps.at(-1)!==p)ps.push(p);
+  }
+  if(ps.length>1&&ps[0]===ps.at(-1))ps.pop();
+  const inicio=ps.reduce((m,p,i)=>p<ps[m]?i:m,0),ordem=ps.slice(inicio).concat(ps.slice(0,inicio));
+  const a=ordem.join(';'),b=[ordem[0],...ordem.slice(1).reverse()].join(';');
+  return a<b?a:b;
+ }
+ const texto=[anel(aneis[0]),...aneis.slice(1).map(anel).sort()].join('|');
+ let valor=14695981039346656037n;
+ for(let i=0;i<texto.length;i++)valor=BigInt.asUintN(64,(valor^BigInt(texto.charCodeAt(i)))*1099511628211n);
+ return valor.toString(16).padStart(16,'0');
 }
 function distanciaSegmento2(x,z,a,b){
  const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz;
@@ -208,13 +229,15 @@ function mesmosPatios(a,b){
 }
 function adaptarEdificacoes(data,blocos,alturas){
  const porIndice=new Map(),indicePorModelo=new Map(),linhas=[],projecoes=new Map();
- const porLote=new Map(),lotePorModelo=new Map(),indices={porIndice,indicePorModelo,porLote,lotePorModelo};
+ const porLote=new Map(),lotePorModelo=new Map(),estimativasLegadas=new Set(),
+  indices={porIndice,indicePorModelo,porLote,lotePorModelo,estimativasLegadas};
  if(blocos==null)return {linhas:data.buildings,...indices};
- const grade=new Map();
+ const grade=new Map(),caixasDoModelo=new Set();
  // Índice de 16 m pelo centro da envolvente. Nada de comparar todos os pares do município.
  for(const row of data.buildings){
   if(row[2]==='Restituição visual')continue;
   const c=caixaAnel(row[3][0]),key=c.cx+65536*c.cz;
+  caixasDoModelo.add(chaveAltura(c,data.ox,data.oy));
   if(!grade.has(key))grade.set(key,[]);
   grade.get(key).push({row,c});
  }
@@ -252,9 +275,13 @@ function adaptarEdificacoes(data,blocos,alturas){
   let fid=fonte?.[0]??-1-indice;
   if(indicePorModelo.has(fid)&&indicePorModelo.get(fid)!==indice)fid=provisorio--;
   // O atlas só complementa a ausência de uma altura válida. Nunca estime por área ou pavimentos.
-  const original=fonte?.[1],atlas=chaves.get(chave)===1?alturas?.[chave]:null;
-  const altura=Number.isFinite(original)&&original>0?original:Number.isFinite(atlas)&&atlas>0?atlas:null;
-  const origem=altura==null?'Sem altura':altura===original?fonte[2]:'GlobalBuildingAtlas';
+  const original=fonte?.[1],registro=chaves.get(chave)===1?alturas?.[chave]:null;
+  // O recorte antigo não comprova identidade. Recuse inclusive a estimativa se o modelo contradiz a caixa.
+  const legado=Number.isFinite(registro)&&(!caixasDoModelo.has(chave)||!!fonte);
+  const atlas=legado?registro:registro?.contorno&&registro.contorno===assinaturaContorno(aneis,data.ox,data.oy)?registro.altura:null;
+  const altura=Number.isFinite(original)&&original>0?original:Number.isFinite(atlas)&&atlas>=2.5&&atlas<=100?atlas:null;
+  if(legado&&altura!=null&&altura!==original)estimativasLegadas.add(fid);
+  const origem=altura==null?'Sem altura':altura===original?fonte[2]:legado?'GlobalBuildingAtlas · estimativa sem contorno confirmado':'GlobalBuildingAtlas';
   // A malha inclinada pré-calculada só encaixa na geometria original.
   const perfil=fonte&&erro<.15**2&&aneis.length===1&&fonte[3].length===1?fonte[4]:null;
   linhas.push([fid,altura,origem,aneis,perfil]);
@@ -272,6 +299,44 @@ function adaptarEdificacoes(data,blocos,alturas){
 }
 function semLoteConfirmado(fid,cadastro,antigos){
  return cadastro.indicePorModelo.has(fid)?!cadastro.lotePorModelo.has(fid):antigos.has(fid);
+}
+function contains(r,x,y){let inside=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){if((r[i+1]>y)!=(r[j+1]>y)&&x<(r[j]-r[i])*(y-r[i+1])/(r[j+1]-r[i+1])+r[i])inside=!inside}return inside}
+function lotesNoPonto(lotes,x,z){
+ const ids=[];
+ for(let i=lotes.length-1;i>=0;i--)
+  if(lotes[i].g.reduce((inside,anel)=>inside!==contains(anel,x,z),false))ids.push(i);
+ return ids;
+}
+function proximoLote(ids,selecao){
+ const atual=selecao.length===1?ids.indexOf(selecao[0]):-1;
+ return ids[atual+1]??ids[0]??-1;
+}
+function estadioDaCena(data){
+ if(data.ox!==268305.43||data.oy!==7755933.6)return null;
+ return (data.lotBuildings||[]).find(([r])=>r==='01010270421001');
+}
+// Cada trecho é repartido nas bordas da grade. Também verifique falhas inteiras dentro da projeção.
+function terrenoCobre(aneis,dx,dy,face){
+ if(!aneis?.length||aneis.some(r=>r.length<3||r.some(([x,z])=>!Number.isFinite(x)||!Number.isFinite(z)||!face(x,z))))return false;
+ for(const anel of aneis)for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+  const a=anel[j],b=anel[i];
+  const cortes=[0,1];
+  for(const eixo of [0,1]){
+   const passo=eixo?dy:dx,u=a[eixo]/passo-.5,v=b[eixo]/passo-.5;
+   for(let k=Math.floor(Math.min(u,v))+1;k<Math.max(u,v);k++)cortes.push((k-u)/(v-u));
+  }
+  cortes.sort((x,y)=>x-y);
+  for(let k=1;k<cortes.length;k++){
+   const t=(cortes[k]+cortes[k-1])/2;
+   if(!face(a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])))return false;
+  }
+ }
+ const c=caixaAnel(aneis[0]);
+ for(let i=Math.ceil(c.x0/dx);i*dx<=c.x1;i++)for(let j=Math.ceil(c.z0/dy);j*dy<=c.z1;j++){
+  const x=i*dx,z=j*dy;
+  if(!face(x,z)&&aneis.reduce((dentro,r)=>dentro!==contains(r.flat(),x,z),false))return false;
+ }
+ return true;
 }
 // Âncoras espaçadas pela distância percorrida, inclusive em polilinhas com
 // vértices repetidos. Uma rua curta recebe o rótulo no meio, não na esquina.
@@ -698,6 +763,8 @@ async function iniciar(){
  const ler=async nome=>{
   const r=await fetch(nome,{signal:carga.signal});
   if(!r.ok)throw new Error('Não foi possível carregar '+nome);
+  if(nome==='municipio3d.json'&&r.headers?.get('X-Pmvni-Modelo-3D')==='incorporado')
+   document.getElementById('avisoModelo').textContent='O pacote 3D externo está indisponível ou é incompatível. A cena usa o modelo incorporado ao Editor.';
   return r.json();
  };
  async function etapa(texto){
@@ -1685,9 +1752,10 @@ async function iniciar(){
   buildingRanges.get(fid).push([type,start/3,array.length/3]);
   partEnds[type].push({end:array.length/3,fid});
  }
- const estadio=(data.lotBuildings||[]).find(([r])=>r==='01010270421001');
+ const estadio=estadioDaCena(data);
  const fidsEstadio=new Set(estadio?.[3]||[]),modeloDoEstadio=new Set();
- const exibirEstadio=estadio&&(!blocos||cadastro.lotePorModelo.has(4455));
+ const exibirEstadio=estadio&&(!blocos||cadastro.lotePorModelo.has(4455))&&
+  terrenoCobre([[[9150,6195],[9310,6195],[9310,6355],[9150,6355]]],dx,dy,terrainFace);
  if(exibirEstadio){
   const inicio=landmarkVertices.length;
   construirEstadio(landmarkVertices,landmarkColors,elevation);
@@ -1734,13 +1802,15 @@ async function iniciar(){
   }
  }
  const unassignedBuildingIds=new Set(data.unassignedBuildingIds||[]);
- const vinculoIncerto=new Set();
+ const vinculoIncerto=new Set(),semTerreno=new Set();
  const marcos=globalThis.MarcosVNI?.preparar(data,cadastro.linhas,alturaDaSecao,THREE,gridAxis)??{};
  for(const [fid,alturaModelo,,rings,profile] of cadastro.linhas){
   const height=marcos?.[fid]?.altura??alturaModelo;
   const b0=balcony.length,w0=walls.length,r0=roofs.length,f0=footprints.length;
   const incerto=semLoteConfirmado(fid,cadastro,unassignedBuildingIds);
-  const somenteContorno=!Number.isFinite(height)||height<=0||(incerto&&unassignedBuildingIds.has(fid));
+  const coberto=terrenoCobre(rings,dx,dy,terrainFace);
+  if(!coberto)semTerreno.add(fid);
+  const somenteContorno=!coberto||!Number.isFinite(height)||height<=0||(incerto&&unassignedBuildingIds.has(fid));
   if(incerto)vinculoIncerto.add(fid);
   if(somenteContorno||incerto){
    for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);
@@ -1944,11 +2014,24 @@ async function iniciar(){
  fragmentShader:`varying float a;void main(){gl_FragColor=vec4(.37,.34,.30,a);}`}));
  scene.add(sombras);
 
+ if(semTerreno.size)document.getElementById('avisoRelevo').textContent=
+  (semTerreno.size===1?'1 edificação':semTerreno.size+' edificações')+' sem relevo completo. Só os trechos com cota podem ser exibidos em contorno.';
  const lines=[];
  function outline(lot,arr,lift){
   for(const ring of lot.g)for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
-   const x=ring[j],z=ring[j+1],ex=ring[i],ez=ring[i+1],cuts=[0,1];
+   let x=ring[j],z=ring[j+1],ex=ring[i],ez=ring[i+1];
    if((x===ex&&z===ez)||![x,z,ex,ez].every(Number.isFinite))continue;
+   // Recorte antes de subdividir. Uma base com outra origem pode estar muito além da grade.
+   let inicio=0,fim=1;
+   const vx=ex-x,vz=ez-z;
+   for(const [p,v,min,max] of [[x,vx,dx*.5,dx*(nx-.5)],[z,vz,dy*.5,dy*(ny-.5)]]){
+    if(!v){if(p<min||p>=max)fim=-1;continue}
+    const a=(min-p)/v,b=(max-p)/v;
+    inicio=Math.max(inicio,Math.min(a,b));fim=Math.min(fim,Math.max(a,b));
+   }
+   if(fim<=inicio)continue;
+   ex=x+fim*vx;ez=z+fim*vz;x+=inicio*vx;z+=inicio*vz;
+   const cuts=[0,1];
    for(let axis=0;axis<3;axis++){
     const a=gridAxis(x,z,axis),b=gridAxis(ex,ez,axis);
     for(let v=Math.floor(Math.min(a,b))+1;v<Math.max(a,b);v++)cuts.push((v-a)/(b-a));
@@ -2039,7 +2122,7 @@ async function iniciar(){
   cam.updateProjectionMatrix();
   focus(x,z,distancia||20500);
  }
- let selecionados=[],edificacaoAtual=null;
+ let selecionados=[],edificacaoAtual=null,sobrepostos=[];
  function selecionar3d(ids,zoom,fid=null){
   selecionados=ids;edificacaoAtual=fid;
   document.getElementById("lot").disabled=!ids.length&&fid==null;
@@ -2053,7 +2136,14 @@ async function iniciar(){
   }
   markBuildings(selected,fid,ids);
   const semLote=fid!=null&&(blocos?cadastro.porIndice.get(fid)?.some(id=>vinculoIncerto.has(id)):vinculoIncerto.has(fid));
-  document.getElementById('pendencia').textContent=semLote?'Edificação sem lote confirmado. Confira o vínculo no mapa 2D.':'';
+  const avisos=[];
+  if(semLote)avisos.push('Edificação sem lote confirmado. Confira o vínculo no mapa 2D.');
+  if([...previousFids].some(id=>cadastro.estimativasLegadas.has(id)))
+   avisos.push('Altura estimada pela caixa envolvente, sem contorno confirmado. Uso apenas visual.');
+  document.getElementById('pendencia').textContent=avisos.join(' ');
+  const posicao=ids.length===1?sobrepostos.indexOf(ids[0]):-1;
+  document.getElementById('sobreposicao').textContent=posicao>=0&&sobrepostos.length>1?
+   'Lote '+(posicao+1)+' de '+sobrepostos.length+' sobrepostos · '+(selected[0]?.r||'sem inscrição')+'. Clique de novo para alternar.':'';
   highlight=line(a,0xe22d28);highlight.material.depthTest=fid!=null&&[...previousFids].some(id=>marcos[id]);highlight.renderOrder=3;
   info.textContent=selected.length?'Inscrição '+selected.map(l=>l.r||'sem inscrição').join(', '):'';
   if(zoom&&a.length){
@@ -2263,7 +2353,7 @@ async function iniciar(){
  const widths=[new Map(),new Map()],v=new THREE.Vector3(),end=new THREE.Vector3();
  const alvosLugares=[],atuais=new Map(),alturasLugares=new Map();
  for(const [fid,h] of cadastro.linhas){
-  if(!marcos?.[fid]&&fid!==4455)continue;
+  if(semTerreno.has(fid)||(!marcos?.[fid]&&!(fid===4455&&exibirEstadio)))continue;
   const id=marcos?.[fid]?.fidOriginal??fid;
   atuais.set(id,fid);alturasLugares.set(id,marcos?.[fid]?.altura||h||0);
  }
@@ -2397,7 +2487,6 @@ async function iniciar(){
  orbit.addEventListener('change',cameraAlterada);window.addEventListener('resize',resize);resize();commands.home();
  const ray=new THREE.Raycaster();
  const pickParts=new Map([[wallMesh,partEnds[0]],[roofMesh,partEnds[1]],[balconyMesh,partEnds[3]],[landmarkMesh,partEnds[4]],[footprintMesh,partEnds[2]]]);
- function contains(r,x,y){let inside=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){if((r[i+1]>y)!=(r[j+1]>y)&&x<(r[j]-r[i])*(y-r[i+1])/(r[j+1]-r[i+1])+r[i])inside=!inside}return inside}
  function choosePickParcel(candidates,rings){
   if(candidates.length===1)return candidates[0];
   // Overlapping records share the registration and the mapped interior point.
@@ -2431,7 +2520,8 @@ async function iniciar(){
  function pickedLot(hit,fid){
   if(hit.object===terrain||hit.object===rochaBR){
    const {x,z}=hit.point;
-   return lotes.findLastIndex(lot=>lot.g.reduce((inside,ring)=>inside!==contains(ring,x,z),false));
+   sobrepostos=lotesNoPonto(lotes,x,z);
+   return proximoLote(sobrepostos,selecionados);
   }
   if(blocos&&cadastro.indicePorModelo.has(fid))return cadastro.lotePorModelo.get(fid)??-1;
   const lot=pickParcelByFid.get(fid);
@@ -2466,6 +2556,7 @@ async function iniciar(){
   const hit=ray.intersectObjects(alvos)[0];if(!hit)return;
   hit.object=originais.get(hit.object)||hit.object;
   const fid=pickedBuilding(hit);
+  sobrepostos=[];
   const indice=blocos?cadastro.indicePorModelo.get(fid):fid;
   const id=marcos?.[fid]?.fidOriginal??fid;
   if(camadas.edificacoes&&(Number.isInteger(indice)||hit.object===terrain)&&

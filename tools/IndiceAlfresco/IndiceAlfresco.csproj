@@ -3,5 +3,7 @@
   <ItemGroup>
     <PackageReference Include="PdfPig" Version="0.1.16"/>
     <Compile Include="../../src/Pmvni.App/Acompanhamento/TextoPdfAlvara.cs" Link="TextoPdfAlvara.cs"/>
+    <Compile Include="../../src/Pmvni.App/RenderizadorPdfNativo.cs" Link="RenderizadorPdfNativo.cs"/>
+    <Compile Include="../../src/Pmvni.Acompanhamento/IdentidadePdfAlfresco.cs" Link="IdentidadePdfAlfresco.cs"/>
   </ItemGroup>
 </Project>

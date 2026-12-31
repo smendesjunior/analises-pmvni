@@ -55,7 +55,7 @@ public sealed partial class PaginaCorreio
         public IReadOnlyList<string> Chaves { get; set; } = [];
         public IReadOnlyDictionary<string, int>? NaoLidasPorEtiqueta { get; set; }
         public bool Contando, Recontar;
-        public bool FalhaCatalogo, ConsultandoCatalogo;
+        public bool FalhaCatalogo, ConsultandoCatalogo, LimiteCatalogo;
         public Task Tarefa { get; set; } = Task.CompletedTask;
     }
 

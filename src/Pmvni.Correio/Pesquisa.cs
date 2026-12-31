@@ -287,7 +287,9 @@ public static class Buscador
             restantes.AddRange(grupo.Skip(1));
             // Uma linha por conversa marcada. O histórico completo é carregado ao abrir.
             // FETCH por UID evita listar todas as pastas e percorrer a caixa inteira.
-            var chavesLocais = marcadas.Select(p => p.Referencia!.Value).Distinct().ToArray();
+            var chavesLocais = marcadas.Where(p => !p.EnvioNaoLocalizado).Select(p => p.Referencia!.Value).Distinct().ToArray();
+            if (marcadas.Any(p => p.EnvioNaoLocalizado))
+                problemas.Add($"{conta.Endereco} · Há prazos preservados sem envio localizado após a mudança da pasta.");
             try
             {
                 var lote = await NoPrazoAsync(sessao.AtualizarResumosAsync(chavesLocais, prazo), prazo);

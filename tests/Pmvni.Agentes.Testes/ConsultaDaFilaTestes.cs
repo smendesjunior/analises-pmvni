@@ -7,6 +7,22 @@ public sealed class ConsultaDaFilaTestes
 {
     static JsonObject Obj(string json) => JsonNode.Parse(json)!.AsObject();
 
+    [Fact]
+    public void Busca_automatica_sem_provas_de_vinculo_e_divisas_nao_confirma_lote()
+    {
+        var retorno = Retorno();
+        foreach (var lote in retorno["candidatos"]!.AsArray().OfType<JsonObject>())
+        {
+            lote["chaves"]!["bci"] = true;
+            Assert.False(ConsultaDaFila.VinculoComprovado(lote, null));
+        }
+        var unico = Obj("""{"area":1200,"chaves":{"geometria":true}}""");
+        Assert.False(ConsultaDaFila.VinculoComprovado(unico, null));
+        retorno["identidadeBase"] = new string('A', 64);
+        var (consulta, _) = ConsultaDaFila.Aplicar(retorno, Decisao(), "teste", null, null);
+        Assert.Equal(retorno["identidadeBase"]!.ToString(), consulta["identidade_base"]!.ToString());
+    }
+
     static JsonObject Retorno() => Obj("""
         {
           "situacao":"CONSULTADA","fonte":"Cadastro imobiliário municipal e camada Lotes",

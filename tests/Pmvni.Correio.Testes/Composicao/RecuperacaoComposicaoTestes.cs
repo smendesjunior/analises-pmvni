@@ -317,6 +317,33 @@ public class RecuperacaoComposicaoTestes
         Assert.False(s.Bloqueada);
     }
 
+    [Fact]
+    public async Task AgendamentoComUidAntigoAindaDisponivelEBloqueadoPorSegundaRevisao()
+    {
+        using var lab = new LaboratorioComposicao();
+        var relogio = new Relogio();
+        var edicao = Nova();
+        var conta = Conta with { Pastas = new() { [FuncaoPasta.Rascunhos] = "Drafts" } };
+        var primeira = new Resumo(new(Conta.Id, "Drafts", 4, 1), "Revisão", conta.Endereco, relogio.GetUtcNow())
+            { Rascunho = true, MessageId = edicao.Id };
+        var outra = primeira with { Chave = primeira.Chave with { Uid = 2 } };
+        var caixa = new ServidorEmMemoria { Conta = conta,
+            Consultar = (_, _, _, _) => new([outra, primeira], false, 4) };
+        var entrega = new Entrega(lab.Cofre, _ => caixa);
+        using var sessao = new SessaoDeEscrita(Servicos(lab) with
+        {
+            SalvarRascunhoAsync = (_, _, _, _, _) => Task.FromResult(primeira.Chave),
+            AbrirRascunhoAsync = (_, _) => Task.FromResult(new MimeMessage { MessageId = edicao.Id }),
+            RascunhoUnicoAsync = entrega.RascunhoUnicoAsync,
+            EnviarAsync = entrega.EnviarAsync
+        }, edicao, relogio: relogio);
+        var envio = sessao.EnviarAsync(0, relogio.GetUtcNow().AddSeconds(20), null, default);
+        await relogio.AvancarAsync();
+        await Assert.ThrowsAsync<AvisoComposicao>(() => envio);
+        Assert.Equal(edicao.Id, Assert.Single(caixa.Consultas).MessageId);
+        Assert.Equal(0, caixa.Submissoes);
+    }
+
     sealed class Relogio : TimeProvider
     {
         readonly DateTimeOffset inicial = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);

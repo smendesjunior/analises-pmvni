@@ -1,4 +1,5 @@
 using Pmvni.Composicao;
+using System.Buffers.Binary;
 using Xunit;
 
 namespace Pmvni.Composicao.Testes;
@@ -6,6 +7,18 @@ namespace Pmvni.Composicao.Testes;
 public class CaminhoImagemTestes
 {
     const string Base = @"C:\processos\0001 - 2099\analise";
+
+    [Fact]
+    public void PngComLinhasMasSemFinalDoFluxoComprimidoTambemERecusado()
+    {
+        var completo = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        Assert.True(ImagemDoRelatorio.Valida(completo));
+        // Retira só o último byte do zlib e ajusta comprimento e CRC do IDAT. O IEND permanece intacto.
+        byte[] truncado = [.. completo[..51], .. completo[52..]];
+        BinaryPrimitives.WriteInt32BigEndian(truncado.AsSpan(33), 10);
+        BinaryPrimitives.WriteUInt32BigEndian(truncado.AsSpan(51), Crc32.Calcular(truncado.AsSpan(37, 14)));
+        Assert.False(ImagemDoRelatorio.Valida(truncado));
+    }
 
     [Theory]
     [InlineData(@"C:\Windows\x.png")]

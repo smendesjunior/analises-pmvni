@@ -25,6 +25,8 @@ public sealed class DocumentoWeb : IDisposable
     readonly ConcurrentDictionary<string, TaskCompletionSource<MensagemWeb>> chamadas = new();
     readonly ConcurrentQueue<Descarte> descartes = new();
     readonly ConcurrentQueue<string> bloqueadas = new();
+    readonly FileStream usoDaPasta;
+    const string MarcadorDeUso = ".PMVNI-EM-USO";
     TaskCompletionSource? pronto;
     string? urlPermitida; // a única navegação aceita: a que CarregarAsync está abrindo (uma vez só; thread do core)
     int carregamentos;
@@ -41,6 +43,7 @@ public sealed class DocumentoWeb : IDisposable
         LimparOrfas(raizSessoes);
         PastaSessao = Path.Combine(raizSessoes, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(PastaSessao);
+        usoDaPasta = ReservarPasta(PastaSessao);
         sessoesVivas[PastaSessao] = 0;
         // A sandbox vale desde a construção: o core nunca fica exposto, nem a navegações feitas fora de CarregarAsync.
         // Se falhar, a construção falha (sem nova tentativa, logo sem manipuladores duplicados).
@@ -58,6 +61,11 @@ public sealed class DocumentoWeb : IDisposable
     /// dia, cada exportação ou composição (documento novo) apagava a pasta do relatório à vista, que não era refeita.</summary>
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> sessoesVivas = new(StringComparer.OrdinalIgnoreCase);
 
+    // A pasta de sessões é compartilhada por todas as janelas. O Windows libera o marcador
+    // quando a instância termina, inclusive se o processo cair sem executar Dispose.
+    internal static FileStream ReservarPasta(string pasta) =>
+        new(Path.Combine(pasta, MarcadorDeUso), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
     internal static void LimparOrfas(string raizSessoes)
     {
         if (!Directory.Exists(raizSessoes)) return;
@@ -72,6 +80,9 @@ public sealed class DocumentoWeb : IDisposable
                 if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                 if (sessoesVivas.ContainsKey(completo)) continue;
                 if (DateTime.UtcNow - info.LastWriteTimeUtc < IdadeOrfa) continue;
+                // Confira antes da exclusão recursiva, que poderia apagar o HTML antes de encontrar o marcador preso.
+                try { File.Open(Path.Combine(completo, MarcadorDeUso), FileMode.Open, FileAccess.Read, FileShare.None).Dispose(); }
+                catch (FileNotFoundException) { /* Pasta de uma versão anterior. */ }
                 Directory.Delete(completo, true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -365,6 +376,7 @@ public sealed class DocumentoWeb : IDisposable
     internal Task<byte[]> ImprimirPdfAsync(string paginas = "") =>
         NaThreadAsync(async () =>
         {
+            if (Render?.SomenteDiagnostico == true) throw new ConferenciaFinalException([ResultadoRender.AvisoDiagnostico]);
             var r = await core.CallDevToolsProtocolMethodAsync("Page.printToPDF", JsonSerializer.Serialize(new
             {
                 pageRanges = paginas, preferCSSPageSize = true, printBackground = true, displayHeaderFooter = false,
@@ -376,6 +388,7 @@ public sealed class DocumentoWeb : IDisposable
 
     internal Task<byte[]> ImprimirPelaApiNativaAsync() => NaThreadAsync(async () =>
     {
+        if (Render?.SomenteDiagnostico == true) throw new ConferenciaFinalException([ResultadoRender.AvisoDiagnostico]);
         var opcoes = core.Environment.CreatePrintSettings();
         opcoes.ShouldPrintHeaderAndFooter = false;
         opcoes.ShouldPrintBackgrounds = true;
@@ -448,6 +461,7 @@ public sealed class DocumentoWeb : IDisposable
     internal async Task ApagarPastaAsync()
     {
         if (Interlocked.Exchange(ref pastaApagada, 1) != 0) return;
+        usoDaPasta.Dispose();
         // O HostOculto apaga a pasta sem passar pelo Dispose: a sessão sai daqui também (senão ficava para sempre no registro).
         sessoesVivas.TryRemove(PastaSessao, out _);
         Exception? ultimo = null;

@@ -66,9 +66,7 @@ public static class ValidacaoDespacho
                 if (xmlSaida.Descendants(W + t).Any(e => !permitidos[t].Contains(Atributos(e))))
                     erros.Add("Fonte ou tamanho direto não existente no template: " + t);
 
-            var antes = Tabelas(xmlFonte);
-            var depois = Tabelas(xmlSaida);
-            if (depois.Count < antes.Count || !depois.Take(antes.Count).SequenceEqual(antes))
+            if (!TabelasPreservadas(xmlFonte, xmlSaida))
                 erros.Add("Estrutura, propriedades ou colunas das tabelas originais alteradas.");
         }
         catch (Exception e) when (e is InvalidDataException or IOException or KeyNotFoundException or XmlException)
@@ -98,9 +96,13 @@ public static class ValidacaoDespacho
             var saida = Entradas(documento);
             if (d.ValoresFormulario is { } campos)
             {
-                var esperado = new FormularioDespacho(modelo).Preencher(campos, d.FormularioRico, d.ParagrafosOcultos, d.TextosDoModelo);
-                if (!XNode.DeepEquals(PreenchimentoDocx.LerDocumento(esperado), PreenchimentoDocx.LerDocumento(documento)))
+                var formulario = new FormularioDespacho(modelo);
+                var esperado = formulario.Preencher(campos, d.FormularioRico, d.ParagrafosOcultos, d.TextosDoModelo);
+                var gerado = PreenchimentoDocx.LerDocumento(documento);
+                if (!XNode.DeepEquals(PreenchimentoDocx.LerDocumento(esperado), gerado))
                     erros.Add("Os campos do despacho diferem da prévia conferida.");
+                if (!BlocosNaOrdem(gerado, formulario.BlocosFormatados(d)))
+                    erros.Add("A ordem dos parágrafos ou das tabelas do formulário difere da prévia conferida.");
             }
             else
             {
@@ -256,6 +258,44 @@ public static class ValidacaoDespacho
     static string Atributos(XElement e) =>
         string.Join("\u0001", e.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => a.Name + "=" + a.Value).Order(StringComparer.Ordinal));
 
-    static List<(string, string)> Tabelas(XDocument x) =>
-        x.Descendants(W + "tbl").Select(t => (Serializar(t.Element(W + "tblPr")), Serializar(t.Element(W + "tblGrid")))).ToList();
+    // Tabelas fixas são copiadas integralmente, inclusive células e tabelas aninhadas.
+    // Pode haver tabelas do editor antes ou entre elas, sem trocar a ordem das originais.
+    static bool TabelasPreservadas(XDocument fonte, XDocument saida)
+    {
+        static IEnumerable<XElement> Originais(XDocument doc) =>
+            doc.Descendants(W + "tbl").Where(t => !t.Ancestors(W + "tbl").Any());
+        using var geradas = Originais(saida).GetEnumerator();
+        foreach (var tabela in Originais(fonte))
+        {
+            do { if (!geradas.MoveNext()) return false; }
+            while (!XNode.DeepEquals(tabela, geradas.Current));
+        }
+        return true;
+    }
+
+    // Confira diretamente contra os blocos congelados, sem depender da expansão dos runs
+    // do modelo. Só o primeiro e o último parágrafo podem compartilhar texto com o modelo.
+    static bool BlocosNaOrdem(XDocument doc, IEnumerable<TextoRico> campos)
+    {
+        var textos = doc.Root!.Element(W + "body")!.Elements().Where(e => e.Name == W + "p" || e.Name == W + "tbl")
+            .Select(TextoRicoDocx.TextoBloco).ToList();
+        var cursor = 0;
+        foreach (var rico in campos)
+        {
+            if (rico.Paragrafos.Count == 1 && rico.Paragrafos[0].Tabela is null) continue;
+            var blocos = TextoRicoDocx.Textos(rico);
+            bool Confere(int i)
+            {
+                var atual = textos[cursor + i];
+                if (rico.Paragrafos[i].Tabela is not null) return atual == blocos[i];
+                if (i == 0) return atual.EndsWith(blocos[i], StringComparison.Ordinal);
+                if (i == blocos.Count - 1) return atual.StartsWith(blocos[i], StringComparison.Ordinal);
+                return atual == blocos[i];
+            }
+            while (cursor + blocos.Count <= textos.Count && !Enumerable.Range(0, blocos.Count).All(Confere)) cursor++;
+            if (cursor + blocos.Count > textos.Count) return false;
+            cursor += blocos.Count - (rico.Paragrafos[^1].Tabela is null ? 1 : 0);
+        }
+        return true;
+    }
 }

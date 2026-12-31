@@ -316,8 +316,9 @@ internal sealed class SessaoDeEscrita : IDisposable
                     if (servicos.AbrirRascunhoAsync == null || Edicao.Rascunho == null)
                         throw new AvisoComposicao("Não foi possível confirmar o rascunho agendado.");
                     using var original = await servicos.AbrirRascunhoAsync(Edicao.Rascunho.Value, ct);
-                    if (original.MessageId != Edicao.Id)
-                        throw new AvisoComposicao("O rascunho foi alterado. Revise antes de enviar.");
+                    if (original.MessageId != Edicao.Id || servicos.RascunhoUnicoAsync == null ||
+                        !await servicos.RascunhoUnicoAsync(Edicao.Rascunho.Value, Edicao.Id, ct))
+                        throw new AvisoComposicao("Não foi possível confirmar uma única revisão do rascunho. Revise antes de enviar.");
                 }
                 finally
                 {

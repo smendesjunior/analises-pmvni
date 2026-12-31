@@ -207,7 +207,7 @@ public sealed partial class PainelAgenda
         {
             var lote = new LoteAgenda([selecionado], []).Preparar(central.Opcoes);
             if (lote.Total == 0) { Estado.Text = "O contato já está na lista desta conta."; return; }
-            await central.AlterarAsync(lote.Adicionar, ct);
+            await central.AlterarAsync(opcoes => lote.Adicionar(opcoes), ct);
             Recarregar(selecionado.Origem);
             Estado.Text = "Contato salvo neste computador.";
         }

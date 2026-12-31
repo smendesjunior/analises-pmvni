@@ -71,11 +71,14 @@ try {
     $script:emUso = $false
     [IO.File]::Delete($exe)
     [IO.File]::WriteAllBytes($exeDesenvolvimento, $dados)
+    $impediu = $false
+    try { & $copiar } catch { $impediu = $true }
+    if (!$impediu -or [IO.File]::Exists($exe)) { throw 'Instalou sem comprovante local' }
     [IO.File]::WriteAllText($prova, '{"Sha256":"incorreto"}')
     $impediu = $false
     try { & $copiar } catch { $impediu = $_.Exception.Message -match 'SHA-256' }
     if (!$impediu -or [IO.File]::Exists($exe)) { throw 'Instalou uma copia local diferente da validada' }
-    [IO.File]::WriteAllText($prova, (@{ Sha256 = $hash } | ConvertTo-Json))
+    [IO.File]::WriteAllText($prova, (@{ Sha256 = $hash; Autoteste = $true; Compilacao = '20261217120000' } | ConvertTo-Json))
     & $copiar
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $hash) { throw 'Copia local incorreta' }
     Write-Output 'instalador-ok'

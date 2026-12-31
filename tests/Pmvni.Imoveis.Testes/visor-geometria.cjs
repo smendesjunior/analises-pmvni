@@ -13,7 +13,7 @@ function trecho(s,a,b){
 const fonte=trecho(cena,'function caixaAnel(','async function iniciar(');
 const {redeDaCena,adaptarEdificacoes,cotaMedia,perfilPmu,secoesDaVia}=new Function(fonte+
  'return {redeDaCena,adaptarEdificacoes,cotaMedia,perfilPmu,secoesDaVia};')();
-const montarHost=new Function('origem','porId','window','escolherLote',
+const montarHost=new Function('origem','porId','window','escolherLote','document',
  trecho(visor,'function pontosDaCena(','for (const [id, botaoId] of Object.entries(botoesTerritoriais))')+'return window.visorTerreno;');
 const quadro=(x,z,l=10)=>[[x,z],[x+l,z],[x+l,z+l],[x,z+l],[x,z]];
 test('a ponte conserva trechos separados, sentido norte, ilhas e blocos de um mesmo registro',()=>{
@@ -21,7 +21,7 @@ test('a ponte conserva trechos separados, sentido norte, ilhas e blocos de um me
  const host=montarHost([250,1000],{
   logradouros:{f:[{r:'BR-262',t:1,g:[[0,0,100,10],[200,10,300,20]]}]},
   edificacoes:{f:[{g:[anel(0,0,100),anel(10,10,20),anel(300,300,20)],aneisPorBloco:[2,1],loteConfirmado:0}]}
- },{});
+ },{},undefined,{querySelector:()=>null});
  assert.equal(typeof host.disporControles3d,'function');
  const vias=host.vias(250,1010),blocos=host.edificacoes(250,1010);
  assert.deepEqual(vias.map(v=>v[2]),[[[0,10],[10,9]],[[20,9],[30,8]]]);
@@ -76,7 +76,9 @@ test('trevos, rotatória e lista de alturas usam somente coordenadas e valores f
  for(const ramo of t.flatMap(r=>r.vias))assert.ok(ramo.length>=2&&ramo.every(p=>p.length===2&&p.every(Number.isFinite)));
  const ilha=t.find(r=>r.ilha).ilha;
  assert.deepEqual(ilha[0],ilha.at(-1));
- for(const [k,h] of Object.entries(JSON.parse(ler('alturas.json')))){
+ for(const [k,registro] of Object.entries(JSON.parse(ler('alturas.json')))){
+  const h=typeof registro==='number'?registro:registro.altura;
+  if(typeof registro!=='number')assert.match(registro.contorno,/^[0-9a-f]{16}$/);
   assert.match(k,/^\d+,\d+,\d+,\d+$/);assert.ok(h>0&&Number.isFinite(h));
  }
 });

@@ -193,6 +193,7 @@ public static class Pacote
         {
             projeto = ProjetoJson.Ler(projetoBytes);
             historico = HistoricoJsonl.Ler(historicoBytes);
+            TextosDoModeloAntigo.Migrar(projeto, manifesto, historico);
         }
         catch (JsonException e)
         {
@@ -297,11 +298,12 @@ public static class Pacote
     /// <paramref name="antesDeTrocar"/> e <paramref name="depoisDeTrocar"/> são ganchos de teste (depois da conferência e antes da troca; logo
     /// depois da troca). A conferência de conflito compara o conteúdo (sha256 e tamanho), não a data. Depois da troca nada mais pode falhar: o
     /// disco já tem a versão nova. Devolve o novo estado do disco.</summary>
-    public static EstadoDisco Gravar(string caminho, ConteudoPacote c, EstadoDisco? esperado, Action? antesDeTrocar = null, Action? depoisDeTrocar = null) =>
-        GravarComLimites(caminho, c, esperado, new LimitesPacote(), antesDeTrocar, depoisDeTrocar);
+    public static EstadoDisco Gravar(string caminho, ConteudoPacote c, EstadoDisco? esperado, Action? antesDeTrocar = null, Action? depoisDeTrocar = null,
+        Trava? trava = null) => GravarComLimites(caminho, c, esperado, new LimitesPacote(), antesDeTrocar, depoisDeTrocar, trava);
 
     /// <summary><see cref="Gravar"/> com outro limite de total (só os testes usam um menor).</summary>
-    internal static EstadoDisco GravarComLimites(string caminho, ConteudoPacote c, EstadoDisco? esperado, LimitesPacote limites, Action? antesDeTrocar = null, Action? depoisDeTrocar = null)
+    internal static EstadoDisco GravarComLimites(string caminho, ConteudoPacote c, EstadoDisco? esperado, LimitesPacote limites, Action? antesDeTrocar = null, Action? depoisDeTrocar = null,
+        Trava? trava = null)
     {
         ArgumentNullException.ThrowIfNull(caminho);
         ArgumentNullException.ThrowIfNull(c);
@@ -321,6 +323,13 @@ public static class Pacote
 
             antesDeTrocar?.Invoke();
 
+            // A preparação do ZIP pode ser demorada. Confira a posse e o conteúdo só ao chegar
+            // à vez da troca e mantenha a exclusão até que o destino tenha a nova versão.
+            var caminhoTrava = Trava.CaminhoDe(destino);
+            using var secao = Trava.Serializar(caminhoTrava);
+            using var posse = trava?.ConferirPosse(caminhoTrava);
+            if (trava is null && File.Exists(caminhoTrava))
+                throw new IOException("O relatório tem uma trava de edição. Confira a sessão aberta antes de gravar.");
             if (esperado is not null || File.Exists(destino))
             {
                 EstadoDisco atual;

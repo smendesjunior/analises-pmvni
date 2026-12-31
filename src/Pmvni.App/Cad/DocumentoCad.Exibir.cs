@@ -14,10 +14,10 @@ internal sealed partial class DocumentoCad
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    internal string MensagemParaVisor(bool revisao, bool atualizacao, string? selecionado) =>
+    internal string MensagemParaVisor(bool revisao, bool atualizacao, string? selecionado, CancellationToken cancelamento = default) =>
         JsonSerializer.Serialize(new
         {
-            tipo = revisao ? "revisao" : "documento", dados = Modelo(), atualizacao, selecionado
+            tipo = revisao ? "revisao" : "documento", dados = Modelo(cancelamento), atualizacao, selecionado
         }, JsonModeloCad);
 
     // Distingue a referência mesmo quando os dois arquivos vieram de pastas diferentes com o mesmo nome.

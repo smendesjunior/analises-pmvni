@@ -454,14 +454,14 @@ public static class DadosVisor
     /// <summary>A página do visualizador (HTML com o script e o estilo), embutida neste assembly.</summary>
     public static byte[] Pagina() => Recurso("visor.html");
 
-    public static async Task<byte[]> Municipio3dAsync(string? pastaQgis)
+    public static async Task<byte[]> Municipio3dAsync(string? pastaQgis, Action? aoRecuperarModelo = null)
     {
         if (!string.IsNullOrWhiteSpace(pastaQgis))
         {
             var pasta = Path.Combine(pastaQgis, "Visor 3D");
             try
             {
-                using var manifesto = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(pasta, "versao.json")));
+                using var manifesto = JsonDocument.Parse(await ModeloMunicipal3d.LerLimitadoAsync(Path.Combine(pasta, "versao.json"), 64 * 1024));
                 var raiz = manifesto.RootElement;
                 if (raiz.ValueKind == JsonValueKind.Object &&
                     raiz.TryGetProperty("versao", out var versao) && versao.ToString() == "5.4" &&
@@ -469,15 +469,16 @@ public static class DadosVisor
                     schema.TryGetInt32(out var formato) && formato == 1 &&
                     raiz.TryGetProperty("sha256", out var hash) && hash.ValueKind == JsonValueKind.String)
                 {
-                    var dados = await File.ReadAllBytesAsync(Path.Combine(pasta, "municipio3d.json"));
+                    var dados = await ModeloMunicipal3d.LerLimitadoAsync(Path.Combine(pasta, "municipio3d.json"), 128 * 1024 * 1024);
                     if (string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dados)),
-                        hash.GetString(), StringComparison.OrdinalIgnoreCase)) return dados;
+                        hash.GetString(), StringComparison.OrdinalIgnoreCase) && ModeloMunicipal3d.Valido(dados)) return dados;
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
                 System.Diagnostics.Debug.WriteLine(e.Message);
             }
+            aoRecuperarModelo?.Invoke();
         }
         return Recurso("municipio3d.json");
     }
@@ -589,11 +590,12 @@ public static class FichaVisor
         var areaBase = AnaliseImovel.Numero(f.Atributo("AREA"));
         L("Área do terreno", areaBase is > 0 ? $"{M2(areaBase.Value)} (base)" : $"{M2(lote.Area)} (calculada)");
         if (a?.Frentes.FirstOrDefault() is { } frente)
-            L("Testada", $"{frente.Testada.ToString("N2", Br)} m · {MapaLocalizacao.NomeRua(frente.Logradouro)}");
+            L("Testada", $"{frente.Testada.ToString("N2", Br)} m (estimativa pelo eixo) · {MapaLocalizacao.NomeRua(frente.Logradouro)}");
         if (b[Camada.Edificacoes] is not null)
         {
             var edif = a?.Edificacoes.Sum(e => e.AreaNoLote) ?? 0;
-            L("Edificações (projeção)", edif > 0 ? M2(edif) : "Nenhuma no desenho");
+            L("Edificações (projeção)", edif > 0 ? M2(edif) : b[Camada.Edificacoes]!.CoberturaIncompleta
+                ? CondicionantesTerritoriais.Incompleta : "Nenhuma no desenho");
         }
         AdicionarCondicionantes(b, lote, linhas, a);
 
@@ -620,6 +622,8 @@ public static class FichaVisor
     static void AdicionarCondicionantes(BaseQgis b, Geometry lote, List<LinhaFicha> linhas, AnaliseImovel? analise = null)
     {
         const string indisponivel = CondicionantesTerritoriais.Indisponivel;
+        var parciais = Enum.GetValues<Camada>().Where(c => b[c]?.CoberturaIncompleta == true).Select(FontesQgis.Rotulo).ToArray();
+        if (parciais.Length > 0) linhas.Add(new("Cobertura incompleta", string.Join(", ", parciais), "alerta"));
         var zona = analise?.Zoneamento ?? ZoneamentoLote.Consultar(b, lote);
         var partes = zona.Zona.Length == 0 && zona.Partes.Count > 0
             ? " · " + string.Join(", ", zona.Partes.Select(p => $"{p.Zona} {p.Percentual.ToString("N2", Br)}%")) : "";
@@ -636,7 +640,9 @@ public static class FichaVisor
         if (b[Camada.FaixaDominioDer] is { Feicoes.Count: > 0 })
         {
             var der = MapaLocalizacao.SituacaoFaixaDer(b, lote);
-            linhas.Add(new("Faixa DER", der?.TrimEnd('.') ?? "Sem sobreposição na base", der is null ? null : "erro"));
+            var parcial = b[Camada.FaixaDominioDer]!.CoberturaIncompleta;
+            linhas.Add(new("Faixa DER", der?.TrimEnd('.') ?? (parcial ? CondicionantesTerritoriais.Incompleta : "Sem sobreposição na base"),
+                der is not null ? "erro" : parcial ? "alerta" : null));
         }
         else linhas.Add(new("Faixa DER", indisponivel, "alerta"));
         var perimetro = analise is null ? CondicionantesTerritoriais.Cobertura(b, lote, Camada.PerimetroUrbano, "NOME") : analise.PerimetroUrbano;

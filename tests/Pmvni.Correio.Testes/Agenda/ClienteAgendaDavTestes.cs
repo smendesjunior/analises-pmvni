@@ -45,6 +45,23 @@ public class ClienteAgendaDavTestes
     const string Calendario = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:123\r\nSUMMARY:Evento de teste\r\nDTSTART:20261208T120000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
     [Fact]
+    public async Task EtagsReutilizadasContamNoOrcamentoDaColecaoSemDescartarOsContatos()
+    {
+        string conteudo = new('á', 3_750_000);
+        PessoaCorreio Local(string nome) => new("a", nome, "a@teste.invalid", VCard: conteudo, Origem: nome)
+            { Remoto = new("abc", nome, "\"abc\"") };
+        var opcoes = Dados() with { Pessoas = [Local("1.vcf"), Local("2.vcf")] };
+        var rede = new Simulador((_, n) => n == 1 ? Indice("1.vcf", "2.vcf", "3.vcf") :
+            Resposta(Cartao.Replace("FN:Teste", "FN:Teste\r\nNOTE:" + new string('x', 2_000_000)), etag: "\"abc\""));
+        using var cliente = new ClienteAgendaDav(Provedor, "senha", rede);
+        var erro = await Assert.ThrowsAsync<InvalidDataException>(() => cliente.LerAsync(opcoes, null, default));
+        Assert.Contains("16 MiB", erro.Message);
+        Assert.Equal(2, rede.Chamadas);
+        Assert.Equal(2, opcoes.Pessoas.Length);
+        Assert.All(opcoes.Pessoas, p => Assert.False(p.Remoto!.Ausente));
+    }
+
+    [Fact]
     public async Task CardDavConservaOutraContaReutilizaEtagsResolveGruposEMantemAusentes()
     {
         var rede = new Simulador((pedido, n) =>

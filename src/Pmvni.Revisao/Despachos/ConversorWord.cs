@@ -127,10 +127,13 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
     }
 
     /// <summary>Encerra apenas o processo identificado pela janela da cópia em conversão.</summary>
-    public static void EncerrarEmCurso()
+    public static void EncerrarEmCurso() => EncerrarEmCurso(null);
+
+    static void EncerrarEmCurso(Thread? solicitante)
     {
         lock (trava)
         {
+            if (solicitante is not null && conversao != solicitante) return;
             if (wordDaCopia is not { } p) return;
             try
             {
@@ -151,71 +154,83 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
         ct.ThrowIfCancellationRequested();
         if (!Disponivel) return new ResultadoConversao(null, "SEM_LIBREOFFICE", "Word não encontrado");
-        using var trabalho = new PastaDeConversao(pastaTrabalho);
-        var conv = trabalho.Caminho;
-        var copia = Path.Combine(conv, "copia.docx");
-        var pdf = Path.Combine(conv, "copia.pdf");
-        File.Copy(docx, ArquivoGerado.Caminho(copia));
-
-        using var mutex = new Mutex(false, NomeMutex);
-        var comMutex = false;
-        try
-        {
-            var espera = Stopwatch.StartNew();
-            while (!comMutex)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (espera.Elapsed > _limite) return new ResultadoConversao(null, "TEMPO_ESGOTADO", "outra conversão do Word não terminou");
-                try { comMutex = mutex.WaitOne(250); }
-                catch (AbandonedMutexException) { comMutex = true; }
-            }
-            ct.ThrowIfCancellationRequested();
-            return Executar(copia, pdf, ct);
-        }
-        finally
-        {
-            if (comMutex) mutex.ReleaseMutex();
-        }
+        return ConverterEmSta(docx, pastaTrabalho, ct, (copia, pdf, token) => Exportar(copia, pdf, PidsDoWord(), token), TimeSpan.FromSeconds(5));
     }
 
-    ResultadoConversao Executar(string copia, string pdf, CancellationToken ct)
+    // O mutex pertence à STA, assim como a cópia do arquivo e a referência ao Word.
+    // Se Open bloquear antes de identificarmos a janela, o chamador pode desistir
+    // sem liberar outra automação nem apagar os arquivos em uso.
+    internal ResultadoConversao ConverterEmSta(string docx, string pastaTrabalho, CancellationToken ct,
+        Func<string, string, CancellationToken, string?> exportar, TimeSpan esperaEncerramento)
     {
-        string? erro = null;
-        var antes = PidsDoWord();
         using var parar = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = parar.Token;
-        var t = new Thread(() => erro = Exportar(copia, pdf, antes, token)) { IsBackground = true, Name = "PMVNI Word PDF" };
-        if (OperatingSystem.IsWindows()) t.SetApartmentState(ApartmentState.STA);
-        var relogio = Stopwatch.StartNew();
-        try
+        ResultadoConversao? resultado = null;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? falha = null;
+        long inicio = 0;
+        var t = new Thread(() =>
         {
-            lock (trava) conversao = t;
-            t.Start();
-            while (!t.Join(250))
+            try
             {
-                if (ct.IsCancellationRequested || relogio.Elapsed > _limite)
+                using var mutex = new Mutex(false, NomeMutex);
+                var espera = Stopwatch.StartNew();
+                while (true)
                 {
-                    parar.Cancel();
-                    EncerrarEmCurso();
-                    t.Join(5_000);
-                    ct.ThrowIfCancellationRequested();
-                    return new ResultadoConversao(null, "TEMPO_ESGOTADO", "tempo esgotado no Word");
+                    token.ThrowIfCancellationRequested();
+                    try { if (mutex.WaitOne(250)) break; }
+                    catch (AbandonedMutexException) { break; }
+                    if (espera.Elapsed >= _limite)
+                    {
+                        resultado = new ResultadoConversao(null, "TEMPO_ESGOTADO", "outra conversão do Word não terminou");
+                        return;
+                    }
+                }
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    lock (trava) conversao = Thread.CurrentThread;
+                    Volatile.Write(ref inicio, Stopwatch.GetTimestamp());
+                    using var trabalho = new PastaDeConversao(pastaTrabalho);
+                    var copia = Path.Combine(trabalho.Caminho, "copia.docx");
+                    var pdf = Path.Combine(trabalho.Caminho, "copia.pdf");
+                    File.Copy(docx, ArquivoGerado.Caminho(copia));
+                    token.ThrowIfCancellationRequested();
+                    var erro = exportar(copia, pdf, token);
+                    token.ThrowIfCancellationRequested();
+                    var bytes = File.Exists(pdf) ? File.ReadAllBytes(pdf) : Array.Empty<byte>();
+                    resultado = bytes.Length >= TamanhoMinimoPdf && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8)
+                        ? new ResultadoConversao(bytes, null, null)
+                        : new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: " + (erro ?? "o PDF não foi gerado"));
+                }
+                finally
+                {
+                    lock (trava)
+                    {
+                        conversao = null;
+                        wordDaCopia?.Dispose();
+                        wordDaCopia = null;
+                    }
+                    mutex.ReleaseMutex();
                 }
             }
-        }
-        finally
+            catch (Exception e) { falha = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+        }) { IsBackground = true, Name = "PMVNI Word PDF" };
+        if (OperatingSystem.IsWindows()) t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        while (!t.Join(250))
         {
-            lock (trava)
-            {
-                conversao = null;
-                wordDaCopia?.Dispose();
-                wordDaCopia = null;
-            }
+            var marca = Volatile.Read(ref inicio);
+            if (!ct.IsCancellationRequested && (marca == 0 || Stopwatch.GetElapsedTime(marca) < _limite)) continue;
+            parar.Cancel();
+            EncerrarEmCurso(t);
+            var terminou = t.Join(esperaEncerramento);
+            ct.ThrowIfCancellationRequested();
+            return new ResultadoConversao(null, "TEMPO_ESGOTADO", terminou ? "tempo esgotado no Word"
+                : "tempo esgotado no Word, aguardando o encerramento da conversão anterior");
         }
         ct.ThrowIfCancellationRequested();
-        var bytes = File.Exists(pdf) ? File.ReadAllBytes(pdf) : Array.Empty<byte>();
-        if (bytes.Length >= TamanhoMinimoPdf && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8)) return new ResultadoConversao(bytes, null, null);
-        return new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: " + (erro ?? "o PDF não foi gerado"));
+        falha?.Throw();
+        return resultado!;
     }
 
     /// <summary>Roda na thread STA: abre o Word invisível, exporta e fecha tudo. Devolve a mensagem de erro, ou null.</summary>

@@ -6,6 +6,19 @@ import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+test('a retomada confere a etiqueta e o TRX exige aprovação por classe selecionada',
+    { skip: process.platform !== 'win32' }, () => {
+    const env = { ...process.env };
+    for (const nome of Object.keys(env)) if (nome.toLowerCase() === 'psmodulepath') delete env[nome];
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', join(import.meta.dirname, 'garantias.ps1')], { env, windowsHide:true, stdio:'pipe' });
+});
+
+test('a fidelidade isola as pastas e distingue as entradas do cache', () => {
+    execFileSync('python', ['-B', '-X', 'utf8', join(import.meta.dirname, 'fidelidade.py')],
+        { windowsHide:true, stdio:'pipe' });
+});
+
 test('a publicação entrega os contratos 8.x e 9.x com a mesma cópia verificada e sem pacote de e-mail',
     { skip: process.platform !== 'win32' }, () => {
     const env = { ...process.env };

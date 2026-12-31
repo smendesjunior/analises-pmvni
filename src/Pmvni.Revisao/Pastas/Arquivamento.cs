@@ -8,7 +8,11 @@ namespace Pmvni.Revisao;
 public enum DestinoAnexo { Documento, ProjetoInicial, ReapresentacaoNova, ReapresentacaoAtual, Bci, ArtRrt, EscrituraCertidao, OutrosDocumentos }
 
 /// <summary>Uma linha da prévia: o caminho final (relativo ao processo), se o mesmo conteúdo já estava lá, ou o motivo da recusa.</summary>
-public sealed record PlanoAnexo(string Origem, DestinoAnexo Destino, string? Relativo, bool JaEstava, string? Recusa);
+public sealed record PlanoAnexo(string Origem, DestinoAnexo Destino, string? Relativo, bool JaEstava, string? Recusa)
+{
+    public string? Sha256 { get; init; }
+    public string AvisoAlteracao => $"{Path.GetFileName(Origem)} mudou desde a seleção. Remova o anexo e selecione o arquivo novamente.";
+}
 
 /// <summary>O que foi arquivado (ou já estava): caminho de origem, relativo ao processo, sha256 (minúsculas) e tamanho.</summary>
 public sealed record ArquivoArquivado(string Origem, string Relativo, string Sha256, long Tamanho, bool JaEstava)
@@ -78,7 +82,7 @@ public static class Arquivamento
     static string Sha(string caminho, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var fs = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var fs = File.OpenRead(caminho);
         return EstadoDisco.CalcularSha(fs, ct);
     }
 
@@ -202,7 +206,7 @@ public static class Arquivamento
                 var relativo = Path.Combine(pasta, NomeComSufixo(nome, k));
                 if (reservados.TryGetValue(relativo, out var shaReservado))
                 {
-                    if (shaReservado == sha) { plano.Add(new PlanoAnexo(origem, destino, relativo, true, null)); break; }
+                    if (shaReservado == sha) { plano.Add(new PlanoAnexo(origem, destino, relativo, true, null) { Sha256 = sha }); break; }
                     continue;
                 }
                 var caminho = Path.Combine(pastaProcesso, relativo);
@@ -215,13 +219,13 @@ public static class Arquivamento
                     if (igual)
                     {
                         reservados[relativo] = sha;
-                        plano.Add(new PlanoAnexo(origem, destino, relativo, true, null));
+                        plano.Add(new PlanoAnexo(origem, destino, relativo, true, null) { Sha256 = sha });
                         break;
                     }
                     continue;
                 }
                 reservados[relativo] = sha;
-                plano.Add(new PlanoAnexo(origem, destino, relativo, false, null));
+                plano.Add(new PlanoAnexo(origem, destino, relativo, false, null) { Sha256 = sha });
                 break;
             }
         }
@@ -237,6 +241,7 @@ public static class Arquivamento
         {
             ct.ThrowIfCancellationRequested();
             if (item.Recusa is not null || item.Relativo is null) continue;
+            if (item.Sha256 is null || EhLinkSimbolico(item.Origem)) throw new IOException(item.AvisoAlteracao);
 
             var existente = Path.Combine(pastaProcesso, item.Relativo);
             var destinoPasta = Path.GetDirectoryName(existente)!;
@@ -247,7 +252,8 @@ public static class Arquivamento
             if (item.JaEstava && File.Exists(existente) && !EhLinkSimbolico(existente))
             {
                 var sha = Sha(existente, ct);
-                if (sha == Sha(item.Origem, ct))
+                if (item.Sha256 != Sha(item.Origem, ct)) throw new IOException(item.AvisoAlteracao);
+                if (sha == item.Sha256)
                 {
                     feitos.Add(new ArquivoArquivado(item.Origem, item.Relativo, sha, new FileInfo(existente).Length, true) { Categoria = Categoria(item.Destino) });
                     continue;
@@ -267,7 +273,7 @@ public static class Arquivamento
             string shaOrigem;
             long tamanho;
             DateTime escritaUtc;
-            using (var entrada = new FileStream(item.Origem, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var entrada = File.OpenRead(item.Origem))
             using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 File.SetAttributes(tmp, FileAttributes.Hidden);
@@ -291,7 +297,8 @@ public static class Arquivamento
                 ct.ThrowIfCancellationRequested();
                 saida.Flush(true);
                 shaOrigem = Convert.ToHexStringLower(hash.GetHashAndReset());
-                escritaUtc = File.GetLastWriteTimeUtc(item.Origem);
+                if (shaOrigem != item.Sha256) throw new IOException(item.AvisoAlteracao);
+                escritaUtc = File.GetLastWriteTimeUtc(entrada.SafeFileHandle);
             }
             if (Sha(tmp, ct) != shaOrigem) throw new IOException($"A cópia de {Path.GetFileName(item.Origem)} não confere com o original.");
 

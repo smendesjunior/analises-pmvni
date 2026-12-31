@@ -165,14 +165,17 @@ function rolarAteAtual(): void {
   });
 }
 
-function refDaAtual(): string | null {
-  const no = ocorrencias[indice]?.startContainer;
+function referencia(pos: number): string | null {
+  const no = ocorrencias[pos]?.startContainer;
   const el = no instanceof Element ? no : no?.parentElement;
   return el?.closest('[data-ref]')?.getAttribute('data-ref') ?? null;
 }
 
 function resposta(): Record<string, unknown> {
-  return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref: refDaAtual() };
+  const ref = referencia(indice);
+  let ordemNoBloco = 1;
+  if (ref) for (let j = 0; j < indice; j++) if (referencia(j) === ref) ordemNoBloco++;
+  return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref, ordemNoBloco };
 }
 
 export function registrarPesquisa(registrar: Registrar): void {
@@ -205,7 +208,18 @@ export function registrarPesquisa(registrar: Registrar): void {
     ocorrencias = buscar(alvo);
     const n = ocorrencias.length;
     if (n === 0) indice = 0;
-    else if (manter !== undefined) indice = Math.min(manter - 1, n - 1);
+    else if (manter !== undefined) {
+      indice = Math.min(manter - 1, n - 1);
+      // Uma mudança nos blocos anteriores não desloca o resultado escolhido.
+      if (typeof dados.referencia === 'string' && dados.referencia) {
+        let ordem = typeof dados.ordemNoBloco === 'number' ? dados.ordemNoBloco : 1;
+        for (let j = 0; j < n; j++) {
+          if (referencia(j) !== dados.referencia) continue;
+          indice = j;
+          if (--ordem <= 0) break;
+        }
+      }
+    }
     else if (passo === 0) indice = mudou ? 0 : Math.min(anterior, n - 1);
     else indice = mudou ? (passo === 1 ? 0 : n - 1) : (((anterior + passo) % n) + n) % n;
     pintar();

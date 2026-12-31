@@ -7,10 +7,14 @@ namespace Pmvni.App;
 /// só as saídas que ainda têm o conteúdo publicado por esta emissão.</summary>
 internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovacao> Itens)
 {
-    sealed record Saida(CopiaAprovacao Item, string Temporario, string Anterior, string Hash);
+    sealed record Saida(CopiaAprovacao Item, string Temporario, string Anterior, string Hash, string Id);
 
     internal void Gravar(Func<CopiaAprovacao, byte[]> assinar, Action<Exception>? falhaDeLimpeza = null)
     {
+        using var trava = DiarioPranchas.Travar(Pasta);
+        if (DiarioPranchas.HaPendencias(Pasta))
+            throw new IOException("Existe uma emissão interrompida. Escolha a pasta novamente para conferir os arquivos.");
+        var diario = new DiarioPranchas(Pasta);
         var preparadas = new List<Saida>(Itens.Count);
         var publicadas = new Stack<Saida>(Itens.Count);
         void Limpar(string caminho)
@@ -24,14 +28,17 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
             foreach (var item in Itens)
             {
                 var pdf = assinar(item);
-                var nome = Path.Combine(Pasta, $".PMVNI-{Guid.NewGuid():N}");
-                var saida = new Saida(item, nome + ".TMP", nome + ".BAK", Convert.ToHexStringLower(SHA256.HashData(pdf)));
+                var id = Guid.NewGuid().ToString("N");
+                var nome = Path.Combine(Pasta, $".PMVNI-{id}");
+                var saida = new Saida(item, nome + ".TMP", nome + ".BAK", Convert.ToHexStringLower(SHA256.HashData(pdf)), id);
                 using var arquivo = new FileStream(saida.Temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 preparadas.Add(saida);
                 arquivo.Write(pdf);
                 arquivo.Flush(true);
             }
 
+            diario.Registrar(preparadas.Select(s => new DiarioPranchas.Item(Path.GetFileName(s.Item.Destino),
+                s.Id, s.Item.Anterior?.Sha256, s.Hash)));
             foreach (var saida in preparadas)
             {
                 var item = saida.Item;
@@ -43,6 +50,7 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
                 if (item.Anterior is not null && !item.Anterior.MesmoConteudo(EstadoDisco.Ler(saida.Anterior)))
                     throw new IOException($"O arquivo {Path.GetFileName(item.Destino)} mudou durante a gravação.");
             }
+            diario.Confirmar();
         }
         catch (Exception erro)
         {
@@ -73,6 +81,7 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
             if (pendencias.Count > 0)
                 throw new IOException("Emissão interrompida. Confira estes arquivos na pasta de destino antes de repetir. " +
                     string.Join(", ", pendencias), erro);
+            diario.Remover(confirmado: false);
             throw;
         }
         finally
@@ -80,5 +89,8 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
             foreach (var saida in preparadas) Limpar(saida.Temporario);
         }
         foreach (var saida in preparadas.Where(s => s.Item.Substituir)) Limpar(saida.Anterior);
+        if (preparadas.All(s => !File.Exists(s.Anterior)))
+            try { diario.Remover(confirmado: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { falhaDeLimpeza?.Invoke(e); }
     }
 }

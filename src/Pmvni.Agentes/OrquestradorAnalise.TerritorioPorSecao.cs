@@ -86,6 +86,10 @@ public sealed partial class OrquestradorAnalise
                 var chave = Inscricoes.Normalizar(InventarioVisual.Texto(opcao["inscricao"]));
                 if (chave != null && conhecidas.Contains(chave)) opcao["inscricao"] = Inscricoes.Formatar(chave);
                 else opcao.Remove("inscricao");
+                if (opcao["unidades"] is JsonArray unidades)
+                    for (int i = unidades.Count - 1; i >= 0; i--)
+                        if (Inscricoes.Normalizar(InventarioVisual.Texto(unidades[i]?["inscricao"])) is not { } unidade ||
+                            !conhecidas.Contains(unidade)) unidades.RemoveAt(i);
             }
         var pedido = ConsultaDaFila.Pedido(exibido).Replace("busca-g02.json","a busca do turno anterior",StringComparison.Ordinal);
         var decisao = await Turno("Continue na mesma sessão sem ferramentas. Use somente a busca, as peças e o retorno fornecido. " +
@@ -165,7 +169,7 @@ public sealed partial class OrquestradorAnalise
                 if (saldo <= 0) break;
                 if (!textos.TryGetValue(n,out var folhas))
                 {
-                    var texto = await lerAnexo(n,sha).ConfigureAwait(false);
+                    var texto = LimitacaoDeFormato(origem) is null ? await lerAnexo(n,sha).ConfigureAwait(false) : "";
                     var partes = Regex.Split(texto,@"(?m)^--- página ([1-9][0-9]*) ---\r?$");
                     folhas = textos[n] = [];
                     if (partes.Length == 1) folhas[1] = texto;

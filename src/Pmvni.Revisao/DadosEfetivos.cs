@@ -22,9 +22,19 @@ public static class DadosEfetivos
         documento.Remove("_campos_ocultos");
         documento.Remove("_edicao_do_relatorio");
         if (apresentarContaNominal) documento["_edicao_do_relatorio"] = true;
-        if (p.TextosDoModelo.Count > 0) documento["_textos_da_revisao"] = p.TextosDoModelo.DeepClone();
-        if (documento["conclusao"] is JsonValue v && v.TryGetValue<string>(out var conclusao))
-            documento["conclusao"] = Imprimir(p, conclusao);
+        if (p.TextosDoModelo.Count > 0)
+        {
+            var textos = new JsonObject();
+            foreach (var (chave, texto) in p.TextosDoModelo)
+                if (!TextosDoModeloAntigo.SemVinculo(chave)) textos[chave] = texto?.DeepClone();
+            if (textos.Count > 0) documento["_textos_da_revisao"] = textos;
+        }
+        if (documento["_textos_da_revisao"]?[CamposDoModelo.Conclusao] is JsonObject revisao && revisao["texto"] is JsonValue)
+        {
+            revisao["original"] = Imprimir(p, TextosRevisados.OriginalConclusao(p) ?? "");
+            revisao["texto"] = Imprimir(p, TextosRevisados.Conclusao(p, incluirOculta: true) ?? "");
+        }
+        if (TextosRevisados.Conclusao(p) is { } conclusao) documento["conclusao"] = Imprimir(p, conclusao);
         documento["itens"] = itens; // a chave já existe: fica no lugar original
         if (documento["notas_pendencias_normativas"] is JsonObject notas)
         {
@@ -33,6 +43,7 @@ public static class DadosEfetivos
             foreach (var id in notas.Select(n => n.Key).Where(k => !pendentes.Contains(k)).ToList()) notas.Remove(id);
         }
         TabelasRevisao.Aplicar(p, documento); // linhas de tabela revisadas (sem revisão, nada muda)
+        ComparativoRevisado.Aplicar(p, documento, itens);
         MapaDoRelatorio.Aplicar(p, documento); // o mapa refeito e as linhas da ficha tiradas do relatório (sem revisão, nada muda)
         if (apresentarContaNominal && TabelasRevisao.Lista(documento, TabelasRevisao.Ambientes) is { } ambientes)
             for (var i = 0; i < ambientes.Count; i++)

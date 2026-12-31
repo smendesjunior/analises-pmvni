@@ -20,7 +20,7 @@ internal sealed class SeriesAgenda
     internal static SeriesAgenda Projetar(IEnumerable<Compromisso> dados, DateTime desde, DateTime ate, CancellationToken ct)
     {
         var resultado = new SeriesAgenda();
-        foreach (var grupo in dados.Where(a => !a.Tarefa && Serie(a)).GroupBy(a =>
+        foreach (var grupo in dados.Where(a => !a.Tarefa && a.Remoto?.Ausente != true && !a.FusoPendente && Serie(a)).GroupBy(a =>
                      (a.ContaId, a.Id, Provedor: a.Remoto?.ProvedorId, a.Remoto?.Recurso)))
         {
             ct.ThrowIfCancellationRequested();
@@ -57,7 +57,9 @@ internal sealed class SeriesAgenda
                     var inicio = Instante(o.Period.StartTime);
                     if (inicio.LocalDateTime.Date >= ate.Date) break;
                     if (evento.Status?.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) == true) continue;
-                    int i = eventos.IndexOf(evento);
+                    // A igualdade do Ical.Net pode considerar só o UID, comum à
+                    // série e a suas exceções. Use a origem real da ocorrência.
+                    int i = eventos.FindIndex(e => ReferenceEquals(e, evento));
                     if (i < 0) throw new InvalidDataException();
                     DateTimeOffset? fim = o.Period.EffectiveEndTime is { } final ? Instante(final) : null;
                     datas[i].Add(itens[i] with { Inicio = inicio, Fim = fim });
@@ -79,6 +81,7 @@ internal sealed class SeriesAgenda
 
     internal IEnumerable<Compromisso> Datas(Compromisso item)
     {
+        if (!CatalogoAgenda.Ativo(item)) return [];
         if (porOrigem.TryGetValue(item, out var ocorrencias)) return ocorrencias;
         return [item];
     }

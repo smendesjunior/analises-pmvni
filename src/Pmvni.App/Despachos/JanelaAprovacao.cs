@@ -82,7 +82,7 @@ internal sealed class JanelaAprovacao : Window
     readonly Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar;
     readonly TaskCompletionSource<EmissaoAprovacao?> fim = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly List<ObservacaoPrancha> personalizadas = [];
-    Dictionary<PranchaAprovacao, byte[]>? previas;
+    PreviasDePranchas? previas;
     bool EmRevisao => previas is not null;
     int indice;
     FolhaAprovacao Atual => lote.Folhas[indice];
@@ -861,7 +861,7 @@ internal sealed class JanelaAprovacao : Window
 
     // A fila de miniaturas trabalha com o mesmo conjunto exibido (original ou conferido).
     // Cada leitura tem seu próprio fluxo. Trocar de PDF no visor não interrompe uma miniatura em curso.
-    void DefinirMiniaturas(Dictionary<PranchaAprovacao, byte[]>? revisao)
+    void DefinirMiniaturas(PreviasDePranchas? revisao)
     {
         miniaturas.Definir(lote.Folhas.Length, i =>
         {
@@ -871,7 +871,7 @@ internal sealed class JanelaAprovacao : Window
         {
             cancelar.ThrowIfCancellationRequested();
             var item = lote.Folhas[i];
-            var dados = revisao is null ? item.Arquivo.Original : revisao[item.Arquivo];
+            var dados = await Task.Run(() => revisao is null ? item.Arquivo.Original : revisao[item.Arquivo], cancelar);
             using var entrada = new MemoryStream(dados, writable: false).AsRandomAccessStream();
             var documento = await PdfDocument.LoadFromStreamAsync(entrada).AsTask(cancelar);
             return await PainelMiniaturas.RenderizarAsync(documento, (uint)item.Pagina, cancelar);
@@ -886,11 +886,13 @@ internal sealed class JanelaAprovacao : Window
     }
 
     // Só troca a folha e o modo depois de renderizar. Se a prévia falhar, a edição continua utilizável.
-    async Task ExibirAsync(int nova, Dictionary<PranchaAprovacao, byte[]>? revisao)
+    async Task ExibirAsync(int nova, PreviasDePranchas? revisao)
     {
         if (fechada || nova < 0 || nova >= lote.Folhas.Length) return;
         var item = lote.Folhas[nova];
-        var bytes = revisao is null ? item.Arquivo.Original : revisao[item.Arquivo];
+        var bytes = origem != null && ReferenceEquals(Atual.Arquivo, item.Arquivo) && ReferenceEquals(previas, revisao)
+            ? origem : await Task.Run(() => revisao is null ? item.Arquivo.Original : revisao[item.Arquivo]);
+        if (fechada) return;
         IRandomAccessStream? novoFluxo = null;
         try
         {
@@ -948,6 +950,7 @@ internal sealed class JanelaAprovacao : Window
                 : "Campos opcionais. O QR exibirá a petição, o profissional e o requerente ou proprietário, a data de aprovação (emissão) e o nome do analista signatário.";
             if (EmRevisao && (profissional.Text != item.Arquivo.Profissional || requerente.Text != item.Arquivo.Requerente))
                 resumoQr.Text += " Alguns dados foram omitidos. Para corrigir, volte à edição e informe apenas os nomes.";
+            if (!EmRevisao && item.Arquivo.AvisoPeticao is { } aviso) resumoQr.Text = aviso + " " + resumoQr.Text;
             PreencherNotas();
             folha.Width = pagina.Width = item.Largura * DipPorPonto;
             folha.Height = pagina.Height = item.Altura * DipPorPonto;
@@ -989,6 +992,18 @@ internal sealed class JanelaAprovacao : Window
         var hoje = DateOnly.FromDateTime(DateTime.Today);
         foreach (var arquivo in lote.Arquivos)
         {
+            if (arquivo.AvisoPeticao is { } aviso)
+            {
+                var atual = arquivo.Peticao.Length == 0 ? "deixar a petição em branco" : $"usar a petição {arquivo.Peticao}";
+                var confirmado = await new PerguntasDaJanela(this, () => raiz.XamlRoot).ConfirmarAsync("Conferir a petição",
+                    $"{arquivo.Nome}\n{aviso}\nDeseja {atual}?", "Confirmar", "Revisar");
+                if (fechada) return;
+                if (!confirmado)
+                {
+                    await MostrarPendenciaAsync(arquivo.Folhas[0], aviso);
+                    return;
+                }
+            }
             if (arquivo.Alvara is not { } data || data <= hoje) continue;
             var perguntas = new PerguntasDaJanela(this, () => raiz.XamlRoot);
             var manter = await perguntas.ConfirmarAsync("A data do alvará é futura",
@@ -1010,7 +1025,7 @@ internal sealed class JanelaAprovacao : Window
             if (lote.Arquivos.Any(a=>string.IsNullOrWhiteSpace(a.Url)))
                 throw new InvalidOperationException("Não foi possível preparar o QR de todas as pranchas.");
         }
-        var resultado = new Dictionary<PranchaAprovacao, byte[]>();
+        var resultado = new PreviasDePranchas();
         foreach (var arquivo in lote.Arquivos)
         {
             if (fechada) return;
@@ -1018,7 +1033,7 @@ internal sealed class JanelaAprovacao : Window
             try
             {
                 var marcas = arquivo.Marcacoes();
-                resultado[arquivo] = await Task.Run(() => desenhar(arquivo, marcas));
+                await Task.Run(() => resultado.Guardar(arquivo, desenhar(arquivo, marcas)));
             }
             catch (MarcacaoInvalidaException erro)
             {
@@ -1047,7 +1062,18 @@ internal sealed class JanelaAprovacao : Window
     {
         var conferidas = previas!;
         estado.Text = "Conferindo os arquivos de destino…";
-        var emissao = await Task.Run(() => lote.PrepararEmissao(pasta, conferidas));
+        if (await Task.Run(() => DiarioPranchas.HaPendencias(pasta)))
+        {
+            if (fechada) return;
+            var recuperar = await new PerguntasDaJanela(this, () => raiz.XamlRoot).ConfirmarAsync(
+                "Recuperar a emissão anterior?",
+                $"Foi encontrado um registro de emissão em {pasta}. A recuperação desfaz as trocas não concluídas e limpa cópias temporárias de emissões concluídas. Arquivos divergentes serão preservados.",
+                "Recuperar", "Cancelar");
+            if (!recuperar || fechada) return;
+            await Task.Run(() => DiarioPranchas.Recuperar(pasta));
+        }
+        if (fechada) return;
+        var emissao = await Task.Run(() => lote.PrepararEmissao(pasta, conferidas.De));
         if (fechada || !ReferenceEquals(conferidas, previas)) return;
         var substituir = emissao.Itens.Where(i => i.Substituir).Select(i => Path.GetFileName(i.Destino)).ToArray();
         var resumo = string.Join("\n\n", lote.Arquivos.Select(a => a.Resumo()));

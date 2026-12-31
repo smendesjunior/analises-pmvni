@@ -170,6 +170,72 @@ public sealed class AcervoTestes : IDisposable
     }
 
     [Fact]
+    public void reextracao_do_mesmo_pdf_atualiza_o_kit_uma_vez()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = AnexarNorma();
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var pdf = Assert.Single(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories));
+        var indice = Path.ChangeExtension(pdf, ".json");
+        var recibo = Path.Combine(c.Dados, "indices-kit", lei.Id + ".json");
+        var original = JsonNode.Parse(File.ReadAllText(recibo))!["sha256_indice_fonte"]!.ToString();
+        var texto = new ResultadoExtracao(["Art. 2º Texto da norma."]);
+        c.Acervo.GravarIndice(lei.Id, texto);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(lei.Sha256, Sha(pdf));
+        Assert.Equal(texto.TextoPorPagina[0], JsonNode.Parse(File.ReadAllText(indice))!["paginas"]![0]!["texto"]?.ToString());
+        Assert.NotEqual(original, JsonNode.Parse(File.ReadAllText(recibo))!["sha256_indice_fonte"]!.ToString());
+        var marcas = new[] { pdf, indice, recibo, inventario }.Select(File.GetLastWriteTimeUtc).ToArray();
+        c.Acervo.GravarIndice(lei.Id, texto);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(marcas, new[] { pdf, indice, recibo, inventario }.Select(File.GetLastWriteTimeUtc));
+    }
+
+    [Fact]
+    public void referencia_licenciada_e_substituida_por_indice_quando_pdf_entra_no_inventario()
+    {
+        var (kit, pdf, lei) = KitComNormaLicenciada();
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        var fonte = JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]![0]!.DeepClone();
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var referencia = Assert.Single(Directory.GetFiles(kit, "referencia.json", SearchOption.AllDirectories));
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(referencia))!["paginas"]!.AsArray());
+        Assert.False(File.Exists(Path.ChangeExtension(pdf, ".json")));
+        var catalogo = Path.Combine(kit, "00 - INDICE DO KIT", "catalogo_legislacao.json");
+        var rel = Path.GetRelativePath(kit, referencia).Replace('\\', '/');
+        File.WriteAllText(catalogo, $$$"""
+            {"esquema":"pmvni.catalogo_legislacao.v1","normas":[{"id":"norma-ficticia","json":"{{{rel}}}",
+              "titulo":"Nome do catálogo","modo":"licenciada","sha256":"{{{lei.Sha256}}}",
+              "vigencia":{"situacao":"a_confirmar"},"assuntos":["teste"]}]}
+            """);
+        var antes = JsonNode.Parse(File.ReadAllText(inventario))!;
+        antes["arquivos"]!.AsArray().Add(fonte);
+        File.WriteAllText(inventario, antes.ToJsonString());
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var publicado = JsonNode.Parse(File.ReadAllText(Path.ChangeExtension(pdf, ".json")))!;
+        Assert.Single(publicado["paginas"]!.AsArray());
+        Assert.Equal(NormaDoKit.NotaLicenca, publicado["licenca"]?.ToString());
+        Assert.Equal(lei.Sha256, Sha(pdf));
+        Assert.False(File.Exists(referencia));
+        Assert.Equal(2, JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]!.AsArray().Count);
+        var linha = Assert.Single(JsonNode.Parse(File.ReadAllText(catalogo))!["normas"]!.AsArray())!;
+        Assert.Equal("norma-ficticia", linha["id"]?.ToString());
+        Assert.Equal("Nome do catálogo", linha["titulo"]?.ToString());
+        Assert.Equal("a_confirmar", linha["vigencia"]!["situacao"]?.ToString());
+        Assert.Equal("teste", linha["assuntos"]![0]?.ToString());
+        Assert.Equal("texto", linha["modo"]?.ToString());
+        Assert.Equal(NormaDoKit.NotaLicenca, linha["licenca"]?.ToString());
+        Assert.Equal(Path.GetRelativePath(kit, Path.ChangeExtension(pdf, ".json")).Replace('\\', '/'), linha["json"]?.ToString());
+        var marca = File.GetLastWriteTimeUtc(catalogo);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(marca, File.GetLastWriteTimeUtc(catalogo));
+    }
+
+    [Fact]
     public void IndiceDoKitToleraLeitorTemporarioDuranteSubstituicao()
     {
         var kit = Path.Combine(c.Dados, "kit");

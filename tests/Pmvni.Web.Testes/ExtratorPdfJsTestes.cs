@@ -60,6 +60,19 @@ public sealed class ExtratorPdfJsTestes : IAsyncLifetime
     }
 
     [Fact]
+    public async Task leitura_de_anexo_para_na_primeira_pagina_sem_truncar_a_extracao_integral()
+    {
+        var pdf = Fixture(Lei);
+        var (trecho, total, parcial) = await extrator.ExtrairTrechoAsync(pdf, 10, 3, CancellationToken.None);
+        Assert.Equal(3, total);
+        Assert.True(parcial);
+        Assert.Equal(10, Assert.Single(trecho.TextoPorPagina).Length);
+        var completo = await extrator.ExtrairAsync(pdf, null, CancellationToken.None);
+        Assert.Equal(3, completo.Paginas);
+        Assert.StartsWith(trecho.TextoPorPagina[0], completo.TextoPorPagina[0]);
+    }
+
+    [Fact]
     public async Task extrai_paginas_e_texto_da_lei_ficticia()
     {
         var progresso = new List<(int, int)>();

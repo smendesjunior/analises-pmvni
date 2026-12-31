@@ -35,6 +35,7 @@ public sealed partial class MainWindow
     readonly EdicoesPendentes pendentes = new();
     /// <summary>O grupo cujas caixas estão na janela (o id que <see cref="MontarCampos"/> recebeu), para as pendências.</summary>
     string? grupoNaJanela;
+    int? criacaoDoGrupoNaJanela;
     // Distingue duas aberturas do mesmo grupo, inclusive nos retornos de IA e foco agendado.
     long versaoJanelaGrupo;
 
@@ -129,7 +130,8 @@ public sealed partial class MainWindow
     /// silêncio. Chamado por cada Montar* no lugar de limpar as pendências.</summary>
     void TrocarGrupoNaJanela(string? id)
     {
-        if (grupoNaJanela == id) return;
+        var criacao = id is null ? null : sessao?.Revisao.CriacaoDaLinha(id);
+        if (grupoNaJanela == id && criacaoDoGrupoNaJanela == criacao) return;
         EncerrarInteracaoDaJanela();
         grupoMudouNaAtualizacao = true;
         if (grupoNaJanela is { } antigo && pendentes.Quantidade > 0)
@@ -141,7 +143,7 @@ public sealed partial class MainWindow
                 pendentes.Validado(VersoesDoMapa.Campo);
                 MostrarMensagem(InfoBarSeverity.Warning, "Prévia do mapa encerrada", "A versão não validada saiu da janela. O mapa do relatório foi mantido.");
             }
-            var guardadas = pendentes.Guardar(antigo);
+            var guardadas = pendentes.Guardar(antigo, criacaoDoGrupoNaJanela);
             if (guardadas > 0)
                 MostrarMensagem(InfoBarSeverity.Informational, "Edições não validadas guardadas",
                     (guardadas == 1 ? "1 edição não validada de " : guardadas + " edições não validadas de ") + NomeDoGrupo(antigo)
@@ -150,14 +152,15 @@ public sealed partial class MainWindow
         }
         pendentes.Limpar();
         grupoNaJanela = id;
+        criacaoDoGrupoNaJanela = criacao;
     }
 
     /// <summary>Antes de preencher os controles, retoma as pendências e compara com o que está gravado agora.</summary>
     void RetomarPendenciasGuardadas(string id, Func<string, string> gravado)
     {
-        if (pendentes.Guardadas(id) == 0) return;
+        if (pendentes.Guardadas(id, criacaoDoGrupoNaJanela) == 0) return;
         var voltaram = pendentes.Retomar(id, c => c == CampoJustificativa && sessao is { } s
-            ? JustificativaGravada(s.Revisao.Projeto, id) : gravado(c));
+            ? JustificativaGravada(s.Revisao.Projeto, id) : gravado(c), criacaoDoGrupoNaJanela);
         if (itemNasPropriedades == id && pendentes.Texto(CampoJustificativa) is { } instrucao)
             R.PropJustificativa.Text = instrucao;
         if (voltaram > 0)
@@ -818,7 +821,7 @@ public sealed partial class MainWindow
             var textoDaSecao = MontarMapaNaJanela(p, editavel);
             vagaDe = c => c == "texto" ? textoDaSecao : vagasDosDados.GetValueOrDefault(c);
             orientacao = c => c == "texto" ? OrientacaoDoTextoDoMapa : OrientacaoDosCampos.Para(c, linha);
-            campoDeVisibilidade = c => MapaDoRelatorio.RotuloDoValor(p, c) is { } rotulo ? MapaDoRelatorio.CampoDoDado(rotulo) : c;
+            campoDeVisibilidade = c => MapaDoRelatorio.VisibilidadeDoValor(p, c);
             caminhos = caminhos.Where(c => c.Item1 == "texto" || MapaDoRelatorio.RotuloDoValor(p, c.Item1) is not null)
                 .Select(c => (c.Item1, c.Item1 == "texto" ? "Conclusão da localização" : MapaDoRelatorio.RotuloDoValor(p, c.Item1)!)).ToList();
         }
@@ -1203,7 +1206,7 @@ public sealed partial class MainWindow
                 conta.AoFicarIlegivel += c =>
                 {
                     if (sessao?.Revisao.Projeto is not { } pj) return;
-                    pendentes.Ilegivel(c);
+                    pendentes.Ilegivel(c, conta.Digitacao());
                     AtualizarVereditosDaJanela(pj, linha);
                     AtualizarRodapeDaJanela();
                 };
@@ -1234,7 +1237,7 @@ public sealed partial class MainWindow
             var gravado = TabelasRevisao.TextoEfetivo(p, linha, campo) ?? "";
             if (pendentes.Texto(campo) is { } emEspera) pendentes.Digitado(campo, emEspera, gravado);
             conta.Mostrar(gravado, rev?.Campos.ContainsKey(campo) == true, TextosRevisados.CampoVisivel(p, linha, campo),
-                pendentes.Pendente(campo), pendentes.Texto(campo));
+                pendentes.Pendente(campo), pendentes.Texto(campo), pendentes.Digitacao(campo));
             conta.Restaurar.IsEnabled = editavel;
         }
         if (pendentes.Texto(VereditoDaLinha.Campo) is { } escolha) pendentes.Digitado(VereditoDaLinha.Campo, escolha, VereditoGravado(p, linha));
@@ -1469,13 +1472,13 @@ public sealed partial class MainWindow
         {
             if (i >= conta.Esquadrias.Count) continue;
             vao.Mostrar(Texto(vao.CampoCodigo), Texto(vao.CampoTipo), Texto(vao.CampoMedidas), TextosRevisados.CampoVisivel(p, linha, vao.Caminho),
-                c => pendentes.Texto(c), vao.Campos.Any(pendentes.Pendente), pendentes.EhIlegivel(vao.CampoMedidas));
+                c => pendentes.Texto(c), vao.Campos.Any(pendentes.Pendente), pendentes.EhIlegivel(vao.CampoMedidas), pendentes.Digitacao(vao.CampoMedidas));
         }
-        iguaisNaJanela?.Mostrar(Texto("detalhes/0"), TextosRevisados.CampoVisivel(p, linha, "detalhes/0"), pendentes.Pendente("detalhes/0"), pendentes.Texto("detalhes/0"));
+        iguaisNaJanela?.Mostrar(Texto("detalhes/0"), TextosRevisados.CampoVisivel(p, linha, "detalhes/0"), pendentes.Pendente("detalhes/0"), pendentes.Texto("detalhes/0"), pendentes.Digitacao("detalhes/0"));
         if (minimoNaJanela is not null)
         {
             var campo = minimoNaJanela.Campo;
-            minimoNaJanela.Mostrar(Texto(campo), rev?.Campos.ContainsKey(campo) == true, TextosRevisados.CampoVisivel(p, linha, campo), pendentes.Pendente(campo), pendentes.Texto(campo));
+            minimoNaJanela.Mostrar(Texto(campo), rev?.Campos.ContainsKey(campo) == true, TextosRevisados.CampoVisivel(p, linha, campo), pendentes.Pendente(campo), pendentes.Texto(campo), pendentes.Digitacao(campo));
             minimoNaJanela.Restaurar.IsEnabled = editavel;
         }
         resultadoNaJanela?.Mostrar("resultado", false, TextosRevisados.CampoVisivel(p, linha, "resultado"), pendentes.Pendente(VereditoDaLinha.Campo), null);
@@ -1522,9 +1525,9 @@ public sealed partial class MainWindow
         AtualizarRodapeDaJanela();
     }
 
-    void IlegivelNoAmbiente(string campo)
+    void IlegivelNoAmbiente(string campo, DigitacaoNumerica digitacao)
     {
-        pendentes.Ilegivel(campo);
+        pendentes.Ilegivel(campo, digitacao);
         AtualizarContaDasEsquadrias();
         AtualizarRodapeDaJanela();
     }
@@ -1533,7 +1536,7 @@ public sealed partial class MainWindow
     {
         var vao = new LinhaDoVao(e.Indice, e.Largura is not null, editavel, removivel, OrientacaoDosCampos.DoAmbiente("vao"));
         vao.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
-        vao.AoFicarIlegivel += IlegivelNoAmbiente;
+        vao.AoFicarIlegivel += c => IlegivelNoAmbiente(c, new(vao.Largura?.Caixa.Text ?? "", vao.Altura?.Caixa.Text));
         vao.AoValidar += _ => ValidarNoAmbienteAsync(linha, vao.Campos);
         vao.AoRemover += async indice =>
         {
@@ -1550,7 +1553,7 @@ public sealed partial class MainWindow
     {
         var iguais = new LinhaDosIguais("detalhes/0", comQuantidade, editavel, OrientacaoDosCampos.DoAmbiente("iguais"));
         iguais.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
-        iguais.AoFicarIlegivel += IlegivelNoAmbiente;
+        iguais.AoFicarIlegivel += c => IlegivelNoAmbiente(c, new(iguais.Piso.Caixa.Text, iguais.Quantidade?.Caixa.Text));
         // Outro piso: a conta do mínimo acompanha quando usava o piso de antes (e não está sendo editada).
         iguais.AoValidar += c => ValidarNoAmbienteAsync(linha, [c], extras: () =>
         {
@@ -1570,7 +1573,7 @@ public sealed partial class MainWindow
             soDivisao: true, unidadeDoResultado: "m²", unidadeDoPrimeiro: "m²");
         ToolTipService.SetToolTip(minimo.Restaurar, "Volta o mínimo ao original recebido da IA.");
         minimo.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
-        minimo.AoFicarIlegivel += IlegivelNoAmbiente;
+        minimo.AoFicarIlegivel += c => IlegivelNoAmbiente(c, minimo.Digitacao());
         minimo.AoValidar += c => ValidarNoAmbienteAsync(linha, [c]);
         minimo.AoRestaurar += c =>
         {

@@ -38,6 +38,20 @@ public class RegrasAtualizacaoTestes : IDisposable
     }
 
     [Fact]
+    public async Task segunda_janela_antiga_nao_regride_entrega_ja_aplicada()
+    {
+        var (atual, _) = Executavel("Editor.exe", enchimento: 1);
+        var (primeiro, novo) = Executavel("novo.bin", compilacao: "20261117000000", enchimento: 3);
+        var (segundo, anterior) = Executavel("anterior.bin", enchimento: 2);
+        var kit = new ComponentesDaEntrega("1.0", "1.0");
+        novo = novo with { Url = Url("build-" + novo.Compilacao), Componentes = kit };
+        await RegrasAtualizacao.AplicarEntregaAsync(novo, Atual, "0.1", atual, primeiro, _ => Task.CompletedTask, _ => Assert.Fail());
+        await Assert.ThrowsAsync<InvalidDataException>(() => RegrasAtualizacao.AplicarEntregaAsync(
+            anterior with { Componentes = kit }, Atual, "0.1", atual, segundo, _ => Task.CompletedTask, _ => Assert.Fail()));
+        RegrasAtualizacao.Conferir(atual, novo);
+    }
+
+    [Fact]
     public void Le_o_manifesto_e_recusa_o_que_nao_e_manifesto()
     {
         var m = RegrasAtualizacao.Ler("﻿{\"Version\":\"0.1.0\",\"Build\":\"20261116000000\",\"Sha256\":\"ab\",\"Size\":123,\"Url\":\"u\",\"Notes\":\"n\"}");

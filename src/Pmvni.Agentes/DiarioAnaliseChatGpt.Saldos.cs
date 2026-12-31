@@ -46,10 +46,33 @@ internal sealed partial class DiarioAnaliseChatGpt
             if (atual.Count == 0 && d.FilaDireta is null && porSessao.Count == 0) continue;
             foreach (var (id, tokens) in atual) Incorporar(porSessao, id, tokens);
             d.SaldoAcumulado = Somar(porSessao);
-            if (anterior.HasValue && atual.Values.Any(x => x.HasValue))
+            if (AcrescimoDaTentativa(d) is { } medido && (anterior.HasValue || medido != d.SaldoAcumulado.Total))
+                d.AcrescimoMedido = medido;
+            else if (anterior.HasValue && atual.Values.Any(x => x.HasValue))
                 d.AcrescimoMedido = d.SaldoAcumulado.Total - anterior;
             anterior = d.SaldoAcumulado.Total;
         }
+    }
+
+    // Um diário anterior pode faltar ou ter terminado antes do último turno.
+    // O delta do rollout usa o último saldo anterior ao início desta tentativa.
+    static long? AcrescimoDaTentativa(ConsumoDoPlugin diario)
+    {
+        if (diario.ContagemParcial || diario.SessoesTecnicas is not { Count: > 0 } sessoes) return null;
+        long soma = 0;
+        var vistos = new HashSet<Guid>();
+        foreach (var no in sessoes)
+        {
+            if (no is not JsonObject s || Identidade(s["id"]?.ToString()) is not { } id || !vistos.Add(id) ||
+                TokensDaSessao.Ler(s["tokens"] as JsonObject) is not { } saldo ||
+                s["tokens_tentativa"] is not JsonObject delta ||
+                delta["input_tokens"] is not JsonValue e || !e.TryGetValue<long>(out var entrada) || entrada < 0 || entrada > saldo.Entrada ||
+                delta["output_tokens"] is not JsonValue a || !a.TryGetValue<long>(out var saida) || saida < 0 || saida > saldo.Saida ||
+                delta["total_tokens"] is not JsonValue t || !t.TryGetValue<long>(out var total) ||
+                total != entrada + saida || total > TokensDaSessao.Maximo - soma) return null;
+            soma += total;
+        }
+        return soma;
     }
 
     static void Incorporar(Dictionary<Guid, TokensDaSessao?> saldos, Guid id, TokensDaSessao? saldo)

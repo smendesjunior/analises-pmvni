@@ -72,6 +72,46 @@ test("recuos isolam a divisa, o lote e mais de uma construção", () => {
   const es=[building,lot,rect("outra",1,8,2,1)];
   assert.deepEqual(check("recuos",es).map(r=>r.actual),[40,2,1]);
 });
+test("recuo zero não aprova uma construção que atravessa o vão do lote em U", () => {
+  const u={...lot,camada:"LOTE",pontos:[[0,0],[10,0],[10,10],[7,10],[7,3],[3,3],[3,10],[0,10]]};
+  const r=check("recuos",[u,rect("ponte",1,6,8,2)],{minimo:0});
+  assert.ok(r.some(x=>x.status==="alert"&&/ultrapassa/.test(x.title)));
+  assert.equal(r.at(-1).actual,0);
+  assert.notEqual(r.at(-1).status,"ok");
+  assert.equal(check("recuos",[u,rect("base",1,1,8,2)],{minimo:0}).at(-1).status,"ok");
+});
+test("um índice inferido não mistura parcelas de categoria conhecida e desconhecida", () => {
+  const es=[lot,{...building,camada:"PROJEÇÃO"},rect("incerta",0,0,1,2)];
+  for(const params of [{declarado:22},{indice:"ocupacao",limite:25}]) {
+    const r=check("indices",es,params)[0];
+    assert.equal(r.status,"review");
+    assert.equal(r.actual,undefined);
+    assert.ok(r.ids.includes("incerta"));
+  }
+  assert.equal(check("indices",es,{indice:"ocupacao"},{classified:true})[0].actual,22);
+});
+test("revisões comparam a cor efetiva e priorizam conteúdo idêntico, mesmo com identificadores trocados", () => {
+  const a={...line("A",0,2),cor:"#ff0000"}, b={...line("B",2,4),cor:"#0000ff"};
+  const revision={metrosPorUnidade:1,entidades:[a,b]};
+  const comparar=(...entidades)=>check("revisoes",[],{},{doc:{metrosPorUnidade:1,entidades},revision});
+  const [mudanca]=comparar({...a,cor:"#00ff00"},b);
+  assert.equal(mudanca.status,"alert");
+  assert.match(mudanca.detail,/cor.*#ff0000.*#00ff00/);
+  assert.equal(comparar({...a,id:"B"},{...b,id:"A"})[0].status,"ok");
+  const duplicada=comparar({...a,id:"B"},{...a,id:"A"});
+  assert.equal(duplicada.length,1);
+  assert.deepEqual(duplicada[0].revisionIds,["B"]);
+});
+test("revisão parcial identifica as duas fontes e conserva ressalvas no resumo", () => {
+  const doc={nome:"atual.dwg",metrosPorUnidade:1,entidades:[lot],avisos:["Camada BASE congelada."]};
+  const revision={...doc,nome:"anterior.dxf",avisos:["Referência externa XREF."]};
+  const r=check("revisoes",[],{},{doc,revision});
+  assert.ok(r.every(x=>x.status==="review"));
+  const resumo=require("../../src/Pmvni.App/Recursos/cad-ia-assistente.js").resumoDasRevisoes(r,doc,revision);
+  assert.match(resumo.texto,/BASE/);
+  assert.match(resumo.texto,/XREF/);
+  assert.doesNotMatch(resumo.texto,/nenhuma alteração encontrada/i);
+});
 test("níveis em unidades diferentes são ordenados sem tratar cota como nível", () => {
   for (const es of permutations([txt("n1","Nível +2,90 m"),txt("n2","−10 cm"),dim("c",0,3)])) {
     const r=check("niveis",es)[0];

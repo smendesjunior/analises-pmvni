@@ -565,7 +565,8 @@ public sealed partial class MainWindow
                 !ReferenceEquals(versaoInicial, versoes.Escolhida)) return false;
             // Como na importação: a feição da base atual tem de ser o lote do relatório (a base pode ter mudado e os índices também).
             // O terreno indicado à mão não passa por essa conferência: o analista escolheu o lote (o seletor avisa quando a inscrição difere).
-            if (terreno is null && MapaDaJanela.RecusaDeInscricao(inscricao, mapa.Inscricao) is { } recusa)
+            if (terreno is null && (MapaDaJanela.RecusaDaBase(p.Documento, inscricao, mapa.IdentidadeBase)
+                ?? MapaDaJanela.RecusaDeInscricao(inscricao, mapa.Inscricao)) is { } recusa)
             {
                 EstadoDoPedidoDoMapa(recusa);
                 MostrarMensagem(InfoBarSeverity.Warning, "Mapa da localização", recusa);

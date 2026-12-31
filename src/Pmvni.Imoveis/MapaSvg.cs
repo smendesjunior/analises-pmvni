@@ -108,7 +108,7 @@ public static class MapaSvg
     }
 
     internal static (string Svg, List<string> Ruas, List<ItemLegenda> Legenda, int NotasNoMapa) Desenhar(BaseQgis b, Envelope ext, Fe alvo, string modo,
-        string tLote, string cabecalhoLote, IReadOnlyList<(string Rotulo, string Valor)> dadosLote, IReadOnlyList<string> observacoes,
+        string tLote, string cabecalhoLote, IReadOnlyList<(string Rotulo, string Valor)> dadosLote, List<string> observacoes,
         IReadOnlyList<(Fe Lote, string Nome)> rotulosVizinhos, CursoDagua? rio, string nomeRio, FaixaBr262? dnit,
         IReadOnlyList<Feicao> edifLote, bool cotas)
     {
@@ -524,6 +524,7 @@ public static class MapaSvg
         // Largura da rua em frente ao lote (o Logradouro.shp não tem largura): medida na base, do alinhamento do lote, perpendicular ao
         // eixo, até o primeiro lote ou quadra do outro lado; sem nada do outro lado, só do eixo ao alinhamento. Só com a medida na imagem.
         LarguraRua? largura = null;
+        var conflitoLargura = false;
         if (cotas)
         {
             var frente = ruas.Where(r => !MapaLocalizacao.EhRodovia(r.Campo("NomeLogra")))
@@ -535,7 +536,7 @@ public static class MapaSvg
                 env.ExpandBy(45);
                 var outro = MapaLocalizacao.Em(b, Camada.Lotes, env).Where(l => l.Tipo == 'A' && !alvo.G.EqualsTopologically(l.G)).Select(l => l.G)
                     .Concat(MapaLocalizacao.Em(b, Camada.Quadras, env).Where(x => x.Tipo == 'A' && !x.G.Covers(alvo.G.InteriorPoint)).Select(x => x.G));
-                largura = Cotas.LarguraDaRua(par.Lote, par.Linha, outro);
+                largura = Cotas.LarguraDaRua(par.Lote, par.Linha, outro, out conflitoLargura);
             }
         }
         void CotaDaRua(QuadroRotulos q, StringBuilder? saida)
@@ -560,6 +561,8 @@ public static class MapaSvg
         if (largura is { } lr0) Linha(T(lr0.Inicio), T(lr0.Fim));
         var topo = new StringBuilder();
         var (cartucho, notasNoMapa) = QuadroDoLote(topo, cabecalhoLote, dadosLote, observacoes, cl, rosa, linhasFixas);
+        // Na ficha complementar, sem ampliar o cartucho sobre as cotas do lote e do curso d'água.
+        if (conflitoLargura) observacoes.Add("Largura da rua indeterminada. Confira o eixo e os alinhamentos dos lotes na base.");
         if (tLote.Length > 0)
         {
             var obstaculos = new List<P[]> { rosa.Contorno() };

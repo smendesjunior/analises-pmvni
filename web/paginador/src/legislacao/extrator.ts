@@ -113,27 +113,64 @@ function codigoDoErro(e: unknown): CodigoErro {
   return 'falhou';
 }
 
-async function extrair(id: string, url: string): Promise<void> {
+// No leitor de pranchas, o texto de uma única página pode exceder toda a cota da pergunta.
+// Consuma os blocos do PDF.js até o limite, sem construir a lista de itens e caixas da página.
+async function trecho(pagina: PDFPageProxy, estado: Extracao, limite: number): Promise<{ texto: string; cortado: boolean }> {
+  const leitor = pagina.streamTextContent().getReader();
+  let texto = '';
+  let acabou = false;
+  try {
+    while (texto.length < limite) {
+      const bloco = await ate(leitor.read(), estado, LIMITE_PASSO_MS);
+      if (bloco.done) { acabou = true; break; }
+      for (const item of bloco.value.items) {
+        if (!('str' in item)) continue;
+        const restante = limite - texto.length;
+        texto += item.str.slice(0, restante);
+        if (item.hasEOL && texto.length < limite) texto += '\n';
+        if (texto.length >= limite) break;
+      }
+    }
+    // Um par substituto incompleto também impediria a desserialização segura no host.
+    if (!acabou && /[\uD800-\uDBFF]$/.test(texto)) texto = texto.slice(0, -1);
+    return { texto, cortado: !acabou };
+  } finally {
+    if (!acabou) void leitor.cancel().catch(() => {});
+    leitor.releaseLock();
+  }
+}
+
+async function extrair(id: string, url: string, caracteres?: number, maxPaginas?: number): Promise<void> {
   const estado = comecar(id);
   try {
     if (!pdfjs) throw new Error('O PDF.js nao foi carregado.');
     if (estado.cancelada) throw new Cancelada();
-    const tarefa = pdfjs.getDocument(opcoesDocumento(url));
+    const tarefa = pdfjs.getDocument(opcoesDocumento(url, caracteres !== undefined));
     estado.tarefa = tarefa;
     const doc = await ate(tarefa.promise, estado);
     const total = doc.numPages;
-    for (let p = 1; p <= total; p++) {
+    let restante = caracteres;
+    let paginas = 0, cortado = false;
+    for (let p = 1; p <= Math.min(total, maxPaginas ?? total); p++) {
       if (estado.cancelada) throw new Cancelada();
       const pagina = await ate(doc.getPage(p), estado);
-      const conteudo = await ate(pagina.getTextContent(), estado);
-      const { texto } = montarTexto(conteudo.items);
-      pagina.cleanup();
+      let texto: string;
+      try {
+        if (restante === undefined) {
+          texto = montarTexto((await ate(pagina.getTextContent(), estado)).items).texto;
+        } else {
+          ({ texto, cortado } = await trecho(pagina, estado, restante));
+          restante -= texto.length;
+        }
+      } finally { pagina.cleanup(); }
       if (estado.cancelada) throw new Cancelada();
       evento('textoPagina', id, { pagina: p, texto });
       evento('progresso', id, { pagina: p, total });
+      paginas = p;
+      if (cortado || restante === 0) break;
     }
     await destruir(estado);
-    enviar('extraido', id, { paginas: total });
+    enviar('extraido', id, caracteres === undefined ? { paginas } : { paginas, total, parcial: cortado || paginas < total });
   } catch (e) {
     const codigo: CodigoErro = estado.cancelada ? 'falhou' : codigoDoErro(e);
     const mensagem = estado.cancelada ? 'Extracao cancelada.' : e instanceof Error ? e.message : String(e);
@@ -297,7 +334,15 @@ function aoReceber(bruto: unknown): void {
       return;
     }
     // Uma extracao de texto por vez: a nova espera a anterior (cancelada ou nao) terminar. As figuras tem a fila delas.
-    filaTexto = filaTexto.then(() => extrair(msg.id, url));
+    const { caracteres, maxPaginas } = msg.dados;
+    if (caracteres === undefined && maxPaginas === undefined) {
+      filaTexto = filaTexto.then(() => extrair(msg.id, url));
+    } else if (typeof caracteres === 'number' && Number.isSafeInteger(caracteres) && caracteres > 0 &&
+        typeof maxPaginas === 'number' && Number.isSafeInteger(maxPaginas) && maxPaginas > 0) {
+      filaTexto = filaTexto.then(() => extrair(msg.id, url, caracteres, maxPaginas));
+    } else {
+      enviar('erro', msg.id, { codigo: 'falhou', mensagem: 'Limites de leitura inválidos.' });
+    }
   } else if (msg.tipo === 'figuras') {
     const url = msg.dados.url;
     if (typeof url !== 'string' || url === '') {

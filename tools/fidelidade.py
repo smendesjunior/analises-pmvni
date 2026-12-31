@@ -102,6 +102,15 @@ def casos(filtro: list[str] | None = None) -> list[dict]:
     if LOCAL.is_file():
         for c in json.loads(LOCAL.read_text(encoding='utf-8-sig')).get('casos_locais', []):
             lista.append({'nome': str(c['nome']), 'dados': Path(c['dados']), 'instrucoes': False, 'local': True})
+    nomes = set()
+    for caso in lista:
+        nome = caso['nome']
+        if (not nome.strip() or nome != nome.rstrip(' .') or Path(nome).name != nome
+                or re.search(r'[<>:"/\\|?*\x00-\x1f]', nome)
+                or (os.path.isreserved(nome) if hasattr(os.path, 'isreserved') else Path(nome).is_reserved())
+                or nome.casefold() in nomes or nome.casefold() == 'dados'):
+            raise SystemExit(f'Nome de caso inválido ou repetido: {nome!r}')
+        nomes.add(nome.casefold())
     if filtro:
         desconhecidos = set(filtro) - {c['nome'] for c in lista}
         if desconhecidos:
@@ -180,7 +189,7 @@ class Execucao:
         # Pasta de dados do editor (perfil do WebView2, sessões) desta rodada, apagada com ela.
         self.dados = self.run / 'dados'
         os.environ['PMVNI_DADOS_DIR'] = str(self.dados)
-        self.cache: dict[tuple[str, str], object] = {}
+        self.cache: dict[str, tuple[tuple, tuple[Path | None, int]]] = {}
         self.css_gerado = textos_gerados_por_css()
         self.webview2: str | None = None
 
@@ -211,19 +220,22 @@ class Execucao:
 
     def pdf_editor(self, c: dict) -> tuple[Path | None, int]:
         """(PDF do editor ou None se recusado, código de saída). Código 3 = exportação recusada (estouro)."""
-        chave = (c['nome'], 'pdf')
-        if chave not in self.cache:
+        chave = c['nome'].casefold()
+        origem = c['dados'].resolve()
+        identidade = (origem, sha(origem.read_bytes()), c['instrucoes'])
+        if chave not in self.cache or self.cache[chave][0] != identidade:
             pdf = self.pasta(c) / 'editor.pdf'
+            self.cache.pop(chave, None)
             r = self.verificador(c, 'pdf', pdf)
             if r.returncode == 3:
-                self.cache[chave] = (None, 3)
+                self.cache[chave] = (identidade, (None, 3))
             elif r.returncode != 0 or not pdf.is_file():
                 raise RuntimeError(self.falha(c, 'Pmvni.Verificador pdf', r))
             else:
                 recibo = json.loads(pdf.with_suffix('.recibo-editor.json').read_text(encoding='utf-8'))
                 self.webview2 = recibo.get('webview2')
-                self.cache[chave] = (pdf, 0)
-        return self.cache[chave]
+                self.cache[chave] = (identidade, (pdf, 0))
+        return self.cache[chave][1]
 
 
 # ───────────────────────── PDF e imagens (PyMuPDF + numpy) ─────────────────────────

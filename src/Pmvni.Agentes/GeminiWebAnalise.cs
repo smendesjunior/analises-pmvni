@@ -733,24 +733,30 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         var buscaObj = new { pessoas, enderecos, inscricoes };
         await GravarJsonAsync(Arq("busca-qgis.json"), buscaObj, ct).ConfigureAwait(false);
 
+        var retornoQgis = ConsultaParaAnalise.ConsultarArquivo(entrada.PastaQgis, null, Arq("busca-qgis.json"), ct);
+        await GravarJsonAsync(Arq("qgis-local.json"), retornoQgis, ct).ConfigureAwait(false);
         BaseQgis? baseQgis = null;
-        if (!string.IsNullOrWhiteSpace(entrada.PastaQgis) && Directory.Exists(entrada.PastaQgis))
+        if (retornoQgis["situacao"]?.ToString() == "CONSULTADA" && !string.IsNullOrWhiteSpace(entrada.PastaQgis))
         {
-            try { baseQgis = BaseQgis.Carregar(entrada.PastaQgis, progresso: null, ct: ct); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            try
+            {
+                var atual = CacheBaseQgis.Sessao.Obter(entrada.PastaQgis, ct: ct);
+                if (atual.Identidade == retornoQgis["identidadeBase"]?.ToString()) baseQgis = atual;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
             { baseQgis = null; }
         }
 
         if (baseQgis is null || string.IsNullOrWhiteSpace(entrada.PastaQgis))
         {
-            var aviso = "Base QGIS municipal indisponível ou não configurada em Ajustes › Geoprocessamento.";
+            var aviso = retornoQgis["motivo"]?.ToString() ?? "A versão consultada da base QGIS está indisponível. Refaça a consulta.";
             var resumoSemAcesso = new
             {
-                situacao = "SEM_ACESSO",
+                situacao = "INDISPONIVEL",
                 resultado = "SEM_ACESSO",
                 fonte = "Base municipal QGIS",
                 subtitulo = "Base QGIS indisponível",
-                destaque = "Base QGIS não configurada",
+                destaque = "Não foi possível conferir a base QGIS",
                 apoio = aviso,
                 zonaResumo = "Zona não identificada (QGIS indisponível)",
                 texto = aviso,
@@ -762,11 +768,9 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 },
                 buscas = new { nome = entrada.Processo.Requerente ?? "Não informado", bci = "Não consultado", endereco = enderecos.Length > 0 ? "Extraído das peças" : "Não identificado", inscricao = inscricoes.Length > 0 ? string.Join(", ", inscricoes) : "Não consultada", geometria = "Base indisponível" },
             };
+            await GravarJsonAsync(Arq("consulta-qgis.json"), resumoSemAcesso, ct).ConfigureAwait(false);
             return (GeminiWebRecorteNormativo.ContextoTerritorial.Vazio, resumoSemAcesso, aviso);
         }
-
-        var retornoQgis = ConsultaParaAnalise.ConsultarArquivo(entrada.PastaQgis, null, Arq("busca-qgis.json"), ct);
-        await GravarJsonAsync(Arq("qgis-local.json"), retornoQgis, ct).ConfigureAwait(false);
 
         var candidatos = retornoQgis["candidatos"]?.AsArray().OfType<JsonObject>().ToArray() ?? [];
         if (candidatos.Length == 0)
@@ -776,6 +780,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             {
                 situacao = "CONSULTADA",
                 resultado = "SEM_CANDIDATO",
+                identidade_base = baseQgis.Identidade,
                 fonte = "Cadastro imobiliário municipal e camada Lotes (QGIS)",
                 subtitulo = "Lote não localizado automaticamente no QGIS",
                 destaque = "Lote não localizado",
@@ -790,16 +795,16 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 },
                 buscas = new { nome = entrada.Processo.Requerente ?? "Não informado", bci = "Não localizado", endereco = $"{enderecos.Length} endereço(s) testado(s)", inscricao = inscricoes.Length > 0 ? string.Join(", ", inscricoes) : "Não localizada", geometria = "Sem feição localizada" },
             };
+            await GravarJsonAsync(Arq("consulta-qgis.json"), resumoSemCand, ct).ConfigureAwait(false);
             return (GeminiWebRecorteNormativo.ContextoTerritorial.Vazio, resumoSemCand, msg);
         }
 
-        var melhor = candidatos[0];
-        var feicaoIdx = melhor["feicao"]?.GetValue<int?>();
-        var inscricaoAchada = melhor["inscricao"]?.ToString();
-        var areaAchada = melhor["area"]?.GetValue<double?>();
-        var confirmado = candidatos.Length == 1
-            || melhor["chaves"]?["inscricao"]?.GetValue<bool>() == true
-            || melhor["chaves"]?["bci"]?.GetValue<bool>() == true;
+        var selecionado = candidatos.Length == 1 ? candidatos[0] : null;
+        var feicaoIdx = selecionado?["feicao"]?.GetValue<int?>();
+        var inscricaoAchada = selecionado?["inscricao"]?.ToString();
+        var areaAchada = selecionado?["area"]?.GetValue<double?>();
+        // A busca automática não contém o exame documental e da poligonal feito por G2.
+        var confirmado = selecionado is not null && ConsultaDaFila.VinculoComprovado(selecionado, decisao: null);
         var resultadoStr = confirmado ? "CONFIRMADO" : "CANDIDATO";
 
         var zonas = new List<string>();
@@ -812,14 +817,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             dadosLoc.Add(new { grupo = "Caracterização", rotulo = "Área no QGIS", valor = $"{areaAchada.Value:N2} m²".Replace(',', 'X').Replace('.', ',').Replace('X', '.') });
 
         AnaliseImovel? analise = null;
-        if (!string.IsNullOrWhiteSpace(inscricaoAchada))
+        if (candidatos.Length == 1 && !string.IsNullOrWhiteSpace(inscricaoAchada))
         {
-            var reg = baseQgis.Cadastro.Registros.FirstOrDefault(r =>
-                string.Equals(Inscricoes.Normalizar(r.InscricaoMunicipal), Inscricoes.Normalizar(inscricaoAchada), StringComparison.Ordinal));
-            if (reg is not null)
+            var reg = baseQgis.Cadastro.RegistroUnico(inscricaoAchada);
+            if (reg is not null && baseQgis.Vincular(reg).Lotes is [var unico] && unico.Indice == feicaoIdx)
             {
-                try { analise = baseQgis.Analisar(reg, ct); }
-                catch (Exception) { analise = null; }
+                try { analise = baseQgis.AnalisarSelecionado(reg, unico, ct); }
+                catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { analise = null; }
             }
         }
         if (analise is not null)
@@ -837,14 +841,14 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             if (!string.IsNullOrWhiteSpace(analise.Loteamento))
                 dadosLoc.Add(new { grupo = "Identificação", rotulo = "Loteamento", valor = analise.Loteamento });
             if (analise.Frentes.Count > 0)
-                dadosLoc.Add(new { grupo = "Caracterização", rotulo = "Frente(s)", valor = string.Join("; ", analise.Frentes.Take(2).Select(f => $"{f.Logradouro} ({f.Testada:F2} m)")) });
+                dadosLoc.Add(new { grupo = "Caracterização", rotulo = "Frente(s) estimada(s)", valor = string.Join("; ", analise.Frentes.Take(2).Select(f => $"{f.Logradouro} ({f.Testada:F2} m)")) });
         }
-        else if (feicaoIdx is int idx &&
+        else if (candidatos.Length == 1 && feicaoIdx is int idx &&
             baseQgis[Camada.Lotes]?.Feicoes.FirstOrDefault(f => f.Indice == idx) is { Geometria: not null } feicaoLote &&
-            baseQgis[Camada.Zoneamento] is { } camZonas)
+            baseQgis[Camada.Zoneamento] is { CoberturaIncompleta: false } camZonas)
         {
             var zonasHit = camZonas.Feicoes
-                .Where(z => z.Geometria is not null && z.Geometria.Intersects(feicaoLote.Geometria))
+                .Where(z => z.Geometria is not null && z.Geometria.Relate(feicaoLote.Geometria, "T********"))
                 .Select(z => z.Atributo("ZONA")?.Trim())
                 .Where(z => !string.IsNullOrWhiteSpace(z))
                 .Cast<string>()
@@ -861,6 +865,11 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         {
             situacao = "CONSULTADA",
             resultado = resultadoStr,
+            identidade_base = baseQgis.Identidade,
+            candidatos,
+            chaves = selecionado?["chaves"],
+            unidades = selecionado?["unidades"],
+            limitacao = "A seleção automática exige conferência do vínculo documental e da poligonal.",
             feicao = feicaoIdx,
             inscricao = inscricaoAchada,
             feicao_cartografica = new { inscricao = inscricaoAchada, area = areaAchada },
@@ -869,7 +878,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             incidencias,
         }, ct).ConfigureAwait(false);
 
-        var zonaResumo = zonas.Count > 0 ? string.Join(" / ", zonas) : "Zona não identificada na camada de zoneamento";
+        var zonaResumo = selecionado is null ? "Zona a conferir após identificar o terreno"
+            : zonas.Count > 0 ? string.Join(" / ", zonas) : "Zona não identificada na camada de zoneamento";
         var contextoTexto = new StringBuilder();
         contextoTexto.Append($"QGIS municipal ({resultadoStr}): ");
         if (!string.IsNullOrWhiteSpace(inscricaoAchada)) contextoTexto.Append($"inscrição {inscricaoAchada}; ");
@@ -878,13 +888,14 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         if (!string.IsNullOrWhiteSpace(perimetro)) contextoTexto.Append($"; perímetro urbano: {perimetro}");
         if (incidencias.Count > 0) contextoTexto.Append($"; incidências: {string.Join(", ", incidencias)}");
         if (analise is { Frentes.Count: > 0 })
-            contextoTexto.Append($"; frentes: {string.Join(", ", analise.Frentes.Take(2).Select(f => $"{f.Logradouro} (testada {f.Testada:F2} m)"))}");
+            contextoTexto.Append($"; frentes: {string.Join(", ", analise.Frentes.Take(2).Select(f => $"{f.Logradouro} (testada estimada {f.Testada:F2} m)"))}");
         if (candidatos.Length > 1)
             contextoTexto.Append($" (total de {candidatos.Length} candidatos na base — conferir vínculo na planta/matrícula).");
         else
             contextoTexto.Append('.');
 
-        var territorio = new GeminiWebRecorteNormativo.ContextoTerritorial(
+        if (!confirmado) contextoTexto.Append(" Candidato provisório. Conferir vínculo documental e poligonal antes de concluir sobre zona e restrições.");
+        var territorio = !confirmado ? GeminiWebRecorteNormativo.ContextoTerritorial.Vazio : new GeminiWebRecorteNormativo.ContextoTerritorial(
             zonas.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             perimetro,
             incidencias.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
@@ -900,9 +911,11 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         {
             situacao = "CONSULTADA",
             resultado = resultadoStr,
+            identidade_base = baseQgis.Identidade,
             fonte = "Base georreferenciada municipal QGIS",
-            subtitulo = confirmado ? "Lote confirmado na base municipal QGIS" : "Candidato localizado na base municipal QGIS (a confirmar)",
-            destaque = zonas.Count > 0 ? zonaResumo : (inscricaoAchada ?? "Lote localizado"),
+            subtitulo = selecionado is null ? "Vários lotes possíveis. Conferir o vínculo documental e as divisas."
+                : confirmado ? "Lote confirmado na base municipal QGIS" : "Candidato localizado na base municipal QGIS (a confirmar)",
+            destaque = selecionado is null ? $"{candidatos.Length} candidatos na consulta" : zonas.Count > 0 ? zonaResumo : (inscricaoAchada ?? "Lote localizado"),
             apoio = areaAchada is > 0 ? $"Área no QGIS: {areaAchada.Value:N2} m² · Inscrição {inscricaoAchada ?? "não informada"}." : "Conferir área e confrontantes na matrícula.",
             zonaResumo,
             feicao = feicaoIdx,
@@ -912,10 +925,10 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             buscas = new
             {
                 nome = entrada.Processo.Requerente ?? "Não informado",
-                bci = melhor["chaves"]?["bci"]?.GetValue<bool>() == true ? "Confirmado" : "Não localizado",
+                bci = candidatos.Any(c => c["chaves"]?["bci"]?.GetValue<bool>() == true) ? "Código coincidente. Conferir o vínculo." : "Não localizado",
                 endereco = enderecos.Length > 0 ? $"{enderecos.Length} endereço(s) extraído(s)" : "Não identificado",
-                inscricao = inscricaoAchada ?? "Não localizada",
-                geometria = feicaoIdx is int f ? $"Feição #{f} na camada Lotes" : "Sem feição",
+                inscricao = selecionado is null ? "Vários candidatos. Conferir inscrição." : inscricaoAchada ?? "Não localizada",
+                geometria = selecionado is null ? "Várias feições. Conferir divisas." : feicaoIdx is int f ? $"Feição #{f} na camada Lotes" : "Sem feição",
             },
         };
         return (territorio, resumoQgis, contextoTexto.ToString());

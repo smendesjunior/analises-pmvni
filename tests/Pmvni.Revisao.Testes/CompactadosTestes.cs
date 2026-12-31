@@ -67,6 +67,55 @@ public sealed class CompactadosTestes : IDisposable
     }
 
     [Fact]
+    public void homonimos_preservam_identidade_e_reextracao_distingue_versoes()
+    {
+        var saida = Path.Combine(pasta, "saida");
+        var zip = Zip("revisao.zip", ("planta.pdf", "A"), ("planta.pdf", "B"));
+        var primeira = Compactados.Extrair(zip, saida, default);
+        Assert.Contains(primeira.Avisos, aviso => aviso.Contains("se repete"));
+        Assert.All(primeira.Arquivos, a => Assert.Equal("planta.pdf", a.InternoOriginal));
+        Assert.Equal([1, 2], primeira.Arquivos.Select(a => a.Ordem).Order().ToArray());
+        Assert.Equal(2, primeira.Arquivos.Select(a => a.Sha256).Distinct().Count());
+        var identica = Compactados.Extrair(zip, saida, default);
+        Assert.Equal(primeira.Arquivos.Select(a => a.Chave), identica.Arquivos.Select(a => a.Chave));
+        Assert.Equal(primeira.Arquivos[0].VersaoCompactado, identica.Arquivos[0].VersaoCompactado);
+        File.Delete(zip);
+        Zip("revisao.zip", ("planta.pdf", "A"), ("planta.pdf", "C"));
+        var alterada = Compactados.Extrair(zip, saida, default);
+        Assert.NotEqual(primeira.Arquivos[0].VersaoCompactado, alterada.Arquivos[0].VersaoCompactado);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void crc_invalido_com_tamanho_preservado_descarta_a_tentativa_inteira(bool aninhado)
+    {
+        var zip = Path.Combine(pasta, "invalido.zip");
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            using (var item = z.CreateEntry("valido.txt").Open()) item.Write("antes"u8);
+            using var outro = z.CreateEntry("invalido.txt", CompressionLevel.NoCompression).Open();
+            outro.Write("conteudo de ensaio"u8);
+        }
+        var bytes = File.ReadAllBytes(zip);
+        var posicao = bytes.AsSpan().IndexOf("conteudo de ensaio"u8);
+        Assert.True(posicao >= 0);
+        bytes[posicao] ^= 1;
+        File.WriteAllBytes(zip, bytes);
+        var origem = zip;
+        if (aninhado)
+        {
+            origem = Zip("fora.zip", ("outro.pdf", "anterior"));
+            using var z = ZipFile.Open(origem, ZipArchiveMode.Update);
+            z.CreateEntryFromFile(zip, "interno.zip");
+        }
+        var saida = Path.Combine(pasta, "saida");
+        var ex = Assert.Throws<InvalidDataException>(() => Compactados.Extrair(origem, saida, default));
+        Assert.Contains("corrompido", ex.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saida));
+    }
+
+    [Fact]
     public void zip_com_sufixo_ja_usado_continua_a_numeracao_sem_perda()
     {
         var zip = Zip("sufixos.zip", ("planta.pdf", "a"), ("PLANTA (2).pdf", "b"), ("PLANTA.pdf", "c"), ("planta.pdf", "d"));
@@ -320,6 +369,13 @@ public sealed class CompactadosTestes : IDisposable
 
         var r = Compactados.Extrair(arquivo, Path.Combine(pasta, "saida"), CancellationToken.None);
         Assert.Equal(["PROJETO/corte.pdf", "requerimento.pdf"], r.Arquivos.Select(x => x.Interno).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["c", "r"], r.Arquivos.Select(x => File.ReadAllText(x.Caminho)).Order().ToArray());
+        foreach (var (bytes, arquivos) in new[] { (1, 2), (2, 1) })
+        {
+            var destino = Path.Combine(pasta, "restrito");
+            Assert.Throws<InvalidDataException>(() => Compactados.Extrair(arquivo, destino, bytes, arquivos, default));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destino));
+        }
     }
 
     [Theory]

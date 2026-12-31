@@ -1,13 +1,24 @@
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Pmvni.Composicao;
 
 namespace Pmvni.Revisao;
 
 /// <summary>Um arquivo tirado de um compactado: onde ficou (pasta temporária), o caminho dentro do compactado e o nome do compactado.</summary>
-public sealed record ArquivoExtraido(string Caminho, string Interno, string Compactado);
+public sealed record ArquivoExtraido(string Caminho, string Interno, string Compactado)
+{
+    // Interno é o nome adaptado ao Windows, usado na interface. A seleção não depende dos sufixos físicos.
+    public string InternoOriginal { get; init; } = Interno;
+    public int Ordem { get; init; }
+    public string Sha256 { get; init; } = "";
+    public string Chave => $"{Ordem}\0{InternoOriginal}\0{Sha256}";
+    public string VersaoCompactado { get; init; } = "";
+}
 
 /// <summary>O que saiu de um compactado e os avisos (o que ficou de fora e por quê).</summary>
 public sealed record ResultadoExtracao(IReadOnlyList<ArquivoExtraido> Arquivos, IReadOnlyList<string> Avisos);
@@ -15,7 +26,7 @@ public sealed record ResultadoExtracao(IReadOnlyList<ArquivoExtraido> Arquivos, 
 /// <summary>Anexos compactados no Novo relatório (pedido do usuário, 2026-11-16: "às vezes baixamos arquivos compactados para envio"). O kit não
 /// descompacta (o inventário da análise só lê os arquivos soltos), então o editor abre o .zip, o .rar ou o .7z numa pasta temporária e cada
 /// arquivo de dentro vira um anexo comum, arquivado pela regra do kit (<see cref="Arquivamento"/>). O .zip pelo próprio .NET (nomes em UTF-8 ou
-/// na página 850 do Windows); o .rar e o .7z pelo <c>tar.exe</c> do Windows (libarchive), que recusa caminhos com "..". Nada sai da pasta
+/// na página 850 do Windows); o .rar e o .7z pelo <c>tar.exe</c> do Windows (libarchive), convertido em fluxo. Nada sai da pasta
 /// temporária, compactados dentro de compactados são abertos (até 2 níveis) e o que é lixo de sistema (__MACOSX, Thumbs.db) fica de fora.</summary>
 public static class Compactados
 {
@@ -155,8 +166,15 @@ public static class Compactados
         Extrair(compactado, pastaBase, LimiteBytes, LimiteArquivos, ct);
 
     /// <summary>Com limites menores (só os testes usam).</summary>
-    internal static ResultadoExtracao Extrair(string compactado, string pastaBase, long limiteBytes, int limiteArquivos, CancellationToken ct) =>
-        Extrair(compactado, Path.GetFileName(compactado), "", pastaBase, 0, new Orcamento(limiteBytes, limiteArquivos), ct);
+    internal static ResultadoExtracao Extrair(string compactado, string pastaBase, long limiteBytes, int limiteArquivos, CancellationToken ct)
+    {
+        var resultado = Extrair(compactado, Path.GetFileName(compactado), "", pastaBase, 0, new Orcamento(limiteBytes, limiteArquivos), ct);
+        // Identifica a seleção inteira. Reabrir o mesmo caminho com peças alteradas não mistura duas remessas.
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var item in resultado.Arquivos) hash.AppendData(Encoding.UTF8.GetBytes(item.Chave + "\0"));
+        var versao = Convert.ToHexStringLower(hash.GetHashAndReset());
+        return resultado with { Arquivos = resultado.Arquivos.Select(a => a with { VersaoCompactado = versao }).ToArray() };
+    }
 
     /// <summary>O orçamento de um compactado e de tudo o que sai dele (2026-11-28): os bytes escritos e os arquivos tirados contam juntos em
     /// todos os níveis. Antes cada compactado de dentro começava do zero, e um .zip com vários .zip dentro passava dos 4 GB e dos 3.000
@@ -167,6 +185,7 @@ public static class Compactados
         public int Arquivos;
         /// <summary>Passou do limite: o erro não vira aviso ("vai como está") num compactado de dentro; para a abertura inteira.</summary>
         public bool Estourou;
+        public bool Corrompido;
 
         public void Somar(long bytes, int arquivos, string nomeExibido)
         {
@@ -177,9 +196,9 @@ public static class Compactados
 
         public void Conferir(long bytes, int arquivos, string nomeExibido)
         {
-            if (bytes <= limiteBytes && arquivos <= limiteArquivos) return;
+            if (bytes >= 0 && bytes <= limiteBytes && arquivos <= limiteArquivos) return;
             Estourou = true;
-            throw new InvalidDataException(bytes > limiteBytes
+            throw new InvalidDataException(bytes < 0 || bytes > limiteBytes
                 ? $"{nomeExibido} passa de {Tamanho(limiteBytes)} descompactado; descompacte à mão e anexe os arquivos."
                 : $"{nomeExibido} tem mais de {limiteArquivos} arquivos; descompacte à mão e anexe só os do processo.");
         }
@@ -207,107 +226,123 @@ public static class Compactados
         }
     }
 
-    // Não seguir uma pasta que seja atalho ao medir a extração ou procurar anexos.
-    static IEnumerable<FileInfo> ArquivosExtraidos(string destino, string nomeExibido, CancellationToken ct)
-    {
-        var opcoes = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
-        foreach (var item in new DirectoryInfo(destino).EnumerateFileSystemInfos("*", opcoes))
-        {
-            ct.ThrowIfCancellationRequested();
-            if (item is FileInfo arquivo) yield return arquivo;
-            else if ((item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget is not null)
-                throw new InvalidDataException($"{nomeExibido} contém um atalho de pasta e não pôde ser aberto.");
-        }
-    }
-
     static ResultadoExtracao ExtrairNaPasta(string compactado, string nomeExibido, string prefixo, string destino, int nivel, Orcamento orcamento, CancellationToken ct)
     {
         var avisos = new List<string>();
-        if (Path.GetExtension(compactado).Equals(".zip", StringComparison.OrdinalIgnoreCase)) ExtrairZip(compactado, nomeExibido, destino, orcamento, avisos, ct);
-        else ExtrairComTar(compactado, nomeExibido, destino, orcamento, ct);
+        var gravador = new Gravador(destino, nomeExibido, prefixo, orcamento, avisos, ct);
+        if (Path.GetExtension(compactado).Equals(".zip", StringComparison.OrdinalIgnoreCase)) ExtrairZip(compactado, nomeExibido, gravador, ct);
+        else ExtrairComTar(compactado, nomeExibido, gravador, ct);
 
-        var raiz = Path.GetFullPath(destino) + Path.DirectorySeparatorChar;
         var arquivos = new List<ArquivoExtraido>();
-        foreach (var info in ArquivosExtraidos(destino, nomeExibido, ct).OrderBy(a => a.FullName, StringComparer.OrdinalIgnoreCase))
+        foreach (var item in gravador.Itens.OrderBy(a => a.Caminho, StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
-            var completo = info.FullName;
-            if (!completo.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) continue;   // nunca aceita nada fora da pasta de extração
-            var interno = prefixo + completo[raiz.Length..].Replace('\\', '/');
-            var partes = interno.Split('/');
-            if (partes.Any(p => PastasLixo.Contains(p, StringComparer.OrdinalIgnoreCase)) || ArquivosLixo.Contains(info.Name, StringComparer.OrdinalIgnoreCase)
-                || info.Name.StartsWith("._", StringComparison.Ordinal))
+            var interno = item.Interno;
+            var nome = Path.GetFileName(interno);
+            if (interno.Split('/').Any(p => PastasLixo.Contains(p, StringComparer.OrdinalIgnoreCase))
+                || ArquivosLixo.Contains(nome, StringComparer.OrdinalIgnoreCase) || nome.StartsWith("._", StringComparison.Ordinal))
                 continue;
-            if (info.LinkTarget is not null) { avisos.Add($"{nomeExibido}: {interno} é um atalho e ficou de fora."); continue; }
-            var fisico = ArquivoGerado.Caminho(completo);
-            if (!string.Equals(completo, fisico, StringComparison.Ordinal)) File.Move(completo, fisico);
-            if (EhCompactado(completo) && nivel + 1 < ProfundidadeMaxima)
+            if (EhCompactado(item.Caminho) && nivel + 1 < ProfundidadeMaxima)
             {
                 try
                 {
-                    var dentro = Extrair(fisico, nomeExibido, interno + "/", destino, nivel + 1, orcamento, ct);
-                    arquivos.AddRange(dentro.Arquivos);
+                    var dentro = Extrair(item.Caminho, nomeExibido, interno + "/", destino, nivel + 1, orcamento, ct);
+                    arquivos.AddRange(dentro.Arquivos.Select(a => a with { InternoOriginal = item.InternoOriginal + "/" + a.InternoOriginal }));
                     avisos.AddRange(dentro.Avisos);
                     continue;
                 }
-                catch (InvalidDataException e) when (!orcamento.Estourou) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({e.Message}); vai como está."); }
+                catch (InvalidDataException e) when (!orcamento.Estourou && !orcamento.Corrompido) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({e.Message}); vai como está."); }
                 catch (IOException e) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({MensagensDeErro.Traduzir(e).TrimEnd('.')}); vai como está."); }
             }
-            arquivos.Add(new ArquivoExtraido(fisico, interno, nomeExibido));
+            arquivos.Add(item);
         }
         if (arquivos.Count == 0 && nivel == 0) avisos.Add($"{nomeExibido} não tem arquivos para anexar.");
         return new ResultadoExtracao(arquivos, avisos);
     }
 
-    static void ExtrairZip(string zip, string nomeExibido, string destino, Orcamento orcamento, List<string> avisos, CancellationToken ct)
+    // Tanto o ZIP quanto o canal do tar passam por esta única gravação. O extrator não recebe acesso ao destino.
+    sealed class Gravador(string destino, string nomeExibido, string prefixo, Orcamento orcamento, List<string> avisos, CancellationToken ct)
     {
-        // Sem a marca de UTF-8, o Explorador do Windows grava os nomes na página 850 (OEM do Brasil): "Memória.pdf" sai certo.
+        readonly string raiz = Path.GetFullPath(destino) + Path.DirectorySeparatorChar;
+        readonly Dictionary<string, int> proximos = new(StringComparer.OrdinalIgnoreCase);
+        readonly byte[] buffer = new byte[128 * 1024];
+        readonly DriveInfo volume = new(Path.GetPathRoot(destino)!);
+        public readonly List<ArquivoExtraido> Itens = [];
+
+        public void Gravar(string nome, Stream origem, long tamanho, DateTimeOffset data, uint? crcEsperado = null)
+        {
+            ct.ThrowIfCancellationRequested();
+            orcamento.Somar(0, 1, nomeExibido);
+            orcamento.Conferir(orcamento.Bytes + tamanho, orcamento.Arquivos, nomeExibido);
+            if (tamanho < 0 || tamanho > volume.AvailableFreeSpace)
+                throw new InvalidDataException($"{nomeExibido} não pôde ser aberto. Confira o espaço disponível na pasta temporária.");
+            var original = nome.Replace('\\', '/').TrimStart('/');
+            var relativo = NomeSeguro(original);
+            var alvo = Path.GetFullPath(Path.Combine(destino, relativo));
+            if (!alvo.StartsWith(raiz, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"{nomeExibido} tem um caminho que sai da pasta ({nome}) e não foi aberto.");
+            Directory.CreateDirectory(Path.GetDirectoryName(alvo)!);
+            // Retoma no próximo sufixo livre, mesmo em pasta que distingue maiúsculas.
+            var primeiro = alvo;
+            var nomeArquivo = Path.GetFileName(alvo);
+            var k = proximos.GetValueOrDefault(primeiro, 2);
+            while (proximos.ContainsKey(alvo) || File.Exists(alvo) || Directory.Exists(alvo))
+            {
+                ct.ThrowIfCancellationRequested();
+                alvo = Path.Combine(Path.GetDirectoryName(alvo)!, Arquivamento.NomeComSufixo(nomeArquivo, k++));
+            }
+            proximos[primeiro] = k;
+            proximos.TryAdd(alvo, 2);
+            var interno = alvo[raiz.Length..].Replace('\\', '/');
+            if (relativo != original)
+                avisos.Add($"{nomeExibido}: {nome} excede o tamanho permitido ou tem caracteres que o Windows não aceita em nomes. Foi extraído como {interno}.");
+            if (primeiro != alvo)
+                avisos.Add($"{nomeExibido}: o nome de {nome} se repete. A entrada {orcamento.Arquivos} foi extraída como {interno}. Confira as duas versões.");
+            var fisico = ArquivoGerado.Caminho(alvo);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            uint crc = 0;
+            using (var saida = new FileStream(fisico, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                int lidos;
+                while ((lidos = origem.Read(buffer)) > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    orcamento.Somar(lidos, 0, nomeExibido);
+                    if (saida.Position + lidos > tamanho) Invalido();
+                    var trecho = buffer.AsSpan(0, lidos);
+                    if (crcEsperado.HasValue) crc = Crc32.Calcular(trecho, crc);
+                    hash.AppendData(trecho);
+                    saida.Write(trecho);
+                }
+                if (saida.Length != tamanho || (crcEsperado.HasValue && crc != crcEsperado)) Invalido();
+            }
+            try { File.SetLastWriteTimeUtc(fisico, data.UtcDateTime); } catch (ArgumentOutOfRangeException) { }
+            Itens.Add(new ArquivoExtraido(fisico, prefixo + interno, nomeExibido)
+            {
+                InternoOriginal = nome, Ordem = orcamento.Arquivos, Sha256 = Convert.ToHexStringLower(hash.GetHashAndReset())
+            });
+
+            void Invalido()
+            {
+                orcamento.Corrompido = true;
+                throw new InvalidDataException($"{nomeExibido} não pôde ser aberto porque {nome} está incompleto ou corrompido.");
+            }
+        }
+    }
+
+    static void ExtrairZip(string zip, string nomeExibido, Gravador gravador, CancellationToken ct)
+    {
+        // Sem a marca de UTF-8, o Explorador do Windows grava os nomes na página 850 (OEM do Brasil).
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var raiz = Path.GetFullPath(destino) + Path.DirectorySeparatorChar;
         try
         {
             using var arquivo = ZipFile.Open(zip, ZipArchiveMode.Read, Encoding.GetEncoding(850));
-            var buffer = new byte[1 << 20];
-            var proximos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in arquivo.Entries)
             {
                 ct.ThrowIfCancellationRequested();
                 if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) continue;
-                var original = e.FullName.Replace('\\', '/').TrimStart('/');
-                var relativo = NomeSeguro(original);
-                var alvo = Path.GetFullPath(Path.Combine(destino, relativo));
-                if (!alvo.StartsWith(raiz, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"{nomeExibido} tem um caminho que sai da pasta ({e.FullName}); por segurança não foi aberto.");
-                orcamento.Somar(0, 1, nomeExibido);
-                Directory.CreateDirectory(Path.GetDirectoryName(alvo)!);
-                // Retoma no próximo sufixo livre, mesmo em pasta que distingue maiúsculas. Evita procurar desde (2) a cada repetição.
-                var primeiro = alvo;
-                var nomeArquivo = Path.GetFileName(alvo);
-                var k = proximos.GetValueOrDefault(primeiro, 2);
-                while (proximos.ContainsKey(alvo) || File.Exists(alvo) || Directory.Exists(alvo))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    alvo = Path.Combine(Path.GetDirectoryName(alvo)!, Arquivamento.NomeComSufixo(nomeArquivo, k++));
-                }
-                proximos[primeiro] = k;
-                proximos.TryAdd(alvo, 2);
-                if (relativo != original)
-                    avisos.Add($"{nomeExibido}: {e.FullName} excede o tamanho permitido ou tem caracteres que o Windows não aceita em nomes. Foi extraído como {alvo[raiz.Length..].Replace('\\', '/')}.");
-                // O limite conta os bytes de fato escritos (o tamanho declarado na entrada pode estar errado).
-                using (var origem = e.Open())
-                using (var saida = new FileStream(alvo, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    int lidos;
-                    while ((lidos = origem.Read(buffer, 0, buffer.Length)) > 0)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        orcamento.Somar(lidos, 0, nomeExibido);
-                        saida.Write(buffer, 0, lidos);
-                    }
-                    if (saida.Length != e.Length)
-                        throw new InvalidDataException($"{nomeExibido} não pôde ser aberto porque {e.FullName} está incompleto.");
-                }
-                try { File.SetLastWriteTime(alvo, e.LastWriteTime.DateTime); } catch (ArgumentOutOfRangeException) { }
+                using var origem = e.Open();
+                gravador.Gravar(e.FullName, origem, e.Length, e.LastWriteTime, e.Crc32);
             }
         }
         catch (InvalidDataException e) when (!e.Message.StartsWith(nomeExibido, StringComparison.Ordinal))
@@ -339,74 +374,70 @@ public static class Compactados
             ? $"{nome} tem senha; descompacte à mão e anexe os arquivos."
             : $"{nome} não pôde ser aberto (arquivo corrompido ou num formato que o editor não abre).";
 
-    /// <summary>O .rar e o .7z pelo <c>tar.exe</c> do Windows (bsdtar/libarchive): sem a opção -P ele recusa caminhos absolutos e com "..".</summary>
-    static void ExtrairComTar(string compactado, string nomeExibido, string destino, Orcamento orcamento, CancellationToken ct)
+    /// <summary>O bsdtar converte o RAR/7z para um fluxo TAR. Só o Editor grava arquivos, com a mesma cota do ZIP.</summary>
+    static void ExtrairComTar(string compactado, string nomeExibido, Gravador gravador, CancellationToken ct)
     {
         var tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-        if (!File.Exists(tar)) throw new InvalidDataException($"{nomeExibido}: este Windows não tem o tar.exe para abrir {Path.GetExtension(compactado)}; descompacte à mão e anexe os arquivos.");
+        if (!File.Exists(tar)) throw new InvalidDataException($"{nomeExibido}: este Windows não tem o tar.exe para abrir {Path.GetExtension(compactado)}. Descompacte à mão e anexe os arquivos.");
         var si = new ProcessStartInfo(tar) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true, StandardErrorEncoding = Encoding.UTF8 };
-        foreach (var a in new[] { "-x", "-f", compactado, "-C", destino }) si.ArgumentList.Add(a);
+        foreach (var a in new[] { "--format", "pax", "-b", "1", "-cf", "-", "@" + Path.GetFullPath(compactado) }) si.ArgumentList.Add(a);
         using var p = ProcessoInterno.Iniciar(si);
         void Interromper()
         {
-            try
-            {
-                p.Processo.Kill(true);
-                p.Processo.WaitForExit(2000); // libera os arquivos antes da limpeza da pasta da tentativa
-            }
+            try { p.Processo.Kill(true); }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }
-        var erro = p.StandardError.ReadToEndAsync(CancellationToken.None);
-        _ = p.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limite.CancelAfter(TimeSpan.FromMinutes(10));
+        using var parar = limite.Token.Register(Interromper); // Também libera a leitura síncrona de um canal parado.
+        var erro = LerErroAsync(p.StandardError);
         try
         {
-            using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limite.CancelAfter(TimeSpan.FromMinutes(10));
-            // O tar.exe não tem limite de tamanho: a pasta é medida durante a extração, e passou de 4 GB ou de 3.000
-            // arquivos, o tar é parado na hora (sem encher o disco do %TEMP%).
-            var fim = p.Processo.WaitForExitAsync(limite.Token);
-            while (!fim.Wait(TimeSpan.FromSeconds(3))) // a cada 3 s: percorrer a pasta toda a cada segundo pesava com milhares de arquivos
+            var fluxo = p.StandardOutput.BaseStream;
+            using var leitor = new TarReader(fluxo, leaveOpen: true);
+            while (leitor.GetNextEntry(copyData: false) is { } item)
             {
-                long bytes = 0;
-                var n = 0;
-                try
-                {
-                    foreach (var f in ArquivosExtraidos(destino, nomeExibido, limite.Token)) { bytes += f.Length; n++; }
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-                // Conta com o que os outros compactados da mesma abertura já gastaram (o orçamento é um só, 2026-11-28).
-                orcamento.Conferir(orcamento.Bytes + bytes, orcamento.Arquivos + n, nomeExibido);
+                limite.Token.ThrowIfCancellationRequested();
+                if (item.EntryType == TarEntryType.Directory) continue;
+                if (item.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+                    throw new InvalidDataException($"{nomeExibido} contém um atalho ou uma entrada não suportada e não pôde ser aberto.");
+                gravador.Gravar(item.Name, item.DataStream ?? Stream.Null, item.Length, item.ModificationTime);
             }
-            fim.GetAwaiter().GetResult();
+            // Consuma o preenchimento final do tar sem guardar a saída na memória.
+            Span<byte> resto = stackalloc byte[1024];
+            for (int total = 0, n; (n = fluxo.Read(resto)) > 0;)
+                if ((total += n) > 16384 || resto[..n].ContainsAnyExcept((byte)0))
+                    throw new InvalidDataException($"{nomeExibido} não pôde ser aberto. Há conteúdo após o fim do arquivo.");
+            p.Processo.WaitForExitAsync(limite.Token).GetAwaiter().GetResult();
+            var texto = erro.GetAwaiter().GetResult();
+            limite.Token.ThrowIfCancellationRequested();
+            if (p.Processo.ExitCode == 0 && texto.Length <= 8192) return;
+            if (Regex.IsMatch(texto, "passphrase|password|encrypt", RegexOptions.IgnoreCase))
+                throw new InvalidDataException($"{nomeExibido} tem senha. Descompacte à mão e anexe os arquivos.");
+            throw new InvalidDataException($"{nomeExibido} não pôde ser aberto (arquivo corrompido ou num formato que o editor não abre).");
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (limite.IsCancellationRequested && e is OperationCanceledException or IOException or InvalidDataException)
         {
-            Interromper();
-            throw;
-        }
-        catch (AggregateException e) when (e.InnerException is OperationCanceledException)
-        {
-            Interromper();
             ct.ThrowIfCancellationRequested();
-            throw new InvalidDataException($"{nomeExibido} demorou demais para abrir; descompacte à mão e anexe os arquivos.");
+            throw new InvalidDataException($"{nomeExibido} demorou demais para abrir. Descompacte à mão e anexe os arquivos.", e);
         }
-        catch (OperationCanceledException)
+        catch (Exception e) when (e is EndOfStreamException || (e is InvalidDataException or FormatException && !e.Message.StartsWith(nomeExibido, StringComparison.Ordinal)))
         {
-            Interromper();
-            ct.ThrowIfCancellationRequested();
-            throw new InvalidDataException($"{nomeExibido} demorou demais para abrir; descompacte à mão e anexe os arquivos.");
+            throw new InvalidDataException(MotivoZip(nomeExibido, e), e);
         }
-        // O que o tar tirou entra no orçamento (a medida a cada 3 s pode não ter visto o fim).
-        long totalBytes = 0;
-        var totalArquivos = 0;
-        foreach (var f in ArquivosExtraidos(destino, nomeExibido, ct)) { totalBytes += f.Length; totalArquivos++; }
-        orcamento.Somar(totalBytes, totalArquivos, nomeExibido);
-        if (p.Processo.ExitCode == 0) return;
-        var texto = erro.Wait(TimeSpan.FromSeconds(2)) ? erro.Result : "";
-        if (Regex.IsMatch(texto, "passphrase|password|encrypt", RegexOptions.IgnoreCase))
-            throw new InvalidDataException($"{nomeExibido} tem senha; descompacte à mão e anexe os arquivos.");
-        // Mesmo com arquivos na pasta, o último pode estar truncado ou podem faltar entradas.
-        throw new InvalidDataException($"{nomeExibido} não pôde ser aberto (arquivo corrompido ou num formato que o editor não abre).");
+        finally
+        {
+            if (!p.Processo.HasExited) Interromper();
+            p.Processo.WaitForExit(2000);
+        }
+
+        async Task<string> LerErroAsync(StreamReader leitor)
+        {
+            var texto = new char[8193];
+            var lidos = await leitor.ReadBlockAsync(texto.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            if (lidos == texto.Length) Interromper();
+            return new string(texto, 0, lidos);
+        }
     }
 
     // ---------- destino sugerido (regra de organização do kit) ----------

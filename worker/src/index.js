@@ -80,26 +80,60 @@ async function registrar(request, env, tag) {
     } catch { return reply(400); }
     if (!dados) return reply(400);
   }
-  if (despacho) {
-    if (!dados) return reply(400);
-    const nome = tag+':despacho';
-    const existente = lerDespacho(await env.PMVNI_HASHES.get(nome));
-    const registro = {digest,count,dados};
-    if (existente && JSON.stringify(existente) !== JSON.stringify(registro)) return reply(409);
-    if (!existente) await env.PMVNI_HASHES.put(nome, JSON.stringify(registro));
-    return reply(200,digest);
+  if (despacho && !dados) return reply(400);
+  // Só encaminhe os dados já autorizados. O KV legado permanece disponível para leitura.
+  if (!env.PMVNI_REGISTROS) return reply(503);
+  return objeto(env, tag).fetch(new Request(request.url, {
+    method:'PUT', body:JSON.stringify({digest,count,dados})
+  }));
+}
+
+function objeto(env, tag) {
+  const registros = env.PMVNI_REGISTROS;
+  return registros.get(registros.idFromName(tag));
+}
+
+async function legado(env, tag) {
+  if (tag.startsWith('D-')) return {despacho:lerDespacho(await env.PMVNI_HASHES.get(tag+':despacho'))};
+  const [primeira, final] = await Promise.all([':1',':2'].map(s => env.PMVNI_HASHES.get(tag+s)));
+  return {primeira:ler(primeira), final:ler(final)};
+}
+
+// O binding é privado. Existe um único objeto por código e as duas etapas são persistidas
+// juntas. A primeira gravação importa o acervo anterior sem sobrescrevê-lo.
+export class RegistroPorCodigo {
+  constructor(ctx,env) { this.ctx = ctx; this.env = env; }
+
+  async fetch(request) {
+    const tag = new URL(request.url).pathname.slice(1);
+    const entrada = request.method === 'PUT' ? await request.json() : null;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const registro = await this.ctx.storage.get('registro') ?? await legado(this.env,tag);
+      if (!entrada) return Response.json(registro);
+      const {digest,count,dados} = entrada;
+      if (tag.startsWith('D-')) {
+        const novo = {digest,count,dados};
+        if (registro.despacho && JSON.stringify(registro.despacho) !== JSON.stringify(novo)) return reply(409);
+        registro.despacho = novo;
+      } else {
+        const etapa = count === '1' ? 'primeira' : 'final';
+        const anterior = registro[etapa];
+        if (anterior && anterior.digest !== digest) return reply(409);
+        if (dados && [registro.primeira,registro.final].some(r =>
+          r?.dados && JSON.stringify(r.dados) !== JSON.stringify(dados))) return reply(409);
+        registro[etapa] = {digest,dados:anterior?.dados ?? dados};
+      }
+      await this.ctx.storage.put('registro',registro);
+      return reply(200,digest);
+    });
   }
-  // Uma chave por etapa. A coassinatura não pode mudar os dados da primeira via.
-  const name = tag+':'+count;
-  const old = ler(await env.PMVNI_HASHES.get(name));
-  if (old && old.digest !== digest) return reply(409);
-  if (dados) {
-    const outra = ler(await env.PMVNI_HASHES.get(tag+(count === '2' ? ':1' : ':2')));
-    if ([old, outra].some(r => r?.dados && JSON.stringify(r.dados) !== JSON.stringify(dados))) return reply(409);
-  }
-  if (!old || (!old.dados && dados))
-    await env.PMVNI_HASHES.put(name, dados ? JSON.stringify({digest,dados}) : digest);
-  return reply(200, digest);
+}
+
+async function consultar(request,env,tag) {
+  if (!env.PMVNI_REGISTROS) return legado(env,tag);
+  const resposta = await objeto(env,tag).fetch(new Request(request.url));
+  if (!resposta.ok) throw new Error('Registro indisponível');
+  return resposta.json();
 }
 
 export default {
@@ -124,15 +158,14 @@ export default {
       if (!hash.test(env.HMAC_SECRET)) return request.method === 'GET' ? exibir(503, 'indisponivel') : reply(503);
       if (request.method === 'PUT') return await registrar(request, env, tag);
       if (request.method !== 'GET') return reply(405);
+      const {despacho,primeira,final} = await consultar(request,env,tag);
       if (tag.startsWith('D-')) {
-        const despacho = lerDespacho(await env.PMVNI_HASHES.get(tag+':despacho'));
         return despacho ? exibir(200, 'despacho', despacho.dados) : exibir(404, 'ausente');
       }
-      const final = ler(await env.PMVNI_HASHES.get(tag+':2'));
-      const atual = final || ler(await env.PMVNI_HASHES.get(tag+':1'));
+      const atual = final || primeira;
       if (!atual) return exibir(404, 'ausente');
       if (tag === amostra) return exibir(200, 'demonstracao');
-      const dados = atual.dados ?? (final ? ler(await env.PMVNI_HASHES.get(tag+':1'))?.dados : null);
+      const dados = atual.dados ?? primeira?.dados ?? null;
       return exibir(200, 'verificado', dados);
     } catch {
       return request.method === 'GET' ? exibir(503, 'indisponivel') : reply(503);

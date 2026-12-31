@@ -32,6 +32,7 @@ public sealed partial class CentralCorreio
                     catch (System.Threading.Channels.ChannelClosedException) { return; }
                 }
                 // Uma estação sem edições também precisa ler o catálogo publicado pelas demais.
+                if (ciclo.LimiteCatalogo != null) return;
                 if (AvisoAtual(id)?.Online != true) continue;
                 try
                 {
@@ -41,6 +42,7 @@ public sealed partial class CentralCorreio
                     await SincronizarCatalogoAsync(id, ct, []).ConfigureAwait(false);
                 }
                 catch (Exception) when (ct.IsCancellationRequested) { return; }
+                catch (CapacidadeCatalogoException erro) { Informar(erro.Message); return; }
                 catch (Exception)
                 {
                     // A instalação e a leitura de e-mails não dependem de permissões
@@ -62,6 +64,7 @@ public sealed partial class CentralCorreio
         await ciclo.Catalogo.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (ciclo.LimiteCatalogo != null) throw ciclo.LimiteCatalogo;
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -87,6 +90,11 @@ public sealed partial class CentralCorreio
                 }
                 finally { gravacao.Release(); }
             }
+        }
+        catch (CapacidadeCatalogoException erro)
+        {
+            ciclo.LimiteCatalogo = erro;
+            throw;
         }
         finally { ciclo.Catalogo.Release(); }
     }

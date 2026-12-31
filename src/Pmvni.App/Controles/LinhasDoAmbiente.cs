@@ -262,12 +262,17 @@ public sealed partial class LinhaDoVao : UserControl
     /// <summary>Os textos gravados do vão (código, tipo, medidas). Uma caixa com o cursor não é trocada; com <paramref name="pendente"/>
     /// de um campo (janela remontada com edição não validada), a caixa mostra o texto pendente.</summary>
     /// <param name="medidasIlegiveis">As caixas de medida têm um número que não se lê (não validado): ficam como estão.</param>
-    public void Mostrar(string codigo, string tipo, string medidas, bool? visivel, Func<string, string?> pendente, bool algumPendente, bool medidasIlegiveis)
+    public void Mostrar(string codigo, string tipo, string medidas, bool? visivel, Func<string, string?> pendente, bool algumPendente, bool medidasIlegiveis, DigitacaoNumerica? literal = null)
     {
         codigoGravado = codigo;
         tipoGravado = tipo;
         medidasGravadas = medidas;
         Preencher(pendente(CampoCodigo) ?? codigo, pendente(CampoTipo) ?? tipo, medidasIlegiveis ? null : pendente(CampoMedidas) ?? medidas, respeitarFoco: true);
+        if (literal is not null && !MolduraDoAmbiente.Focado(this, Largura?.Caixa) && !MolduraDoAmbiente.Focado(this, Altura?.Caixa))
+        {
+            Largura?.Trocar(literal.Primeira);
+            if (literal.Segunda is { } altura) Altura?.Trocar(altura);
+        }
         if (visivel is { } v) Visivel.IsChecked = v;
         DefinirPendente(algumPendente);
         AtualizarValidavel();
@@ -435,11 +440,16 @@ public sealed partial class LinhaDosIguais : UserControl
             motivo: legivel ? null : "Número inválido: corrija a caixa para validar.");
     }
 
-    public void Mostrar(string textoGravado, bool? visivel, bool pendente, string? textoPendente)
+    public void Mostrar(string textoGravado, bool? visivel, bool pendente, string? textoPendente, DigitacaoNumerica? literal = null)
     {
         gravado = textoGravado;
         var focado = MolduraDoAmbiente.Focado(this, Piso.Caixa) || MolduraDoAmbiente.Focado(this, Quantidade?.Caixa);
         if (!focado && (!pendente || textoPendente is not null)) Preencher(textoPendente ?? textoGravado);
+        if (!focado && literal is not null)
+        {
+            Piso.Trocar(literal.Primeira);
+            if (literal.Segunda is { } quantidade) Quantidade?.Trocar(quantidade);
+        }
         if (visivel is { } v) Visivel.IsChecked = v;
         DefinirPendente(pendente);
         AtualizarValidavel();

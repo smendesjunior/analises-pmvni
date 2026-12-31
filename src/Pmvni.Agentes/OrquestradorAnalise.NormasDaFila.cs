@@ -22,7 +22,7 @@ public sealed partial class OrquestradorAnalise
         RegexOptions.CultureInvariant);
 
     /// <summary>Trechos do kit para o próprio agente conferir. Sem antecipar gatilhos,
-    /// decidir aplicabilidade, emitir achados ou registrar evidências na matriz.</summary>
+    /// decidir aplicabilidade ou emitir achados. O vínculo da consulta fica separado das provas documentais.</summary>
     internal static async Task<JsonObject> NormasDaFilaAsync(JsonArray ocorrencias, int[] grupos, string[] ids,
         Func<string, string[], Task<JsonObject>> script,bool porSecao=false)
     {
@@ -92,12 +92,14 @@ public sealed partial class OrquestradorAnalise
             var hash = Texto(r["sha256"]);
             var arquivo = Texto(r["arquivo"]);
             if (Texto(r["id"]) != norma || Texto(r["integridade"]) is not ("conferida" or "cache") ||
+                r["sha256_norma"] != null && !HashDoMonitorValido(Texto(r["sha256_norma"])) ||
                 hash.Length != 64 || !hash.All(char.IsAsciiHexDigitLower) || string.IsNullOrWhiteSpace(arquivo) ||
                 arquivo.Length > 255 || arquivo.Contains('/') || arquivo.Contains('\\'))
                 return Falha("Identidade ou integridade da fonte não confirmada pelo kit.");
             if (normas[norma] is JsonObject anterior)
             {
                 if (Texto(anterior["sha256"]) != hash || Texto(anterior["arquivo"]) != arquivo ||
+                    !JsonNode.DeepEquals(anterior["sha256_norma"], r["sha256_norma"]) ||
                     !JsonNode.DeepEquals(anterior["vigencia"], r["vigencia"]) ||
                     Texto(anterior["licenca"]) != Texto(r["licenca"]))
                 {
@@ -114,6 +116,7 @@ public sealed partial class OrquestradorAnalise
             {
                 var fonte = new JsonObject { ["arquivo"] = arquivo, ["sha256"] = hash,
                     ["integridade"] = Texto(r["integridade"]), ["vigencia"] = r["vigencia"]?.DeepClone() };
+                if (r["sha256_norma"] is { } versao) fonte["sha256_norma"] = versao.DeepClone();
                 if (Texto(r["licenca"]) is { Length: > 0 } licenca) fonte["licenca"] = licenca;
                 normas[norma] = fonte;
                 if (r["vigencia"] is not JsonObject v || Texto(v["situacao"]) is not ("vigente" or "substituida"))

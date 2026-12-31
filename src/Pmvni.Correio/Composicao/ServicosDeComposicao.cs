@@ -31,4 +31,5 @@ public sealed record ServicosDeComposicao(
     Func<string, string, VinculoIdentidade?>? Vinculo = null)
 {
     public Func<string, MimeMessage, Chave?, IProgress<double>?, CancellationToken, Task<ResultadoEnvio>>? EnviarComCopiaAsync { get; init; }
+    public Func<Chave, string, CancellationToken, Task<bool>>? RascunhoUnicoAsync { get; init; }
 }

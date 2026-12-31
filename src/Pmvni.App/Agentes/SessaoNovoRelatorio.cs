@@ -167,7 +167,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     /// falha ao copiar, retomada com outro plugin): <see cref="AnaliseRecusadaException"/> ou a exceção do disco, com a trava solta e nada iniciado.</summary>
     public async Task<ExecucaoEmCurso?> AnalisarAsync(Provedor p, Processo pr, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, string? texto,
         string? registroAnterior = null, string? pastaQgis = null, string? pastaKit = null, string? pastaKitSessao = null,
-        CancellationToken cancelarPreparo = default)
+        CancellationToken cancelarPreparo = default, IReadOnlyList<string?>? conteudosSelecionados = null)
     {
         using var preparacao = CancellationTokenSource.CreateLinkedTokenSource(encerramento.Token, cancelarPreparo);
         var ct = preparacao.Token;
@@ -198,10 +198,13 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                         var trabalho = Path.Combine(registroPlugin.Pasta, "pecas-anexadas");
                         var planoLocal = Arquivamento.Planejar(trabalho, anexos, ct);
                         // Se a seleção mudou no disco depois da prévia, preserve o formulário inteiro.
-                        foreach (var item in planoLocal)
+                        for (var i = 0; i < planoLocal.Count; i++)
                         {
+                            var item = planoLocal[i];
                             ct.ThrowIfCancellationRequested();
                             if (item.Recusa is { } motivoAnexo) throw new AnaliseRecusadaException(motivoAnexo);
+                            if (conteudosSelecionados?[i] is { } esperado && item.Sha256 != esperado)
+                                throw new AnaliseRecusadaException(item.AvisoAlteracao);
                             if (new FileInfo(item.Origem).Length == 0)
                                 throw new AnaliseRecusadaException(Path.GetFileName(item.Origem) + " está vazio.");
                         }

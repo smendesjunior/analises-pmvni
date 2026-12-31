@@ -18,12 +18,13 @@ export function configurarPdfJs(pdfjs: BibliotecaPdfJs): void {
  * sandbox (enableScripting fica no padrao, falso), XFA desligado e fontes do sistema desligadas. A opcao isEvalSupported do
  * PDF.js antigo foi removida. A CSP impede eval e new Function.
  */
-export function opcoesDocumento(url: string): OpcoesDocumento {
+export function opcoesDocumento(url: string, porIntervalos = false): OpcoesDocumento {
   return {
     url,
     enableXfa: false,
     useSystemFonts: false,
     disableAutoFetch: true,
+    disableStream: porIntervalos,
     rangeChunkSize: 1048576,
     standardFontDataUrl: `${HOST_LEG}/pdfjs/standard_fonts/`,
     cMapUrl: `${HOST_LEG}/pdfjs/cmaps/`,

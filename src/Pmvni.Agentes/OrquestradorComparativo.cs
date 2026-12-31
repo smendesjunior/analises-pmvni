@@ -90,6 +90,7 @@ public static class AjustesDoComparativo
 /// <summary>Tudo o que um comparativo precisa: o plugin, as peças achadas, a pasta de dados do app e os dados do pedido.</summary>
 public sealed record PedidoComparativo(Provedor Provedor, Pecas Pecas, string RaizDados, DadosDoComparativo Dados)
 {
+    internal string? Destino { get; init; }
     /// <summary>ChatGPT: a rota escolhida em Ajustes (<c>herdar</c>, <c>openai</c> ou <c>codex-lb</c>).</summary>
     public string? RotaCodex { get; init; }
     /// <summary>O kit dos Ajustes (vai em <see cref="AmbienteFilho.VariavelKit"/>).</summary>
@@ -100,7 +101,10 @@ public sealed record PedidoComparativo(Provedor Provedor, Pecas Pecas, string Ra
 
 /// <summary><c>Situacao</c>: <c>concluida</c> (a IA entregou), <c>sem_resultado</c> (o relatório saiu sem o resultado da IA, com o motivo) ou
 /// <c>cancelada</c>. Fora o cancelamento, <c>Dados</c> sempre aponta o dados.json do relatório.</summary>
-public sealed record FimComparativo(string Situacao, string? Dados, string Resultado, string? Mensagem, string Pasta);
+public sealed record FimComparativo(string Situacao, string? Dados, string Resultado, string? Mensagem, string Pasta)
+{
+    internal EntregaDoComparativo? Entrega { get; init; }
+}
 
 /// <summary>2026-12-06 (Relatórios › Comparar projetos): roda o plugin do comparativo (comparativo-chatgpt no Codex, comparativo-claude no
 /// Claude Code ou, desde 2026-12-21, comparativo-antigravity no Antigravity CLI) sobre os arquivos dos dois projetos e monta o relatório
@@ -248,7 +252,9 @@ public sealed class OrquestradorComparativo
         registro["mensagem"] = motivo;
         registro["fim"] = Relogio().ToString("o", CultureInfo.InvariantCulture);
         Gravar(Path.Combine(pasta, "execucao.json"), registro);
-        return new FimComparativo(situacao, arquivoDados, resultado, motivo is null ? null : Maiuscula(motivo) + ".", pasta);
+        var fim = new FimComparativo(situacao, arquivoDados, resultado, motivo is null ? null : Maiuscula(motivo) + ".", pasta);
+        if (pc.Destino is { } destino) fim = fim with { Entrega = EntregaDoComparativo.Preparar(fim, destino, dados.Processo) };
+        return fim;
     }
 
     /// <summary>Prepara a pasta, confere a conta, roda a sessão da IA e lê a entrega. (entrega, null) = a IA entregou; (null, motivo) = não.</summary>

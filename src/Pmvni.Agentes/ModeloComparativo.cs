@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 
 namespace Pmvni.Agentes;
@@ -87,7 +88,9 @@ public static class ModeloComparativo
         var ids = pares.Select((p, i) => Texto(p["id"]) ?? "P" + (i + 1).ToString("00", CultureInfo.InvariantCulture)).ToArray();
         var repetidos = ids.GroupBy(id => id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
             .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var comDiferenca = diferencas.Select(dif => Texto(dif["par"])).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        static bool Descrita(JsonObject dif) => dif["descricao"] is JsonValue v && v.TryGetValue<string>(out _) && Texto(v) is not null;
+        var comDiferenca = diferencas.Where(Descrita).Select(dif => Texto(dif["par"])).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var semProva = diferencas.Where(dif => !Descrita(dif)).Select(dif => Texto(dif["par"])).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < pares.Count; i++)
         {
             var p = pares[i];
@@ -99,7 +102,10 @@ public static class ModeloComparativo
                 ? (p["a"] is null && b is not null) || (p["b"] is null && a is not null)
                 : a is not null && b is not null;
             var problema = repetidos.Contains(id) ? $"Identificador de par repetido ({id}). Confira a correspondência das folhas."
-                : !folhasValidas ? "As folhas informadas não correspondem à situação do par. Confira a identificação dos dois lados." : null;
+                : !folhasValidas ? "As folhas informadas não correspondem à situação do par. Confira a identificação dos dois lados."
+                : sit != "SEM_CORRESPONDENTE" && !comDiferenca.Contains(id) &&
+                    (semProva.Contains(id) || sit == "DIFERENTE" && Texto(p["resumo"]) is null)
+                    ? "A diferença indicada para o par não foi descrita. Confira as folhas antes de concluir." : null;
             if (problema is not null) sit = "NAO_VERIFICADO";
             else if (sit == "IGUAL" && comDiferenca.Contains(id))
             {
@@ -128,19 +134,19 @@ public static class ModeloComparativo
         {
             var categoria = Categoria(Texto(dif["categoria"]));
             var par = Texto(dif["par"]);
-            var vinculoIncerto = dif["par"] is not null && (par is null || !situacaoDoPar.TryGetValue(par, out var sit) || sit == "NAO_VERIFICADO");
-            if (par is not null && !vinculoIncerto) paresComDiferenca.Add(par);
-            if (!vinculoIncerto) contagem[categoria]++;
+            var vinculoIncerto = par is null || !situacaoDoPar.TryGetValue(par, out var sit) || sit == "NAO_VERIFICADO";
+            var comprovada = !vinculoIncerto && Descrita(dif);
+            if (comprovada) { paresComDiferenca.Add(par!); contagem[categoria]++; }
             var titulo = Texto(dif["titulo"]) ?? "Diferença sem título";
             var conferir = new List<string>();
             if (vinculoIncerto) conferir.Add($"a diferença indica um par ausente, repetido ou não verificado ({par ?? "sem identificação"}). Confira as folhas antes de concluir");
             if (Texto(dif["conferir"]) is { } cf) conferir.Add(cf);
-            var descricao = Texto(dif["descricao"]);
+            var descricao = Descrita(dif) ? Texto(dif["descricao"]) : null;
             if (descricao is null) conferir.Add("a IA não descreveu a diferença");
             var item = new JsonObject
             {
                 ["titulo"] = NomeCategoria(categoria) + ": " + titulo,
-                ["situacao"] = vinculoIncerto ? "NAO_COMPROVADO" : "DIVERGENCIA_INTERNA",
+                ["situacao"] = comprovada ? "DIVERGENCIA_INTERNA" : "NAO_COMPROVADO",
                 ["verificacao"] = Juntar(descricao ?? "Diferença apontada pela IA, sem descrição.", par is null || vinculoIncerto ? null : "Par " + par + DescricaoDoPar(pares, par) + "."),
                 ["providencia"] = Texto(dif["providencia"]) ?? ProvidenciaPadrao(d.Tipo),
                 ["base_legal"] = Texto(dif["no_projeto_a"]) ?? "Não informado.",
@@ -196,6 +202,7 @@ public static class ModeloComparativo
             itens.Add(new JsonObject
             {
                 ["titulo"] = iguais.Count == 1 ? "Par sem diferença" : $"Pares sem diferença ({iguais.Count})",
+                ["pares"] = new JsonArray(iguais.Select(p => p["id"]!.DeepClone()).ToArray()),
                 ["situacao"] = "ATENDE",
                 ["verificacao"] = "Desenho, textos e cotas conferidos sem diferença nos pares " + string.Join(", ", iguais.Select(p => p["id"]!.ToString())) + ".",
                 ["providencia"] = "Nenhuma.",
@@ -369,9 +376,17 @@ public static class ModeloComparativo
         // Entregas antigas também descrevem a folha por extenso. Um valor numérico não identifica uma folha.
         if (no is JsonValue valor && valor.TryGetValue<string>(out _) && Texto(no) is { } descricao)
         {
-            if (lado is not null)
-                foreach (var p in lado.Pecas)
-                    if (lado.Pecas.Count == 1 || descricao.Contains(p.Nome, StringComparison.OrdinalIgnoreCase)) citados?.Add(p.Nome);
+            if (lado is null) return descricao;
+            // O formato por extenso também precisa identificar o PDF daquele lado e uma página.
+            var folha = Regex.Match(descricao, @"\A(?<arquivo>.+?)\s*,?\s+p(?:[áa]g(?:ina)?)?\.?\s*(?<pagina>[0-9]+)(?:\s+[-–—].*)?\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!folha.Success || !int.TryParse(folha.Groups["pagina"].Value, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out var pagina) || pagina < 1) return null;
+            var identificacao = folha.Groups["arquivo"].Value.TrimEnd(' ', ',');
+            var correspondentes = lado.Pecas.Where(p => p.Nome.Equals(identificacao, StringComparison.OrdinalIgnoreCase) ||
+                p.Caminho.Equals(identificacao, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (correspondentes.Count != 1) return null;
+            citados?.Add(correspondentes[0].Nome);
             return descricao;
         }
         if (no is not JsonObject f || f["arquivo"] is not JsonValue nome || !nome.TryGetValue<string>(out _)) return null;

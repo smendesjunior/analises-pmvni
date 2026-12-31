@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Pmvni.Revisao;
@@ -18,6 +19,7 @@ internal sealed class SessaoNovoDespacho
     CancellationTokenSource? preparo;
     Task<Preparacao>? tarefaDoPreparo; // o trabalho em segundo plano do preparo em curso (o fechamento do app espera por ele)
     DespachoFinal? final;
+    FonteDespacho? fontePreparada;
     string? pastaTrabalho;
 
     SessaoNovoDespacho(TipoDespacho tipo, string raizKit, string raizTrabalho, string? docxGravado)
@@ -287,11 +289,16 @@ internal sealed class SessaoNovoDespacho
         if (Rascunho is null || Textos is null || Modelo is null) throw new InvalidOperationException("O rascunho do despacho não está pronto.");
         if (Pacote is not null && Processo is not null && ConteudoDespacho.Bloqueios(Tipo, Pacote, Processo) is { Count: > 0 } problemas)
             throw new InvalidOperationException(string.Join(Environment.NewLine, problemas));
+        if (Processo is { } processo)
+            ConteudoDespacho.ExigirProtocolo(processo, Rascunho.Protocolo, Pacote is null ? null : Rascunho.ProtocoloOriginal);
         var f = Rascunho.Congelar(Textos);
+        var fonte = fontePreparada = FonteAtual();
         var modelo = Modelo;
         var url = UrlQr = RegistroProjeto.NovaUrlDespacho();
-        return await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.Preparar(f, modelo, pasta, conv, assinador, ct, url), f);
+        return await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.Preparar(f, modelo, pasta, conv, assinador, ct, url, fonte), f);
     }
+
+    FonteDespacho? FonteAtual() => Pacote is { } pacote && CaminhoPacote is { } caminho ? new(caminho, pacote.Disco.Sha256) : null;
 
     /// <summary>Gerar PDF: converte uma cópia do DOCX gravado (que tem de conferir com o recibo), assinada como no Novo despacho.
     /// Reutiliza a URL do QR já gravada no DOCX quando presente, para que DOCX e PDF apontem para o mesmo código verificável.</summary>
@@ -352,11 +359,14 @@ internal sealed class SessaoNovoDespacho
 
     /// <summary>Grava na pasta do processo — ou na <paramref name="pastaDestino"/> escolhida pelo usuário para despacho sem processo
     /// vinculado (DOCX, PDF se houver e recibo; nunca sobrescreve). Em falha, nada fica pela metade (Tarefa 15).</summary>
-    public async Task<Entrega> GravarAsync(string? motor, ContextoUsuario u, string appVersao, string? pastaDestino = null)
+    public async Task<Entrega> GravarAsync(string? motor, ContextoUsuario u, string appVersao, string? pastaDestino = null,
+        Action<Entrega, JsonObject>? antesDeGravarPdf = null)
     {
         if (Preparacao is not { } p || final is not { } f || Rascunho is not { } r || Modelo is not { } m || Textos is not { } tx || Etapa is not { } etapa
             || Processo is not { } processo)
             throw new InvalidOperationException("O despacho ainda não foi gerado e conferido.");
+        if (fontePreparada != FonteAtual()) throw new RelatorioDoDespachoMudouException();
+        p = p with { AntesDeGravarPdf = antesDeGravarPdf };
         var etapaGravacao = etapa;
         if (!string.IsNullOrWhiteSpace(pastaDestino))
         {
@@ -383,9 +393,10 @@ internal sealed class SessaoNovoDespacho
     }
 
     /// <summary>Gerar PDF: grava o PDF ao lado do DOCX e atualiza o recibo.</summary>
-    public async Task<Entrega> GravarPdfAsync(string? motor, ContextoUsuario u)
+    public async Task<Entrega> GravarPdfAsync(string? motor, ContextoUsuario u, Action<Entrega, JsonObject>? antesDeGravarPdf = null)
     {
         if (Preparacao is not { } p || DocxGravado is not { } docx) throw new InvalidOperationException("O PDF ainda não foi gerado e conferido.");
+        p = p with { AntesDeGravarPdf = antesDeGravarPdf };
         var paginas = Conferidas.ToList();
         Gravando = true;
         try

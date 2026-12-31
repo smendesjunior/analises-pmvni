@@ -8,6 +8,91 @@ public class CatalogoAgendaTestes
 {
     static MemoryStream Dados(string texto) => new(Encoding.UTF8.GetBytes(texto));
 
+    static async Task<LoteAgenda> ImportarAsync(string linha, string metodo = "", string fuso = "")
+    {
+        using var dados = Dados("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + metodo + fuso +
+            "BEGIN:VEVENT\r\nUID:teste@exemplo.invalid\r\nSUMMARY:Visita\r\n" + linha +
+            "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+        return await LoteAgenda.LerAsync("a", "visita.ics", dados, default);
+    }
+
+    [Theory]
+    [InlineData("", "DTSTART:20260309T090000Z")]
+    [InlineData("METHOD:CANCEL\r\n", "STATUS:CANCELLED")]
+    public async Task RevisaoOuCancelamentoSoAlteraImportacaoAposConfirmacao(string metodo, string campo)
+    {
+        var inicial = await ImportarAsync("SEQUENCE:1\r\nDTSTART:20260307T090000Z");
+        var locais = inicial.Adicionar(new());
+        var revisao = (await ImportarAsync("SEQUENCE:2\r\n" + campo, metodo)).Preparar(locais);
+        var conflito = Assert.Single(revisao.Revisoes);
+        Assert.True(conflito.PodeSubstituir);
+        Assert.Equal(2, conflito.SequenciaNova);
+        Assert.Same(locais.Agenda[0], Assert.Single(revisao.Adicionar(locais).Agenda));
+        var atual = revisao.Adicionar(locais, [conflito]);
+        Assert.Equal(conflito.Nova, Assert.Single(atual.Agenda));
+        Assert.Equal(metodo == "", CatalogoAgenda.Ativo(atual.Agenda[0]));
+        Assert.False(Assert.Single(inicial.Preparar(atual).Revisoes).PodeSubstituir);
+        Assert.Throws<InvalidOperationException>(() => revisao.Adicionar(atual, [conflito]));
+    }
+
+    [Theory]
+    [InlineData("STATUS:CANCELLED", "")]
+    [InlineData("", "METHOD:CANCEL\r\n")]
+    public async Task CanceladoSemOrganizadorPermaneceNoHistoricoMasForaDosDiasAtivos(string status, string metodo)
+    {
+        var item = Assert.Single((await ImportarAsync("DTSTART;VALUE=DATE:20260307\r\n" + status, metodo)).Agenda);
+        Assert.Null(ConviteAgenda.Ler(item));
+        Assert.True(Intercambio.Cancelado(item));
+        Assert.False(CatalogoAgenda.Ocorre(item, new DateTime(2026, 3, 7)));
+        Assert.Empty(new SeriesAgenda().Datas(item));
+        Assert.Contains("CANCEL", item.Ics);
+    }
+
+    [Fact]
+    public async Task AusenteNoProvedorPreservaIcsMasNaoApareceNaGradeNemNasListasAtivas()
+    {
+        var evento = Assert.Single((await ImportarAsync("DTSTART;VALUE=DATE:20260307")).Agenda);
+        var ausente = evento with { Remoto = new("p", "visita.ics", null, true, true) };
+        Assert.False(CatalogoAgenda.Ativo(ausente));
+        Assert.False(CatalogoAgenda.Ocorre(ausente, new DateTime(2026, 3, 7)));
+        Assert.Empty(new SeriesAgenda().Datas(ausente));
+        Assert.Equal(evento.Ics, ausente.Ics);
+    }
+
+    [Fact]
+    public async Task FusoFixoDoArquivoEItemIncompativelNaoPrejudicamOutroEvento()
+    {
+        const string zona = "BEGIN:VTIMEZONE\r\nTZID:Local-Ficticio\r\nBEGIN:STANDARD\r\n" +
+            "DTSTART:20000101T000000\r\nTZOFFSETFROM:-0300\r\nTZOFFSETTO:-0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+        var evento = Assert.Single((await ImportarAsync("DTSTART;TZID=Local-Ficticio:20260307T090000", fuso: zona)).Agenda);
+        Assert.False(evento.FusoPendente);
+        Assert.Equal(TimeSpan.FromHours(-3), evento.Inicio.Offset);
+        Assert.Contains(zona, evento.Ics);
+        var varios = await ImportarAsync("DTSTART;TZID=Local-Ficticio:20260307T090000\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:segundo\r\nDTSTART:20260308T140000Z", fuso: zona);
+        Assert.Contains(zona, Intercambio.Ics(varios.Agenda[0] with { Titulo = "Novo título" }));
+        Assert.DoesNotContain(zona, varios.Agenda[1].Ics);
+        var lote = await ImportarAsync("DTSTART;TZID=Fuso-Inexistente:20260307T100000\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:segundo\r\nDTSTART:20260308T140000Z");
+        Assert.Equal(2, lote.Total);
+        Assert.True(lote.Agenda[0].FusoPendente);
+        Assert.Contains("Fuso-Inexistente", lote.Agenda[0].Ics);
+        Assert.False(CatalogoAgenda.Ativo(lote.Agenda[0]));
+        Assert.True(CatalogoAgenda.Ativo(lote.Agenda[1]));
+    }
+
+    [Theory]
+    [InlineData("P1D", 8, 14)]
+    [InlineData("P1W", 14, 14)]
+    [InlineData("P1DT2H", 8, 16)]
+    [InlineData("PT24H", 8, 15)]
+    public async Task DuracaoNominalUsaDiaCivilMasHorasUsamTempoDecorrido(string duracao, int dia, int hora)
+    {
+        var evento = Assert.Single((await ImportarAsync("DTSTART;TZID=America/New_York:20260307T100000\r\nDURATION:" + duracao)).Agenda);
+        Assert.Equal(new DateTimeOffset(2026, 3, dia, hora, 0, 0, TimeSpan.Zero), evento.Fim);
+        Assert.Equal(TimeSpan.FromHours(-4), evento.Fim!.Value.Offset);
+    }
+
     [Theory]
     [InlineData(",")]
     [InlineData(";")]

@@ -176,17 +176,27 @@ public sealed partial class CorreioMailKit : IListaPorData
                 var uids = grupo.OrderBy(c => c.Uid).Select(Uid).ToArray();
                 var lote = await pasta.FetchAsync(uids, PedidoResumo(cliente, pasta), token).ConfigureAwait(false);
                 if (pasta.UidValidity != primeira.UidValidity) throw MensagemMudou();
+                var recebidas = new HashSet<uint>();
                 foreach (var item in lote)
                 {
                     // FETCH não solicitado de outro UID pode chegar intercalado ao nosso.
                     if (!procuradas.TryGetValue(item.UniqueId.Id, out var chave)) continue;
                     if (item.Flags?.HasFlag(MessageFlags.Deleted) == true) continue;
                     var resumo = Converter(pasta, item);
+                    recebidas.Add(chave.Uid);
                     if (!RegistroInterno(resumo)) confirmadas[chave] = resumo;
+                }
+                // Uma resposta truncada também pode terminar em OK. Confirme
+                // a ausência sem baixar de novo os envelopes já recebidos.
+                var faltantes = uids.Where(u => !recebidas.Contains(u.Id)).ToArray();
+                foreach (var bloco in faltantes.Chunk(Buscador.PorPagina))
+                {
+                    var criterio = SearchQuery.NotDeleted.And(SearchQuery.Uids(bloco));
+                    var existentes = await pasta.SearchAsync(criterio, token).ConfigureAwait(false);
+                    if (pasta.UidValidity != primeira.UidValidity || existentes.Count > 0) throw MensagemMudou();
                 }
                 Registrar(pasta, uids.Where(u => confirmadas.ContainsKey(procuradas[u.Id])));
             }
-            // Apenas a conclusão de todos os FETCH autoriza omitir UIDs ausentes da resposta.
             return distintas.Where(confirmadas.ContainsKey).Select(c => confirmadas[c]).ToArray();
         }, ct);
     }

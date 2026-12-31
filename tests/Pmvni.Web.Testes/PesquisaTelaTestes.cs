@@ -128,6 +128,26 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task recompor_sem_primeiro_bloco_mantem_a_ocorrencia_selecionada()
+    {
+        using var a = await AbrirAsync("curto");
+        await Js("""
+            document.querySelector('section.folha > .area').insertAdjacentHTML('beforeend',
+              '<p data-ref="qa">XQZ</p><p data-ref="qb">XQZ XQZ</p><p data-ref="qc">XQZ</p>');
+            """);
+        await PesquisarAsync("XQZ", 0);
+        await PesquisarAsync("XQZ", 1);
+        var antes = await PesquisarAsync("XQZ", 1);
+        Assert.Equal("qb", antes.GetProperty("ref").GetString());
+        await Js("document.querySelector('[data-ref=qa]').remove()");
+        var depois = await tela.Documento.ChamarAsync("pesquisar",
+            new { termo = "XQZ", passo = 0, atual = 3, referencia = "qb", ordemNoBloco = 2 }, Limite);
+        Assert.Equal(2, depois.GetProperty("atual").GetInt32());
+        Assert.Equal("qb", depois.GetProperty("ref").GetString());
+        Assert.Equal(2, depois.GetProperty("ordemNoBloco").GetInt32());
+    }
+
+    [Fact]
     public async Task pesquisa_com_acentos_decompostos_realca_os_intervalos_originais()
     {
         using var a = await AbrirAsync("curto");

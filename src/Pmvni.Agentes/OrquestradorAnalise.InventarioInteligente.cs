@@ -311,6 +311,18 @@ public sealed partial class OrquestradorAnalise
             var fonte = pecas[n-1]!.AsObject();
             string sha = InventarioVisual.Texto(fonte["sha256"])!.ToLowerInvariant();
             string categoria = InventarioVisual.Texto(fonte["categoria"]) ?? "";
+            if (LimitacaoDeFormato(fonte) is { } limitacao)
+            {
+                // O registro de paginação incerta mantém o índice original da peça, sem declarar leitura.
+                paginacaoIncerta.Add(n);
+                paginas.Add(new JsonObject
+                {
+                    ["peca"] = n, ["pagina"] = 1, ["sha256"] = sha, ["categoria"] = categoria,
+                    ["width55"] = 0, ["height55"] = 0, ["leitura"] = "pendente", ["tipo"] = "duvida",
+                    ["identificacao"] = "", ["limitacao"] = limitacao, ["vistas"] = new JsonArray()
+                });
+                continue;
+            }
             var registradas = anteriores[n].Where(p => InventarioVisual.Texto(p["sha256"]) == sha)
                 .ToDictionary(p => InventarioVisual.Inteiro(p["pagina"]));
             string texto;

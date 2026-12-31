@@ -5,13 +5,17 @@ namespace Pmvni.App;
 /// <summary>O que a janela do grupo faz ao fechar com edições não validadas (decisão de 28/11/2026).</summary>
 public enum RespostaFechamento { Validar, Descartar, Voltar }
 
+/// <summary>Conteúdo literal de uma linha numérica incompleta. Não é um valor aplicável ao relatório.</summary>
+public sealed record DigitacaoNumerica(string Primeira, string? Segunda = null,
+    OperadorConta? Operador = null, SentidoDoLimite? Sentido = null);
+
 /// <summary>As edições digitadas na janela do grupo e ainda não validadas no ✓. Digitar não aplica nada ao relatório: o texto fica aqui
 /// até o ✓ (ou Enter), o Esc ou o fechamento da janela. Um texto igual ao gravado (depois de normalizado) não conta como pendente.</summary>
 public sealed class EdicoesPendentes
 {
     readonly List<(string Campo, string Texto)> pendentes = [];
     /// <summary>Campos cujo número não se lê agora (caixa vazia ou com letras): contam como não validados, mas não têm texto a aplicar.</summary>
-    readonly HashSet<string> ilegiveis = new(StringComparer.Ordinal);
+    readonly Dictionary<string, DigitacaoNumerica> ilegiveis = new(StringComparer.Ordinal);
 
     public int Quantidade => pendentes.Count;
 
@@ -30,25 +34,27 @@ public sealed class EdicoesPendentes
 
     /// <summary>Um número da linha de <paramref name="campo"/> deixou de se ler: a linha continua não validada, e o texto pendente de
     /// antes (que não é o que a caixa mostra) deixa de existir — nada velho é aplicado.</summary>
-    public void Ilegivel(string campo)
+    public void Ilegivel(string campo, DigitacaoNumerica? digitacao = null)
     {
-        ilegiveis.Add(campo);
+        ilegiveis[campo] = digitacao ?? new("");
         var i = pendentes.FindIndex(p => p.Campo == campo);
         if (i >= 0) pendentes[i] = (campo, "");
         else pendentes.Add((campo, ""));
     }
 
-    public bool EhIlegivel(string campo) => ilegiveis.Contains(campo);
+    public bool EhIlegivel(string campo) => ilegiveis.ContainsKey(campo);
 
-    public IReadOnlyList<string> Ilegiveis() => pendentes.Where(p => ilegiveis.Contains(p.Campo)).Select(p => p.Campo).ToList();
+    public DigitacaoNumerica? Digitacao(string campo) => ilegiveis.GetValueOrDefault(campo);
+
+    public IReadOnlyList<string> Ilegiveis() => pendentes.Where(p => EhIlegivel(p.Campo)).Select(p => p.Campo).ToList();
 
     public bool Pendente(string campo) => pendentes.Exists(p => p.Campo == campo);
 
     /// <summary>O texto a aplicar; null sem pendência ou com número ilegível.</summary>
-    public string? Texto(string campo) => ilegiveis.Contains(campo) ? null : pendentes.Find(p => p.Campo == campo).Texto;
+    public string? Texto(string campo) => EhIlegivel(campo) ? null : pendentes.Find(p => p.Campo == campo).Texto;
 
     /// <summary>As pendências que têm texto a aplicar, na ordem em que começaram a ser digitadas (as ilegíveis ficam de fora).</summary>
-    public IReadOnlyList<(string Campo, string Texto)> Todas() => pendentes.Where(p => !ilegiveis.Contains(p.Campo)).ToList();
+    public IReadOnlyList<(string Campo, string Texto)> Todas() => pendentes.Where(p => !EhIlegivel(p.Campo)).ToList();
 
     public void Validado(string campo)
     {
@@ -66,26 +72,25 @@ public sealed class EdicoesPendentes
 
     /// <summary>As pendências de grupos que saíram da janela sem passar pela pergunta (Desfazer, Refazer, a seleção que sumiu): ficam
     /// guardadas e voltam quando o grupo entra de novo na janela. Nada é descartado em silêncio.</summary>
-    readonly Dictionary<string, List<(string Campo, string Texto)>> guardadas = new(StringComparer.Ordinal);
+    sealed record Grupo(List<(string Campo, string Texto)> Campos, Dictionary<string, DigitacaoNumerica> Invalidos);
+    readonly Dictionary<(string Id, int? Criacao), Grupo> guardadas = [];
 
-    /// <summary>Guarda as pendências com texto do grupo <paramref name="grupo"/> e limpa a lista; devolve quantas foram guardadas (as
-    /// ilegíveis não têm texto a guardar e saem).</summary>
-    public int Guardar(string grupo)
+    /// <summary>Guarda também a digitação incompleta. A criação distingue dois ambientes na mesma posição após Desfazer.</summary>
+    public int Guardar(string grupo, int? criacao = null)
     {
-        var comTexto = Todas().ToList();
-        if (comTexto.Count > 0) guardadas[grupo] = comTexto;
-        else guardadas.Remove(grupo);
+        var total = Quantidade;
+        if (total > 0) guardadas[(grupo, criacao)] = new([.. pendentes], new(ilegiveis, StringComparer.Ordinal));
         Limpar();
-        return comTexto.Count;
+        return total;
     }
 
     /// <summary>Quantas pendências estão guardadas para o grupo.</summary>
-    public int Guardadas(string grupo) => guardadas.TryGetValue(grupo, out var g) ? g.Count : 0;
+    public int Guardadas(string grupo, int? criacao = null) => guardadas.TryGetValue((grupo, criacao), out var g) ? g.Campos.Count : 0;
 
     /// <summary>Um mapa novo pode trocar as posições da ficha ou as inscrições da tabela, inclusive com o rascunho em outro grupo.</summary>
     public void ConferirPendenciasDoMapa(Projeto atual, Projeto candidato, string? grupoAtivo)
     {
-        List<(string Campo, string Texto)>? DoGrupo(string id) => grupoAtivo == id ? pendentes : guardadas.GetValueOrDefault(id);
+        List<(string Campo, string Texto)>? DoGrupo(string id) => grupoAtivo == id ? pendentes : guardadas.GetValueOrDefault((id, null))?.Campos;
         if (DoGrupo(MapaDoRelatorio.Linha) is { Count: > 0 } ficha)
             MapaDoRelatorio.ConferirPendencias(atual, candidato, ficha.Where(t => MapaDoRelatorio.IndiceDoValor(t.Campo) is not null).Select(t => t.Campo).ToArray());
         if (DoGrupo(EdificacoesDoRelatorio.Linha) is { Count: > 0 } edificacoes)
@@ -100,17 +105,26 @@ public sealed class EdicoesPendentes
     }
 
     /// <summary>Grupos fora da janela com edições que só existem na memória desta sessão.</summary>
-    public IReadOnlyList<string> GruposGuardados => guardadas.Keys.ToArray();
+    public IReadOnlyList<string> GruposGuardados => guardadas.Keys.Select(g => g.Id).ToArray();
+
+    public string? AvisoDeGravacao(Func<string, string> nome)
+    {
+        if (guardadas.Count == 0) return null;
+        var grupos = string.Join(", ", GruposGuardados.Select(nome));
+        return $"Há edições sem validar em {grupos}. Elas continuam nesta sessão e ficam fora do arquivo e do PDF. " +
+            "Para conferi-las, volte e selecione o grupo. Se a criação foi desfeita, use Refazer enquanto a ação estiver disponível.";
+    }
 
     /// <summary>Devolve às pendências o que estava guardado para o grupo (comparando com o texto gravado de agora: o que já é igual ao
     /// gravado não volta); devolve quantas voltaram.</summary>
-    public int Retomar(string grupo, Func<string, string> gravado)
+    public int Retomar(string grupo, Func<string, string> gravado, int? criacao = null)
     {
-        if (!guardadas.Remove(grupo, out var lista)) return 0;
+        if (!guardadas.Remove((grupo, criacao), out var lista)) return 0;
         var voltaram = 0;
-        foreach (var (campo, texto) in lista)
+        foreach (var (campo, texto) in lista.Campos)
         {
-            Digitado(campo, texto, gravado(campo));
+            if (lista.Invalidos.TryGetValue(campo, out var literal)) Ilegivel(campo, literal);
+            else Digitado(campo, texto, gravado(campo));
             if (Pendente(campo)) voltaram++;
         }
         return voltaram;

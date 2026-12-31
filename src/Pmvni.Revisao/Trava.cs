@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -6,7 +7,12 @@ using System.Text.Json.Nodes;
 namespace Pmvni.Revisao;
 
 /// <summary>Quem está com o pacote aberto: gravado na trava, com o último batimento.</summary>
-public sealed record InfoTrava(string Maquina, string Usuario, int Pid, DateTimeOffset InicioUtc, DateTimeOffset BatimentoUtc);
+public sealed record InfoTrava(string Maquina, string Usuario, int Pid, DateTimeOffset InicioUtc, DateTimeOffset BatimentoUtc)
+{
+    internal string? Sessao { get; init; }
+}
+
+public sealed class TravaPerdidaException() : IOException("A trava de edição deste relatório mudou. Salve as alterações como cópia.");
 
 /// <summary>Resultado de <see cref="Trava.Adquirir"/>: a trava é nossa (<see cref="Adquirida"/>), há outro dono vivo (<see cref="Ocupada"/>)
 /// ou não foi possível travar (<see cref="Erro"/>: pasta sem escrita, disco cheio...; quem chama abre o pacote só para leitura).</summary>
@@ -43,6 +49,50 @@ public sealed class Trava : IDisposable
         return Path.Combine(Path.GetDirectoryName(completo)!, ".~" + Path.GetFileName(completo) + ".lock");
     }
 
+    // Seção síncrona por caminho, compartilhada pelas janelas e processos locais. A trava em disco
+    // continua sendo a referência de posse nas pastas de rede e nos diretórios sincronizados.
+    internal static IDisposable Serializar(string caminhoTrava)
+    {
+        var chave = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(caminhoTrava).ToUpperInvariant())));
+        var mutex = new Mutex(false, @"Global\PMVNI-Relatorio-" + chave);
+        try
+        {
+            try
+            {
+                if (!mutex.WaitOne(TimeSpan.FromSeconds(15)))
+                    throw new IOException("Outra janela está gravando o relatório. Aguarde e tente novamente.");
+            }
+            catch (AbandonedMutexException) { /* O processo terminou. Revalidamos disco e posse dentro da seção. */ }
+            return new Secao(mutex);
+        }
+        catch { mutex.Dispose(); throw; }
+    }
+
+    sealed class Secao(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
+    }
+
+    // A leitura sem compartilhamento de escrita ou exclusão mantém a trava estável até a troca do pacote.
+    internal FileStream ConferirPosse(string caminhoTrava)
+    {
+        if (_liberada || !string.Equals(caminhoTrava, _caminho, StringComparison.OrdinalIgnoreCase))
+            throw new TravaPerdidaException();
+        FileStream f;
+        try { f = File.Open(_caminho, FileMode.Open, FileAccess.Read, FileShare.Read); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { throw new TravaPerdidaException(); }
+        try
+        {
+            if (Ler(f) is not { } atual || !MesmoDono(atual, _info)) throw new TravaPerdidaException();
+            return f;
+        }
+        catch { f.Dispose(); throw; }
+    }
+
     /// <summary>Nunca lança por falha de disco: devolve <see cref="ResultadoTrava.Erro"/>.</summary>
     public static ResultadoTrava Adquirir(string pacote, InfoTrava eu, Func<DateTimeOffset> relogio)
     {
@@ -61,7 +111,8 @@ public sealed class Trava : IDisposable
     private static ResultadoTrava AdquirirCore(string pacote, InfoTrava eu, Func<DateTimeOffset> relogio)
     {
         var caminho = CaminhoDe(pacote);
-        var minha = eu with { BatimentoUtc = relogio() };
+        using var secao = Serializar(caminho);
+        var minha = eu with { BatimentoUtc = relogio(), Sessao = Guid.NewGuid().ToString("N") };
 
         for (var tentativa = 0; tentativa < 2; tentativa++)
         {
@@ -126,18 +177,18 @@ public sealed class Trava : IDisposable
         if (_liberada) return false;
         try
         {
-            if (!File.Exists(_caminho)) return false;
-            var atual = Ler(_caminho);
+            using var secao = Serializar(_caminho);
+            if (_liberada || !File.Exists(_caminho)) return false;
+            using var f = new FileStream(_caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            var atual = Ler(f);
             if (atual is null) return true; // existe mas não deu para ler agora: tenta na próxima
             if (!MesmoDono(atual, _info)) return false;
             var novo = _info with { BatimentoUtc = _relogio() };
-            using (var f = new FileStream(_caminho, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
-            {
-                var b = Conteudo(novo);
-                f.SetLength(0);
-                f.Write(b, 0, b.Length);
-                f.Flush(true);
-            }
+            var b = Conteudo(novo);
+            f.Position = 0;
+            f.Write(b);
+            f.SetLength(b.Length);
+            f.Flush(true);
             _info = novo;
             return true;
         }
@@ -151,19 +202,24 @@ public sealed class Trava : IDisposable
     public void Dispose()
     {
         if (_liberada) return;
-        _liberada = true;
-        var atual = Ler(_caminho);
-        if (atual is not null && MesmoDono(atual, _info)) Apagar(_caminho);
+        try
+        {
+            using var secao = Serializar(_caminho);
+            _liberada = true;
+            var atual = Ler(_caminho);
+            if (atual is not null && MesmoDono(atual, _info)) Apagar(_caminho);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _liberada = true; }
     }
 
     private static bool MesmoDono(InfoTrava a, InfoTrava b) =>
-        a.Pid == b.Pid && a.Maquina == b.Maquina && a.Usuario == b.Usuario && a.InicioUtc == b.InicioUtc;
+        a.Sessao == b.Sessao && a.Pid == b.Pid && a.Maquina == b.Maquina && a.Usuario == b.Usuario && a.InicioUtc == b.InicioUtc;
 
     private static bool TentarCriar(string caminho, InfoTrava info)
     {
         try
         {
-            using var f = new FileStream(ArquivoGerado.Caminho(caminho), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            using var f = new FileStream(ArquivoGerado.Caminho(caminho), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             var b = Conteudo(info);
             f.Write(b, 0, b.Length);
             f.Flush(true);
@@ -190,6 +246,7 @@ public sealed class Trava : IDisposable
         ["maquina"] = i.Maquina,
         ["usuario"] = i.Usuario,
         ["pid"] = i.Pid,
+        ["sessao"] = i.Sessao,
         ["inicio_utc"] = Manifesto.TextoUtc(i.InicioUtc),
         ["batimento_utc"] = Manifesto.TextoUtc(i.BatimentoUtc),
     }.ToJsonString());
@@ -199,13 +256,23 @@ public sealed class Trava : IDisposable
         try
         {
             using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Ler(f);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static InfoTrava? Ler(FileStream f)
+    {
+        try
+        {
             using var ms = new MemoryStream();
             f.CopyTo(ms);
             var j = JsonNode.Parse(ms.ToArray()) as JsonObject;
             if (j is null) return null;
             return new InfoTrava(
                 j["maquina"]!.GetValue<string>(), j["usuario"]!.GetValue<string>(), j["pid"]!.GetValue<int>(),
-                Manifesto.DataUtc(j["inicio_utc"]!.GetValue<string>()), Manifesto.DataUtc(j["batimento_utc"]!.GetValue<string>()));
+                Manifesto.DataUtc(j["inicio_utc"]!.GetValue<string>()), Manifesto.DataUtc(j["batimento_utc"]!.GetValue<string>()))
+                { Sessao = j["sessao"]?.GetValue<string>() };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NullReferenceException
                                       or InvalidOperationException or FormatException or ArgumentException)

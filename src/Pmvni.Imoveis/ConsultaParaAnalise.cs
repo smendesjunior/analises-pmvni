@@ -43,14 +43,20 @@ public static class ConsultaParaAnalise
             try
             {
                 var baseQgis = CacheBaseQgis.Sessao.Obter(pasta, ct: ct);
-                if (baseQgis[Camada.Lotes] is null)
-                    throw new InvalidDataException("A camada Lotes não abriu.");
+                if (baseQgis[Camada.Lotes] is not { CoberturaIncompleta: false } ||
+                    baseQgis.Inventario.BaseCadastral is null || baseQgis.Cadastro.Registros.Count == 0)
+                {
+                    tentativas.Add(new { pasta, motivo = baseQgis[Camada.Lotes] is not { CoberturaIncompleta: false }
+                        ? "Camada Lotes indisponível ou incompleta." : "Cadastro imobiliário indisponível ou vazio." });
+                    continue;
+                }
                 var resultado = JsonSerializer.SerializeToNode(Consultar(baseQgis, entrada, ct), Json)!.AsObject();
                 resultado["pasta"] = pasta;
+                resultado["origemBase"] = string.Equals(pasta, configurada, StringComparison.OrdinalIgnoreCase) ? "configurada" : "kit";
                 resultado["tentativas_anteriores"] = JsonSerializer.SerializeToNode(tentativas, Json);
                 return resultado;
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or ArgumentException)
             {
                 tentativas.Add(new { pasta, motivo = e.GetType().Name });
             }
@@ -76,7 +82,7 @@ public static class ConsultaParaAnalise
         var grupos = new Dictionary<int, Acerto>();
         int nome = 0, documento = 0, nomeEDocumento = 0, endereco = 0, inscricao = 0, bci = 0;
 
-        foreach (var registro in baseQgis.Cadastro.Registros.Where(r => !TextosConsulta.Baixada(r)))
+        foreach (var registro in baseQgis.Cadastro.Registros.Where(Cadastro.Ativo))
         {
             ct.ThrowIfCancellationRequested();
             var nomeConfere = pessoas.Any(p => Igual(registro.Contribuinte, p.Nome));
@@ -96,9 +102,11 @@ public static class ConsultaParaAnalise
             if (local) endereco++;
             if (chaveConfere) inscricao++;
             if (bciConfere) bci++;
-            if (!(nomeConfere || idConfere || local || chaveConfere || bciConfere)) continue;
+            // Não combine o titular de uma unidade com o endereço de outra no mesmo terreno.
+            if (!(chaveConfere || bciConfere || local && (nomeConfere || idConfere))) continue;
 
-            foreach (var lote in baseQgis.Vincular(registro).Lotes)
+            var vinculo = baseQgis.Vincular(registro);
+            foreach (var lote in vinculo.Lotes)
             {
                 var a = Obter(lote);
                 a.Nome |= nomeConfere;
@@ -106,6 +114,8 @@ public static class ConsultaParaAnalise
                 a.Endereco |= local;
                 a.Bairro |= bairro;
                 a.Bci |= bciConfere;
+                if ((chaveConfere || bciConfere) && chave is not null)
+                    a.Unidades.TryAdd(chave, vinculo.Vinculo.ToString());
             }
         }
 
@@ -120,22 +130,25 @@ public static class ConsultaParaAnalise
                 Obter(lote).Geometria = true;
         }
 
-        var selecionados = grupos.Values.Where(a => a.Inscricao || a.Bci || a.Geometria || a.Endereco && (a.Nome || a.Documento))
+        var selecionados = grupos.Values.Where(a => a.Inscricao || a.Bci || a.Unidades.Count > 0 || a.Geometria || a.Endereco && (a.Nome || a.Documento))
             .OrderByDescending(a => a.Inscricao).ThenByDescending(a => a.Bci).ThenByDescending(a => a.Documento)
             .ThenByDescending(a => a.Nome && a.Endereco).ThenByDescending(a => a.Geometria).ThenBy(a => a.Lote.Indice);
         return new
         {
             situacao = "CONSULTADA",
+            identidadeBase = baseQgis.Identidade,
             fonte = "Cadastro imobiliário municipal e camada Lotes",
-            camadas = new { lotes = true, logradouros = baseQgis[Camada.Logradouros] is not null, zoneamento = baseQgis[Camada.Zoneamento] is not null },
+            camadas = new { lotes = true, logradouros = baseQgis[Camada.Logradouros] is { CoberturaIncompleta: false }, zoneamento = baseQgis[Camada.Zoneamento] is { CoberturaIncompleta: false } },
+            incompletas = Enum.GetValues<Camada>().Where(k => baseQgis[k]?.CoberturaIncompleta == true).Select(FontesQgis.Rotulo),
             buscas = new { nomes = nome, identificadores = documento, nomeEDocumento, enderecos = endereco, inscricoes = inscricao, bcisPorCodigoReduzido = bci, trechosDaVia = ruas.Length },
             candidatos = selecionados.Take(25).Select(a => new
             {
                 feicao = a.Lote.Indice, inscricao = a.Lote.Atributo("InscImob"),
+                unidades = a.Unidades.Select(u => new { inscricao = u.Key, vinculo = u.Value }),
                 area = a.Lote.Geometria is { } g ? Math.Round(g.Area, 2) : (double?)null,
                 distanciaDaVia = a.Lote.Geometria is { } pol && ruas.Length > 0
                     ? Math.Round(ruas.Min(r => r.Geometria!.Distance(pol)), 2) : (double?)null,
-                chaves = new { a.Inscricao, a.Bci, a.Nome, a.Documento, a.Endereco, a.Bairro, a.Geometria }
+                chaves = new { a.Inscricao, a.Bci, a.Nome, a.Documento, a.Endereco, a.Bairro, a.Geometria, unidade = a.Unidades.Count > 0 }
             })
         };
 
@@ -160,6 +173,7 @@ public static class ConsultaParaAnalise
     sealed class Acerto(Feicao lote)
     {
         public Feicao Lote { get; } = lote;
+        public Dictionary<string, string> Unidades { get; } = [];
         public bool Inscricao, Bci, Nome, Documento, Endereco, Bairro, Geometria;
     }
 }

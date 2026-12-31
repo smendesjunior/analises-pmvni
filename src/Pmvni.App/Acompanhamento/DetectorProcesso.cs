@@ -27,29 +27,37 @@ static class DetectorProcesso
         try { detalhe = Processos.Detalhar(p, ct); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Descoberta.Nada; }
 
+        var esperado = ProtocoloProcesso.Ler(p.Protocolo);
         var d = Descoberta.Nada;
+        DateTime? revisao = null;
         foreach (var r in detalhe.Relatorios)
         {
             ct.ThrowIfCancellationRequested();
-            if (d.Completa) break;
+            // Não complete uma capa revisada com dados de uma etapa mais antiga.
+            if (revisao is not null && revisao != r.AlteradoUtc) break;
+            if (esperado is null) return Descoberta.Conferir("Não foi possível conferir o protocolo da pasta com o relatório.");
             try
             {
                 byte[] json;
-                if (r.Tipo == TipoRelatorio.Pacote) json = Pacote.Ler(r.Caminho).Conteudo.Recebido;
+                if (r.Tipo == TipoRelatorio.Pacote) json = DadosEfetivos.Gerar(Pacote.Ler(r.Caminho).Conteudo.Projeto).Json;
                 else
                 {
                     if (LerJson(r.Caminho, ct) is not { } dados) continue;
                     json = dados;
                 }
-                d = d.Completar(DadosDoProcesso.DaCapa(json, "relatório " + Path.GetFileName(r.Caminho)));
+                var capa = DadosDoProcesso.DaCapa(json, "relatório " + Path.GetFileName(r.Caminho), esperado);
+                if (capa.Conflito is not null) return capa;
+                revisao = r.AlteradoUtc;
+                d = d.CombinarFontes(capa);
+                if (d.Conflito is not null) return d;
             }
             catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { }
         }
 
-        if (string.IsNullOrWhiteSpace(d.Inscricao) && Inscricao(p.Pasta, ct) is { } insc)
-            d = d.Completar(new Descoberta(null, null, null, null, insc, "consulta QGIS"));
-        if (string.IsNullOrWhiteSpace(d.Inscricao) && InscricaoDoBci(detalhe.Documentos, ct) is { } bci)
-            d = d.Completar(new Descoberta(null, null, null, null, bci.Inscricao, "BCI " + bci.Arquivo));
+        if (string.IsNullOrWhiteSpace(d.Inscricao)) d = d.CombinarFontes(Consulta(p.Pasta, esperado, ct));
+        if (d.Conflito is not null) return d;
+        if (string.IsNullOrWhiteSpace(d.Inscricao)) d = d.CombinarFontes(InscricaoDoBci(detalhe.Documentos, ct));
+        if (d.Conflito is not null) return d;
 
         if (!d.Completa)
             foreach (var pdf in detalhe.Projeto.Where(a => a.Caminho.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) &&
@@ -58,13 +66,19 @@ static class DetectorProcesso
             {
                 ct.ThrowIfCancellationRequested();
                 if (d.Completa) break;
-                d = d.Completar(DoCarimbo(pdf.Caminho));
+                d = d.CombinarFontes(DoCarimbo(pdf.Caminho));
+                if (d.Conflito is not null) return d;
             }
 
         ct.ThrowIfCancellationRequested();
         // Com a inscrição, o endereço é o do cadastro.
-        if (!string.IsNullOrWhiteSpace(d.Inscricao) && baseQgis is not null && EnderecoDoCadastro(baseQgis, d.Inscricao) is { } endereco)
-            d = d with { Local = endereco, FonteLocal = $"cadastro imobiliário (inscrição {DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao)})" };
+        if (!string.IsNullOrWhiteSpace(d.Inscricao) && baseQgis is not null)
+        {
+            if (EnderecoDoCadastro(baseQgis, d.Inscricao) is { } endereco)
+                d = d with { Local = endereco, FonteLocal = $"cadastro imobiliário (inscrição {DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao)})" };
+            else if (baseQgis.Cadastro.SituacaoHistorica(d.Inscricao) is { } historico)
+                d = d with { FonteInscricao = $"{d.FonteInscricao} · cadastro {historico}. Conferir a vigência." };
+        }
         return d;
     }
 
@@ -79,52 +93,56 @@ static class DetectorProcesso
     }
 
     /// <summary>Chave única para preencher a planilha. Um valor nulo identifica duas pastas diferentes com o mesmo protocolo.</summary>
-    internal static IReadOnlyDictionary<(int Numero, int Ano), Processo?> IndexarPastas(IEnumerable<Processo> pastas, CancellationToken ct = default)
+    internal static IReadOnlyDictionary<ProtocoloProcesso, Processo?> IndexarPastas(IEnumerable<Processo> pastas, CancellationToken ct = default)
     {
-        var indice = new Dictionary<(int, int), Processo?>(pastas.TryGetNonEnumeratedCount(out int total) ? total : 0);
+        var indice = new Dictionary<ProtocoloProcesso, Processo?>(pastas.TryGetNonEnumeratedCount(out int total) ? total : 0);
         foreach (var pasta in pastas)
         {
             ct.ThrowIfCancellationRequested();
-            if (pasta.Numero is not { } n || pasta.Ano is not { } ano) continue;
-            if (!indice.TryAdd((n, ano), pasta) && indice[(n, ano)] is { } anterior &&
-                !string.Equals(pasta.Pasta, anterior.Pasta, StringComparison.OrdinalIgnoreCase)) indice[(n, ano)] = null;
+            if (ProtocoloProcesso.Ler(pasta.Protocolo) is not { } chave) continue;
+            if (!indice.TryAdd(chave, pasta) && indice[chave] is { } anterior &&
+                !string.Equals(pasta.Pasta, anterior.Pasta, StringComparison.OrdinalIgnoreCase)) indice[chave] = null;
         }
         return indice;
     }
 
     /// <summary>Uma única inscrição entre os documentos legíveis mais recentes, sem desempate pela ordem da pasta.</summary>
-    static (string Inscricao, string Arquivo)? MaisRecente(IEnumerable<ArquivoEncontrado> arquivos, Func<ArquivoEncontrado, string?> ler,
+    static Descoberta MaisRecente(IEnumerable<ArquivoEncontrado> arquivos, Func<ArquivoEncontrado, Descoberta> ler,
         CancellationToken ct)
     {
-        (string Inscricao, string Arquivo)? resultado = null;
+        var resultado = Descoberta.Nada;
         DateTime? data = null;
         foreach (var f in arquivos.OrderByDescending(a => a.AlteradoUtc))
         {
             ct.ThrowIfCancellationRequested();
             if (data is not null && data != f.AlteradoUtc) break;
-            string? inscricao;
-            try { inscricao = ler(f); }
+            Descoberta descoberta;
+            try { descoberta = ler(f); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            if (inscricao is null) continue;
-            if (resultado is { } anterior && anterior.Inscricao != inscricao) return null;
+            if (descoberta.Conflito is not null) return descoberta;
+            if (descoberta.Vazia) continue;
+            resultado = resultado.CombinarFontes(descoberta);
+            if (resultado.Conflito is not null) return resultado;
             data = f.AlteradoUtc;
-            resultado ??= (inscricao, Path.GetFileName(f.Caminho));
         }
         return resultado;
     }
 
     // Reutiliza a enumeração já feita em Detalhar, inclusive a verificação de atalhos e junções.
-    static (string Inscricao, string Arquivo)? InscricaoDoBci(IReadOnlyList<ArquivoEncontrado> documentos, CancellationToken ct) =>
+    static Descoberta InscricaoDoBci(IReadOnlyList<ArquivoEncontrado> documentos, CancellationToken ct) =>
         MaisRecente(documentos.Where(a => a.Caminho.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
             && Path.GetFileName(a.Caminho).StartsWith("BCI", StringComparison.OrdinalIgnoreCase) && Processos.PecaAtual(a)),
-            a => DadosDoProcesso.InscricaoDoBci(a.Caminho), ct);
+            a => DadosDoProcesso.InscricaoDoBci(a.Caminho) is { } inscricao
+                ? new(null, null, null, null, inscricao, "BCI " + Path.GetFileName(a.Caminho)) : Descoberta.Nada, ct);
 
     /// <summary>A inscrição do lote da consulta QGIS mais recente da pasta do processo (até 3 níveis).</summary>
-    internal static string? Inscricao(string pasta, CancellationToken ct = default)
+    internal static string? Inscricao(string pasta, CancellationToken ct = default) => Consulta(pasta, null, ct).Inscricao;
+
+    static Descoberta Consulta(string pasta, ProtocoloProcesso? esperado, CancellationToken ct)
     {
         var arquivos = Processos.ConsultasDoProcesso(pasta, NomesConsulta, ct);
         return MaisRecente(arquivos.Where(f => f.Tamanho <= LimiteJson), f =>
-            LerJson(f.Caminho, ct) is { } json ? DadosDoProcesso.InscricaoDaConsulta(json) : null, ct)?.Inscricao;
+            LerJson(f.Caminho, ct) is { } json ? DadosDoProcesso.DaConsulta(json, esperado) : Descoberta.Nada, ct);
     }
 
     static byte[]? LerJson(string arquivo, CancellationToken ct)

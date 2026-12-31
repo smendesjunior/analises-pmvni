@@ -9,7 +9,7 @@ internal static class IndiceImoveisAlfresco
 {
     sealed record Banco(int Versao, Documento[] Documentos);
     sealed record Documento(string Relativo, long Tamanho, long ModificadoUtc, bool Incompleto,
-        bool MarcaConferida, DadosImovelAlfresco Dados);
+        bool MarcaConferida, DadosImovelAlfresco Dados, string? Sha256 = null);
 
     static Dictionary<string, Documento> LerBanco(string raiz)
     {
@@ -40,7 +40,7 @@ internal static class IndiceImoveisAlfresco
     {
         var resultado = new Dictionary<string, DadosImovelAlfresco>(StringComparer.OrdinalIgnoreCase);
         var banco = LerBanco(raiz);
-        var pastaLocal = TextoPdfAlvara.PastaIndice;
+        var pastaLocal = TextoPdfAlvara.PastaIndice(raiz);
         var complemento = ComplementoImovelAlfresco.Carregar(raiz);
         bool temCache = Directory.Exists(pastaLocal);
         var pendentes = new List<(string Caminho, string Chave, long Tamanho, long ModificadoUtc)>();
@@ -48,15 +48,20 @@ internal static class IndiceImoveisAlfresco
         {
             token.ThrowIfCancellationRequested();
             var relativo = caminho.Replace('\\', '/');
-            if (banco.TryGetValue(relativo, out var documento) && documento.Tamanho == marca.Tamanho &&
-                documento.ModificadoUtc == marca.ModificadoUtc)
+            var arquivo = Path.Combine(raiz, caminho);
+            try
             {
-                resultado[caminho] = documento.Dados;
-                continue;
+                if (banco.TryGetValue(relativo, out var documento) && documento.Tamanho == marca.Tamanho &&
+                    documento.ModificadoUtc == marca.ModificadoUtc && IdentidadePdfAlfresco.Confere(documento.Sha256, arquivo, token))
+                {
+                    resultado[caminho] = documento.Dados;
+                    continue;
+                }
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             var chave = TextoPdfAlvara.NomeEntrada(relativo);
             var local = Path.Combine(pastaLocal, chave);
-            var entrada = temCache && File.Exists(local) ? LerEntrada(() => File.OpenRead(local), relativo, marca) : null;
+            var entrada = temCache && File.Exists(local) ? LerEntrada(() => File.OpenRead(local), relativo, marca, arquivo, token) : null;
             if (entrada is not null) resultado[caminho] = complemento.Extrair(relativo, entrada.Texto);
             else pendentes.Add((caminho, chave, marca.Tamanho, marca.ModificadoUtc));
         }
@@ -69,7 +74,8 @@ internal static class IndiceImoveisAlfresco
             {
                 token.ThrowIfCancellationRequested();
                 if (zip.GetEntry(item.Chave) is not { } json) continue;
-                var entrada = LerEntrada(json.Open, item.Caminho.Replace('\\', '/'), (item.Tamanho, item.ModificadoUtc));
+                var entrada = LerEntrada(json.Open, item.Caminho.Replace('\\', '/'), (item.Tamanho, item.ModificadoUtc),
+                    Path.Combine(raiz, item.Caminho), token);
                 if (entrada is not null)
                     resultado[item.Caminho] = complemento.Extrair(item.Caminho, entrada.Texto);
             }
@@ -81,13 +87,15 @@ internal static class IndiceImoveisAlfresco
         return resultado;
     }
 
-    static TextoPdfAlvara.Entrada? LerEntrada(Func<Stream> abrir, string relativo, (long Tamanho, long ModificadoUtc) marca)
+    static TextoPdfAlvara.Entrada? LerEntrada(Func<Stream> abrir, string relativo, (long Tamanho, long ModificadoUtc) marca,
+        string arquivo, CancellationToken token)
     {
         try
         {
             using var fluxo = abrir();
             var entrada = JsonSerializer.Deserialize<TextoPdfAlvara.Entrada>(fluxo);
-            return entrada?.ValidaPara(relativo, marca.Tamanho, marca.ModificadoUtc) == true ? entrada : null;
+            return entrada is { Sha256.Length: 64 } && entrada.ValidaPara(relativo, marca.Tamanho, marca.ModificadoUtc,
+                IdentidadePdfAlfresco.Conteudo(arquivo, token)) ? entrada : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {

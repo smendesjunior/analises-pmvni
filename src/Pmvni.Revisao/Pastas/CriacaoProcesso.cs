@@ -47,11 +47,10 @@ public static class CriacaoProcesso
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identificador);
         identificador = identificador.Trim();
-        var numerico = int.TryParse(identificador, NumberStyles.None, CultureInfo.InvariantCulture, out var numero);
-        var id = identificador;
+        var chave = new ProtocoloProcesso(identificador, ano);
         var todos = processos.Where(p =>
-            (p.Ano == ano && string.Equals(p.Identificador, id, StringComparison.OrdinalIgnoreCase))
-            || (numerico && EhDoProcesso(p, numero, ano))).ToList();
+            (p.Ano == ano && p.Identificador is { Length: > 0 } id && new ProtocoloProcesso(id, ano) == chave)
+            || (chave.Numero is { } numero && EhDoProcesso(p, numero, ano))).ToList();
         var anoTexto = ano.ToString(CultureInfo.InvariantCulture);
         var noAno = todos.Where(p => Path.GetFileName(Path.GetDirectoryName(p.Pasta)) == anoTexto).ToList();
         return noAno.Count > 0 ? noAno : todos;
@@ -94,7 +93,10 @@ public static class CriacaoProcesso
         if (!Directory.Exists(raiz)) throw new DirectoryNotFoundException("A pasta de processos não foi encontrada: " + raiz);
         var nome = NomeRequerente(requerente);
 
-        var numerico = int.TryParse(identificador, NumberStyles.None, CultureInfo.InvariantCulture, out var numero);
+        var chave = new ProtocoloProcesso(identificador, ano);
+        // A trava fica na raiz compartilhada e existe só enquanto a pasta é localizada ou criada.
+        // Dois computadores usando nomes de requerente diferentes devem procurar de novo sob a mesma trava.
+        using var trava = TravarCriacao(raiz, chave);
         var componente = ComponenteDaPasta(identificador);
         var processos = Processos.Listar(raiz, CancellationToken.None).Itens;
         // Quando o marcador está bloqueado ou ilegível, a listagem conserva o código da pasta.
@@ -132,6 +134,22 @@ public static class CriacaoProcesso
         }
         Directory.CreateDirectory(Path.Combine(pasta, "DOCUMENTOS"));
         Directory.CreateDirectory(Path.Combine(pasta, "PROJETO", "INICIAL"));
-        return (new Processo(pasta, Path.GetFileName(pasta), numerico ? numero : null, ano, nome) { Identificador = identificador }, true);
+        return (new Processo(pasta, Path.GetFileName(pasta), chave.Numero, ano, nome) { Identificador = identificador }, true);
+    }
+
+    static FileStream TravarCriacao(string raiz, ProtocoloProcesso chave)
+    {
+        var caminho = Path.Combine(raiz, "." + Codificado(chave.ToString()) + ".tmp");
+        var inicio = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try { return new FileStream(caminho, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            catch (IOException e) when ((e.HResult & 0xffff) is 32 or 80 or 183)
+            {
+                if (inicio.Elapsed >= TimeSpan.FromSeconds(10))
+                    throw new IOException($"A criação do processo {chave} já está em andamento. Confira as pastas antes de tentar novamente.", e);
+                Thread.Sleep(40);
+            }
+        }
     }
 }

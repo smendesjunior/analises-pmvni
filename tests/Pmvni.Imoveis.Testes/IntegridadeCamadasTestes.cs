@@ -97,6 +97,7 @@ public sealed class IntegridadeCamadasTestes : IDisposable
     [InlineData("PROJCS[\"SIRGAS_2000_UTM_Zone_23S\"]")]
     [InlineData("PROJCS[\"WGS 84 / Pseudo-Mercator\",GEOGCS[\"WGS 84\"]]")]
     [InlineData("GEOGCS[\"SAD69\"]")]
+    [InlineData("PROJCS[\"SIRGAS_2000_UTM_Zone_24S\"]")]
     public void src_divergente_impede_cruzamento_sem_afetar_as_demais_camadas(string prj)
     {
         File.WriteAllText(Shape("Hidro_app.prj"), prj);
@@ -107,10 +108,10 @@ public sealed class IntegridadeCamadasTestes : IDisposable
     }
 
     [Theory]
-    [InlineData("PROJCS[\"SIRGAS_2000_UTM_Zone_24S\"]", false)]
-    [InlineData("PROJCRS[\"WGS 84 / UTM zone 24S\",BASEGEOGCRS[\"WGS 84\"]]", false)]
-    [InlineData("GEOGCS[\"GCS_WGS_1984\"]", true)]
-    [InlineData("GEOGCRS[\"SIRGAS 2000\"]", true)]
+    [InlineData(BaseFicticia.Utm24, false)]
+    [InlineData("""PROJCRS["WGS 84 / UTM zone 24S",BASEGEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0]],CONVERSION["UTM zone 24S",METHOD["Transverse Mercator"],PARAMETER["Latitude of natural origin",0],PARAMETER["Longitude of natural origin",-39],PARAMETER["Scale factor at natural origin",0.9996],PARAMETER["False easting",500000],PARAMETER["False northing",10000000]],CS[Cartesian,2],AXIS["E",east,LENGTHUNIT["metre",1]],AXIS["N",north,LENGTHUNIT["metre",1]],ID["EPSG",32724]]""", false)]
+    [InlineData("""GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]""", true)]
+    [InlineData("""GEOGCRS["SIRGAS 2000",DATUM["SIRGAS 2000",ELLIPSOID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],ANGLEUNIT["degree",0.0174532925199433]]""", true)]
     public void src_da_base_e_convertido_uma_unica_vez(string prj, bool graus)
     {
         File.WriteAllText(Shape("Lotes.prj"), prj);

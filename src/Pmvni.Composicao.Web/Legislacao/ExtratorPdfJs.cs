@@ -130,7 +130,19 @@ public sealed class ExtratorPdfJs : IExtratorPdf, IExtratorFiguras, IAsyncDispos
     /// informa o <c>progresso</c>. O registro sai no fim. <c>erro</c> da página ⇒ <see cref="ExtracaoRecusadaException"/>
     /// (<c>senha</c> → <see cref="FalhaExtracao.Senha"/>, <c>invalido</c> → <see cref="FalhaExtracao.Invalido"/>, outro →
     /// <see cref="FalhaExtracao.Falhou"/>). Cancelar manda <c>cancelar</c> à página e lança <see cref="OperationCanceledException"/>.</summary>
-    public async Task<ResultadoExtracao> ExtrairAsync(string caminhoPdf, IProgress<(int Pagina, int Total)>? progresso, CancellationToken ct)
+    public async Task<ResultadoExtracao> ExtrairAsync(string caminhoPdf, IProgress<(int Pagina, int Total)>? progresso, CancellationToken ct) =>
+        (await LerAsync(caminhoPdf, progresso, ct, null, null).ConfigureAwait(false)).Texto;
+
+    /// <summary>Para perguntas sobre pranchas. A extração integral da legislação segue sem cortes.</summary>
+    public Task<(ResultadoExtracao Texto, int Total, bool Parcial)> ExtrairTrechoAsync(string caminhoPdf, int caracteres, int maxPaginas, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(caracteres);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPaginas);
+        return LerAsync(caminhoPdf, null, ct, caracteres, maxPaginas);
+    }
+
+    async Task<(ResultadoExtracao Texto, int Total, bool Parcial)> LerAsync(string caminhoPdf,
+        IProgress<(int Pagina, int Total)>? progresso, CancellationToken ct, int? caracteres, int? maxPaginas)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoPdf);
         ct.ThrowIfCancellationRequested();
@@ -145,7 +157,7 @@ public sealed class ExtratorPdfJs : IExtratorPdf, IExtratorFiguras, IAsyncDispos
                 throw new ExtracaoRecusadaException(FalhaExtracao.Falhou, e.Message);
             }
             var arquivo = url;
-            return await NaThreadAsync(() => ExtrairNaThreadAsync(arquivo, progresso, ct), ct).ConfigureAwait(false);
+            return await NaThreadAsync(() => ExtrairNaThreadAsync(arquivo, progresso, ct, caracteres, maxPaginas), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -154,27 +166,38 @@ public sealed class ExtratorPdfJs : IExtratorPdf, IExtratorFiguras, IAsyncDispos
         }
     }
 
-    async Task<ResultadoExtracao> ExtrairNaThreadAsync(string url, IProgress<(int Pagina, int Total)>? progresso, CancellationToken ct)
+    async Task<(ResultadoExtracao Texto, int Total, bool Parcial)> ExtrairNaThreadAsync(string url,
+        IProgress<(int Pagina, int Total)>? progresso, CancellationToken ct, int? caracteres, int? maxPaginas)
     {
         var id = Guid.NewGuid().ToString("N");
         var textos = new SortedDictionary<int, string>();
+        var restante = caracteres;
         void Evento(MensagemWeb m)
         {
             if (m.Tipo is not ("textoPagina" or "progresso")) return;
             if (TextoDe(m.Dados, "extracao") != id) return; // resto de outra extração (cancelada)
             if (!m.Dados.TryGetProperty("pagina", out var p) || !p.TryGetInt32(out var pagina) || pagina < 1) return;
-            if (m.Tipo == "textoPagina") textos[pagina] = TextoDe(m.Dados, "texto");
+            if (m.Tipo == "textoPagina")
+            {
+                var texto = TextoDe(m.Dados, "texto");
+                if (pagina > maxPaginas || texto.Length > restante) return;
+                restante -= texto.Length;
+                textos[pagina] = texto;
+            }
             else if (m.Dados.TryGetProperty("total", out var t) && t.TryGetInt32(out var total)) progresso?.Report((pagina, total));
         }
         Ponte.Recebida += Evento;
         using var cancelamento = ct.Register(() => _ = EnviarCancelarAsync(id));
         try
         {
-            var resposta = await Ponte.ChamarComIdAsync(id, "extrair", new { url }, LimiteExtracao, ct);
+            object pedido = caracteres is null ? new { url } : new { url, caracteres, maxPaginas };
+            var resposta = await Ponte.ChamarComIdAsync(id, "extrair", pedido, LimiteExtracao, ct);
             var paginas = resposta.TryGetProperty("paginas", out var n) && n.TryGetInt32(out var np) ? np : -1;
-            if (paginas < 0 || Enumerable.Range(1, paginas).Any(p => !textos.ContainsKey(p)))
+            if (paginas < 0 || paginas > maxPaginas || paginas != textos.Count || Enumerable.Range(1, paginas).Any(p => !textos.ContainsKey(p)))
                 throw new ExtracaoRecusadaException(FalhaExtracao.Falhou, "O leitor não devolveu o texto de todas as páginas.");
-            return new ResultadoExtracao([.. Enumerable.Range(1, paginas).Select(p => textos[p])]);
+            var total = resposta.TryGetProperty("total", out var t) && t.TryGetInt32(out var tp) ? tp : paginas;
+            var parcial = paginas < total || resposta.TryGetProperty("parcial", out var corte) && corte.ValueKind == JsonValueKind.True;
+            return (new ResultadoExtracao([.. textos.Values]), total, parcial);
         }
         catch (ErroWebException e)
         {

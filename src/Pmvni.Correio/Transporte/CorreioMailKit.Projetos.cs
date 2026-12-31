@@ -127,28 +127,35 @@ public sealed partial class CorreioMailKit
         return lista;
     }
 
+    // O ID acompanha a emissão mesmo quando uma estação renomeia o processo ou move a via.
+    // Consulte apenas os diretórios de arquivo da conta institucional, sem examinar a caixa de entrada.
+    async Task<List<ProjetoImap>> IndiceGlobalAsync(ImapClient cliente, string? id, CancellationToken token)
+    {
+        var raiz = RaizProjetos(cliente);
+        var prefixo = Prefixo(raiz);
+        var status = cliente.Capabilities.Contains(ImapCapability.ListStatus) ? StatusItems.Count : StatusItems.None;
+        var pastas = await cliente.GetFoldersAsync(raiz, status, false, token).ConfigureAwait(false);
+        var lista = new List<ProjetoImap>();
+        foreach (var pasta in pastas)
+        {
+            var local = PastaArquivoImap.Identificar(pasta.FullName, prefixo, raiz.DirectorySeparator);
+            if (local == null || !PastaPessoal(cliente, pasta) || !Selecionavel(pasta)) continue;
+            if (status == StatusItems.None && !pasta.IsOpen)
+                await pasta.StatusAsync(StatusItems.Count, token).ConfigureAwait(false);
+            if (pasta.Count == 0 && !pasta.IsOpen) continue;
+            await ExaminarProjetosAsync(pasta, token).ConfigureAwait(false);
+            foreach (var item in await IndiceProjetosAsync(pasta, id, token).ConfigureAwait(false))
+                if (id != null || item.Despacho == (local.Etapa.Length != 0)) lista.Add(local.Localizar(item));
+        }
+        return lista;
+    }
+
     public Task<IReadOnlyList<ProjetoImap>> ListarProjetosAsync(CancellationToken ct)
     {
         ConferirContaDeProjetos();
         return NaFilaAsync<IReadOnlyList<ProjetoImap>>(async (cliente, token) =>
         {
-            var raiz = RaizProjetos(cliente);
-            var prefixo = Prefixo(raiz);
-            var status = cliente.Capabilities.Contains(ImapCapability.ListStatus) ? StatusItems.Count : StatusItems.None;
-            var pastas = await cliente.GetFoldersAsync(raiz, status, false, token).ConfigureAwait(false);
-            var lista = new List<ProjetoImap>();
-            foreach (var pasta in pastas)
-            {
-                var local = PastaArquivoImap.Identificar(pasta.FullName, prefixo, raiz.DirectorySeparator);
-                if (local == null || !PastaPessoal(cliente, pasta) || !Selecionavel(pasta)) continue;
-                // Sem LIST-STATUS consulte apenas os destinos dos PDFs. Não selecione contêineres ou pastas vazias.
-                if (status == StatusItems.None && !pasta.IsOpen)
-                    await pasta.StatusAsync(StatusItems.Count, token).ConfigureAwait(false);
-                if (pasta.Count == 0 && !pasta.IsOpen) continue;
-                await ExaminarProjetosAsync(pasta, token).ConfigureAwait(false);
-                foreach (var item in await IndiceProjetosAsync(pasta, null, token).ConfigureAwait(false))
-                    if (item.Despacho == (local.Etapa.Length != 0)) lista.Add(local.Localizar(item));
-            }
+            var lista = await IndiceGlobalAsync(cliente, null, token).ConfigureAwait(false);
             return lista.OrderByDescending(i => i.Data).ThenByDescending(i => i.Uid).ToArray();
         }, ct, leitura: true);
     }
@@ -234,7 +241,8 @@ public sealed partial class CorreioMailKit
         return bytes;
     }
 
-    public async Task ArquivarProjetoAsync(ViaConferida via, string nome, byte[] pdf, DestinoArquivoImap destino, CancellationToken ct)
+    public async Task ArquivarProjetoAsync(ViaConferida via, string nome, byte[] pdf, DestinoArquivoImap destino, CancellationToken ct,
+        bool somenteConferir = false)
     {
         ConferirContaDeProjetos();
         ct.ThrowIfCancellationRequested();
@@ -247,24 +255,35 @@ public sealed partial class CorreioMailKit
         {
             await NaFilaAsync(async (cliente, token) =>
             {
-                var pasta = await CriarEstruturaAsync(cliente, destino, nova.Despacho, token).ConfigureAwait(false);
-                var validade = pasta.UidValidity;
-                var anteriores = await IndiceProjetosAsync(pasta, nova.Id, token).ConfigureAwait(false);
-                var gravada = MensagemProjetoImap.Existente(anteriores, nova);
+                var raiz = RaizProjetos(cliente);
+                var alvo = PastaArquivoImap.Validar(destino, nova.Despacho, raiz.DirectorySeparator)[^1];
+                var caminho = Prefixo(raiz) + string.Join(raiz.DirectorySeparator, alvo);
+                var anteriores = await IndiceGlobalAsync(cliente, nova.Id, token).ConfigureAwait(false);
+                var gravada = MensagemProjetoImap.Existente(anteriores, nova, caminho);
                 if (gravada == null)
                 {
-                    await ConferirPermissoesAsync(pasta, token, AccessRight.AppendMessages).ConfigureAwait(false);
-                    using var mensagem = MensagemProjetoImap.Criar(nova, pdf);
-                    var uid = await pasta.AppendAsync(mensagem, MessageFlags.Seen, token).ConfigureAwait(false);
-                    AtualizarEntrada(pasta.FullName);
-                    if (uid is { Validity: > 0 } u && u.Validity != validade) throw MensagemMudou();
-                    // Mesmo sem UIDPLUS a nova via precisa aparecer na pasta, com ID e hash exatos.
-                    var atuais = await IndiceProjetosAsync(pasta, nova.Id, token).ConfigureAwait(false);
-                    gravada = MensagemProjetoImap.Existente(atuais, nova);
+                    if (somenteConferir)
+                        throw new InvalidDataException("A via já conferida não foi localizada no arquivo institucional. Confira a pasta e a Lixeira antes de registrar.");
+                    var pasta = await CriarEstruturaAsync(cliente, destino, nova.Despacho, token).ConfigureAwait(false);
+                    var validade = pasta.UidValidity;
+                    // Outra estação pode ter concluído a entrega durante a criação das pastas.
+                    UniqueId? uid = null;
+                    if (MensagemProjetoImap.Existente(await IndiceProjetosAsync(pasta, nova.Id, token).ConfigureAwait(false), nova) == null)
+                    {
+                        await ConferirPermissoesAsync(pasta, token, AccessRight.AppendMessages).ConfigureAwait(false);
+                        using var mensagem = MensagemProjetoImap.Criar(nova, pdf);
+                        uid = await pasta.AppendAsync(mensagem, MessageFlags.Seen, token).ConfigureAwait(false);
+                        AtualizarEntrada(pasta.FullName);
+                        if (uid is { Validity: > 0 } u && u.Validity != validade) throw MensagemMudou();
+                    }
+                    // IMAP não oferece APPEND condicional. Ambiguidade após uma corrida impede a publicação do QR.
+                    var atuais = await IndiceGlobalAsync(cliente, nova.Id, token).ConfigureAwait(false);
+                    gravada = MensagemProjetoImap.Existente(atuais, nova, caminho);
                     if (gravada == null || gravada.Validade != validade || uid is { IsValid: true } recebido && recebido.Id != gravada.Uid)
                         throw MensagemMudou();
                 }
-                await LerPdfProjetoAsync(pasta, gravada, token).ConfigureAwait(false);
+                var encontrada = await PastaDaViaAsync(cliente, gravada, token).ConfigureAwait(false);
+                await LerPdfProjetoAsync(encontrada, gravada, token).ConfigureAwait(false);
                 return true;
             }, ct, transferencia: true).ConfigureAwait(false); // Sem repetição automática após APPEND.
         }

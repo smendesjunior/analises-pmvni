@@ -123,6 +123,9 @@ public static partial class RecalculoLinha
                 pl.Definir(linha, CampoCalculo, final);
             }
             var depois = ContaIndice.Ler(final)!;
+            if (anterior is not null && anterior.Resultado.Unidade != depois.Resultado.Unidade)
+                return new EdicaoDeLinha(new DefinirCampo(linha, campo, final), false, true,
+                    rotulo + ": a unidade do resultado mudou. Confira o valor no projeto e o limite antes de rever a situação.");
             SeguirResultado(pl, linha, anterior, depois);
             if (anterior is { Operador: OperadorConta.Divisao } && depois.Operador == OperadorConta.Divisao
                 && anterior.Divisor.Valor != depois.Divisor.Valor && UsaAreaDoLote(p, linha))
@@ -257,6 +260,8 @@ public static partial class RecalculoLinha
             return new Avaliacao(Estado.Ilegivel, textoValor, textoLimite, false, "", situacao, false, false, false);
 
         var conta = ContaIndice.Ler(pl.Texto(linha, CampoCalculo));
+        if (conta is not null && (valor.Unidade == "%" || conta.Percentual) && valor.Unidade != conta.Resultado.Unidade)
+            return new Avaliacao(Estado.Ilegivel, textoValor, textoLimite, false, "", situacao, false, false, false);
         var manual = TabelasRevisao.VereditoEhManual(p, linha);
         var divergente = conta is not null && valor.Unidade == conta.Resultado.Unidade && !conta.ConcordaCom(valor);
         // Tarefa 15 (casos-ouro do kit): o "No projeto" que é o resultado da conta compara pelo valor EXATO da conta, sem arredondar a
@@ -330,7 +335,7 @@ public static partial class RecalculoLinha
     /// ("35,1%" → "36,1%"; o resto do texto fica).</summary>
     static void SeguirResultado(Plano pl, string linha, ContaIndice? antes, ContaIndice depois)
     {
-        if (antes is null) return;
+        if (antes is null || antes.Resultado.Unidade != depois.Resultado.Unidade) return;
         var texto = pl.Texto(linha, CampoValor);
         if (LerMedida(texto) is not { } valor || valor.Unidade != antes.Resultado.Unidade || !antes.ConcordaCom(valor)) return;
         if (antes.Resultado.Valor == depois.Resultado.Valor || depois.ConcordaCom(valor) && valor.Casas >= depois.Resultado.Casas) return;
@@ -360,7 +365,7 @@ public static partial class RecalculoLinha
             }
             var calculo = pl.Texto(id, CampoCalculo);
             if (ContaIndice.Ler(calculo) is not { Operador: OperadorConta.Divisao } conta
-                || conta.Divisor.Valor != antiga || exigeVinculo && !UsaAreaDoLote(p, id)) continue;
+                || conta.Divisor.Valor != antiga || !IndiceSobreTerreno(p, id) || exigeVinculo && !UsaAreaDoLote(p, id)) continue;
             var novoCalculo = conta.TrocarDivisor(calculo!, nova);
             if (ContaIndice.Ler(novoCalculo) is not { } depois || !pl.Definir(id, CampoCalculo, novoCalculo)) continue;
             SeguirResultado(pl, id, conta, depois);
@@ -438,8 +443,23 @@ public static partial class RecalculoLinha
 
     /// <summary>A conta da linha, como veio no relatório, divide pela área do lote (é uma taxa ou coeficiente sobre o terreno).</summary>
     static bool UsaAreaDoLote(Projeto p, string linha) =>
-        AreaDoLoteOriginal(p) is { } area && ContaIndice.Ler(TabelasRevisao.TextoOriginal(p, linha, CampoCalculo))
+        IndiceSobreTerreno(p, linha) && AreaDoLoteOriginal(p) is { } area && ContaIndice.Ler(TabelasRevisao.TextoOriginal(p, linha, CampoCalculo))
             is { Operador: OperadorConta.Divisao } c && c.Divisor.Valor == area;
+
+    // A igualdade dos divisores não determina a grandeza. Uma razão explicitamente
+    // identificada pelo analista prevalece sobre o ícone genérico herdado do modelo.
+    static bool IndiceSobreTerreno(Projeto p, string linha)
+    {
+        var nome = SemAcento(TabelasRevisao.TextoEfetivo(p, linha, "nome") ?? "");
+        var calculo = SemAcento(TabelasRevisao.TextoEfetivo(p, linha, CampoCalculo) ?? "");
+        foreach (var texto in new[] { nome, calculo })
+        {
+            var denominador = Regex.Match(texto, @"[/÷]\s*(?:a |o )?(?:area (?:d[eo] )?)?(?<termo>[a-z]+)", RegexOptions.CultureInvariant);
+            if (denominador.Success) return denominador.Groups["termo"].Value is "lote" or "terreno";
+        }
+        return Icone(p, linha) is "to" or "tp" or "ca" ||
+            Regex.IsMatch(nome, @"\b(?:ocupacao|permeabilidade|coeficiente de aproveitamento|to|tp|ca)\b", RegexOptions.CultureInvariant);
+    }
 
     // Ao corrigir uma área inválida, só retome o vínculo se todas as divisões do lote usarem a mesma área.
     static decimal? DivisorComumDoLote(Projeto p)

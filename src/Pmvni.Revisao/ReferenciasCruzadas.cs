@@ -96,12 +96,16 @@ public static partial class ReferenciasCruzadas
             }
         }
 
-        // Conclusão: como os itens (o texto da conclusão não tem revisão própria: vale o original).
-        if (Conclusao(p) is { } conclusao)
+        if (TextosRevisados.Conclusao(p) is { } conclusao)
         {
+            var original = TextosRevisados.OriginalConclusao(p);
             foreach (var alvo in Citacoes.Alvos(conclusao).Distinct(StringComparer.Ordinal))
                 if (ItemExcluido(p, alvo) is { } n) erros.Add(SecaoConclusao + ": cita o item excluído que era o item " + n);
-            foreach (var m in FigurasQuebradas(figuras, incluidas, conclusao, conclusao))
+                else if (p.Item(alvo) is null) erros.Add(SecaoConclusao + ": cita um item que não existe no relatório");
+            foreach (var numeroCitado in NumerosDeItem(conclusao).Except(NumerosDeItem(original ?? "")))
+                if (numeroCitado < 1 || numeroCitado > p.Incluidos.Count)
+                    erros.Add(SecaoConclusao + ": cita o item " + numeroCitado.ToString("D2", CultureInfo.InvariantCulture) + ", que não existe no relatório");
+            foreach (var m in FigurasQuebradas(figuras, incluidas, conclusao, original))
                 erros.Add(SecaoConclusao + ": " + m);
         }
 
@@ -262,13 +266,10 @@ public static partial class ReferenciasCruzadas
                 foreach (var m in Mudadas(texto, OriginalDoCampo(it, campo)))
                     avisos.Add(SecaoItens + " · " + ConferenciaRevisao.Rotulo(p, it) + " (campo " + campo + ") " + m);
             }
-        if (Conclusao(p) is { } conclusao)
-            foreach (var m in Mudadas(conclusao, conclusao)) avisos.Add(SecaoConclusao + " " + m);
+        if (TextosRevisados.Conclusao(p) is { } conclusao)
+            foreach (var m in Mudadas(conclusao, TextosRevisados.OriginalConclusao(p))) avisos.Add(SecaoConclusao + " " + m);
         return avisos.Distinct(StringComparer.Ordinal).ToList();
     }
-
-    static string? Conclusao(Projeto p) =>
-        p.Documento["conclusao"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     static bool Opostas(string? a, string? b) =>
         (a, b) is ("ATENDE", "NAO_ATENDE") or ("NAO_ATENDE", "ATENDE");

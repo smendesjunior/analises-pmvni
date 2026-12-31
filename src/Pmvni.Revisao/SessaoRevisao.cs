@@ -56,6 +56,24 @@ public sealed class SessaoRevisao
 
     public IReadOnlyList<RegistroHistorico> HistoricoCompleto => _historico;
 
+    /// <summary>Identifica a criação ainda em vigor nesta sessão. Refazer recoloca o comando
+    /// original na pilha. Criar outra linha na mesma posição recebe outro número. As linhas
+    /// que já existiam ao abrir o arquivo dispensam identificador adicional.</summary>
+    public int? CriacaoDaLinha(string id)
+    {
+        if (!Projeto.Acrescimos.ContainsKey(id)) return null;
+        foreach (var r in _desfazer)
+        {
+            if (r.Tipo == MotorLinhas.TipoAcrescimo && r.Item == id && r.Campo is null && r.Depois is not null)
+                return r.N;
+            if (r.Tipo == nameof(Lote) && r.Depois?["passos"] is JsonArray passos &&
+                passos.Any(p => p?["tipo"]?.GetValue<string>() == MotorLinhas.TipoAcrescimo &&
+                    p["item"]?.GetValue<string>() == id && p["campo"] is null && p["valor"] is not null))
+                return r.N;
+        }
+        return null;
+    }
+
     /// <summary>Os registros feitos desde a última gravação (<see cref="MarcarGravado"/>): o que o diário de recuperação guarda.</summary>
     public IReadOnlyList<RegistroHistorico> Pendentes => _historico.Skip(_gravadoAte).ToList();
 

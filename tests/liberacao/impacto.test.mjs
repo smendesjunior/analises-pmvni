@@ -10,6 +10,10 @@ const base = 'build-20261212012029';
 const repo = resolve(import.meta.dirname, '../..');
 const c = catalogo(repo);
 const plano = (...arquivos) => planejar(c,{base,arquivos});
+test('o pacote PDF.js e o manifesto passam pela conferência de legislação', () => {
+    for (const nome of ['VERSAO.json','build/pdf.min.mjs','web/pdf_viewer.css'])
+        assert.ok(plano('src/Pmvni.Legislacao/web/pdfjs/'+nome).bundles.includes('legislacao'), nome);
+});
 test('verifica as páginas sob demanda antes de qualquer cenário que navegue nos módulos', () => {
     for (const p of [planejar(c, {base, arquivos:[], completa:true}), plano('src/Pmvni.App/MainWindow.Paginas.cs')])
         assert.deepEqual(p.cenarios.slice(0,2), ['abertura','paginas']);
@@ -221,7 +225,8 @@ test('PDF exercita a seleção e o recurso empacotado sem correio ou edição', 
     assert.deepEqual(p.cenarios,['abertura','comandos','pdfjs','pdf']);
     assert.deepEqual(p.python,['tests/pdf/fluxo_selecao.py']);
     assert.ok(classes(p).includes('PerguntasPdfTestes'));
-    assert.equal(p.node.length,0);
+    assert.deepEqual(p.node,['tests/visor/pranchas-pdf.test.cjs']);
+    assert.ok(plano('src/Pmvni.App/Correio/LerPdfEmail.js').node.includes('tests/visor/pdf-email.test.cjs'));
 });
 
 test('despacho e relevo incluem os consumidores de HTML, sem reexecutar scripts', () => {

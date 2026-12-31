@@ -20,6 +20,7 @@ public sealed class CofreCorreio
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("O cofre requer uma conta do Windows.");
         this.raiz = PastaPrivada(raiz);
+        AnexosMunicipais.LimparOrfas(AnexosMunicipais.RaizTemporaria);
     }
 
     [SupportedOSPlatform("windows")]

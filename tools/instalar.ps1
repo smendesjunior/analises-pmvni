@@ -95,14 +95,23 @@ try {
         elseif (Test-Path -LiteralPath $exeDesenvolvimento) {
             $validacao = Join-Path (Split-Path -Parent $exeDesenvolvimento) 'build-validada.json'
             try {
+                if (![IO.File]::Exists($validacao)) { throw 'Sem o comprovante build-validada.json. Reconecte a rede ou valide a compilação local.' }
+                $comprovante = [IO.File]::ReadAllText($validacao) | ConvertFrom-Json
+                $esperado = $comprovante.Sha256
                 Copy-Item -LiteralPath $exeDesenvolvimento -Destination $temp
-                $esperado = if ([IO.File]::Exists($validacao)) {
-                    ([IO.File]::ReadAllText($validacao) | ConvertFrom-Json).Sha256
-                }
-                else { (Get-FileHash -LiteralPath $exeDesenvolvimento -Algorithm SHA256).Hash }
-                if ($esperado -isnot [string] -or (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $esperado) {
+                if ($esperado -isnot [string] -or $esperado -notmatch '^[0-9a-f]{64}$' -or
+                    (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $esperado) {
                     throw 'SHA-256 da cópia local diferente da compilação validada.'
                 }
+                if ($comprovante.Autoteste -isnot [bool] -or !$comprovante.Autoteste -or $comprovante.Compilacao -notmatch '^\d{14}$') {
+                    throw 'Comprovante local sem a confirmação do autoteste ou da compilação.'
+                }
+                $entrada = [IO.File]::OpenRead($temp)
+                try {
+                    if ($entrada.Length -le 1000000 -or $entrada.Length -ge 2000000000 -or
+                        $entrada.ReadByte() -ne 77 -or $entrada.ReadByte() -ne 90) { throw 'Executável local inválido.' }
+                }
+                finally { $entrada.Dispose() }
                 [IO.File]::Move($temp, $exe)
             }
             finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }

@@ -24,6 +24,30 @@ public class LeitorDadosPranchaTestes
     }
 
     [Fact]
+    public void barra_entre_colunas_nao_repete_o_profissional_no_requerente()
+    {
+        var pdf = Prancha(["PROFISSIONAL: | REQUERENTE:", "Ana Maria"]);
+        var dados = LeitorDadosPrancha.Ler(pdf);
+        Assert.Equal("Ana Maria", dados.Profissional);
+        Assert.Empty(dados.Requerente);
+    }
+
+    [Fact]
+    public void conflito_de_peticao_nao_herda_numero_da_pasta()
+    {
+        var pdf = Prancha(["Petição: 123/2026"], ["Processo: 124/2026"]);
+        var dados = LeitorDadosPrancha.Ler(pdf, out var revisar);
+        Assert.True(revisar);
+        var conflito = App.PranchaAprovacao.ResolverPeticao(dados.Peticao, revisar, "999/2026");
+        Assert.Empty(conflito.Peticao);
+        Assert.NotNull(conflito.Aviso);
+        var divergente = App.PranchaAprovacao.ResolverPeticao("123/2026", false, "999/2026");
+        Assert.Empty(divergente.Peticao);
+        Assert.Contains("123/2026", divergente.Aviso);
+        Assert.Equal("999/2026", App.PranchaAprovacao.ResolverPeticao("", false, "999/2026").Peticao);
+    }
+
+    [Fact]
     public void Le_campos_rotulados_sem_copiar_documentos_ou_dados_da_assinatura()
     {
         var pdf = Prancha(["Petição nº: 001AB-2026", "Responsável técnico: João da Silva - CREA ES 0000",

@@ -38,6 +38,34 @@ public sealed class ProjetosImapTestes
     }
 
     [Fact]
+    public void Processos_finalizados_conservam_a_identidade_e_pastas_ambiguas_nao_se_agrupam()
+    {
+        var primeira = MensagemProjetoImap.Preparar(Via, "A.pdf", Pdf) with
+            { Processo = "FINALIZADO - 0007-2025 - ANA - TESTE", AnoProcesso = 2025 };
+        var segunda = primeira with { Processo = "FINALIZADO - 0008-2025 - BIA" };
+        Assert.Equal("0007/2025", primeira.Identificar().Numero);
+        Assert.Equal("ANA - TESTE", primeira.Identificar().Nome);
+        Assert.NotNull(primeira.Identificar().Chave);
+        Assert.NotEqual(primeira.Identificar().Chave, segunda.Identificar().Chave);
+        Assert.Equal(primeira.Identificar().Chave, (primeira with { Processo = "7 - 2025 - ANA" }).Identificar().Chave);
+        Assert.Null((primeira with { Processo = "FINALIZADO - SEM PROCESSO" }).Identificar().Chave);
+        Assert.Null((primeira with { AnoProcesso = 2026 }).Identificar().Chave);
+        Assert.Equal("2025:23B", (primeira with { Processo = "PROC. 23B - 2025 - EXEMPLO" }).Identificar().Chave);
+    }
+
+    [Fact]
+    public void Mesmo_id_em_outra_pasta_ou_em_dois_uids_impede_nova_gravacao()
+    {
+        var nova = MensagemProjetoImap.Preparar(Via, "A.pdf", Pdf);
+        var gravada = nova with { Uid = 1, Validade = 2, Pasta = "A" };
+        Assert.Equal(gravada, MensagemProjetoImap.Existente([gravada], nova, "A"));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([gravada], nova, "B"));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([gravada, gravada with { Uid = 2 }], nova));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([gravada, gravada with { Pasta = "B" }], nova));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.Existente([gravada with { Assinaturas = 0 }], nova));
+    }
+
+    [Fact]
     public void Estrutura_nao_pode_invadir_outro_processo_nem_alterar_o_tipo_de_arquivo()
     {
         var outra = new DestinoArquivoImap(Destino.Pasta, [["PROCESSOS", "2026", "OUTRO", "PROJETO"]]);

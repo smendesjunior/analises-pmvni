@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.4
+
+- A faixa de opções dos despachos e o visor 3D acompanham imediatamente os controles de transparência e desfoque. É possível desligar o vidro sem fechar o documento.
+- A pesquisa encontra palavras com acentos em diferentes codificações. O Enter abre o resultado destacado e a pesquisa avisa quando uma fonte está incompleta. A revisão com F7 também corrige espaços ausentes após pontuação.
+- Os relatórios preservam edições durante a troca de modelo, sinalizam textos sem vínculo e conferem a conclusão antes de exportar. Os despachos conferem o protocolo, a data, o relatório de origem e os campos do DOCX.
+- O Acompanhamento protege fórmulas, validações e totais do Excel. Arquivos e abas permanecem associados, e o preenchimento avisa quando as fontes divergem sobre o processo ou o imóvel.
+- Melhorias na recuperação de rascunhos, emissão de pranchas, coassinatura, arquivamento, importação de anexos, agenda e e-mail. Antes de ultrapassar o limite anterior de etiquetas, atualize as demais estações.
+- A análise registra as fontes consultadas e confere o que mudou ao retomar. Mapas, CAD e comparativos indicam cobertura incompleta ou dados que precisam de conferência.
+- O Editor respeita a opção de desativar atualizações automáticas também na abertura. As janelas compartilham os registros de retomada e a limpeza de arquivos recentes.
+
 ## 10.2.3
 
 - Nos despachos, a assinatura acompanha a data enquanto houver espaço. Quando precisa passar para a próxima folha, o bloco fica inteiro abaixo do cabeçalho.

@@ -34,23 +34,34 @@ public static class Conferencia
         ("historico_reanalise.pendencias", "origem situacao pendencia confronto evidencia"),
     ];
 
+    // Na prévia de diagnóstico nunca serializar objetos recebidos. Só textos individuais do catálogo público.
+    internal static IEnumerable<(string Campo, string Texto)> TextosDeRevisao(IReadOnlyDictionary<string, object?> dados)
+    {
+        foreach (var (caminho, campos) in CamposImpressos)
+            foreach (var (local, objeto) in Objetos(dados, caminho.Split('.', StringSplitOptions.RemoveEmptyEntries), 0, "", ocultar: true))
+                foreach (var campo in campos.Split(' '))
+                    if (objeto.TryGetValue(campo, out var valor) && valor is string texto && !string.IsNullOrWhiteSpace(texto))
+                        yield return (local.Length == 0 ? campo : local + "." + campo, texto);
+    }
+
     private static IEnumerable<(string Local, IReadOnlyDictionary<string, object?> Dados)> Objetos(
-        object? no, string[] caminho, int posicao, string local)
+        object? no, string[] caminho, int posicao, string local, bool ocultar = false)
     {
         if (no is IReadOnlyDictionary<string, object?> objeto)
         {
+            if (ocultar && Equals(Dados.Obter(objeto, "_oculto_na_revisao"), true)) yield break;
             if (posicao == caminho.Length) yield return (local, objeto);
             else if (objeto.TryGetValue(caminho[posicao], out var filho))
             {
                 var proximo = local.Length == 0 ? caminho[posicao] : local + "." + caminho[posicao];
-                foreach (var item in Objetos(filho, caminho, posicao + 1, proximo)) yield return item;
+                foreach (var item in Objetos(filho, caminho, posicao + 1, proximo, ocultar)) yield return item;
             }
         }
         else if (no is IEnumerable lista and not string)
         {
             var i = 0;
             foreach (var filho in lista)
-                foreach (var item in Objetos(filho, caminho, posicao, $"{local}[{++i}]")) yield return item;
+                foreach (var item in Objetos(filho, caminho, posicao, $"{local}[{++i}]", ocultar)) yield return item;
         }
     }
 

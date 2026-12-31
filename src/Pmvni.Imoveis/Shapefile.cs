@@ -9,6 +9,7 @@ namespace Pmvni.Imoveis;
 public sealed record Feicao(int Indice, Geometry? Geometria, IReadOnlyDictionary<string, string?> Atributos)
 {
     public string? Atributo(string nome) => Atributos.TryGetValue(nome, out var v) ? v : null;
+    internal bool Excluida { get; init; }
 }
 
 /// <summary>Leitor somente leitura de shapefile (.shp + .dbf + .prj + .cpg): pontos, linhas e polígonos, com Z/M ignorados. Coordenadas
@@ -37,28 +38,17 @@ public static partial class Shapefile
         // Registro excluído no .dbf (marca '*', 2026-11-28): fica no seu índice, com geometria nula e sem atributos.
         for (var i = 0; i < n; i++)
             r.Add(new Feicao(i, i < geometrias.Count && !excluidos.Contains(i) ? geometrias[i] : null,
-                i < atributos.Count ? atributos[i] : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)));
+                i < atributos.Count ? atributos[i] : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase))
+                { Excluida = excluidos.Contains(i) });
         return r;
     }
 
-    /// <summary>Reconhece os SRC que o leitor sabe representar em UTM 24S. O GEOGCS dentro de PROJCS
-    /// descreve o datum da projeção, não a unidade dos pontos. Sem PRJ, o inventário já avisa da ausência.</summary>
+    /// <summary>Só aceita o SRC que o leitor sabe converter ou representar em UTM 24S.</summary>
     public static bool EhGeografico(string caminhoShp)
     {
         var prj = Path.ChangeExtension(caminhoShp, ".prj");
-        if (!File.Exists(prj)) return false;
-        var wkt = File.ReadAllText(prj).TrimStart().ToUpperInvariant();
-        var nome = wkt.Split('"', 3);
-        if (nome.Length == 3)
-        {
-            var chave = string.Concat(nome[1].Where(char.IsAsciiLetterOrDigit));
-            var sirgasOuWgs = chave.Contains("SIRGAS2000") || chave.Contains("WGS84") || chave.Contains("WGS1984");
-            if (sirgasOuWgs && nome[0].TrimEnd() is "GEOGCS[" or "GEOGCRS[") return true;
-            if (sirgasOuWgs && nome[0].TrimEnd() is "PROJCS[" or "PROJCRS[" &&
-                (chave.EndsWith("UTMZONE24S", StringComparison.Ordinal) || chave.EndsWith("UTM24S", StringComparison.Ordinal)))
-                return false;
-        }
-        throw new InvalidDataException("referência espacial não reconhecida no .prj. Use SIRGAS 2000 ou WGS 84 em graus ou UTM 24S");
+        if (!File.Exists(prj)) throw new InvalidDataException("referência espacial ausente. Confira o arquivo .prj");
+        return ReferenciaEspacial.Geografica(File.ReadAllText(prj));
     }
 
     /// <summary>A codificação declarada no .cpg (null sem .cpg ou com nome desconhecido).</summary>

@@ -48,6 +48,8 @@ public sealed record GrupoFinal(string Titulo, IReadOnlyList<ExigenciaFinal> Exi
 public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string Requerente, string Assunto, string DataPorExtenso,
     IReadOnlyList<GrupoFinal> Grupos, IReadOnlyList<string> Corpo, string? Destinatario = null)
 {
+    public DateOnly DataEmissao => Etapas.LerDataEmissao(DataPorExtenso)
+        ?? throw new InvalidOperationException(ConteudoDespacho.DataInvalida);
     public bool ExigenciasComBolinhas { get; init; }
     public IReadOnlyDictionary<string, string>? ValoresFormulario { get; init; }
 
@@ -223,6 +225,7 @@ public sealed class RascunhoDespacho
     string? _dataEditada;
 
     public bool ProtocoloEditado => Protocolo != _protocoloOriginal;
+    public string ProtocoloOriginal => _protocoloOriginal;
     public bool RequerenteEditado => Requerente != _requerenteOriginal;
     public bool AssuntoEditado => Assunto != _assuntoOriginal;
 
@@ -714,16 +717,21 @@ public sealed class RascunhoDespacho
 
     public IReadOnlyList<string> Faltando()
     {
+        var dataInvalida = DataPorExtenso.Length > 0 && Etapas.LerDataEmissao(DataPorExtenso) is null;
         if (Formulario is not null)
         {
             var fora = SemCampos();
-            return Formulario.Campos.Where(c => string.IsNullOrWhiteSpace(ValorFormulario(c)) && !Formulario.SoEm(c, fora)).ToList();
+            var campos = Formulario.Campos.Where(c => string.IsNullOrWhiteSpace(ValorFormulario(c)) && !Formulario.SoEm(c, fora)).ToList();
+            if (DataPorExtenso.Length == 0 && !campos.Contains(ConteudoDespacho.FaltaData)) campos.Add(ConteudoDespacho.FaltaData);
+            if (dataInvalida) campos.Add(ConteudoDespacho.DataInvalida);
+            return campos;
         }
         var f = new List<string>();
         if (CampoCabecalhoVisivel("cabecalho:protocolo") && Protocolo.Length == 0) f.Add(ConteudoDespacho.FaltaProtocolo);
         if (CampoCabecalhoVisivel("cabecalho:requerente") && Requerente.Length == 0) f.Add(ConteudoDespacho.FaltaRequerente);
         if (CampoCabecalhoVisivel("cabecalho:assunto") && Assunto.Length == 0) f.Add(ConteudoDespacho.FaltaAssunto);
         if (DataPorExtenso.Length == 0) f.Add(ConteudoDespacho.FaltaData);
+        if (dataInvalida) f.Add(ConteudoDespacho.DataInvalida);
         if (Tipo == TipoDespacho.Correcao)
         {
             var marcadas = _pendencias.Where(p => p.Incluida).ToList();
@@ -857,14 +865,11 @@ public sealed class RascunhoDespacho
 /// campo que o usuário preenche.</summary>
 public static class ConteudoDespacho
 {
+    internal const string DataInvalida = "Informe uma data válida, como 10 de março de 2026 ou 10/03/2026.";
     internal const string FaltaProtocolo = "Protocolo nº", FaltaRequerente = "Requerente", FaltaAssunto = "Assunto",
         FaltaExigencia = "Ao menos uma exigência marcada", FaltaData = "Data",
         FaltaIntervencao = "Tipo de obra (obra nova, alteração de obra ou ampliação de obra)",
         FaltaArea = "Área total a construir (m², ex.: 210,52)";
-
-    /// <summary>A regra <c>numero_ano</c> do kit para o processo da capa.</summary>
-    // Só algarismos ASCII: o \d aceitava dígitos de outras escritas no texto da capa e o int.Parse lançava FormatException.
-    static readonly Regex NumeroAno = new(@"^\s*0*([0-9]{1,7})\s*(?:[/\-]|\s)\s*((?:19|20)[0-9]{2})\s*$", RegexOptions.CultureInvariant);
 
     static readonly string[] NomesIntervencao = { "obra nova", "alteração de obra", "ampliação de obra" };
 
@@ -914,10 +919,22 @@ public static class ConteudoDespacho
     /// <summary>(número, ano) do processo da capa pela regra do kit; null se fora do formato.</summary>
     internal static (int Numero, int Ano)? ProcessoDaCapa(string? capa)
     {
-        if (capa is null) return null;
-        var m = NumeroAno.Match(capa);
-        if (!m.Success) return null;
-        return (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+        if (ProtocoloProcesso.Ler(capa) is not { Numero: { } n, Ano: var ano } || n > 9999999) return null;
+        return (n, ano);
+    }
+
+    /// <summary>O protocolo efetivamente impresso deve continuar identificando a pasta vinculada ou a capa do relatório.</summary>
+    public static void ExigirProtocolo(Processo processo, string protocolo, string? protocoloDaCapa)
+    {
+        var esperado = processo.Protocolo ?? protocoloDaCapa;
+        if (esperado is null || string.Equals(protocolo.Trim(), esperado.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+        // Identificadores livres são literais. Somente os números admitem zeros e separadores equivalentes.
+        if (processo.Numero is not null || processo.Protocolo is null)
+        {
+            var numero = ProcessoDaCapa(esperado);
+            if (numero is not null && ProcessoDaCapa(protocolo) == numero) return;
+        }
+        throw new InvalidOperationException($"O protocolo do despacho ({protocolo}) difere do processo vinculado ({esperado}). Corrija o protocolo ou selecione o processo correspondente.");
     }
 
     static string? Texto(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;

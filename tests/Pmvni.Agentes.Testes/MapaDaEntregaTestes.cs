@@ -42,8 +42,9 @@ public sealed class MapaDaEntregaTestes
         var pastaQgis = BaseFicticia.Criar();
         try
         {
-            var lote = Assert.Single(BaseQgis.Carregar(pastaQgis)[Camada.Lotes]!.Feicoes, l => l.Atributo("InscImob") == BaseFicticia.Lote4);
-            var consulta = new { situacao = "CONSULTADA", resultado = "CONFIRMADO", feicao = lote.Indice, inscricao = BaseFicticia.Lote4,
+            var b = BaseQgis.Carregar(pastaQgis);
+            var lote = Assert.Single(b[Camada.Lotes]!.Feicoes, l => l.Atributo("InscImob") == BaseFicticia.Lote4);
+            var consulta = new { situacao = "CONSULTADA", resultado = "CONFIRMADO", identidade_base = b.Identidade, feicao = lote.Indice, inscricao = BaseFicticia.Lote4,
                 relatorio = new { arquivo = "territorial.pdf", paginas = new[] { 2 } } };
             File.WriteAllText(Path.Combine(tmp, "conferencia.json"), JsonSerializer.Serialize(new { consulta_qgis = consulta }));
             var pacote = PacoteExemplo();
@@ -68,8 +69,40 @@ public sealed class MapaDaEntregaTestes
             doc["_conferencia_chatgpt"]!["consulta_qgis"]!["inscricao"] = BaseFicticia.Lote3;
             Assert.Null(abrir(doc, local, out motivo));
             Assert.Contains("inscrição", motivo);
+            doc["_conferencia_chatgpt"]!["consulta_qgis"]!["inscricao"] = BaseFicticia.Lote4;
+            BaseFicticia.IncluirFaixaDer(pastaQgis);
+            Assert.Null(abrir(doc, local, out motivo));
+            Assert.Contains("versão da base QGIS", motivo);
+            Assert.Equal("A_CONFIRMAR", local["situacao"]!.ToString());
+            local["situacao"] = "CONFIRMADO";
+            lacunas.Clear();
+            OrquestradorAnalise.CompletarMapaDaEntrega(pacote, tmp, pastaQgis, default, lacunas);
+            Assert.Contains(lacunas, m => m.Contains("versão da base QGIS"));
+            Assert.Equal("A_CONFIRMAR", local["situacao"]!.ToString());
+            Assert.Equal(MapaAusente.ChaveDoAviso, local["imagem"]!.ToString());
         }
         finally { Directory.Delete(pastaQgis, true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Feicao_renumerada_sem_inscricao_nao_identifica_o_lote_de_outra_versao(bool comVersao)
+    {
+        var pasta = BaseFicticia.Criar();
+        try
+        {
+            var b = BaseQgis.Carregar(pasta);
+            BaseFicticia.Gravar(Path.Combine(pasta, "shapes", "Lotes.shp"), 5, ["InscImob"],
+                ([(300000,7750000),(300000,7750020),(300040,7750020),(300040,7750000),(300000,7750000)], [""]));
+            var geracao = new OrquestradorAnalise.GeracaoDoMapa((p, i, _, _, ct) =>
+                (MapaParaAnalise.Gerar(p, i!.Value, true, ct), []), TimeSpan.FromSeconds(30));
+            var mapa = OrquestradorAnalise.TentarMapaNativo(pasta, 0, null, true, geracao, default, out var motivo,
+                comVersao ? b.Identidade : null);
+            Assert.Null(mapa);
+            Assert.Contains("grupo 2", motivo);
+        }
+        finally { Directory.Delete(pasta, true); }
     }
 
     [Fact]

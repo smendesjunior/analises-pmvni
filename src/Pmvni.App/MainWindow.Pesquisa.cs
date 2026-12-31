@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     bool definindoPesquisa;
     int pesquisaTotal, pesquisaAtual;
     string? pesquisaRef;
+    int ordemPesquisaNoBloco;
     string termoDaContagem = "";
     bool pesquisandoNasFolhas;
     /// <summary>A pesquisa do módulo à vista vale (folhas com relatório aberto, listas, planilha, leis). A caixa em si fica sempre habilitada:
@@ -132,13 +133,15 @@ public sealed partial class MainWindow
         }
         var relatorio = sessao.Atual;
         var d = manter is { } m
-            ? await documento.ChamarAsync("pesquisar", new { termo, passo, atual = m }, LimiteTela)
+            ? await documento.ChamarAsync("pesquisar", new { termo, passo, atual = m,
+                referencia = termo == termoDaContagem ? pesquisaRef : null, ordemNoBloco = ordemPesquisaNoBloco }, LimiteTela)
             : await documento.ChamarAsync("pesquisar", new { termo, passo }, LimiteTela);
         // A busca no WebView pode terminar depois da troca de tela, relatório ou termo.
         if (fechada || !NaTelaDasFolhas || !ReferenceEquals(relatorio, sessao?.Atual) || CaixaPesquisa.Text != termo) return;
         var total = d.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetInt32() : 0;
         var atual = d.TryGetProperty("atual", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 0;
         var @ref = d.TryGetProperty("ref", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+        ordemPesquisaNoBloco = d.TryGetProperty("ordemNoBloco", out var ordem) && ordem.TryGetInt32(out var valor) ? valor : 1;
         MostrarResultadoDaPesquisa(total, atual, @ref, termo);
     }
 

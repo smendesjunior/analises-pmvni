@@ -43,7 +43,7 @@ public sealed class Cadastro
     public IReadOnlyList<RegistroCadastro> PorInscricao(string inscricao) =>
         porInscricao.TryGetValue(Inscricoes.Normalizar(inscricao) ?? inscricao, out var l) ? l : [];
 
-    internal static bool Ativo(RegistroCadastro registro) =>
+    public static bool Ativo(RegistroCadastro registro) =>
         !registro.Campos.ContainsKey("situacao") || registro.Situacao.Trim().Equals("Ativo", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Para a ficha de uma feição, sem escolher o primeiro entre homônimos cadastrais.
@@ -66,11 +66,25 @@ public sealed class Cadastro
     internal IEnumerable<RegistroCadastro> DoMesmoTerreno(string inscricao) =>
         Inscricoes.Terreno(inscricao) is { } chave ? registrosPorTerreno.Value[chave] : [];
 
-    /// <summary>Endereço comum aos registros da inscrição documental. Um terreno com endereços distintos requer conferência.</summary>
-    public string? EnderecoDaInscricao(string inscricao)
+    IEnumerable<RegistroCadastro> DaInscricaoOuTerreno(string inscricao)
     {
         var chave = string.Concat(inscricao.Where(char.IsAsciiDigit));
-        IEnumerable<RegistroCadastro> registros = chave.Length == 11 ? registrosPorTerreno.Value[chave] : PorInscricao(chave);
+        return chave.Length == 11 ? registrosPorTerreno.Value[chave] : PorInscricao(chave);
+    }
+
+    /// <summary>Indica inscrições encontradas apenas no histórico, sem atribuir o endereço antigo ao imóvel atual.</summary>
+    public string? SituacaoHistorica(string inscricao)
+    {
+        var registros = DaInscricaoOuTerreno(inscricao).ToArray();
+        if (registros.Length == 0 || registros.Any(Ativo)) return null;
+        return string.Join(" / ", registros.Select(r => string.IsNullOrWhiteSpace(r.Situacao) ? "sem situação informada" : r.Situacao.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Endereço comum aos registros ativos da inscrição documental. Um terreno com endereços distintos requer conferência.</summary>
+    public string? EnderecoDaInscricao(string inscricao)
+    {
+        var registros = DaInscricaoOuTerreno(inscricao).Where(Ativo);
         static string Endereco(RegistroCadastro r)
         {
             if (string.IsNullOrWhiteSpace(r.Campo("logradouro"))) return "";

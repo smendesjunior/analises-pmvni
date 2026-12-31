@@ -28,8 +28,14 @@ public static partial class VereditoDoAnalista
     [GeneratedRegex(@"\AG([0-9]{2})-[0-9]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPosicional();
 
-    [GeneratedRegex(@"([0-9]{1,6})\s*/\s*([0-9]{4})", RegexOptions.CultureInvariant)]
-    private static partial Regex NumeroAno();
+    [GeneratedRegex(@"\A(?:processo|protocolo|proc\.?)\s+(?:n[º°o.]+\s*)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex RotuloDoProcesso();
+
+    [GeneratedRegex(@"\A(?:OF|GT)-[A-Z0-9]+(?:-[A-Z0-9]+)*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FormatoDoId();
+
+    // Compatibilidade com o tema de gabarito das análises anteriores ao catálogo atual.
+    internal static bool TemaConhecido(string? id) => id == "OF-GABARITO" || TemasDaAnalise.GrupoDoId(id) is not null;
 
     /// <summary>O id estável do catálogo do kit, sem o sufixo de grupo (<c>OF-AFAST-G07</c> → <c>OF-AFAST</c>): só os de ocorrência
     /// frequente (<c>OF-</c>) e de gatilho (<c>GT-</c>). Null para item sem id, com id posicional (<c>G07-1</c>) ou com id livre, que não
@@ -39,8 +45,7 @@ public static partial class VereditoDoAnalista
         var id = idDaIa?.Trim();
         if (string.IsNullOrEmpty(id) || IdPosicional().IsMatch(id)) return null;
         var semSufixo = SufixoDeGrupo().Replace(id, "");
-        return semSufixo.Length > 3 && (semSufixo.StartsWith("OF-", StringComparison.Ordinal) || semSufixo.StartsWith("GT-", StringComparison.Ordinal))
-            ? semSufixo : null;
+        return FormatoDoId().IsMatch(semSufixo) ? semSufixo : null;
     }
 
     /// <summary>O grupo que o próprio id informa (sufixo <c>-GNN</c> ou id posicional <c>GNN-n</c>); null nos demais.</summary>
@@ -68,9 +73,12 @@ public static partial class VereditoDoAnalista
         try
         {
             if (JsonFiel.Ler(dadosJson)["capa"]?["processo"] is not JsonValue v || !v.TryGetValue<string>(out var texto)) return null;
-            var m = NumeroAno().Match(texto);
-            if (!m.Success) return null;
-            var numero = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture) + "/" + m.Groups[2].Value;
+            var valor = RotuloDoProcesso().Replace(texto.Trim(), "");
+            if (ProtocoloProcesso.Ler(valor) is not { } protocolo) return null;
+            // A barra pode fazer parte de um protocolo especial. Uma segunda indicação de ano é ambígua.
+            if (protocolo.Numero is null && (!Regex.IsMatch(protocolo.Identificador, @"\A[\p{L}0-9][\p{L}0-9._/-]*\z") ||
+                !protocolo.Identificador.Any(char.IsLetter) || Regex.IsMatch(protocolo.Identificador, @"/(?:19|20)[0-9]{2}\b"))) return null;
+            var numero = protocolo.ToString();
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("pmvni.processo:" + numero)));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
@@ -105,8 +113,9 @@ public static partial class VereditoDoAnalista
         DateTimeOffset agora, ContextoDaAnalise? contexto = null, ExigenciasDoDespacho? despacho = null, string? editor = null,
         IReadOnlyList<string>? termosDoProcesso = null)
     {
-        string Limpo(string texto, int maximo) => DadosSensiveis.Tem(texto, termosDoProcesso) ? "" : Cortar(texto, maximo);
         ArgumentNullException.ThrowIfNull(p);
+        var termos = DadosSensiveis.IncluirCapaAtual(p, termosDoProcesso);
+        string Limpo(string texto, int maximo) => DadosSensiveis.Tem(texto, termos) ? "" : Cortar(texto, maximo);
         ArgumentNullException.ThrowIfNull(historico);
         ArgumentException.ThrowIfNullOrEmpty(relatorio);
         contexto ??= ContextoDaAnalise.Vazio;
@@ -172,11 +181,16 @@ public static partial class VereditoDoAnalista
                 !(daReauditoria.TryGetValue((it.Id, "situacao"), out var sitDaIa) && sitDaIa == situacaoFinal);
             var visivel = TextosRevisados.CampoVisivel(p, it.Id, "providencia");
             var (g, sec) = Local(it);
+            var idOriginal = IdDaIa(it);
+            var tema = IdNormalizado(idOriginal);
+            if (!TemaConhecido(tema)) tema = null;
+            if (idOriginal is not null && (idOriginal.Length > 80 || DadosSensiveis.Tem(idOriginal, termos) ||
+                tema is null && !(idOriginal.Length <= 8 && IdPosicional().IsMatch(idOriginal)))) idOriginal = null;
             itens.Add(new ItemDoVeredito
             {
                 Item = it.Id,
-                Id = IdNormalizado(IdDaIa(it)),
-                IdOriginal = IdDaIa(it),
+                Id = tema,
+                IdOriginal = idOriginal,
                 Titulo = Limpo(OriginalImpresso(p, it, "titulo"), MaximoDoTitulo),
                 Grupo = g,
                 Secao = sec,

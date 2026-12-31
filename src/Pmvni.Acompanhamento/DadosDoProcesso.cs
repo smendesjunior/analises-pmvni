@@ -9,10 +9,28 @@ namespace Pmvni.Acompanhamento;
 public sealed record Descoberta(string? Local, string? FonteLocal, string? Autor, string? FonteAutor, string? Inscricao = null, string? FonteInscricao = null)
 {
     public static readonly Descoberta Nada = new(null, null, null, null);
+    public string? Conflito { get; init; }
+    public static Descoberta Conferir(string motivo) => Nada with { Conflito = motivo };
     public bool Vazia => string.IsNullOrWhiteSpace(Local) && string.IsNullOrWhiteSpace(Autor) && string.IsNullOrWhiteSpace(Inscricao);
     public bool Completa => !string.IsNullOrWhiteSpace(Local) && !string.IsNullOrWhiteSpace(Autor) && !string.IsNullOrWhiteSpace(Inscricao);
 
-    /// <summary>Junta duas descobertas: o que esta já tem fica; o que falta vem da outra.</summary>
+    /// <summary>Ao consultar fontes independentes, não associe dados de unidades diferentes.</summary>
+    public Descoberta CombinarFontes(Descoberta outra)
+    {
+        if (Conflito is not null) return this;
+        if (outra.Conflito is not null) return outra;
+        if (!DadosDoProcesso.EnderecoCompativel(Inscricao, outra.Inscricao))
+            return Conferir($"Inscrições divergentes entre {FonteInscricao} e {outra.FonteInscricao}. Confira a unidade do imóvel.");
+        // Se uma fonte especificou a unidade, as seguintes precisam coincidir com ela, além do lote.
+        var resultado = Completar(outra);
+        if (Inscricao is not null && outra.Inscricao is not null &&
+            DadosDoProcesso.ChaveImovel(Inscricao) is { Length: 11 } &&
+            DadosDoProcesso.ChaveImovel(outra.Inscricao) is { Length: 14 })
+            resultado = resultado with { Inscricao = outra.Inscricao, FonteInscricao = outra.FonteInscricao };
+        return resultado;
+    }
+
+    /// <summary>Junta valores já conferidos conservando a prioridade da origem.</summary>
     public Descoberta Completar(Descoberta outra) => new(
         string.IsNullOrWhiteSpace(Local) ? outra.Local : Local, string.IsNullOrWhiteSpace(Local) ? outra.FonteLocal : FonteLocal,
         string.IsNullOrWhiteSpace(Autor) ? outra.Autor : Autor, string.IsNullOrWhiteSpace(Autor) ? outra.FonteAutor : FonteAutor,
@@ -37,13 +55,22 @@ public static class DadosDoProcesso
             && !n.Contains("nao informad", StringComparison.Ordinal) && !n.Contains("nao identificad", StringComparison.Ordinal) && n != "—" && n != "-";
     }
 
-    public static Descoberta DaCapa(ReadOnlySpan<byte> json, string fonte)
+    public static Descoberta DaCapa(ReadOnlySpan<byte> json, string fonte, ProtocoloProcesso? esperado = null)
     {
         JsonObject? raiz;
         try { raiz = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject; }
         catch (JsonException) { return Descoberta.Nada; }
         if (raiz is null) return Descoberta.Nada;
-        var quadros = (raiz["capa"] as JsonObject)?["quadros"] as JsonArray;
+        var capa = raiz["capa"] as JsonObject;
+        if (esperado is { } chave)
+        {
+            // O campo protocolo da capa é uma data. O identificador é processo.
+            var declarados = new[] { capa?["processo"], raiz["processo"], (raiz["campos"] as JsonObject)?["processo"] }
+                .Where(n => n is not null).ToArray();
+            if (declarados.Length == 0 || declarados.Any(n => ProtocoloProcesso.Ler(n!.ToString()) != chave))
+                return Descoberta.Conferir($"O processo informado no {fonte} não corresponde a {chave}. Confira a capa e a pasta.");
+        }
+        var quadros = capa?["quadros"] as JsonArray;
         string? local = null, autor = null;
         foreach (var q in quadros?.OfType<JsonObject>() ?? [])
         {
@@ -53,27 +80,50 @@ public static class DadosDoProcesso
             if (local is null && (titulo.StartsWith("localiza", StringComparison.Ordinal) || titulo.StartsWith("endereco", StringComparison.Ordinal))) local = destaque;
             else if (autor is null && TituloAutor.IsMatch(titulo)) autor = destaque;
         }
-        var inscricao = InscricaoDoRelatorio(raiz, quadros);
+        var (inscricao, conflito) = InscricaoUnica(InscricoesDoRelatorio(raiz, quadros));
+        if (conflito) return Descoberta.Conferir($"Há inscrições divergentes no {fonte}. Confira a unidade do imóvel.");
         return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte, inscricao, inscricao is null ? null : fonte);
     }
 
     /// <summary>A inscrição na seção de localização do relatório (<c>localizacao.dados</c>, rótulo "Inscrição…"), num campo
     /// <c>inscricao_imobiliaria</c>/<c>inscricao</c> da raiz ou no apoio de um quadro da capa ("Inscrição 01.01.118.0077.001").</summary>
-    static string? InscricaoDoRelatorio(JsonObject raiz, JsonArray? quadros)
+    static IEnumerable<string> InscricoesDoRelatorio(JsonObject raiz, JsonArray? quadros)
     {
         static string? Texto(JsonNode? n) => n is JsonValue v && v.GetValueKind() is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
         if ((raiz["localizacao"] as JsonObject)?["dados"] is JsonArray dados)
             foreach (var d in dados.OfType<JsonObject>())
                 if (Texto(d["rotulo"]) is { } rotulo && Planilha.Normal(rotulo).StartsWith("inscri", StringComparison.Ordinal)
-                    && !OutraInscricao.IsMatch(rotulo) && SoInscricao(Texto(d["valor"])) is { } i) return i;
+                    && !OutraInscricao.IsMatch(rotulo) && Texto(d["valor"]) is { } valor)
+                    foreach (var i in InscricoesDoCampo(valor)) yield return i;
         var campos = raiz["campos"] as JsonObject;
         foreach (var k in new[] { "inscricao_imobiliaria", "inscricao_municipal", "inscricao" })
-            if ((SoInscricao(Texto(raiz[k])) ?? SoInscricao(Texto(campos?[k]))) is { } i) return i;
+            foreach (var texto in new[] { Texto(raiz[k]), Texto(campos?[k]) })
+                if (texto is not null)
+                    foreach (var i in InscricoesDoCampo(texto)) yield return i;
         if (quadros is not null)
             foreach (var q in quadros.OfType<JsonObject>())
                 foreach (var t in new[] { Texto(q["destaque"]), Texto(q["apoio"]) })
-                    if (t is not null && InscricaoNoTexto(t) is { } i) return i;
-        return null;
+                    if (t is not null)
+                        foreach (var i in InscricoesNoTexto(t)) yield return i;
+    }
+
+    static IEnumerable<string> InscricoesDoCampo(string valor)
+    {
+        if (ChaveImovel(valor) is { } chave) yield return chave;
+        else if (!OutraInscricao.IsMatch(valor) && NumeroInscricao.Matches(valor) is { Count: > 1 } numeros)
+            foreach (Match m in numeros) yield return m.Value;
+    }
+
+    static (string? Chave, bool Conflito) InscricaoUnica(IEnumerable<string> candidatas)
+    {
+        string? escolhida = null;
+        foreach (var candidata in candidatas)
+        {
+            if (ChaveImovel(candidata) is not { } chave) continue;
+            if (escolhida is null || chave.StartsWith(escolhida, StringComparison.Ordinal)) escolhida = chave;
+            else if (!escolhida.StartsWith(chave, StringComparison.Ordinal)) return (null, true);
+        }
+        return (escolhida, false);
     }
 
     const string PrefixoInscricao = @"[0-9]{2}[.\s-]?[0-9]{2}[.\s-]?[0-9]{3}[.\s-]?";
@@ -93,10 +143,11 @@ public static class DadosDoProcesso
 
     /// <summary>A inscrição num texto corrido (carimbo da prancha, capa): o número de 13 a 15 algarismos (com ou sem pontos) que vem depois do
     /// rótulo "INSCRIÇÃO" (na mesma linha ou na de baixo). Sem rótulo, não vale: o carimbo tem outros números longos (CPF, ART, telefone).</summary>
-    public static string? InscricaoNoTexto(string texto)
+    public static string? InscricaoNoTexto(string texto) => InscricaoUnica(InscricoesNoTexto(texto)).Chave;
+
+    static IEnumerable<string> InscricoesNoTexto(string texto)
     {
         var linhas = texto.ReplaceLineEndings("\n").Split('\n');
-        string? encontrada = null;
         for (var i = 0; i < linhas.Length; i++)
         {
             var rot = RotuloInscricao.Match(linhas[i]);
@@ -104,19 +155,10 @@ public static class DadosDoProcesso
             var resto = linhas[i][(rot.Index + rot.Length)..];
             if (OutraInscricao.IsMatch(resto)) continue;
             var numeros = NumeroInscricao.Matches(resto);
-            foreach (Match m in numeros)
-            {
-                var proxima = string.Concat(m.Value.Where(char.IsAsciiDigit));
-                if (encontrada is not null && encontrada != proxima) return null;
-                encontrada = proxima;
-            }
+            foreach (Match m in numeros) yield return m.Value;
             if (numeros.Count == 0 && i + 1 < linhas.Length && SoInscricao(linhas[i + 1]) is { } b)
-            {
-                if (encontrada is not null && encontrada != b) return null;
-                encontrada = b;
-            }
+                yield return b;
         }
-        return encontrada;
     }
 
     static readonly Regex NomeBci = new(@"^BCI\b.*?(?<!\d)(\d{14})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -147,7 +189,7 @@ public static class DadosDoProcesso
         return a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal);
     }
 
-    static string? ChaveImovel(string valor)
+    internal static string? ChaveImovel(string valor)
     {
         var s = valor.Trim();
         if (!ChaveConsulta.IsMatch(s)) return null;
@@ -163,29 +205,27 @@ public static class DadosDoProcesso
     }
 
     /// <summary>A inscrição do lote de uma evidência QGIS (<c>lote_candidato</c>, <c>inscricao</c>…); null se não houver.</summary>
-    public static string? InscricaoDaConsulta(ReadOnlySpan<byte> json)
+    public static string? InscricaoDaConsulta(ReadOnlySpan<byte> json) => DaConsulta(json, null).Inscricao;
+
+    public static Descoberta DaConsulta(ReadOnlySpan<byte> json, ProtocoloProcesso? esperado)
     {
         try
         {
-            if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject o) return null;
-            string? encontrada = null;
-            bool Compativel(JsonNode? campo)
-            {
-                if (ChaveDaConsulta(campo) is not { } chave) return true;
-                if (encontrada is null) { encontrada = chave; return true; }
-                // Um único lote com a sua unidade é válido. Lotes ou unidades divergentes exigem conferência.
-                if (chave.StartsWith(encontrada, StringComparison.Ordinal)) { encontrada = chave; return true; }
-                return encontrada.StartsWith(chave, StringComparison.Ordinal);
-            }
+            if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject o)
+                return Descoberta.Nada;
+            if (esperado is { } chave && o["processo"] is { } declarado && ProtocoloProcesso.Ler(declarado.ToString()) != chave)
+                return Descoberta.Conferir($"A consulta QGIS informa outro processo. Confira a pasta de {chave}.");
+            var candidatas = new List<string>();
             foreach (var k in new[] { "inscricao", "inscricao_municipal", "lote_candidato", "inscricao_imobiliaria" })
-                if (!Compativel(o[k])) return null;
+                if (ChaveDaConsulta(o[k]) is { } i) candidatas.Add(i);
             if (o["candidate"] is JsonObject c)
                 foreach (var k in new[] { "InscImob", "inscricao", "inscricao_municipal", "inscricao_imobiliaria" })
-                    if (!Compativel(c[k])) return null;
-            return encontrada;
+                    if (ChaveDaConsulta(c[k]) is { } i) candidatas.Add(i);
+            var (inscricao, conflito) = InscricaoUnica(candidatas);
+            if (conflito) return Descoberta.Conferir("Há inscrições divergentes na consulta QGIS. Confira a unidade do imóvel.");
+            return inscricao is null ? Descoberta.Nada : new(null, null, null, null, inscricao, "consulta QGIS");
         }
-        catch (JsonException) { }
-        return null;
+        catch (JsonException) { return Descoberta.Nada; }
     }
 
     /// <summary>A inscrição para a planilha: 01.01.118.0077.001 (distrito.setor.quadra.lote.unidade) quando tem os 14 algarismos; senão como veio.</summary>

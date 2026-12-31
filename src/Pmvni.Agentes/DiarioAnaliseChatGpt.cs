@@ -48,6 +48,8 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public LeituraDaSessao? Ultima5hSessao { get; set; }
     public LeituraDaSessao? Pico5hSessao { get; set; }
     public JsonArray? SessoesTecnicas { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TelemetriaParcial { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RoteiroCodex? Roteiro { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -57,12 +59,12 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     // continuam a depender da medição técnica original, sem preenchê-la com eventos.
     internal SaldoDeConsumo? SaldoAcumulado { get; set; }
     internal long? AcrescimoMedido { get; set; }
-    internal bool ContagemParcial => TemCotaCodex && (FilaDireta is not null && !ContagemDaFilaConfirmada() ||
+    internal bool ContagemParcial => TemCotaCodex && (TelemetriaParcial || FilaDireta is not null && !ContagemDaFilaConfirmada() ||
         SaldoAcumulado is { } saldo && saldo.Medidas < saldo.Sessoes);
 
     internal bool ContagemDaFilaConfirmada()
     {
-        if (!TemCotaCodex || FilaDireta is not { LeituraAtual: true, Incompleta: false, Sessoes.Count: > 0 } fila ||
+        if (!TemCotaCodex || TelemetriaParcial || FilaDireta is not { LeituraAtual: true, Incompleta: false, Sessoes.Count: > 0 } fila ||
             SessoesTecnicas is not { } tecnicas || tecnicas.Count != fila.Sessoes.Count) return false;
         var ids = new HashSet<Guid>();
         long turnos = 0;
@@ -240,6 +242,7 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     readonly string arquivoConsumo;
     readonly StreamWriter eventos;
     readonly ConsumoDoPlugin consumo;
+    readonly HashSet<Guid> sessoesObservadas = [];
     readonly Action<string> avisar;
     readonly Dictionary<string,(DateTime Data,long Bytes)> versoes = new(StringComparer.OrdinalIgnoreCase);
 
@@ -592,6 +595,8 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
             return;
         }
         if (sessaoDaFila is not null || consumo.FilaDireta is not null) ObservarFila(tipo, sessaoDaFila, obj);
+        if (consumo.TemCotaCodex && tipo == "thread.started" && Identidade(SessaoDoEvento(obj)) is { } identificador)
+            lock (trava) sessoesObservadas.Add(identificador);
         // 2026-12-11: o agy manda cada trecho de texto num step_update ACTIVE; o log fica só com os passos concluídos e o resultado.
         if (obj?["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return;
         if (RecusaCota(obj)) CotaConfirmada = true;
@@ -697,6 +702,7 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     {
         lock (trava)
         {
+            if (consumo.TemCotaCodex && sessoesObservadas.Count > 0) consumo.TelemetriaParcial = true;
             if (consumo.FilaDireta is not { } fila) return -1;
             // Em caso de falha, o último retrato continua visível, fora da média.
             fila.LeituraAtual = false;
@@ -713,6 +719,10 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         var sessoes = resumo?["sessoes"] as JsonArray;
         lock (trava)
         {
+            var lidas = (sessoes ?? []).OfType<JsonObject>().Select(s => Identidade(s["id"]?.ToString()))
+                .OfType<Guid>().ToHashSet();
+            consumo.TelemetriaParcial = consumo.TemCotaCodex &&
+                (resumo?["parcial"]?.GetValue<bool>() == true || !sessoesObservadas.IsSubsetOf(lidas));
             if (consumo.FilaDireta is { } fila)
             {
                 fila.LeituraAtual = geracao == fila.Geracao && sessoes is { Count: > 0 };
@@ -733,8 +743,20 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         try
         {
             var estado = Path.ChangeExtension(arquivoConsumo, ".sessoes.json");
+            void AmbienteDoDiario(IDictionary<string,string?> variaveis)
+            {
+                ambiente(variaveis);
+                if (!consumo.TemCotaCodex) return;
+                // O início de um rollout pode ser anterior ao diário. Só os UUIDs observados
+                // nesta tentativa autorizam incluir uma sessão antiga da mesma pasta.
+                lock (trava)
+                    variaveis["PMVNI_SESSOES_DA_TENTATIVA"] = JsonSerializer.Serialize(new {
+                        direta = consumo.FilaDireta != null,
+                        ids = consumo.FilaDireta?.Sessoes.Keys.ToArray() ?? sessoesObservadas.Select(id => id.ToString("D")).ToArray()
+                    });
+            }
             var resultado = await ExecucaoProcesso.RodarSeparadoAsync(node, [script, "diario", estado, consumo.Inicio.ToString("O")],
-                pasta, ambiente, TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
+                pasta, AmbienteDoDiario, TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
             if (resultado.Codigo != 0)
             {
                 Registrar("diagnostico", "Telemetria parcial das sessões", (resultado.Erro + "\n" + resultado.Saida).Trim());

@@ -14,7 +14,9 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
     const string DominioCatalogo = "@etiquetas-v1.pmvni.invalid";
     const string TipoCatalogo = "vnd.pmvni.etiquetas+json";
     const int MaximoJson = 32 * 1024, MaximoMime = 48 * 1024;
-    const int MaximoRegistros = 8192, MaximoDiario = 16 * 1024 * 1024;
+    // Manter o diário v1 e todos os recibos de edição. Um segundo cliente pode
+    // ter um APPEND em trânsito, por isso nunca compactar removendo UIDs.
+    const int MaximoRegistros = 16384, MaximoDiario = 32 * 1024 * 1024;
     static readonly UTF8Encoding Utf8Catalogo = new(false, true);
 
     // Cada fila publica um diário completo, sem alterar os conjuntos já publicados.
@@ -85,8 +87,15 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
     static InvalidOperationException ConflitoCatalogo() =>
         new("A pasta de etiquetas está em uso ou não é exclusiva do Editor. Confira as pastas da conta.");
 
-    static InvalidOperationException LimiteCatalogo() =>
-        new("O histórico de etiquetas atingiu o limite de sincronização da conta.");
+    internal static void ConferirCapacidade(int registros, long? bytes, bool acrescentar = false)
+    {
+        if (registros <= MaximoRegistros - (acrescentar ? 1 : 0) &&
+            (bytes == null || bytes <= MaximoDiario - (acrescentar ? MaximoMime : 0))) return;
+        var uso = bytes == null ? "" : $" e {bytes / 1048576d:N2} de {MaximoDiario / 1048576} MiB";
+        throw new CapacidadeCatalogoException($"O histórico de etiquetas atingiu o limite com {registros:N0} de " +
+            $"{MaximoRegistros:N0} registros{uso}. A sincronização foi suspensa nesta sessão. " +
+            "As alterações locais foram preservadas. Solicite a revisão da capacidade da conta.");
+    }
 
     bool PodeSerCatalogo(ImapClient cliente, IMailFolder pasta) =>
         cliente.PersonalNamespaces.Count > 0 && pasta.FullName == Prefixo(cliente.PersonalNamespaces[0]) + NomeCatalogo &&
@@ -133,7 +142,7 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
         uint validade = pasta.UidValidity, proximo = pasta.UidNext?.Id ?? 0;
         int quantidade = pasta.Count;
         if (validade == 0) throw MensagemMudou();
-        if (quantidade > MaximoRegistros) throw LimiteCatalogo();
+        ConferirCapacidade(quantidade, null);
         var baseAnterior = _diario;
         if (baseAnterior is null || baseAnterior.Pasta != pasta.FullName || validade != baseAnterior.Validade ||
             baseAnterior.Proximo == 0 || proximo < baseAnterior.Proximo || quantidade < baseAnterior.Quantidade)
@@ -165,7 +174,7 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
         var candidatos = lote.Where(m => m.Size <= MaximoMime && m.Headers?[CabecalhoCatalogo] == NomeCatalogo)
             .OrderBy(m => m.UniqueId.Id).ToArray();
         long bytes = (baseAnterior?.Bytes ?? 0) + candidatos.Sum(m => (long)m.Size!.Value);
-        if (bytes > MaximoDiario) throw LimiteCatalogo();
+        ConferirCapacidade(quantidade, bytes);
         var documentos = new List<string>(baseAnterior?.Documentos ?? []);
         var uids = new HashSet<uint>(baseAnterior?.Uids ?? []);
         var gmailIds = new HashSet<ulong>(baseAnterior?.GmailIds ?? []);
@@ -237,7 +246,7 @@ public sealed partial class CorreioMailKit : ICatalogoRemoto
             // O nome sozinho não autoriza ocupar uma pasta vazia criada por outra pessoa.
             if (criada && diario.Quantidade == 0) _reservaVazia = (diario.Pasta, diario.Validade);
             if (!diario.Exclusivo && _reservaVazia != (diario.Pasta, diario.Validade)) throw ConflitoCatalogo();
-            if (diario.Quantidade >= MaximoRegistros || diario.Bytes + MaximoMime > MaximoDiario) throw LimiteCatalogo();
+            ConferirCapacidade(diario.Quantidade, diario.Bytes, acrescentar: true);
             await ConferirPermissoesAsync(pasta, token, AccessRight.AppendMessages).ConfigureAwait(false);
             await pasta.AppendAsync(registro, MessageFlags.Seen, token).ConfigureAwait(false);
             return true;

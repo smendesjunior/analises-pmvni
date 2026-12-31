@@ -54,15 +54,25 @@ function Testar-ProjetoDotNet($item) {
         throw "TRX incompleto, sem testes executados ou com falhas: $trx"
     }
     # O VSTest pode retornar 0 mesmo quando parte do filtro não encontra nenhum teste.
-    $classes = @{}
-    foreach ($teste in $registro.TestRun.TestDefinitions.UnitTest) {
-        $classes[($teste.TestMethod.className -split '\.')[-1]] = $true
-    }
-    foreach ($classe in $item.classes) {
-        if (!$classes.ContainsKey($classe)) { throw "$nome não encontrou a classe $classe em $trx" }
-    }
+    Confirmar-ClassesExecutadas $registro $item.classes $nome
     $contagem.DotNet += $aprovados
     $contagem.Ignorados += $ignorados
+}
+
+function Confirmar-ClassesExecutadas([xml]$registro, $obrigatorias, [string]$nome) {
+    $porId = @{}
+    foreach ($teste in $registro.TestRun.TestDefinitions.UnitTest) {
+        $porId[[string]$teste.id] = ($teste.TestMethod.className -split '\.')[-1]
+    }
+    $aprovadas = @{}
+    foreach ($caso in $registro.TestRun.Results.UnitTestResult) {
+        if ($caso.outcome -eq 'Passed' -and $porId.ContainsKey([string]$caso.testId)) {
+            $aprovadas[$porId[[string]$caso.testId]] = $true
+        }
+    }
+    foreach ($classe in $obrigatorias) {
+        if (!$aprovadas.ContainsKey($classe)) { throw "$nome sem teste aprovado na classe selecionada $classe." }
+    }
 }
 
 function Testar-ArquivosNode {
@@ -121,7 +131,7 @@ try {
         Write-Host 'Conferindo tipos do paginador...'
         Push-Location -LiteralPath (Join-Path $Raiz 'web\paginador')
         try {
-            & npm.cmd run typecheck | ForEach-Object { Write-Host $_ }
+            & node .\node_modules\typescript\bin\tsc --noEmit | ForEach-Object { Write-Host $_ }
             if ($LASTEXITCODE -ne 0) { throw "O paginador não passou no typecheck (código $LASTEXITCODE)." }
         } finally { Pop-Location }
     }

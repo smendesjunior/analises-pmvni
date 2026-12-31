@@ -126,8 +126,16 @@ public sealed partial class MainWindow
             "Descartar", "Continuar editando", destrutiva: true);
         if (!ReferenceEquals(sessao, s)) return;
         if (!descartar) { ReiniciarAutosave(); return; }
-        s.DescartarAlteracoes = true;
+        if (!DescartarDiario(s)) return;
         await DescartarSessaoAsync(s);
+    }
+
+    bool DescartarDiario(SessaoEdicao s)
+    {
+        if (s.DescartarAlteracoes(out var erro)) return true;
+        MostrarMensagem(InfoBarSeverity.Warning, "Descarte não confirmado",
+            $"{erro?.TrimEnd('.')}. O relatório continua aberto. A recuperação ainda pode ser oferecida na próxima abertura.");
+        return false;
     }
 
     /// <summary>Fecha o relatório aberto. Alterações não gravadas: grava sozinho; só pergunta se a gravação falhar (ou não puder ser
@@ -136,6 +144,7 @@ public sealed partial class MainWindow
     internal async Task<bool> FecharSessaoAsync()
     {
         if (sessao is not { } s) return true;
+        bool descartarDiarioAoFechar = false;
         if (HaEdicoesDeFiguraPendentes(s)) return false;
         // O texto digitado no A4 entra antes de gravar e fechar; se a conferência o recusa, ele não se perde em silêncio.
         var recusada = await ConcluirEdicaoAntesAsync(s);
@@ -192,6 +201,7 @@ public sealed partial class MainWindow
                         break;
                     case RespostaFechar.FecharSemSalvar:
                         if (diarioAtivo && !s.DiarioAtivo) return false;
+                        descartarDiarioAoFechar = !diarioAtivo;
                         break;
                 }
             }
@@ -204,6 +214,7 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "Edições pendentes", "O relatório continua aberto. Confira as alterações na janela do grupo antes de fechar.");
             return false;
         }
+        if (descartarDiarioAoFechar && !DescartarDiario(s)) return false;
         await DescartarSessaoAsync(s);
         return true;
     }
@@ -321,6 +332,12 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "Edições pendentes", "Confira as alterações na janela do grupo antes de continuar.");
             return false;
         }
+        if (pendentes.AvisoDeGravacao(NomeDoGrupo) is { } aviso)
+        {
+            if (!await Perguntas.Atual.ConfirmarAsync("Continuar com as edições validadas?", aviso,
+                "Continuar", "Voltar", destrutiva: false)) return false;
+            if (!ReferenceEquals(sessao, s) || pendentes.Quantidade != 0 || pendentes.AvisoDeGravacao(NomeDoGrupo) != aviso) return false;
+        }
         return !HaEdicoesDeFiguraPendentes(s);
     }
 
@@ -409,21 +426,24 @@ public sealed partial class MainWindow
     /// diário como órfão); de outra versão ou divergente ⇒ guarda como órfão sem aplicar. Devolve o aviso a mostrar depois da abertura.</summary>
     async Task<string?> RecuperarSeHouverAsync(SessaoEdicao s)
     {
-        var rec = s.LerRecuperacao();
-        var d = RecuperacaoAbertura.Decidir(rec, s.Revisao.HistoricoCompleto);
-        string Guardado(string? orfao) => orfao is null ? "" : $" Ficaram guardadas em {Path.GetFileName(orfao)} (pasta recuperacao dos dados do app).";
+        var rec = s.LerRecuperacao(out var aviso);
+        var d = RecuperacaoAbertura.Decidir(rec, s.Revisao.HistoricoCompleto, aviso);
+        string Guardado(string? orfao) => orfao is null ? " Não foi possível confirmar o arquivamento do diário original."
+            : $" O diário original ficou em {Path.GetFileName(orfao)} (pasta recuperacao dos dados do app).";
         switch (d.Acao)
         {
             case AcaoRecuperacao.Arquivar:
                 var orfao = s.ArquivarDiario();
                 return d.Motivo is null ? null : d.Motivo + Guardado(orfao); // sem motivo: tudo já estava no arquivo, nada a avisar
             case AcaoRecuperacao.Perguntar:
+                if (d.Motivo != null) await Perguntas.Atual.InformarAsync("Recuperação parcial", d.Motivo);
                 if (await Perguntas.Atual.RecuperarAsync(rec!.UltimoUtc, d.Comandos) == RespostaRecuperacao.Recuperar)
                 {
                     try
                     {
                         s.Recuperar(rec);
-                        return d.Comandos == 1 ? "1 alteração recuperada (ainda não gravada no arquivo)." : $"{d.Comandos} alterações recuperadas (ainda não gravadas no arquivo).";
+                        var mensagem = d.Comandos == 1 ? "1 alteração recuperada (ainda não gravada no arquivo)." : $"{d.Comandos} alterações recuperadas (ainda não gravadas no arquivo).";
+                        return d.Motivo == null ? mensagem : mensagem + " " + d.Motivo + Guardado(s.ArquivarDiario());
                     }
                     catch (InvalidOperationException e) { return $"Não foi possível recuperar as alterações ({e.Message.TrimEnd('.')})." + Guardado(s.ArquivarDiario()); }
                 }

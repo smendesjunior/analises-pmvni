@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Pmvni.Revisao;
 
 /// <summary>A pasta da etapa do despacho na pasta do processo. <see cref="Pasta"/> é o caminho completo (ainda não existe se <see cref="Nova"/>);
-/// <see cref="Nome"/> é o nome da pasta (<c>DESPACHO 03 - 2099-03-10</c>); <see cref="Data"/> é a data do despacho.</summary>
+/// <see cref="Nome"/> é o nome da pasta (<c>DESPACHO 03 - 2099-03-10</c>); <see cref="Data"/> é a data da etapa.</summary>
 public sealed record EtapaDespacho(string Pasta, string Nome, int Numero, DateOnly Data, bool Nova);
 
 /// <summary>Pastas <c>DESPACHO NN - AAAA-MM-DD</c> (regra do kit: despacho da mesma análise reutiliza a pasta; etapa nova usa o número
@@ -117,4 +117,13 @@ public static class Etapas
     public static string DataPorExtenso(DateOnly d) =>
         (d.Day == 1 ? "1º" : d.Day.ToString(CultureInfo.InvariantCulture)) + " de " + Meses[d.Month - 1] + " de "
         + d.Year.ToString(CultureInfo.InvariantCulture);
+
+    // A data impressa pode ser editada sem mudar a pasta da etapa. Nunca presuma o ano nem o dia.
+    internal static DateOnly? LerDataEmissao(string texto)
+    {
+        var data = texto.Trim().TrimEnd('.');
+        if (data.StartsWith("1º ", StringComparison.Ordinal)) data = "1" + data[2..];
+        return DateOnly.TryParseExact(data, ["d 'de' MMMM 'de' yyyy", "d/M/yyyy", "yyyy-MM-dd"],
+            CultureInfo.GetCultureInfo("pt-BR"), DateTimeStyles.AllowWhiteSpaces, out var dia) ? dia : null;
+    }
 }

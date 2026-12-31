@@ -26,6 +26,26 @@ def poligonos(caminho):
 def chave(g):
     return ",".join(str(math.floor(x * 10 + .5)) for x in g.bounds)
 
+def assinatura_contorno(g):
+    """Identidade geométrica usada por assinaturaContorno, em cena3d.html."""
+    def anel(r):
+        pontos = []
+        for x, y, *_ in r.coords:
+            p = f"{math.floor(x * 10 + .5)},{math.floor(y * 10 + .5)}"
+            if not pontos or pontos[-1] != p:
+                pontos.append(p)
+        if len(pontos) > 1 and pontos[-1] == pontos[0]:
+            pontos.pop()
+        inicio = pontos.index(min(pontos))
+        ordem = pontos[inicio:] + pontos[:inicio]
+        return min(";".join(ordem), ";".join(ordem[:1] + ordem[:0:-1]))
+
+    texto = "|".join([anel(g.exterior), *sorted(map(anel, g.interiors))])
+    valor = 14695981039346656037
+    for byte in texto.encode("ascii"):
+        valor = ((valor ^ byte) * 1099511628211) & ((1 << 64) - 1)
+    return f"{valor:016x}"
+
 def estimar(cadastro, recorte):
     projetar = Transformer.from_crs(4326, 31984, always_xy=True).transform
     geometrias, alturas = [], []
@@ -58,11 +78,14 @@ def estimar(cadastro, recorte):
         if itens and itens[0][0] >= .50 and itens[0][1] >= .60 and (len(itens) == 1 or itens[1][0] < .25):
             candidatos[k] = itens[0][2]
     usos = Counter(candidatos.values())
-    return {k: round(alturas[j], 1) for k, j in sorted(candidatos.items()) if usos[j] == 1}
+    por_caixa = {chave(g): g for g in blocos if caixas[chave(g)] == 1}
+    return {k: {"altura": round(alturas[j], 1), "contorno": assinatura_contorno(por_caixa[k])}
+            for k, j in sorted(candidatos.items()) if usos[j] == 1}
 
 if __name__ == "__main__":
     resultado = estimar(sys.argv[1], sys.argv[2])
     if not resultado:
         raise SystemExit("Não foram encontrados pares confiáveis.")
     Path(sys.argv[3]).write_text(json.dumps(resultado, indent=2) + "\n", encoding="utf-8")
-    print(len(resultado), min(resultado.values()), max(resultado.values()))
+    valores = [item["altura"] for item in resultado.values()]
+    print(len(resultado), min(valores), max(valores))

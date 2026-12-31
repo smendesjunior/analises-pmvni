@@ -180,6 +180,8 @@
     }
     if (antes.camada !== depois.camada)
       return ["camada", `${nome} ${flexao("movid", depois.tipo, 1)} da camada ${antes.camada} para a camada ${depois.camada}`];
+    if (antes.cor !== depois.cor)
+      return ["cor", `${nome} com cor efetiva alterada de ${antes.cor ?? "desconhecida"} para ${depois.cor ?? "desconhecida"}`];
     return ["modificada", null];
   }
   function descreverAgregado(it) {
@@ -188,6 +190,7 @@
     if (it.kind === "texto") return `${q} ${nome} com texto alterado`;
     if (it.kind === "cota") return `${q} ${nome} com medida alterada`;
     if (it.kind === "camada") return `${q} ${nome} com camada alterada`;
+    if (it.kind === "cor") return `${q} ${nome} com cor efetiva alterada`;
     const radical = { acrescentada: "acrescentad", removida: "removid", deslocada: "deslocad" }[it.kind] || "modificad";
     return `${q} ${nome} ${flexao(radical, it.tipo, q)}`;
   }
@@ -256,13 +259,15 @@
     }
     const nomeAtual = atual?.nome || "desenho atual",
       nomeRef = referencia?.nome || "revisão de referência";
+    const ressalvas = [...new Set((achados || []).map(a => a.status === "review" ? a.title + ". " + a.detail : a.note).filter(Boolean))].join(" ");
     const texto =
       (total
         ? `Comparação de ${nomeAtual} com a revisão de referência ${nomeRef}: ${total} ${total === 1 ? "alteração" : "alterações"}.`
-        : `Comparação de ${nomeAtual} com a revisão de referência ${nomeRef}: nenhuma alteração encontrada.`) +
+        : ressalvas ? "Comparação inconclusiva." : `Comparação de ${nomeAtual} com a revisão de referência ${nomeRef}: nenhuma alteração encontrada.`) +
+      (ressalvas ? "\n" + ressalvas : "") +
       lista.map((g) => `\n${g.regiao}: ${g.itens.map((i) => i.descricao).join("; ")}.`).join("") +
       (fora ? `\nOutras regiões: mais ${fora} ${fora === 1 ? "alteração" : "alterações"}.` : "");
-    return { total, atual: nomeAtual, referencia: nomeRef, grupos: lista, mapa, texto, fora };
+    return { total, atual: nomeAtual, referencia: nomeRef, grupos: lista, mapa, texto, fora, ressalvas };
   }
 
   // ---------- 8. pré-visualização do plano (formas tracejadas; nada muda no desenho) ----------
@@ -885,7 +890,7 @@
     resumo = { dados, texto: dados.texto, ia: null, grupos: null };
     abrir("alteracoes", false);
     mostrarResumo();
-    if (!dados.total) return api.message("A comparação não encontrou alterações.");
+    if (!dados.total) return api.message(dados.ressalvas ? "Comparação inconclusiva. Consulte os avisos do resumo." : "A comparação não encontrou alterações.");
     const pedido = iniciarConsulta("resumir", "Redigindo o resumo com a IA… O resumo do app abaixo já pode ser usado.");
     api.send("assistente.resumir", {
       pedido,
@@ -919,6 +924,7 @@
       novoElemento("span", { class: "status", text: resumo.ia ? "Resumo · " + resumo.ia : "Resumo do app (sem IA)" }),
       novoElemento("p", { class: "ia-texto", text: resumo.ia ? resumo.texto : d.texto.split("\n")[0] }),
     );
+    if (d.ressalvas) topo.append(novoElemento("p", { class: "review", text: d.ressalvas }));
     if (resumo.aviso) topo.append(novoElemento("p", { class: "review", text: resumo.aviso }));
     el.resumo.append(topo);
     // A comparação local é a referência de cada região e de todos os seus itens clicáveis.
@@ -957,7 +963,7 @@
   function textoDoResumo() {
     if (!resumo) return "";
     if (!resumo.ia || !resumo.grupos) return resumo.dados.texto;
-    return [resumo.texto, ...resumo.grupos.filter((g) => g.texto).map((g) => `${g.regiao}: ${g.texto}`)].join("\n");
+    return [resumo.texto, resumo.dados.ressalvas, ...resumo.grupos.filter((g) => g.texto).map((g) => `${g.regiao}: ${g.texto}`)].filter(Boolean).join("\n");
   }
   function aoResumir(m) {
     if (!resumo) return;

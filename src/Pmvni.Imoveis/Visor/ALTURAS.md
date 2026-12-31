@@ -30,3 +30,5 @@ python tools/estimar_alturas.py CAMINHO/edificacao.shp CAMINHO/vni.csv src/Pmvni
 ```
 
 O script transforma o recorte em SIRGAS 2000 / UTM zona 24S (EPSG 31984). Aplica um filtro conservador sobre o campo var, exige interseção sobre união de pelo menos 50% e cobertura de pelo menos 60% de ambos os contornos. Descarta segundo candidato competitivo, caixas duplicadas e polígonos externos atribuídos a mais de um bloco. A chave é a caixa envolvente local em decímetros inteiros. O filtro é uma heurística de visualização. Alterações em qualquer das bases exigem repetir a associação.
+
+Nas novas gerações, cada registro guarda `altura` e `contorno`. O campo `contorno` identifica os vértices externos e os pátios em decímetros UTM por FNV-1a de 64 bits. Uma mudança detectável nessa resolução invalida a associação. O arquivo antigo contém apenas alturas numéricas. A cena mantém esses valores como estimativas visuais sem confirmação de contorno e sinaliza essa condição na seleção. Para atualizar a associação, gere a tabela novamente com as duas bases.

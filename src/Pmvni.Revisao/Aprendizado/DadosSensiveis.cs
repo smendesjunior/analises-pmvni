@@ -54,7 +54,15 @@ public static partial class DadosSensiveis
         "bairro", "centro", "avenida", "travessa", "alameda", "rodovia", "estrada", "praca", "numero", "quadra", "gleba", "jardim", "parque",
         "santa", "santo", "nossa", "senhora", "senhor", "outros", "outro", "outra", "acesso", "esquina", "frente", "fundos", "lateral", "terreno",
         "imovel", "area", "unidade", "bloco", "torre", "casa", "sobrado", "galpao", "apartamento", "ficticio", "ficticia", "exemplo",
+        "de", "da", "do", "dos", "das", "em", "na", "no", "me", "sa", "epp",
     };
+
+    public static IReadOnlyList<string> IncluirCapaAtual(Projeto projeto, IReadOnlyList<string>? originais)
+    {
+        var documento = new JsonObject { ["capa"] = projeto.Documento["capa"]?.DeepClone() };
+        TabelasRevisao.Aplicar(projeto, documento);
+        return (originais ?? []).Union(TermosDoProcesso(JsonFiel.Escrever(documento)), StringComparer.Ordinal).ToArray();
+    }
 
     /// <summary>Os dados do próprio processo que não podem aparecer nos textos do aprendizado, tirados da capa do <c>dados.json</c>: o
     /// requerente, o número do processo e o endereço (o quadro de localização). Já vêm normalizados (sem acentos, em minúsculas).</summary>
@@ -66,7 +74,7 @@ public static partial class DadosSensiveis
         {
             if (JsonFiel.Ler(dadosJson)["capa"] is not JsonObject capa) return [];
             foreach (var campo in new[] { "requerente", "proprietario", "responsavel_tecnico", "autor_do_projeto", "endereco", "matricula", "inscricao" })
-                Acrescentar(termos, Texto(capa[campo]));
+                Acrescentar(termos, Texto(capa[campo]), campo is "requerente" or "proprietario" or "responsavel_tecnico" or "autor_do_projeto");
             if (Texto(capa["processo"]) is { } processo && Normalizar(processo) is { Length: >= 3 } numero) termos.Add(numero);
             foreach (var quadro in (capa["quadros"] as JsonArray ?? []).OfType<JsonObject>())
             {
@@ -75,7 +83,7 @@ public static partial class DadosSensiveis
                     || titulo.Contains("requerente", StringComparison.Ordinal) || titulo.Contains("propriet", StringComparison.Ordinal)
                     || titulo.Contains("matricula", StringComparison.Ordinal) || titulo.Contains("inscri", StringComparison.Ordinal)
                     || titulo.Contains("imovel", StringComparison.Ordinal))
-                    Acrescentar(termos, Texto(quadro["destaque"]));
+                    Acrescentar(termos, Texto(quadro["destaque"]), titulo.Contains("requerente") || titulo.Contains("propriet"));
             }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { }
@@ -101,9 +109,9 @@ public static partial class DadosSensiveis
     public static string? Publicavel(string? texto, IReadOnlyList<string>? termosDoProcesso = null) =>
         string.IsNullOrWhiteSpace(texto) || Tem(texto, termosDoProcesso) ? null : texto;
 
-    /// <summary>Do texto de um campo da capa: o texto inteiro, cada palavra que identifica (cinco letras ou mais, fora as comuns) e cada número
+    /// <summary>Do texto de um campo da capa: o texto inteiro, cada palavra que identifica (inclusive nomes curtos) e cada número
     /// comprido (cinco algarismos ou mais).</summary>
-    static void Acrescentar(HashSet<string> termos, string? texto)
+    static void Acrescentar(HashSet<string> termos, string? texto, bool pessoa = false)
     {
         if (string.IsNullOrWhiteSpace(texto)) return;
         var normalizado = Normalizar(texto);
@@ -112,7 +120,7 @@ public static partial class DadosSensiveis
         foreach (var palavra in palavras)
         {
             if (palavra.All(char.IsAsciiDigit)) { if (palavra.Length >= 5) termos.Add(palavra); }
-            else if (palavra.Length >= 5 && !Comuns.Contains(palavra)) termos.Add(palavra);
+            else if (palavra.Length >= (pessoa ? 2 : 5) && !Comuns.Contains(palavra)) termos.Add(palavra);
         }
     }
 

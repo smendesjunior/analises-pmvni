@@ -14,7 +14,7 @@ public static partial class CapaDoModelo
 
     static readonly Lazy<Mapa> mapa = new(() => Montar(ModeloOficial.Carregar().Html));
 
-    [GeneratedRegex("""\{% texto_(variavel|fixo) ([0-9]+) (.*?) %\}|<div\b[^>]*>|</div>""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""\{% texto_(variavel|fixo) ([a-z0-9-]+) (.*?) %\}|<div\b[^>]*>|</div>""", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Marcas();
 
     static Mapa Montar(string html)

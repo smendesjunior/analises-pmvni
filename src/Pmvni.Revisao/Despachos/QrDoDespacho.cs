@@ -91,14 +91,16 @@ public static class QrDoDespacho
     }
 
     /// <summary>Indica se o PDF contém o metadado <see cref="Campo"/> de um despacho com QR.</summary>
-    public static bool TemQrDespacho(byte[] pdf)
+    public static bool TemQrDespacho(byte[] pdf) => LerUrlDoPdf(pdf) is not null;
+
+    public static string? LerUrlDoPdf(byte[] pdf)
     {
         try
         {
             using var doc = PdfReader.Open(new MemoryStream(pdf, writable: false), PdfDocumentOpenMode.Import);
-            return doc.Info.Elements.GetString(Campo) is { Length: > 0 } url && UrlValida(url);
+            return doc.Info.Elements.GetString(Campo) is { Length: > 0 } url && UrlValida(url) ? url : null;
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
     static string? DecodificarQrPng(byte[] png)

@@ -93,14 +93,14 @@ const regras = [
     // O autoteste de atendimento exige perfil novo e roda no laboratório de instalação.
     [/WhatsApp|Atendimento|NotificacoesWindows/i, 'comandos', {Revisao:/Trilho|Faixas|WhatsApp/}, /whatsapp/i],
     [/Correio|NotificacoesWindows|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/i, 'correio correio-integracao',
-        {Correio:/.*/, Revisao:/Correio|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/}, /correio|liberacao\/impacto\.test/i],
+        {Correio:/.*/, Revisao:/Correio|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/}, /correio|pdf-email|liberacao\/impacto\.test/i],
     [/\/Sites\/|PaginaSites|ConfigSites|CofreSites|MainWindow\.(?:Sites|Bci|Ged)|\/Logica\/(?:Bci|EsperaGed)/i,
         'sites', {Revisao:/ConfigSites|EsperaGed|Bci/}, /sites|consulta-ged/i],
     [/\/RegistroErros\.cs$/i, 'despacho', {Web:/RegistroErros|Seguranca/,Revisao:/MensagensDeErro/}],
     [/^src\/Pmvni\.App\/(?:Cad\/|Recursos\/cad[.-]|(?:MainWindow\.|Logica\/|Paginas\/)[^/]*Cad(?!astro))/i, 'cad comandos',
         {Cad:/.*/,Revisao:/ModelosIa|Faixas|CalculadoraCad|PerguntasCad|LeituraCad|ParametrosZonaCad/}, /^tests\/cad\//],
     [/\/(?:MainWindow\.|Catalogo|Pagina|CalculoDaSelecao|Evidencias|(?:Leitura)?Calculadora|Perguntas|Painel)?Pdf|CarimboAprovado/i, 'pdf pdfjs comandos',
-        {Revisao:/Pdf|Faixas|ModelosIa/}, /pdf/i],
+        {Revisao:/Pdf|Faixas|ModelosIa/}, /pdf(?!-email)/i],
     [/Pmvni\.Legislacao\/(?:NormaDoKit|AcervoLegislacao|IndiceLegislacao|CatalogoLegislacao)\.cs/i, '',
         {Legislacao:/Acervo|Indice|ConcorrenciaELeitura/, Revisao:/ListaLegislacao/}],
     [/Pmvni\.Verificador\/Argumentos\.cs/i, '', {Web:/Verificador/}],
@@ -263,7 +263,7 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     const bundles = [];
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?!src\/(?:legislacao|visor)\/|build-three\.mjs)|^src\/Pmvni\.Composicao\.Web\/web\/paginador\.js/.test(f)))
         bundles.push('paginador');
-    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|(?!build-three\.mjs)[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
+    if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|(?!build-three\.mjs)[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:pdfjs\/|(?:leitor|extrator)\.js)/.test(f)))
         bundles.push('legislacao');
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/visor\/|package.*\.json|build(?:-three)?\.mjs)|^src\/Pmvni\.Imoveis\/Visor\/three(?:\.min\.js|-LICENSE\.txt)$/.test(f)))
         bundles.push('three');

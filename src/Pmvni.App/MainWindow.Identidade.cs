@@ -247,11 +247,9 @@ public sealed partial class MainWindow
         var catalogo = funcoesGeral ??= PesquisaGeral.Funcoes();
         var acoes = new List<ItemPesquisaGeral>();
         var adicionadas = new HashSet<string>(StringComparer.Ordinal);
-        bool despachoLiberado = novo is not { Gravando: true } && (modelos is null ||
-            FluxoNovoDespacho.MotivoDesabilitado(Pmvni.Revisao.TipoDespacho.Generico, modelos, false) is null);
-
         foreach (var sugestao in PesquisaGeral.AcoesRapidasPara(moduloAtual,
-            relatorioAberto: sessao is not null && !FolhasOcultas, despachoLiberado: despachoLiberado, temaEscuro: escuro))
+            relatorioAberto: sessao is not null && !FolhasOcultas, temaEscuro: escuro,
+            disponivel: tipo => modelos is { } m && FluxoNovoDespacho.MotivoDesabilitado(tipo, m, novo is { Gravando: true }) is null))
         {
             if (!adicionadas.Add(sugestao.Id)) continue;
             if (sugestao.Id is PesquisaGeral.ComandoAparencia or PesquisaGeral.ComandoAlternarTema)

@@ -204,8 +204,9 @@ public static class TextoRicoDocx
 
     internal static string TextoBloco(XElement bloco)
     {
+        // A tabulação definida nas propriedades do parágrafo não é texto.
         static string Texto(XElement p) => string.Concat(p.Descendants().Select(e => e.Name == W + "t" ? e.Value
-            : e.Name == W + "tab" ? "\t" : e.Name == W + "br" ? "\n" : ""));
+            : e.Name == W + "tab" && e.Parent?.Name == W + "r" ? "\t" : e.Name == W + "br" ? "\n" : ""));
         return bloco.Name == W + "tbl"
             ? TextoTabela(bloco.Elements(W + "tr").Select(l => l.Elements(W + "tc").Select(Texto)))
             : Texto(bloco);

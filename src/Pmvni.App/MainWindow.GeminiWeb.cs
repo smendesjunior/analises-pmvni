@@ -136,7 +136,7 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Node.js não encontrado", "Instale o Node.js neste computador para montar o relatório editável do Gemini Web.");
                 return;
             }
-            entradaReal = await FluxoNovoRelatorio.PrepararGeminiAsync(entrada, ajustes.ResolverPastaQgisAsync, () => processoNR, ct);
+            entradaReal = await FluxoNovoRelatorio.PrepararGeminiAsync(entrada, ajustes.ResolverPastaQgisAnaliseAsync, () => processoNR, ct);
             if (fechada || ct.IsCancellationRequested) return;
             if (entradaReal is null || !ReferenceEquals(rascunho, anexosNR) || ProcessoEmExecucao)
             {

@@ -19,14 +19,21 @@ test('o pacote local desenha uma quadra com árvores e permite navegar após a s
             ox:0,oy:500,nx:17,ny:17,dx:24,dy:24,
             terrain:btoa(String.fromCharCode(...new Uint8Array(new Uint16Array(17*17).fill(184).buffer))),
             roads:[[false,'Rua de teste',[[36,204],[372,204]]]],trees:[[212,212,10],[244,213,15]],
-            buildings:[[901,16,'Cadastro',[[[212,218],[230,218],[230,241],[212,241],[212,218]]]]],
+            buildings:[[901,16,'Cadastro',[[[212,218],[230,218],[230,241],[212,241],[212,218]]]],
+                [902,8,'Cadastro',[[[0,0],[5,0],[5,5],[0,5],[0,0]]]]],
             districts:[],
         };
+        window.lotesOffline=['A','B'].map(r=>({r,g:[[20,20,380,20,380,380,20,380,20,20]]}));
         window.fetch = async () => ({ok:false});
     });
     await pagina.goto(cena);
     await pagina.waitForFunction(() => window.irLugar || document.getElementById('info').textContent.includes('Falha ao abrir'));
     assert.equal(await pagina.locator('#info').textContent(),'');
+    assert.match(await pagina.locator('#avisoRelevo').textContent(),/1 edificação/);
+    await pagina.mouse.click(420,320);
+    assert.match(await pagina.locator('#sobreposicao').textContent(),/1 de 2.*B/);
+    await pagina.mouse.click(420,320);
+    assert.match(await pagina.locator('#sobreposicao').textContent(),/2 de 2.*A/);
     const antes = await pagina.evaluate(() => {
         window.irLugar({utm:[210,293],modelos:[901]},true);
         return window.centroUtm3d();

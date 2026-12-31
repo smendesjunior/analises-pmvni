@@ -51,6 +51,7 @@ public sealed record Resumo(Chave Chave, string Assunto, string De, DateTimeOffs
     public ulong? GmailThreadId { get; init; }
     public ulong? GmailMessageId { get; init; }
     internal bool UsaMarcadoresGmail => GmailMessageId.HasValue || GmailThreadId.HasValue || MarcadoresGmail;
+    [System.Text.Json.Serialization.JsonInclude]
     internal bool MarcadoresGmail { get; init; }
     internal StringComparer ComparadorEtiquetas => Etiqueta.Comparador(UsaMarcadoresGmail);
     public string[] Etiquetas { get; init; } = [];
@@ -61,6 +62,7 @@ public sealed record Resumo(Chave Chave, string Assunto, string De, DateTimeOffs
     public bool Lida { get; init; }
     public bool Estrela { get; init; }
     public bool Rascunho { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
     internal bool Automatica { get; init; }
     public bool Respondida { get; init; }
     public long Bytes { get; init; }

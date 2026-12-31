@@ -163,6 +163,70 @@ public class AjustesTestes
     }
 
     [Fact]
+    public void janelas_combinam_registros_sem_ressuscitar_analise_concluida()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-execucoes");
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.ExecucoesChatGpt.Add(new("processo A", "A"));
+        b.ExecucoesChatGpt.Add(new("processo B", "B"));
+        a.Salvar(pasta);
+        b.Salvar(pasta);
+        var c = Ajustes.Carregar(pasta);
+        Assert.Equal(["A", "B"], c.ExecucoesChatGpt.Select(e => e.Registro).Order());
+        a.ExecucoesChatGpt.Clear();
+        a.Salvar(pasta);
+        c.ExecucoesChatGpt.Add(new("processo C", "C"));
+        c.Salvar(pasta);
+        Assert.Equal(["B", "C"], Ajustes.Carregar(pasta).ExecucoesChatGpt.Select(e => e.Registro).Order());
+    }
+
+    [Fact]
+    public void limpar_descarta_abertura_anterior_ainda_na_fila_de_outra_janela()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-fila");
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        b.AdicionarRecente("antes");
+        a.LimparRecentes();
+        a.Salvar(pasta);
+        b.Salvar(pasta);
+        Assert.Empty(Ajustes.Carregar(pasta).Recentes);
+        b.AdicionarRecente("depois");
+        b.Salvar(pasta);
+        Assert.Equal(["depois"], Ajustes.Carregar(pasta).Recentes);
+    }
+
+    [Fact]
+    public void limpeza_gravada_com_atraso_mantem_abertura_posterior()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-fila-inversa");
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        b.AdicionarRecente("antes");
+        a.LimparRecentes();
+        b.AdicionarRecente("depois");
+        b.Salvar(pasta);
+        a.Salvar(pasta);
+        Assert.Equal(["depois"], Ajustes.Carregar(pasta).Recentes);
+    }
+
+    [Fact]
+    public void arquivo_e_aba_nao_se_misturam_em_duas_janelas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-par");
+        var a = new Ajustes { PlanilhaAcompanhamento = "A.xlsx", PlanilhaAba = "Obras" };
+        a.Salvar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.PlanilhaAcompanhamento = "B.xlsx";
+        a.Salvar(pasta);
+        b.PlanilhaAba = "Projetos";
+        Assert.ThrowsAny<IOException>(() => b.Salvar(pasta));
+        var lido = Ajustes.Carregar(pasta);
+        Assert.Equal(("B.xlsx", "Obras"), (lido.PlanilhaAcompanhamento, lido.PlanilhaAba));
+    }
+
+    [Fact]
     public async Task limpar_recentes_nao_traz_arquivos_de_volta_ao_salvar_em_outra_janela()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-recentes-limpos");

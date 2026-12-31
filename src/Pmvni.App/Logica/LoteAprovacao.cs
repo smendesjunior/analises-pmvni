@@ -109,9 +109,13 @@ internal sealed class PranchaAprovacao
 {
     internal string Caminho { get; }
     internal string Nome => Path.GetFileName(Caminho);
-    internal byte[] Original { get; }
+    readonly PdfReservado original;
+    readonly ReservaDePranchas? reserva;
+    internal byte[] Original => original.Ler();
+    internal PdfReservado ReservarPrevia(byte[] pdf) => reserva?.Guardar(Caminho, true, pdf) ?? new PdfReservado(pdf);
     internal string? HashDaEntrada { get; private init; }
     internal string Peticao { get; set; }
+    internal string? AvisoPeticao { get; private init; }
     internal string Profissional { get; set; } = "";
     internal string Requerente { get; set; } = "";
     // A edição preserva o que foi digitado. A conferência e a emissão mostram só os nomes publicáveis.
@@ -138,10 +142,12 @@ internal sealed class PranchaAprovacao
     internal string? IdDrive { get; set; }
     internal FolhaAprovacao[] Folhas { get; }
 
-    internal PranchaAprovacao(string caminho, byte[] original, string peticao, (double Largura, double Altura)[] dimensoes)
+    internal PranchaAprovacao(string caminho, byte[] original, string peticao, (double Largura, double Altura)[] dimensoes,
+        ReservaDePranchas? reserva = null)
     {
         Caminho = caminho;
-        Original = original;
+        this.reserva = reserva;
+        this.original = reserva?.Guardar(caminho, false, original) ?? new PdfReservado(original);
         Peticao = peticao;
         if (dimensoes.Length == 0) throw new InvalidDataException($"O arquivo {Nome} não tem páginas.");
         Folhas = dimensoes.Select((d, i) => new FolhaAprovacao(this, i, d.Largura, d.Altura)).ToArray();
@@ -149,14 +155,26 @@ internal sealed class PranchaAprovacao
 
     internal MarcacaoAprovacao[] Marcacoes() => Folhas.Where(f => f.Marcada).Select(f => f.ParaPdf()).ToArray();
 
-    internal static PranchaAprovacao Abrir(string caminho, DateTimeOffset quando)
+    internal static (string Peticao, string? Aviso) ResolverPeticao(string impressa, bool revisar, string? caminho)
     {
-        var entrada = File.ReadAllBytes(caminho);
+        if (revisar) return ("", "A leitura da petição no PDF foi inconclusiva ou encontrou números diferentes. Confira o campo.");
+        if (impressa.Length == 0) return (caminho ?? "", null);
+        if (caminho != null && !string.Equals(caminho, impressa, StringComparison.OrdinalIgnoreCase))
+            return ("", $"A petição do PDF ({impressa}) difere da indicada no caminho ({caminho}). Confira o campo.");
+        return (impressa, null);
+    }
+
+    internal static PranchaAprovacao Abrir(string caminho, DateTimeOffset quando, CancellationToken ct = default, ReservaDePranchas? reserva = null)
+    {
+        var entrada = ReservaDePranchas.LerEntrada(caminho, ct);
+        ct.ThrowIfCancellationRequested();
         var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
-        var dados = LeitorDadosPrancha.Ler(entrada);
-        var peticao = string.IsNullOrWhiteSpace(dados.Peticao) ? PeticaoDaPrancha.Identificar(caminho) ?? "" : dados.Peticao;
-        return new(caminho, baseComRodape, peticao, CarimboAprovado.DimensoesVisiveis(baseComRodape))
+        var dados = LeitorDadosPrancha.Ler(entrada, out var revisar, ct);
+        var (peticao, aviso) = ResolverPeticao(dados.Peticao, revisar, PeticaoDaPrancha.Identificar(caminho));
+        ct.ThrowIfCancellationRequested();
+        return new(caminho, baseComRodape, peticao, CarimboAprovado.DimensoesVisiveis(baseComRodape), reserva)
         {
+            AvisoPeticao = aviso,
             Profissional = dados.Profissional,
             Requerente = dados.Requerente,
             HashDaEntrada = Convert.ToHexStringLower(SHA256.HashData(entrada))
@@ -210,7 +228,10 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
         return null;
     }
 
-    internal EmissaoAprovacao PrepararEmissao(string pasta, IReadOnlyDictionary<PranchaAprovacao, byte[]> previas)
+    internal EmissaoAprovacao PrepararEmissao(string pasta, IReadOnlyDictionary<PranchaAprovacao, byte[]> previas) =>
+        PrepararEmissao(pasta, a => new PdfReservado(previas[a]));
+
+    internal EmissaoAprovacao PrepararEmissao(string pasta, Func<PranchaAprovacao, PdfReservado> previa)
     {
         var destinos = Arquivos.Select(a => Path.GetFullPath(a.Caminho)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var itens = new List<CopiaAprovacao>();
@@ -220,7 +241,7 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
             var destino = Path.GetFullPath(Path.Combine(pasta, nome.ToUpperInvariant() + " - APROVADO.PDF"));
             if (!destinos.Add(destino))
                 throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
-            itens.Add(new CopiaAprovacao(destino, previas[arquivo], CopiaAprovacao.EstadoDoDestino(destino),
+            itens.Add(new CopiaAprovacao(destino, previa(arquivo), CopiaAprovacao.EstadoDoDestino(destino),
                 arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes(), arquivo.Alvara, arquivo.Url, arquivo.IdDrive)
             {
                 Profissional = arquivo.ProfissionalPublico,
@@ -231,10 +252,11 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
     }
 }
 
-internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDisco? Anterior,
+internal sealed record CopiaAprovacao(string Destino, PdfReservado Previa, EstadoDisco? Anterior,
     string Origem, string? HashDaEntrada, string Peticao, MarcacaoAprovacao[] Marcas,
     DateOnly? Alvara = null, string? Url = null, string? IdDrive = null)
 {
+    internal byte[] Desenhada => Previa.Ler();
     internal string Profissional { get; init; } = "";
     internal string Requerente { get; init; } = "";
     internal bool Substituir => Anterior is not null;
@@ -256,7 +278,7 @@ internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDi
     internal byte[] Assinar(CertificadoAberto signatario, DateTimeOffset quando, bool mostrarCertificado, string? matricula)
     {
         // O original pode ser grande. Releia uma prancha por vez e exija o mesmo conteúdo visto na revisão.
-        var entrada = File.ReadAllBytes(Origem);
+        var entrada = ReservaDePranchas.LerEntrada(Origem, default);
         if (Convert.ToHexStringLower(SHA256.HashData(entrada)) != HashDaEntrada)
             throw new IOException($"A prancha {Path.GetFileName(Origem)} mudou durante a revisão. Abra a versão atual e confira as marcações.");
         var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);

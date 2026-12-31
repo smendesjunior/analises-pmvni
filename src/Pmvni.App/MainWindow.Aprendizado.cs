@@ -75,15 +75,24 @@ public sealed partial class MainWindow
         catch (Exception e) { RegistroErros.Gravar("aprendizado", e); }
     }
 
+    static long ultimoInstanteDoVeredito;
+
     Task GravarVereditoAsync(ConteudoPacote conteudo, string? caminhoDoRelatorio, ExigenciasDoDespacho? despacho, bool soComEdicao)
     {
         var raiz = PastaDados.Raiz;
         var editor = VersaoDoApp();
+        long anterior, instante;
+        do
+        {
+            anterior = Volatile.Read(ref ultimoInstanteDoVeredito);
+            instante = Math.Max(DateTimeOffset.UtcNow.UtcTicks, anterior + 1);
+        } while (Interlocked.CompareExchange(ref ultimoInstanteDoVeredito, instante, anterior) != anterior);
         return Task.Run(() =>
         {
             try
             {
-                var v = VereditoDoAnalista.Calcular(conteudo, DateTimeOffset.UtcNow, AprendizadoDaExecucao.Contexto(caminhoDoRelatorio), despacho, editor);
+                var v = VereditoDoAnalista.Calcular(conteudo, new DateTimeOffset(instante, TimeSpan.Zero),
+                    AprendizadoDaExecucao.Contexto(caminhoDoRelatorio), despacho, editor);
                 if (soComEdicao && !v.TemEdicao) return;
                 ArmazemDeVereditos.Gravar(raiz, v);
                 DispatcherQueue.TryEnqueue(() => { if (PaginaAjustesVisivel) _ = MostrarAprendizadoAsync(); });

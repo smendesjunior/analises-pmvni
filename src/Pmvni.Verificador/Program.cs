@@ -29,19 +29,20 @@ internal static class Program
         }
         var modelo = ModeloOficial.Carregar();
         if (a.ViaPacote) return HtmlViaPacote(a, modelo);
-        var r = RelatorioRenderer.Renderizar(a.Dados!, new OpcoesRender(a.Instrucoes, a.Rascunho), modelo);
+        var dados = await File.ReadAllBytesAsync(a.Dados!);
+        var r = RelatorioRenderer.Renderizar(dados, a.Dados!, new OpcoesRender(a.Instrucoes, a.Rascunho), modelo);
         if (!r.Ok)
         {
             Console.Error.WriteLine("RELATORIO_DADOS_INVALIDOS" + Environment.NewLine + "- " + string.Join(Environment.NewLine + "- ", r.Erros));
             return 1;
         }
-        var cfg = ConfigFolhas.PadraoDeDados(modelo, a.Dados!);
+        var cfg = ConfigFolhas.PadraoDeBytes(modelo, dados);
         var saida = Path.GetFullPath(a.Saida!);
         return a.Nome switch
         {
             "html" => GerarHtml(r, saida),
             "plano" => await PlanoAsync(r, cfg, saida),
-            "pdf" => await PdfAsync(r, cfg, saida, a.Dados!, modelo, a.Rascunho || a.Instrucoes),
+            "pdf" => await PdfAsync(r, cfg, saida, dados, modelo, a.Rascunho || a.Instrucoes),
             "texto" => await TextoAsync(r, cfg, saida),
             "capturas" => await CapturasAsync(r, cfg, saida, a.Dpi),
             _ => 2,
@@ -180,7 +181,7 @@ internal static class Program
 
     /// <summary>Exporta pelo <see cref="Exportador"/> (PDF + recibo, com <c>"rascunho"</c> = render com --rascunho ou --instrucoes;
     /// a suíte de fidelidade usa --rascunho, como o kit). Estouro: recusa, nada gravado, código 3.</summary>
-    static async Task<int> PdfAsync(ResultadoRender r, ConfigFolhas cfg, string saida, string dados, ModeloCarregado modelo, bool rascunho)
+    static async Task<int> PdfAsync(ResultadoRender r, ConfigFolhas cfg, string saida, byte[] dados, ModeloCarregado modelo, bool rascunho)
     {
         try
         {

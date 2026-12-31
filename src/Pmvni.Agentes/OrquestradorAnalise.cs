@@ -109,10 +109,12 @@ public sealed partial class OrquestradorAnalise
         var inicio = DateTimeOffset.UtcNow;
         FimAnalise fim;
         // C4: o instalador do kit não troca os plugins enquanto esta trava existir; ela sai em qualquer fim (using).
-        using var travaDoKit = TravaDoKit.Pegar(CaminhoTravaDoKit);
         try
         {
-            fim = await Task.Run(() => ExecutarAnaliseChatGptAsync(pe, inicio, progresso, ct), ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            using var travaDoKit = TravaDoKit.Pegar(CaminhoTravaDoKit, out var impedimento);
+            fim = travaDoKit is null ? Falha(impedimento!) :
+                await Task.Run(() => ExecutarAnaliseChatGptAsync(pe, inicio, progresso, ct), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -150,13 +152,17 @@ public sealed partial class OrquestradorAnalise
     static string VersaoEditor() =>
         Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? typeof(OrquestradorAnalise).Assembly.GetName().Version?.ToString() ?? "";
 
-    static void Iniciou(PedidoExecucao pe, DateTimeOffset inicio, string programa, IReadOnlyList<string> linha)
+    internal static void Iniciou(PedidoExecucao pe, DateTimeOffset inicio, string programa, IReadOnlyList<string> linha,
+        string skill, bool tinhaCopia)
     {
         // 2026-11-30: a reauditoria registra só a própria entrada em reauditorias[]; a situação, o provedor e o início da análise ficam como estavam
         // (antes ela virava "em_andamento"/"falhou" e a reabertura do Editor retomava a análise inteira).
         if (pe.Reauditoria is not null) return;
+        var instalada = string.Equals(skill, pe.Pecas.SkillDoPlugin(pe.Provedor), StringComparison.OrdinalIgnoreCase);
+        var versao = Localizacao.VersaoDaSkill(skill, pe.Provedor) ?? (tinhaCopia ? null : pe.Pecas.VersaoDoPluginAtual(pe.Provedor));
         pe.Registro.Atualizar(o =>
         {
+            var efetiva = versao ?? o["versao_do_plugin"]?.ToString() ?? "não encontrada";
             o["provedor_origem"] ??= o["provedor"]?.DeepClone() ?? JsonValue.Create(Provedores.Sufixo(pe.Provedor));
             o["provedor"] = Provedores.Sufixo(pe.Provedor);
             o["modo"] = pe.Modo == ModoAcesso.Chave ? "chave" : "conta";    // nunca a chave
@@ -168,6 +174,8 @@ public sealed partial class OrquestradorAnalise
                 if (retomadas is null) o["retomadas"] = retomadas = new JsonArray();
                 retomadas.Add(new JsonObject { ["inicio"] = inicio.ToString("o", CultureInfo.InvariantCulture),
                     ["pausa_desde"] = o["fim"]?.DeepClone(),
+                    ["versao_do_plugin"] = efetiva,
+                    ["origem_do_plugin"] = instalada ? "instalado" : tinhaCopia ? "copia_preservada" : "copia_recriada",
                     ["provedor"] = Provedores.Sufixo(pe.Provedor), ["modo"] = o["modo"]?.DeepClone(), ["linha_de_comando"] = comando.DeepClone() });
             }
             o["linha_de_comando"] ??= comando;
@@ -175,9 +183,9 @@ public sealed partial class OrquestradorAnalise
             o["inicio"] ??= inicio.ToString("o", CultureInfo.InvariantCulture);
             o["usuario"] = Usuario();
             o["versao_do_editor"] = VersaoEditor();
-            // 2026-11-16: o plugin do kit e a versão instalada que fizeram a análise (auditável depois).
+            // A execução conserva a versão inicial. Cada retomada informa sua própria origem e versão.
             o["plugin"] = NomeDoPlugin(pe.Provedor);
-            o["versao_do_plugin"] = pe.Pecas.VersaoDoPluginAtual(pe.Provedor) ?? "não encontrada";
+            o["versao_do_plugin"] ??= efetiva;
             if (pe.Provedor == Provedor.Claude) o["autenticacao"] = "conta_claude";    // nunca a chave
             if (pe.Provedor == Provedor.Antigravity) o["autenticacao"] = "conta_google";    // login do agy pelo navegador
             o["situacao"] = "em_andamento";
@@ -261,7 +269,7 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>As peças originais do processo para o <c>--inputs</c>: os anexos desta análise (já copiados no processo) e os arquivos de PROJETO e DOCUMENTOS,
     /// sem repetir e sem nada das pastas de controle (<c>.pmvni-ai</c>). A escolha das peças vigentes é do kit (por regra; o empate vem como decisão).</summary>
-    static IReadOnlyList<string> EntradasDoProcesso(PedidoExecucao pe, CancellationToken ct)
+    internal static IReadOnlyList<string> EntradasDoProcesso(PedidoExecucao pe, CancellationToken ct, List<AvisoDescoberta> avisos)
     {
         var raiz = Path.GetFullPath(pe.Processo.Pasta).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var lista = new List<string>();
@@ -273,9 +281,10 @@ public sealed partial class OrquestradorAnalise
             {
                 var f = Path.GetFullPath(caminho);
                 if (!f.StartsWith(permitida, StringComparison.OrdinalIgnoreCase) || f[permitida.Length..].Split(Path.DirectorySeparatorChar).Contains(".pmvni-ai", StringComparer.OrdinalIgnoreCase)) return;
-                if (vistos.Add(f) && File.Exists(f) && !ArquivoTransitorio(f)) lista.Add(f);
+                if (vistos.Add(f) && !ArquivoTransitorio(f, File.GetAttributes(f))) lista.Add(f);
             }
-            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+            { avisos.Add(AvisoDescoberta.DaFalha(caminho, e)); }
         }
         var prefixoAnexos = Path.TrimEndingDirectorySeparator(pastaAnexos) + Path.DirectorySeparatorChar;
         foreach (var a in pe.Anexos)
@@ -284,7 +293,7 @@ public sealed partial class OrquestradorAnalise
             Por(Path.Combine(pastaAnexos, a.Relativo), prefixoAnexos);
         }
         var atendidas = Processos.CategoriasAtendidas(pe.Anexos);
-        foreach (var a in Processos.PecasParaAnalise(pe.Processo, atendidas, ct)) Por(a.Caminho, raiz);
+        foreach (var a in Processos.PecasParaAnalise(pe.Processo, atendidas, ct, avisos.Add)) Por(a.Caminho, raiz);
         return lista;
     }
 

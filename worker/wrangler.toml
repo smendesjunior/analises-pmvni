@@ -4,6 +4,14 @@ compatibility_date = "2026-01-01"
 workers_dev = true
 preview_urls = false
 
+[[durable_objects.bindings]]
+name = "PMVNI_REGISTROS"
+class_name = "RegistroPorCodigo"
+
+[[migrations]]
+tag = "registro-v1"
+new_sqlite_classes = ["RegistroPorCodigo"]
+
 [[kv_namespaces]]
 binding = "PMVNI_HASHES"
 id = "89cdb14d8ca846daa09cb2258aca968a"

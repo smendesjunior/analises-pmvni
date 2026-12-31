@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Pmvni.Acompanhamento;
 
@@ -9,6 +10,8 @@ public enum ChaveColuna { Outra, Numero, DataInicial, Recebido, Prioridade, Proc
 
 /// <summary>Como a coluna é lida e editada: pela validação de dados (lista, data), pelo formato das células e pelas fórmulas.</summary>
 public enum TipoColuna { Texto, Data, Numero, Lista, Calculada }
+
+internal sealed record Validacao(int Inicio, int Fim, bool Data, IReadOnlyList<string> Opcoes, bool Expansivel);
 
 /// <summary>Uma cor da formatação condicional: fundo e texto em "#RRGGBB" (null = a regra não muda aquele lado).</summary>
 public sealed record Cor(string? Fundo, string? Texto);
@@ -56,6 +59,12 @@ public sealed class Coluna
     public required TipoColuna Tipo { get; init; }
     public IReadOnlyList<string> Opcoes { get; init; } = [];
     public IReadOnlyList<RegraCor> Regras { get; init; } = [];
+    internal TipoColuna? TipoSemValidacao { get; init; }
+    internal IReadOnlyList<Validacao> Validacoes { get; init; } = [];
+
+    internal Validacao? ValidacaoEm(int linha, int estenderDe = 0) =>
+        Validacoes.FirstOrDefault(v => linha >= v.Inicio && linha <= v.Fim)
+        ?? (estenderDe > 0 && linha > estenderDe ? Validacoes.FirstOrDefault(v => v.Expansivel && v.Fim == estenderDe) : null);
 
     /// <summary>A cor da formatação condicional para o valor (a primeira regra que vale, pela prioridade); null = sem cor.</summary>
     public Cor? CorDe(string texto, double? numero) => Regras.FirstOrDefault(r => r.Vale(texto, numero))?.Cor;
@@ -69,6 +78,7 @@ public sealed record Celula(string Texto, double? Numero, string? Formula)
     public static readonly Celula Vazia = new("", null, null);
     // O número permanece como está no arquivo, inclusive para as regras de cor.
     internal int DeslocamentoData { get; init; }
+    internal bool Horario { get; init; }
     public bool EhVazia => Texto.Length == 0 && Numero is null && Formula is null;
 }
 
@@ -91,18 +101,43 @@ public sealed class LinhaProcesso
     public string Aprovacao => Texto(ChaveColuna.Aprovacao);
     public DateTime? Atualizacao => Data(ChaveColuna.Atualizacao);
 
-    /// <summary>Os dias sem atualização: hoje − Atualização quando a planilha calcula (fórmula com HOJE), senão o número gravado.</summary>
+    // Só o padrão do modelo e a subtração simples são calculáveis aqui. Uma condição sobre o
+    // status, outra coluna ou outra linha pode mudar completamente o resultado de TODAY().
+    static readonly Regex diasDoModelo = new("""
+        ^\s*=?\s*(?:IF\s*\(\s*(?<teste>\$?[A-Z]{1,3}\$?[0-9]+)\s*=\s*""\s*,\s*""\s*,\s*)?
+        TODAY\s*\(\s*\)\s*-\s*(?<inteiro>INT\s*\(\s*)?(?<data>\$?[A-Z]{1,3}\$?[0-9]+)\s*(?(inteiro)\)\s*)(?(teste)\)\s*)\z
+        """, RegexOptions.IgnorePatternWhitespace | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    bool? calcularDias;
+    bool descartarHora;
+    bool CalculaDias(string formula)
+    {
+        if (calcularDias is { } calculavel) return calculavel;
+        var m = diasDoModelo.Match(formula);
+        var referencia = ColunaDe(ChaveColuna.Atualizacao)?.Letra + Linha.ToString(CultureInfo.InvariantCulture);
+        bool Atual(string grupo) => string.Equals(m.Groups[grupo].Value.Replace("$", ""), referencia, StringComparison.OrdinalIgnoreCase);
+        var resultado = m.Success && Atual("data") && (!m.Groups["teste"].Success || Atual("teste"));
+        descartarHora = m.Groups["inteiro"].Success;
+        calcularDias = resultado;
+        return resultado;
+    }
+
+    public bool DiasCalculadosNoExcel => ColunaDe(ChaveColuna.DiasSemAtualizacao) is { } c
+        && Celula(c.Indice).Formula is { } f && !CalculaDias(f);
+
+    /// <summary>Para outras fórmulas, usa o resultado guardado no Excel. Sem resultado, os dias ficam indeterminados.</summary>
     public int? Dias(DateTime hoje)
     {
         if (ColunaDe(ChaveColuna.DiasSemAtualizacao) is not { } c) return null;
         var cel = Celula(c.Indice);
-        if (cel.Formula is { } f && f.Contains("TODAY()", StringComparison.OrdinalIgnoreCase))
-            return Atualizacao is { } a ? (int)(hoje.Date - a.Date).TotalDays : null;
-        return cel.Numero is { } n ? (int)n : null;
+        if (cel.Formula is { } f && CalculaDias(f))
+            return Atualizacao is { } a ? (int)(hoje.Date - (descartarHora ? a.Date : a)).TotalDays : null;
+        return cel.Numero is { } n && n is >= int.MinValue and <= int.MaxValue ? (int)n : null;
     }
 
     /// <summary>O número do processo sem espaços (a planilha tem "19490/ 2026" com espaço duro).</summary>
     public string ProcessoNormalizado => Planilha.ProcessoNormal(Processo);
+    internal string ChaveProcesso => Planilha.ChaveProcesso(Processo);
 }
 
 /// <summary>A planilha lida: aba, títulos, colunas (com listas e cores) e linhas de processo.</summary>
@@ -120,9 +155,38 @@ public sealed class PlanilhaLida
     public required IReadOnlyList<LinhaProcesso> Linhas { get; init; }
     public required int LinhaCabecalho { get; init; }
     internal int InicioProximaTabela { get; init; } = int.MaxValue;
+    internal int InicioTotais { get; init; } = int.MaxValue;
+    internal int FimTabela { get; init; }
+    internal int PrimeiraLivre { get; init; }
+    internal IReadOnlySet<int> FormulasDaLinhaLivre { get; init; } = new HashSet<int>();
+    internal IReadOnlySet<(int Linha, int Coluna)> Desbloqueadas { get; init; } = new HashSet<(int, int)>();
+    public bool Protegida { get; init; }
     public DateTime LidoEm { get; init; } = DateTime.Now;
 
     public Coluna? Coluna(ChaveColuna k) => k == ChaveColuna.Outra ? null : Colunas.FirstOrDefault(c => c.Chave == k);
+
+    public string? ImpedimentoParaIncluir => Protegida ? "A aba está protegida. Inclua o processo pelo Excel."
+        : PrimeiraLivre >= InicioTotais ? "A tabela tem uma linha de totais. Insira uma linha em branco acima dos totais no Excel e recarregue a planilha."
+        : null;
+
+    /// <summary>O formulário e o menu rápido usam a mesma célula e a mesma lista que o gravador.
+    /// Para inclusão, a primeira linha disponível pode já conter fórmulas.</summary>
+    public Coluna? CampoEditavel(Coluna c, LinhaProcesso? linha)
+    {
+        var r = linha?.Linha ?? PrimeiraLivre;
+        if (linha is null ? ImpedimentoParaIncluir is not null || FormulasDaLinhaLivre.Contains(c.Indice)
+            : linha.Celula(c.Indice).Formula is not null || Protegida && !Desbloqueadas.Contains((r, c.Indice))) return null;
+        var regra = c.ValidacaoEm(r, linha is null ? FimTabela : 0);
+        if (regra is { Data: false, Opcoes.Count: 0 }) return null;
+        var tipo = regra is { Data: false } ? TipoColuna.Lista : regra is { Data: true } ? TipoColuna.Data
+            : linha?.Celula(c.Indice).Horario == true ? TipoColuna.Numero : c.TipoSemValidacao ?? c.Tipo;
+        if (tipo == TipoColuna.Calculada) return null;
+        var opcoes = regra?.Opcoes ?? (c.Validacoes.Count == 0 ? c.Opcoes : []);
+        return tipo == c.Tipo && opcoes == c.Opcoes ? c : new Coluna
+        {
+            Indice = c.Indice, Titulo = c.Titulo, Chave = c.Chave, Tipo = tipo, Opcoes = opcoes, Regras = c.Regras,
+        };
+    }
 
     /// <summary>Ao filtrar ou ordenar, preserva a linha, mesmo com processos repetidos. Depois de uma
     /// releitura, só restaura a seleção se o número ainda identificar uma única linha na mesma aba.</summary>
@@ -132,8 +196,8 @@ public sealed class PlanilhaLida
         if (ReferenceEquals(anterior.Dono, this)) return anterior;
         if (anterior.Dono is not { } origem || !string.Equals(origem.Caminho, Caminho, StringComparison.OrdinalIgnoreCase)
             || origem.Aba != Aba || anterior.ProcessoNormalizado.Length == 0) return null;
-        var numero = anterior.ProcessoNormalizado;
-        bool MesmoProcesso(LinhaProcesso l) => string.Equals(l.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase);
+        var numero = anterior.ChaveProcesso;
+        bool MesmoProcesso(LinhaProcesso l) => string.Equals(l.ChaveProcesso, numero, StringComparison.OrdinalIgnoreCase);
         if (origem.Linhas.Count(MesmoProcesso) != 1) return null;
         return Linhas.Where(MesmoProcesso).Take(2).ToList() is [var unica] ? unica : null;
     }
@@ -219,7 +283,14 @@ public static class Planilha
         return sb.ToString().Trim();
     }
 
-    public static string ProcessoNormal(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch) && ch != ' ').ToArray());
+    public static string ProcessoNormal(string s)
+    {
+        s = s.Trim();
+        var barra = s.LastIndexOf('/');
+        return barra > 0 ? s[..barra].TrimEnd() + "/" + s[(barra + 1)..].TrimStart() : s;
+    }
+
+    internal static string ChaveProcesso(string s) => ProtocoloProcesso.Ler(s)?.ToString() ?? ProcessoNormal(s);
 
     /// <summary>As primeiras colunas da tabela ficam visíveis mesmo sem dados, a menos que sejam ocultadas pelo usuário.</summary>
     public static System.Collections.ObjectModel.ReadOnlyCollection<ChaveColuna> ColunasIniciais { get; } = Array.AsReadOnly<ChaveColuna>(
@@ -274,6 +345,7 @@ public static class Planilha
 
     public static DateTime? ComoData(Celula c)
     {
+        if (c.Horario) return null;
         if (c.Numero is { } n)
         {
             var serial = n + c.DeslocamentoData;

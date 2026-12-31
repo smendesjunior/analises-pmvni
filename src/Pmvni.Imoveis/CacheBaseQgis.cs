@@ -69,7 +69,7 @@ public sealed class CacheBaseQgis
 
     // Um novo arquivo pode alterar a camada escolhida, mesmo que o SHP anterior permaneça intacto.
     static bool MesmasFontes(Inventario a, Inventario b) =>
-        a.LeituraParcial == b.LeituraParcial && a.BaseCadastral == b.BaseCadastral && a.Arquivos.Count == b.Arquivos.Count &&
+        a.Identidade == b.Identidade && a.LeituraParcial == b.LeituraParcial && a.BaseCadastral == b.BaseCadastral && a.Arquivos.Count == b.Arquivos.Count &&
         a.Camadas.SequenceEqual(b.Camadas) && a.Avisos.SequenceEqual(b.Avisos) &&
         a.Arquivos.OrderBy(f => f.Relativo, StringComparer.OrdinalIgnoreCase)
             .SequenceEqual(b.Arquivos.OrderBy(f => f.Relativo, StringComparer.OrdinalIgnoreCase));

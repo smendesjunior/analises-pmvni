@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Pmvni.App.Correio.Composicao;
 using Pmvni.Correio;
 using Pmvni.Correio.Agenda;
+using Pmvni.Correio.Migracao;
 using VirtualKey = Windows.System.VirtualKey;
 
 namespace Pmvni.App.Correio.Agenda;
@@ -17,7 +18,8 @@ public sealed class LinhaAgenda
         Pessoa = pessoa;
         Titulo = pessoa.Nome;
         Icone = pessoa.Grupo ? Glifos.Pessoas : Glifos.Conta;
-        Resumo = pessoa.Enderecos.Length > 0 ? pessoa.Enderecos : pessoa.Telefone ?? pessoa.Empresa ?? "";
+        Resumo = (pessoa.Remoto?.Ausente == true ? "Ausente no servidor · " : "") +
+            (pessoa.Enderecos.Length > 0 ? pessoa.Enderecos : pessoa.Telefone ?? pessoa.Empresa ?? "");
     }
 
     internal LinhaAgenda(Compromisso compromisso, Compromisso? data = null)
@@ -26,7 +28,8 @@ public sealed class LinhaAgenda
         Data = data ?? compromisso;
         Titulo = compromisso.Titulo.Length == 0 ? "Sem título" : compromisso.Titulo;
         Icone = compromisso.Tarefa ? compromisso.Concluido ? Glifos.Marca : Glifos.CaixaDesmarcada : Glifos.Ano;
-        Resumo = (compromisso.Concluido ? "Concluída · " : "") + CatalogoAgenda.Quando(Data) +
+        Resumo = (compromisso.Remoto?.Ausente == true ? "Ausente no servidor · " : "") +
+            (Intercambio.Cancelado(compromisso) ? "Cancelado · " : compromisso.Concluido ? "Concluída · " : "") + CatalogoAgenda.Quando(Data) +
             (SeriesAgenda.Serie(compromisso) ? " · Série" : "");
     }
 
@@ -270,7 +273,7 @@ public sealed partial class PainelAgenda : UserControl
 
     void CriarCalendario()
     {
-        var eventos = central.Opcoes.Agenda.Where(e => !e.Tarefa && !e.SemData && e.Remoto?.Ausente != true &&
+        var eventos = central.Opcoes.Agenda.Where(e => !e.Tarefa && !e.SemData && CatalogoAgenda.Ativo(e) &&
             CatalogoAgenda.DaConta(e.ContaId, conta)).SelectMany(series.Datas).ToArray();
         var indice = eventos.GroupBy(e => CatalogoAgenda.Data(e, e.Inicio)).ToDictionary(g => g.Key, g => g.Count());
         var variosDias = eventos.Where(e => e.Fim != null && CatalogoAgenda.Data(e, e.Fim.Value) > CatalogoAgenda.Data(e, e.Inicio)).ToArray();
@@ -330,7 +333,8 @@ public sealed partial class PainelAgenda : UserControl
         IEnumerable<LinhaAgenda> itens;
         if (Pessoas)
         {
-            itens = central.Opcoes.Pessoas.Where(p => CatalogoAgenda.DaConta(p.ContaId, conta) && (FiltroAtual switch
+            itens = central.Opcoes.Pessoas.Where(p => CatalogoAgenda.DaConta(p.ContaId, conta) &&
+                (p.Remoto?.Ausente != true || FiltroAtual == "Todos") && (FiltroAtual switch
             {
                 "Contatos" => !p.Grupo, "Grupos" => p.Grupo, "Neste computador" => p.Remoto == null,
                 "Provedores" => p.Remoto != null, _ => true
@@ -339,7 +343,8 @@ public sealed partial class PainelAgenda : UserControl
         }
         else
         {
-            bool Mostrar(Compromisso a) => (FiltroAtual switch
+            bool Mostrar(Compromisso a) => (FiltroAtual is "Todos" or "Todas" || CatalogoAgenda.Ativo(a)) &&
+                (FiltroAtual switch
                 {
                     "Próximos" => !a.SemData && (CatalogoAgenda.Data(a, a.Inicio) >= hoje || CatalogoAgenda.Ocorre(a, hoje)),
                     "Dia selecionado" => CatalogoAgenda.Ocorre(a, dia.Date),
@@ -380,9 +385,10 @@ public sealed partial class PainelAgenda : UserControl
     void MostrarFicha(bool reposicionar = false)
     {
         var item = Selecionada;
-        bool editavel = item != null && item.Remoto?.SomenteLeitura != true && Conectado(item.Remoto) && ContaDisponivel;
+        bool editavel = item != null && item.Remoto?.SomenteLeitura != true && item.Remoto?.Ausente != true &&
+            item.Compromisso?.FusoPendente != true && Conectado(item.Remoto) && ContaDisponivel;
         detalhes.IsEnabled = exportar.IsEnabled = item != null;
-        copiar.IsEnabled = item != null && ContaDisponivel;
+        copiar.IsEnabled = item != null && item.Compromisso?.FusoPendente != true && ContaDisponivel;
         editar.IsEnabled = tarefa.IsEnabled = editavel;
         excluir.IsEnabled = editavel || item?.Remoto?.Ausente == true;
         escrever.IsEnabled = item?.Pessoa?.Enderecos.Length > 0 && central.Opcoes.Contas.Any(c => c.Id == conta && c.Ativa);
@@ -432,13 +438,14 @@ public sealed partial class PainelAgenda : UserControl
             if (SeriesAgenda.Serie(a)) Campo("Recorrência", "As alterações afetam a série original.");
             Campo("Local", a.Local);
             Campo("Descrição", a.Descricao);
-            if (a.Tarefa) Campo("Situação", a.Concluido ? "Concluída" : "Pendente");
+            if (Intercambio.Cancelado(a)) Campo("Situação", a.Tarefa ? "Cancelada" : "Cancelado");
+            else if (a.Tarefa) Campo("Situação", a.Concluido ? "Concluída" : "Pendente");
             if (ConviteAgenda.Ler(a) is { } convite)
             {
                 Campo(convite.Cancelado ? "Convite cancelado · organizador" : "Organizador", convite.Organizador);
                 Campo("Convidados", string.Join(", ", convite.Participantes));
                 var endereco = central.Opcoes.Contas.FirstOrDefault(c => c.Id == conta && c.Ativa);
-                responder.Visibility = Ver(endereco != null && a.ContaId == conta && convite.Convidados(endereco).Length > 0);
+                responder.Visibility = Ver(!a.FusoPendente && endereco != null && a.ContaId == conta && convite.Convidados(endereco).Length > 0);
             }
             else if (a.Ics != null && ClienteAgendaDav.RequerPreservacao(a.Ics))
                 Campo("Dados do calendário", "O arquivo original contém campos adicionais. Exporte o ICS para conservar esses dados.");

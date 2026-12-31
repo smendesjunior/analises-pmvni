@@ -1235,6 +1235,8 @@ function run(reveal=true){
     const lotId=terrain?(auto?.[0]?.id??ai?.classes?.()?.lote?.find(id=>selected.has(id))):null;
     resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:auto||chosen,params,revision:docs.revision?.data,
       gis,picked,layout,lotId,classified:!!auto,visible:tool.id==="areas"?contents():null})||[];
+    if(terrain&&!chosen.length&&!auto&&layout==="Model"&&ai?.avisoCobertura?.())
+      results=[{status:"review",title:"Cobertura parcial do desenho",detail:ai.avisoCobertura(),ids:[]}];
     if(auto)for(const r of results)r.note=["Seleção automática do desenho.",r.note].filter(Boolean).join(" ");
     showResults();
     const needsInput=results.every(r=>r.status==="review"&&!Number.isFinite(r.actual));

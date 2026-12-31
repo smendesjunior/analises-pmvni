@@ -29,6 +29,7 @@ public sealed class ItemNavegacao(string rotulo, int folha, string? @ref, bool s
     public string Rotulo { get; } = rotulo;
     public int Folha { get; } = folha;
     public string? Ref { get; } = @ref;
+    public string? ChaveDoModelo { get; init; }
     public bool Secao { get; } = secao;
     public string IconeSecao => Rotulo.Contains("localiza", StringComparison.OrdinalIgnoreCase) ? Glifos.Mapa : Glifos.Relatorio;
     public Visibility IconeSecaoVisivel => Secao && Contagem == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -172,7 +173,7 @@ internal sealed record DadosRelatorio(string Titulo, string? Processo, string? R
                 if (!vistos.Add(id) || !porId.TryGetValue(id, out var r)) continue;
                 lista.Add(r.Seletor switch
                 {
-                    ".sec" => new ItemNavegacao(Limpar(r.Rotulo) ?? id, f + 1, id, true),
+                    ".sec" => new ItemNavegacao(Limpar(r.Rotulo) ?? id, f + 1, id, true) { ChaveDoModelo = r.ChaveDoModelo },
                     ".card" => new ItemNavegacao($"{r.Indice + 1:00}  {TituloDe(TitulosItens, r.Indice, "Item " + (r.Indice + 1))}", f + 1, id, false),
                     _ => new ItemNavegacao($"Figura {r.Indice + 1}  {TituloDe(TitulosFiguras, r.Indice, "")}".TrimEnd(), f + 1, id, false),
                 });

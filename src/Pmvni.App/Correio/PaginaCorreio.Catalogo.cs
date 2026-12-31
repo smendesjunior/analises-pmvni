@@ -34,7 +34,8 @@ public sealed partial class PaginaCorreio
     {
         bool Vigente() => Ativa && ReferenceEquals(consultadas.GetValueOrDefault(id), consulta) &&
             central.Ativa(id) && ReferenceEquals(consulta.Sessao, central.Sessao(id));
-        if (!Vigente() || consulta.Sessao is not ICatalogoRemoto || consulta.ConsultandoCatalogo && !edicao) return;
+        if (!Vigente() || consulta.Sessao is not ICatalogoRemoto ||
+            (consulta.ConsultandoCatalogo || consulta.LimiteCatalogo) && !edicao) return;
         if (!edicao) consulta.ConsultandoCatalogo = true;
         try
         {
@@ -55,6 +56,12 @@ public sealed partial class PaginaCorreio
             }
             if (recuperou && !Opcoes.EdicoesEtiquetas.Any(e => e.ContaId == id))
                 Informar("As etiquetas desta conta voltaram a sincronizar.", InfoBarSeverity.Success);
+        }
+        catch (CapacidadeCatalogoException erro)
+        {
+            if (!Vigente()) return;
+            if (edicao || !consulta.LimiteCatalogo) Informar(erro.Message, InfoBarSeverity.Warning);
+            consulta.FalhaCatalogo = consulta.LimiteCatalogo = true;
         }
         catch (Exception)
         {

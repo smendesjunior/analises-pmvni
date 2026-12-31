@@ -143,7 +143,7 @@ public sealed partial class MainWindow
                 s.Endereco.Equals(endereco, StringComparison.OrdinalIgnoreCase)),
             (id, endereco) => central.Opcoes.VinculosIdentidades.FirstOrDefault(s => s.ContaId == id &&
                 s.Endereco.Equals(endereco, StringComparison.OrdinalIgnoreCase)))
-        { EnviarComCopiaAsync = e.EnviarComCopiaAsync };
+        { EnviarComCopiaAsync = e.EnviarComCopiaAsync, RascunhoUnicoAsync = e.RascunhoUnicoAsync };
         compositor = new Compositor(this, servicos)
         {
             PastaKit = () => ajustes.PastaKitEfetiva,

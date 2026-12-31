@@ -116,6 +116,7 @@ public class ShapefileTestes
         Encoding.UTF8.GetBytes("ZRÉ 1".PadRight(19)).CopyTo(dbf, 66);
         File.WriteAllBytes(Path.ChangeExtension(shp, ".dbf"), dbf);
         File.WriteAllText(Path.ChangeExtension(shp, ".cpg"), "UTF-8");
+        File.WriteAllText(Path.ChangeExtension(shp, ".prj"), BaseFicticia.Utm24);
         return shp;
     }
 
@@ -403,7 +404,8 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Equal("Sim — AUC Sede", d["AUC"].Valor);
         Assert.Equal("SEDE", d["Perímetro"].Valor);
         Assert.Equal("Ativo · Construido · matrícula 9.999", d["Situação"].Valor);
-        Assert.Equal("Loteamento aprovado Loteamento Exemplo", d["Parcelamento"].Valor);
+        Assert.Equal("Loteamento Exemplo", d["Parcelamento"].Valor);
+        Assert.DoesNotContain("aprovado", d["Parcelamento"].Valor);
         Assert.Equal("Lote 3: BELTRANA DE SOUZA MODELO E SOCIO (A)(S) · Lote 5: SICRANO PEREIRA TESTE · Lote 12: sem nome no cadastro", d["Confrontantes"].Valor);
 
     }

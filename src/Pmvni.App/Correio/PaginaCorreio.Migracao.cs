@@ -253,7 +253,6 @@ public sealed partial class PaginaCorreio
     async Task ImportarMensagemAsync(Conta conta, MimeMessage mensagem)
     {
         var ct = vida.Token;
-        var sessao = central.Sessao(conta.Id);
         var candidatas = (await central.PastasAsync(conta.Id, ct)).Where(p => p.Selecionavel &&
             p.Funcao is not (FuncaoPasta.Lixeira or FuncaoPasta.Spam or FuncaoPasta.Todas)).ToList();
         var selecionar = Escolha("Pasta do servidor", candidatas.Select(p => p.Nome), -1);
@@ -262,17 +261,7 @@ public sealed partial class PaginaCorreio
             Legenda("A mensagem será copiada apenas para a pasta escolhida. Não haverá envio SMTP.")), "Copiar", glifo: Glifos.Importar)
             || selecionar.SelectedIndex < 0) return;
         var pasta = candidatas[selecionar.SelectedIndex];
-        if (!string.IsNullOrWhiteSpace(mensagem.MessageId) &&
-            await sessao.ProcurarMessageIdAsync(pasta.Nome, mensagem.MessageId, ct) != null)
-            throw new InvalidOperationException("Já existe uma mensagem com este identificador na pasta. Confira antes de continuar.");
-        var chave = await sessao.AnexarAsync(pasta.Nome, mensagem, pasta.Funcao == FuncaoPasta.Rascunhos, ct);
-        if (chave == null && !string.IsNullOrWhiteSpace(mensagem.MessageId))
-            chave = await sessao.ProcurarMessageIdAsync(pasta.Nome, mensagem.MessageId, ct);
-        if (chave is not { } c || (await sessao.ResumoAsync(c, ct)).Chave != c)
-        {
-            Informar("Confira a pasta antes de repetir. Não foi possível verificar a cópia pelo UID.", InfoBarSeverity.Warning);
-            return;
-        }
-        Informar("Mensagem confirmada em " + pasta.Nome + ".", InfoBarSeverity.Success);
+        var resultado = await MigradorCorreio.ImportarEmlAsync(central, conta, pasta, mensagem, ct);
+        Informar(resultado.Mensagem, resultado.Conferir ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
     }
 }

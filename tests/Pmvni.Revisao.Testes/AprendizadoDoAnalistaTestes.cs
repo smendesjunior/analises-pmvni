@@ -335,6 +335,66 @@ public sealed class AprendizadoDoAnalistaTestes
     // ---------- armazém ----------
 
     [Fact]
+    public void NomesCurtosDasDuasCapasEIdsLivresNaoEntramNasLicoes()
+    {
+        var c = Relatorio(ids: ["OF-1000/2099", "OF-AFAST", "GT-ANA-LUZ", "G07-1", null, "OF-COTAS"]);
+        var dados = JsonFiel.Ler(c.Recebido);
+        dados["capa"]!["requerente"] = "ANA LUZ";
+        c = c with { Recebido = JsonFiel.Escrever(dados) };
+        var s = Sessao(c);
+        s.Aplicar(new DefinirCampo(TabelasRevisao.ProtocoloCapa, "requerente", "Nome Inventado"));
+        s.Aplicar(new DefinirCampo(Id(s, 2), "providencia", "Conferir com Ana."));
+        s.Aplicar(new DefinirCampo(Id(s, 6), "providencia", "Conferir com Nome Inventado."));
+        var v = Veredito(c, s);
+        Assert.Null(v.Itens[0].Id);
+        Assert.Null(v.Itens[0].IdOriginal);
+        Assert.Null(v.Itens[2].IdOriginal);
+        Assert.Null(v.Itens[1].TextoDaProvidencia);
+        Assert.Null(v.Itens[5].TextoDaProvidencia);
+        using var raiz = Ambiente.PastaDeTeste("licoes-privadas");
+        ArmazemDeVereditos.Gravar(raiz, v with { Itens = [..v.Itens, Item("OF-NOME-INVENTADO", ItemDoVeredito.Mantido)] });
+        Assert.True(LicoesDoAnalista.Entregar(raiz, raiz, Agora));
+        var texto = File.ReadAllText(Path.Combine(raiz, LicoesDoAnalista.NomeDoArquivo));
+        Assert.DoesNotMatch(@"(?i)\bAna\b", texto);
+        Assert.DoesNotContain("Inventado", texto, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("1000/2099", texto);
+        Assert.Contains("OF-AFAST", texto);
+    }
+
+    [Fact]
+    public void ChaveDoProcessoPreservaMilharesEIdentificadoresComBarras()
+    {
+        static string? Chave(string valor) => VereditoDoAnalista.ChaveDoProcesso(
+            Encoding.UTF8.GetBytes(new JsonObject { ["capa"] = new JsonObject { ["processo"] = valor } }.ToJsonString()));
+        Assert.NotNull(Chave("12.345/2099"));
+        Assert.Equal(Chave("12345/2099"), Chave("12.345/2099"));
+        Assert.NotEqual(Chave("345/2099"), Chave("12.345/2099"));
+        Assert.NotNull(Chave("AB/33/2099"));
+        Assert.NotEqual(Chave("33/2099"), Chave("AB/33/2099"));
+        Assert.Null(Chave("1/2099 e 2/2099"));
+        Assert.Null(Chave("12.34/2099"));
+    }
+
+    [Fact]
+    public void VereditoAtrasadoPreservaRevisaoMaisRecenteEMesclaSoDespacho()
+    {
+        using var raiz = Ambiente.PastaDeTeste("veredito-atrasado");
+        var c = Relatorio();
+        var s = Sessao(c);
+        var despacho = Veredito(c, s, despacho: new ExigenciasDoDespacho("Correcao", new HashSet<string> { Id(s, 2) }));
+        s.Aplicar(new Excluir(Id(s, 3)));
+        var atual = Veredito(c, s, em: Agora.AddTicks(2));
+        ArmazemDeVereditos.Gravar(raiz, atual);
+        ArmazemDeVereditos.Gravar(raiz, despacho);
+        ArmazemDeVereditos.Gravar(raiz, despacho with { Em = Agora.AddDays(-1), Despacho = null });
+        var gravado = Assert.Single(ArmazemDeVereditos.Ler(raiz));
+        Assert.Equal(atual.Em, gravado.Em);
+        Assert.Equal(ItemDoVeredito.Removido, gravado.Itens[2].Destino);
+        Assert.True(gravado.Itens[1].NoDespacho);
+        Assert.Equal(despacho.Despacho, gravado.Despacho);
+    }
+
+    [Fact]
     public void reemitir_substitui_o_veredito_do_mesmo_relatorio()
     {
         using var pasta = Ambiente.PastaDeTeste("aprendizado-armazem");

@@ -13,6 +13,36 @@ public sealed record Preparacao(string PastaTrabalho, byte[] Docx, byte[]? Pdf, 
     /// <summary>A assinatura digital aplicada ao <see cref="Pdf"/> (2026-11-16); null = o PDF não foi assinado (sem certificado
     /// configurado, ou sem PDF).</summary>
     public AssinaturaAplicada? Assinatura { get; init; }
+
+    /// <summary>Registra a pendência local e completa o recibo antes de tornar o PDF visível na pasta de destino.</summary>
+    public Action<Entrega, JsonObject>? AntesDeGravarPdf { get; init; }
+}
+
+public sealed class RelatorioDoDespachoMudouException(Exception? causa = null) : IOException(
+    "A versão do relatório usada no despacho mudou ou não está mais disponível. Releia o relatório e confira o despacho antes de emitir.", causa);
+
+public sealed record FonteDespacho(string Caminho, string Sha256)
+{
+    // Durante a conversão não mantemos a fonte aberta. Na assinatura e na entrega a leitura
+    // fica aberta até concluir a operação, impedindo troca por outro gravador no mesmo disco.
+    internal FileStream Conferir(CancellationToken ct = default)
+    {
+        FileStream? arquivo = null;
+        try
+        {
+            arquivo = EstadoDisco.Abrir(Caminho);
+            if (!string.Equals(EstadoDisco.CalcularSha(arquivo, ct), Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new RelatorioDoDespachoMudouException();
+            return arquivo;
+        }
+        catch (Exception e)
+        {
+            arquivo?.Dispose();
+            if (e is not RelatorioDoDespachoMudouException && e is (IOException or UnauthorizedAccessException))
+                throw new RelatorioDoDespachoMudouException(e);
+            throw;
+        }
+    }
 }
 
 /// <summary>A assinatura digital que o PDF do despacho recebeu: de quem é o certificado, a hora e onde a aparência visível ficou.</summary>
@@ -40,7 +70,8 @@ public static class EmissaoDespacho
     /// <summary>Com <paramref name="assinador"/>, o PDF gerado é assinado digitalmente (assinatura visível acima da linha de assinatura)
     /// antes da conferência: é o PDF assinado que se confere e que vai para a pasta do processo. Se a assinatura falhar, o motivo vem em
     /// <see cref="Preparacao.Erros"/> e nada pode ser gravado. Sem PDF (sem LibreOffice, conversão que falhou), nada é assinado.</summary>
-    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr = null)
+    public static Preparacao Preparar(DespachoFinal d, ModeloDespacho m, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr = null,
+        FonteDespacho? fonte = null)
     {
         ArgumentNullException.ThrowIfNull(d);
         ArgumentNullException.ThrowIfNull(m);
@@ -48,6 +79,7 @@ public static class EmissaoDespacho
         ArgumentNullException.ThrowIfNull(conv);
         if (d.Tipo != m.Tipo) throw new ArgumentException("O modelo é de outro tipo de despacho.", nameof(m));
         ct.ThrowIfCancellationRequested();
+        fonte?.Conferir(ct).Dispose();
         Preparacao Erro(params string[] erros) => new(pastaTrabalho, Array.Empty<byte>(), null, null, Array.Empty<string>(), null, null, erros);
 
         byte[] modelo;
@@ -80,7 +112,7 @@ public static class EmissaoDespacho
         erros = ValidacaoDespacho.Comparar(modelo, relido, d.TamanhosDoEditor, d.FontesDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
         if (erros.Count > 0 || !relido.AsSpan().SequenceEqual(docx)) return Erro(erros.Count > 0 ? erros.ToArray() : new[] { DocxMudou });
 
-        return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct, urlQr);
+        return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct, urlQr, fonte);
     }
 
     static string Trabalho(Exception e) => "Não foi possível gravar o despacho na pasta de trabalho (" + MensagensDeErro.ParaUsuario(e) + ").";
@@ -93,7 +125,8 @@ public static class EmissaoDespacho
         or "Verdana-BoldItalic" or "Verdana,Bold" or "Verdana,Italic" or "Verdana,BoldItalic";
 
     /// <summary>Converte <paramref name="caminhoDocx"/> e confere: o DOCX não mudou (sha), o PDF abre no leitor mínimo e usa a Verdana.</summary>
-    static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr)
+    static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr,
+        FonteDespacho? fonte = null)
     {
         var sha = RegistroModelos.Sha(docx);
         var fontePdf = caminhoDocx;
@@ -163,6 +196,7 @@ public static class EmissaoDespacho
                 return NaoAssinado("Não foi possível inserir o QR do despacho. " + MensagensDeErro.ParaUsuario(e));
             }
         }
+        using var relatorio = fonte?.Conferir(ct);
         if (assinador is null) return new Preparacao(pastaTrabalho, docx, pdf, info.Paginas, fontes, null, null, Array.Empty<string>());
 
         // Assinatura digital: o PDF assinado é o que se confere e o que se grava; se ela falhar, nada pode ser gravado.
@@ -213,6 +247,9 @@ public static class EmissaoDespacho
         if (p.Erros.Count > 0) throw new InvalidOperationException(string.Join(" ", p.Erros));
         if (p.Pdf is not null) ExigirPaginas(p.Paginas ?? 0, paginasConferidas);
 
+        var temRelatorio = !string.IsNullOrEmpty(o.CaminhoPacote);
+        ConteudoDespacho.ExigirProtocolo(o.Processo, d.Protocolo, temRelatorio ? r.ProtocoloOriginal : null);
+        using var relatorio = temRelatorio ? new FonteDespacho(o.CaminhoPacote, o.Sha256Pacote).Conferir() : null;
         var lido = ConteudoDespacho.ProcessoDaCapa(d.Protocolo);
         var numero = o.Processo.Identificador ?? (o.Processo.Numero ?? lido?.Numero)?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var ano = o.Processo.Ano ?? lido?.Ano;
@@ -226,8 +263,8 @@ public static class EmissaoDespacho
                     "O processo da capa (" + d.Protocolo + ") não está no formato número/ano; confira o relatório.");
             var prot = (d.Protocolo ?? "").Trim();
             numero = prot.Length > 0 ? prot : "SEM_PROCESSO";
-            ano = etapa.Data.Year;
-            nomeBase = NomesDespacho.BaseSemProcesso(d.Tipo, etapa.Data, d.Protocolo, d.Requerente);
+            ano = d.DataEmissao.Year;
+            nomeBase = NomesDespacho.BaseSemProcesso(d.Tipo, d.DataEmissao, d.Protocolo, d.Requerente);
         }
         else
         {
@@ -256,12 +293,16 @@ public static class EmissaoDespacho
                 JsonObject? pdf = null, conferidas = null;
                 if (p.Pdf is not null)
                 {
-                    Mover(etapa.Pasta, p.Pdf, livres.Pdf, criados, antesDeMover);
                     pdf = ReciboDespacho.Pdf(livres.Pdf, p.Pdf, p.Paginas!.Value, p.Fontes, motorPdf, p.Assinatura);
                     conferidas = ReciboDespacho.Conferidas(paginasConferidas!, u);
                 }
                 var recibo = ReciboDespacho.Montar(r, d, m, tx, etapa, o, (numero, ano.Value), livres.Docx, p.Docx, pdf, p.Pdf is null ? p.SemPdfMotivo : null,
                     conferidas, u);
+                if (p.Pdf is not null)
+                {
+                    p.AntesDeGravarPdf?.Invoke(new(etapa.Pasta, livres.Docx, livres.Pdf, livres.Recibo), recibo);
+                    Mover(etapa.Pasta, p.Pdf, livres.Pdf, criados, antesDeMover);
+                }
                 Mover(etapa.Pasta, ReciboDespacho.Escrever(recibo), livres.Recibo, criados, antesDeMover);
             }
             catch (NomeOcupadoException e) when (tentativa < TentativasDeNome)
@@ -396,13 +437,14 @@ public static class EmissaoDespacho
         var criouTmp = false;
         try
         {
+            recibo["pdf"] = ReciboDespacho.Pdf(caminhoPdf, p.Pdf, p.Paginas!.Value, p.Fontes, motorPdf, p.Assinatura);
+            recibo["sem_pdf_motivo"] = null;
+            recibo["paginas_conferidas"] = ReciboDespacho.Conferidas(paginasConferidas, u);
+            p.AntesDeGravarPdf?.Invoke(new(pasta, Path.GetFullPath(docxGravado), caminhoPdf, caminhoRecibo), recibo);
             // Mover pode falhar depois de registrar o PDF, ao retirar o atributo oculto.
             try { Mover(pasta, p.Pdf, caminhoPdf, criados); }
             catch (NomeOcupadoException) { throw new IOException("Já existe um PDF com o nome do despacho: " + Path.GetFileName(caminhoPdf)); }
 
-            recibo["pdf"] = ReciboDespacho.Pdf(caminhoPdf, p.Pdf, p.Paginas!.Value, p.Fontes, motorPdf, p.Assinatura);
-            recibo["sem_pdf_motivo"] = null;
-            recibo["paginas_conferidas"] = ReciboDespacho.Conferidas(paginasConferidas, u);
             using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 criouTmp = true;

@@ -26,7 +26,8 @@ public sealed partial record ContaEditavel(decimal A, string UnidadeA, OperadorC
     }
 
     /// <summary>Casas do resultado: 1 numa taxa (× 100), 2 nos demais.</summary>
-    public int Casas => VezesCem ? 1 : 2;
+    public bool Percentual => Operador == OperadorConta.Divisao && VezesCem;
+    public int Casas => Percentual ? 1 : 2;
 
     [GeneratedRegex(@"^\s*(?:m²|m2)", RegexOptions.CultureInvariant)]
     private static partial Regex DepoisComM2();
@@ -51,12 +52,11 @@ public sealed partial record ContaEditavel(decimal A, string UnidadeA, OperadorC
     {
         if (SoNumerosMudaram(original) is { } trocado) return trocado;
         var o = ContaIndice.Ler(original);
-        var porcento = VezesCem || o?.Resultado.Unidade == "%";
         var sb = new System.Text.StringBuilder();
         sb.Append(Numero(A, UnidadeA, o?.Dividendo.Casas ?? 0)).Append(' ').Append(Operador == OperadorConta.Divisao ? '÷' : '×').Append(' ')
           .Append(Numero(B, UnidadeB, o?.Divisor.Casas ?? 0));
-        if (VezesCem) sb.Append(" × 100");
-        sb.Append(" = ").Append(RecalculoLinha.Formatar(Resultado, Casas, porcento ? "%" : ""));
+        if (Percentual) sb.Append(" × 100");
+        sb.Append(" = ").Append(RecalculoLinha.Formatar(Resultado, Casas, Percentual ? "%" : ""));
         var conta = sb.ToString();
         if (o is null || original is null) return string.IsNullOrWhiteSpace(original) ? conta : original.TrimEnd() + " " + conta;
         var inicio = o.PosDividendo.Start.Value;

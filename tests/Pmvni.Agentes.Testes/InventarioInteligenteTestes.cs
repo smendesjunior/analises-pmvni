@@ -128,6 +128,25 @@ public sealed class InventarioInteligenteTestes : IDisposable
         }, Perguntar,ct,ocorrencias,retomar);
 
     [Fact]
+    public async Task RetomadaDaAnalise_LePdfERegistraLimiteDeCadaOutroFormato()
+    {
+        Incluir("projetos", Folha(1));
+        foreach (var nome in new[] { "figura.png", "memorial.docx" })
+        {
+            var caminho = Path.Combine(raiz, nome);
+            File.WriteAllText(caminho, "teste");
+            pecas.Add(new JsonObject { ["caminho"] = caminho, ["categoria"] = "outros_documentos", ["sha256"] = EstadoDisco.Ler(caminho).Sha256 });
+        }
+        File.WriteAllText(Path.Combine(pasta, "entrada-editor.json"), new JsonObject { ["pecas"] = pecas.DeepClone() }.ToJsonString());
+        var resultado = await Executar();
+        Assert.Equal("parcial", resultado["estado"]!.ToString());
+        Assert.Equal("ia", resultado["paginas"]![0]!["leitura"]!.ToString());
+        Assert.Contains("figura.png", resultado["paginas"]![1]!["limitacao"]!.ToString());
+        Assert.Contains("memorial.docx", resultado["paginas"]![2]!["limitacao"]!.ToString());
+        Assert.Equal(["p1_f1"], consultas.SelectMany(i => i).Distinct());
+    }
+
+    [Fact]
     public async Task a_ia_examina_todas_as_paginas_inclusive_escaneadas_e_vincula_a_historica_sem_regra_de_categoria()
     {
         Incluir("outros_documentos",Folha(1,"PLANTA 1:100")+Folha(2)+Folha(3,"Anexo"));

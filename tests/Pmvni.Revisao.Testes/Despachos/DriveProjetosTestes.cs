@@ -62,6 +62,11 @@ public class DriveProjetosTestes
             await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(segunda, chave));
             Assert.Equal(1, servidor.Envios);
             servidor.VersaoInstavel = false;
+            var falta = await Assert.ThrowsAsync<InvalidDataException>(() => drive.PublicarAsync(segunda, chave));
+            Assert.Contains("ETag", falta.Message);
+            Assert.Equal(1, servidor.Envios);
+            Assert.Equal([Hash(primeira)], servidor.Registros);
+            servidor.EtagDisponivel = true;
         }
         await drive.PublicarAsync(segunda, chave);
         await drive.PublicarAsync(segunda, chave);
@@ -73,13 +78,15 @@ public class DriveProjetosTestes
     sealed class Transporte(byte[] primeira, byte[] segunda, byte[] chave, bool comEtag, DadosRegistroPrancha dados) : HttpMessageHandler
     {
         public bool Compartilhada, HashIncorreto, VersaoInstavel;
+        public bool EtagDisponivel = comEtag;
+        readonly string prefixo = comEtag ? "123-2026" : "Processo não informado";
         public int Envios;
         public List<string> Registros { get; } = [];
 
         HttpResponseMessage Dados(object valor) => new(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(valor),
-            Headers = { ETag = comEtag ? new("\"versao\"") : null }
+            Headers = { ETag = EtagDisponivel ? new("\"versao\"") : null }
         };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage pedido, CancellationToken ct)
@@ -117,7 +124,7 @@ public class DriveProjetosTestes
                 var partes = Assert.IsType<MultipartContent>(pedido.Content).ToArray();
                 var meta = await partes[0].ReadFromJsonAsync<JsonElement>(ct);
                 Assert.Equal(Id, meta.GetProperty("id").GetString());
-                Assert.Equal((comEtag ? "123-2026" : "Processo não informado") + $" - {dados.Data} - José da Silva.pdf",
+                Assert.Equal(prefixo + $" - {dados.Data} - José da Silva.pdf",
                     meta.GetProperty("name").GetString());
                 Assert.Equal(Pasta, meta.GetProperty("parents")[0].GetString());
                 Assert.Equal(Hash(primeira), meta.GetProperty("appProperties").GetProperty("primeiraVia").GetString());
@@ -129,8 +136,7 @@ public class DriveProjetosTestes
                 Assert.EndsWith("/"+Id, uri.AbsolutePath);
                 if (pedido.Method == HttpMethod.Patch)
                 {
-                    if (comEtag) Assert.Equal("\"versao\"", pedido.Headers.IfMatch.Single().Tag);
-                    else Assert.Empty(pedido.Headers.IfMatch);
+                    Assert.Equal("\"versao\"", pedido.Headers.IfMatch.Single().Tag);
                     Assert.Equal(segunda, await pedido.Content!.ReadAsByteArrayAsync(ct));
                     Envios++;
                 }

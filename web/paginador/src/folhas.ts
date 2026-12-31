@@ -65,11 +65,14 @@ function criarFolha(cfg: ConfigFolhas): { folha: HTMLElement; area: HTMLElement;
   folha.className = 'folha';
   const cab = document.createElement('div');
   cab.className = 'folha-cabecalho';
-  const img = document.createElement('img');
-  img.alt = '';
-  img.src = cfg.cabecalhoUri;
-  img.setAttribute('data-texto-modelo', 'cabecalho');
-  cab.appendChild(img);
+  // O documento mínimo do autoteste não possui cabeçalho.
+  if (cfg.cabecalhoUri !== 'data:,') {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = cfg.cabecalhoUri;
+    img.setAttribute('data-texto-modelo', 'cabecalho');
+    cab.appendChild(img);
+  }
   const area = document.createElement('div');
   area.className = 'area';
   const rodape = document.createElement('div');

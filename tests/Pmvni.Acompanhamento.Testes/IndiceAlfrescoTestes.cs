@@ -78,5 +78,44 @@ public sealed class IndiceAlfrescoTestes : IDisposable
         Assert.Throws<OperationCanceledException>(() => IndiceAlfresco.Criar(raiz, new CancellationToken(true)));
     }
 
+    [Fact]
+    public void Pasta_negada_marca_resultado_parcial_e_nova_leitura_recupera_documentos()
+    {
+        var restrito = Arquivo("2013", "Restrita", "77.pdf");
+        var outro = Arquivo("2013", "74.pdf");
+        var parcial = IndiceAlfresco.Criar(raiz, default, dir => dir.Name == "Restrita"
+            ? throw new UnauthorizedAccessException() : dir.GetFileSystemInfos());
+        Assert.False(parcial.CoberturaCompleta);
+        Assert.Equal(Path.Combine("2013", "Restrita"), Assert.Single(parcial.Lacunas));
+        Assert.Empty(parcial.Localizar(Linha("77")));
+        Assert.Equal(outro, Assert.Single(parcial.Localizar(Linha("74"))));
+        var recuperado = IndiceAlfresco.Criar(raiz);
+        Assert.True(recuperado.CoberturaCompleta);
+        Assert.Equal(restrito, Assert.Single(recuperado.Localizar(Linha("77"))));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            IndiceAlfresco.Criar(raiz, default, _ => throw new UnauthorizedAccessException()));
+    }
+
+    [Fact]
+    public void Acervos_e_conteudos_distintos_nao_reutilizam_texto_de_pdf_com_mesma_marca()
+    {
+        var a = Path.Combine(raiz, "A");
+        var b = Path.Combine(raiz, "B");
+        var arqA = Path.Combine(raiz, Arquivo("A", "2013", "77.pdf"));
+        var arqB = Path.Combine(raiz, Arquivo("B", "2013", "77.pdf"));
+        File.WriteAllText(arqA, "%PDF-1.7\nDocumento A");
+        File.WriteAllText(arqB, "%PDF-1.7\nDocumento B");
+        var data = File.GetLastWriteTimeUtc(arqA);
+        File.SetLastWriteTimeUtc(arqB, data);
+        Assert.NotEqual(IdentidadePdfAlfresco.Pasta(a), IdentidadePdfAlfresco.Pasta(b));
+        var digest = IdentidadePdfAlfresco.Conteudo(arqA);
+        Assert.True(IdentidadePdfAlfresco.Confere(digest, arqA, default));
+        Assert.False(IdentidadePdfAlfresco.Confere(digest, arqB, default));
+        Assert.False(IdentidadePdfAlfresco.Confere(null, arqB, default));
+        File.Copy(arqB, arqA, overwrite: true);
+        File.SetLastWriteTimeUtc(arqA, data);
+        Assert.False(IdentidadePdfAlfresco.Confere(digest, arqA, default));
+    }
+
     public void Dispose() => Directory.Delete(raiz, recursive: true);
 }

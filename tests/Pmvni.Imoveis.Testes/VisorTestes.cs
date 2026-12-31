@@ -94,7 +94,8 @@ public class VisorTestes : IDisposable
     public async Task cena_usa_dados_do_kit_compativel_e_recupera_embutidos_se_o_arquivo_divergir()
     {
         var diretorio = Directory.CreateDirectory(Path.Combine(pasta, "Visor 3D")).FullName;
-        var bytes = "{}"u8.ToArray();
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { ox = 0, oy = 500, nx = 2, ny = 2, dx = 12, dy = 12,
+            terrain = "ZABkAGQAZAA=", buildings = Array.Empty<object>() });
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         await File.WriteAllTextAsync(Path.Combine(diretorio, "versao.json"), JsonSerializer.Serialize(new { versao = "5.4", schema = 1, sha256 = hash }));
         var arquivo = Path.Combine(diretorio, "municipio3d.json");
@@ -102,6 +103,34 @@ public class VisorTestes : IDisposable
         Assert.Equal(bytes, await DadosVisor.Municipio3dAsync(pasta));
         await File.WriteAllTextAsync(arquivo, "[]");
         Assert.Equal(DadosVisor.Recurso("municipio3d.json"), await DadosVisor.Municipio3dAsync(pasta));
+        var incompleto = "{}"u8.ToArray();
+        var hashIncompleto = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(incompleto));
+        await File.WriteAllTextAsync(Path.Combine(diretorio, "versao.json"), JsonSerializer.Serialize(new { versao = "5.4", schema = 1, sha256 = hashIncompleto }));
+        await File.WriteAllBytesAsync(arquivo, incompleto);
+        var recuperado = false;
+        var modelo = await DadosVisor.Municipio3dAsync(pasta, () => recuperado = true);
+        Assert.True(recuperado);
+        Assert.Equal(DadosVisor.Recurso("municipio3d.json"), modelo);
+    }
+
+    [Theory]
+    [InlineData("nx", "1")]
+    [InlineData("ny", "1000000000")]
+    [InlineData("dy", "0")]
+    [InlineData("ox", "1e900")]
+    [InlineData("terrain", "\"AA==\"")]
+    [InlineData("terrain", "\"!!!!!!!!!!!!\"")]
+    [InlineData("terrain", "\"AAAAAAAAAAA=\"")]
+    [InlineData("landmarks", "{\"1\":{\"parts\":[{\"color\":\"#fff\",\"tri\":[1,2]}]}}")]
+    [InlineData("buildings", "[[1,2,\"Cadastro\",[]]]")]
+    [InlineData("roads", "[[true,\"Rua\",[[1,2],[3,null]]]]")]
+    [InlineData("lotBuildings", "[[\"Lote\",1,2,null]]")]
+    public void cena_recusa_modelo_externo_inconsistente(string campo, string valor)
+    {
+        var modelo = JsonSerializer.SerializeToNode(new { ox = 0, oy = 1, nx = 2, ny = 2, dx = 10, dy = 10,
+            terrain = "ZABkAGQAZAA=", buildings = Array.Empty<object>() })!;
+        modelo[campo] = System.Text.Json.Nodes.JsonNode.Parse(valor);
+        Assert.False(ModeloMunicipal3d.Valido(JsonSerializer.SerializeToUtf8Bytes(modelo)));
     }
 
     [Theory]

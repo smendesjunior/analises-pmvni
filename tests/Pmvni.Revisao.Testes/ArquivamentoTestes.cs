@@ -282,6 +282,27 @@ public class ArquivamentoTestes
     }
 
     [Fact]
+    public void trocar_origem_depois_da_previa_exige_nova_selecao_inclusive_em_duplicata()
+    {
+        using var t = Ambiente.PastaDeTeste("arq-mudou");
+        var p = NovoProcesso(t);
+        var origem = Origem(t, "planta.pdf", "versão A");
+        foreach (var duplicata in new[] { false, true })
+        {
+            File.WriteAllText(origem, "versão A");
+            var existente = Path.Combine(p, "DOCUMENTOS", "PLANTA.PDF");
+            if (duplicata) File.Copy(origem, existente);
+            var plano = Arquivamento.Planejar(p, [(origem, DestinoAnexo.Documento)]);
+            Assert.Equal(duplicata, Assert.Single(plano).JaEstava);
+            File.WriteAllText(origem, "versão B");
+            if (duplicata) File.WriteAllText(existente, "versão B");
+            var ex = Assert.Throws<IOException>(() => Arquivamento.Arquivar(p, plano, default));
+            Assert.Contains("mudou", ex.Message);
+            Assert.Equal(duplicata ? 1 : 0, Directory.GetFiles(Path.Combine(p, "DOCUMENTOS")).Length);
+        }
+    }
+
+    [Fact]
     public void conteudo_alterado_apos_previa_nao_e_descartado_como_duplicata()
     {
         using var t = Ambiente.PastaDeTeste("arq-previa-mudou");

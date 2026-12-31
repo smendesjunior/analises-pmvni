@@ -96,7 +96,7 @@ public sealed partial class OrquestradorAnalise
                 {
                     if (v is not JsonObject fonte || !HashDoMonitorValido(Texto(fonte["sha256"])))
                         throw new InvalidDataException("Falta a identidade da norma consultada.");
-                    if (vistos.TryGetValue(id,out var outra) && new[]{"arquivo","sha256","vigencia","licenca"}
+                    if (vistos.TryGetValue(id,out var outra) && new[]{"arquivo","sha256","sha256_norma","vigencia","licenca"}
                         .Any(k=>!JsonNode.DeepEquals(fonte[k],outra[k])))
                         throw new InvalidDataException($"Mudou a fonte {id} entre consultas do grupo. Verifique a versão do kit.");
                     vistos[id]=fonte;
@@ -191,6 +191,7 @@ public sealed partial class OrquestradorAnalise
                     !StringComparer.OrdinalIgnoreCase.Equals(Texto(r[tipo=="item"?"item":"consulta"]),termo) ||
                     Texto(r["integridade"]) is not ("conferida" or "cache") ||
                     Texto(r["sha256"]) is not string sha || !HashDoMonitorValido(sha) ||
+                    r["sha256_norma"]!=null && !HashDoMonitorValido(Texto(r["sha256_norma"])) ||
                     Texto(r["arquivo"]) is not {Length: <=255} arquivo || arquivo.IndexOfAny(['/','\\',':'])>=0 ||
                     r["vigencia"] is not JsonObject vigencia || Texto(vigencia["situacao"]) is null or "substituida" ||
                     r["trechos"] is not JsonArray {Count:>0 and <=3} trechos ||
@@ -200,9 +201,11 @@ public sealed partial class OrquestradorAnalise
                 {
                     norma=new JsonObject { ["arquivo"]=arquivo,["sha256"]=sha,["vigencia"]=vigencia.DeepClone(),
                         ["licenca"]=r["licenca"]?.DeepClone(),["consultas"]=new JsonArray() };
+                    if (r["sha256_norma"] is { } versao) norma["sha256_norma"]=versao.DeepClone();
                     evidencias[id]=norma;
                 }
                 else if (Texto(norma["sha256"])!=sha || Texto(norma["arquivo"])!=arquivo ||
+                    !JsonNode.DeepEquals(norma["sha256_norma"],r["sha256_norma"]) ||
                     !JsonNode.DeepEquals(norma["vigencia"],vigencia) || !JsonNode.DeepEquals(norma["licenca"],r["licenca"]))
                 {
                     evidencias.Remove(id);

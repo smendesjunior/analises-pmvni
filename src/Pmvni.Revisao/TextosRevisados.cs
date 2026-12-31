@@ -9,7 +9,20 @@ public sealed record DefinirVisibilidadeDoCampo(string Alvo, string Campo, bool 
 
 public static class TextosRevisados
 {
-    static readonly Regex ChaveValida = new(@"^(?:(?:grupo-[a-z]+-)?[1-9][0-9]*(?:/[A-Za-z0-9_.~%-]+)*|cabecalho|rodape-esquerda|rodape-direita)$", RegexOptions.CultureInvariant);
+    static readonly Regex ChaveValida = new(@"\A(?:(?:grupo-[a-z]+-)?(?:conclusao|titulo-conclusao|[vf][0-9a-f]{32}|d[0-9a-f]{32}-[0-9]+)(?:/[A-Za-z0-9_.~%-]+)*|cabecalho|rodape-esquerda|rodape-direita)\z", RegexOptions.CultureInvariant);
+
+    internal static string? OriginalConclusao(Projeto p) =>
+        p.Documento[CamposDoModelo.Conclusao] is JsonValue v && v.TryGetValue<string>(out var texto) ? texto : null;
+
+    internal static string? Conclusao(Projeto p, bool incluirOculta = false)
+    {
+        var campo = p.TextosDoModelo[CamposDoModelo.Conclusao] as JsonObject;
+        var grupo = p.TextosDoModelo[CamposDoModelo.GrupoConclusao] as JsonObject;
+        if (!incluirOculta && (Oculto(campo) || Oculto(grupo))) return null;
+        return campo?["texto"] is JsonValue v && v.TryGetValue<string>(out var texto) ? texto : OriginalConclusao(p);
+
+        static bool Oculto(JsonObject? o) => o?["visivel"] is JsonValue v && v.TryGetValue<bool>(out var ativo) && !ativo;
+    }
 
     internal static Efeito? Calcular(Projeto projeto, DefinirTextoDoModelo comando)
     {
@@ -26,6 +39,13 @@ public static class TextosRevisados
             throw new ComandoRecusadoException("O texto da localização se edita na janela do mapa.");
         var antes = projeto.TextosDoModelo[comando.Chave];
         var texto = comando.Texto is null ? null : TextoEditado.Normalizar(comando.Texto);
+        if (comando.Chave == CamposDoModelo.Conclusao && texto is not null)
+        {
+            var atual = Conclusao(projeto, incluirOculta: true);
+            texto = OriginalConclusao(projeto) is { } original && texto == DadosEfetivos.Imprimir(projeto, original)
+                ? null
+                : Citacoes.Converter(texto, projeto.Incluidos.Select(i => i.Id).ToList(), Motor.CitacoesAtuais(projeto, atual)).Texto;
+        }
         JsonObject? depois = texto is not null || !comando.Visivel
             ? new JsonObject { ["texto"] = texto, ["visivel"] = comando.Visivel }
             : null;
@@ -98,7 +118,7 @@ public static class TextosRevisados
 
     const string PrefixoCampo = "campo/";
 
-    static string ChaveCampo(string alvo, string campo) =>
+    internal static string ChaveCampo(string alvo, string campo) =>
         PrefixoCampo + Uri.EscapeDataString(alvo) + "/" + Uri.EscapeDataString(campo);
 
     public static bool CampoVisivel(Projeto p, string alvo, string campo) => !p.TextosDoModelo.ContainsKey(ChaveCampo(alvo, campo));

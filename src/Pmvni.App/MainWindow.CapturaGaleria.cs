@@ -235,7 +235,7 @@ public sealed partial class MainWindow
             await Foto("45-comparativo", () => filaDialogos.MostrarAsync(escolha, Glifos.Comparar));
             using var cancelamento = new CancellationTokenSource();
             await Foto("46-comparando", () => MostrarAndamentoComparativoAsync(new ComparativoEmCurso {
-                Cancelamento = cancelamento, Destino = exemplo, Linha = "Conferindo as duas versões do projeto."
+                Cancelamento = cancelamento, Linha = "Conferindo as duas versões do projeto."
             }));
             (IReadOnlyList<ModeloIa>, PerfilDoPlugin?, string?) Catalogo(Provedor _) =>
                 ([new ModeloIa(perfil.Modelo, perfil.Modelo, ["medium", "high"], perfil.Esforco)], new PerfilDoPlugin(perfil.Modelo, perfil.Esforco), null);

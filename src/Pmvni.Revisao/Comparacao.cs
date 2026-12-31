@@ -154,14 +154,14 @@ public static class Comparacao
     /// o original e o revisado como são impressos, citações convertidas do item) e, à parte, todas as citações que a importação converteu
     /// (inclusive as de itens sem alteração). Texto puro, para a caixa de diálogo; nada é cortado.</summary>
     public static string Texto(IReadOnlyList<DiferencaItem> diferencas, IReadOnlyList<CitacaoImportada> citacoes,
-        IReadOnlyList<DiferencaLinha>? linhasTabela = null)
+        IReadOnlyList<DiferencaLinha>? linhasTabela = null, bool outrasAlteracoes = false)
     {
         ArgumentNullException.ThrowIfNull(diferencas);
         ArgumentNullException.ThrowIfNull(citacoes);
         var linhas = new List<string>
         {
             diferencas.Count == 0
-                ? "Nenhum item foi alterado em relação ao original recebido."
+                ? outrasAlteracoes ? "0 itens alterados. Há alterações em outras partes do relatório." : "Nenhum item foi alterado em relação ao original recebido."
                 : diferencas.Count == 1 ? "1 item alterado em relação ao original recebido:" : diferencas.Count + " itens alterados em relação ao original recebido:",
         };
         foreach (var d in diferencas)

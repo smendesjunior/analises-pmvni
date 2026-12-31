@@ -240,7 +240,7 @@ public sealed partial class MobilidadePmu
     }
 
     // Geometria inválida na base: sem o corte, a travessia conta como bloqueada (nenhuma frente atribuída por engano).
-    static bool Atravessa(Geometry vizinho,Geometry travessia)
+    internal static bool Atravessa(Geometry vizinho,Geometry travessia)
     {
         if(!vizinho.Intersects(travessia)) return false;
         try { return vizinho.Intersection(travessia).Length>0.5; }
@@ -297,7 +297,34 @@ public sealed partial class MobilidadePmu
 
     /// <summary>2026-12-07 (usuário): o resultado do caminho pela testada — os registros do trecho da frente (uma via, uma calçada e os
     /// pontos do trecho) e os demais trechos da mesma via achados ao longo da testada, só para listar os IDs.</summary>
-    public sealed record TrechoDaTestada(IReadOnlyList<Registro> Registros, IReadOnlyList<Registro> OutrosTrechos);
+    public sealed record TrechoDaTestada(IReadOnlyList<Registro> Registros, IReadOnlyList<Registro> OutrosTrechos)
+    {
+        public IReadOnlyList<string> Conflitos { get; init; } = [];
+    }
+
+    // Os vértices internos de um mesmo alinhamento não alteram o espaçamento das amostras.
+    static IEnumerable<LineSegment> Alinhamentos(Coordinate[] anel)
+    {
+        var v = new List<Coordinate>();
+        foreach (var p in anel)
+            if (v.Count == 0 || !v[^1].Equals2D(p)) v.Add(p);
+        if (v.Count > 1 && v[0].Equals2D(v[^1])) v.RemoveAt(v.Count - 1);
+        if (v.Count < 3) yield break;
+        var cantos = new List<Coordinate>();
+        for (int i = 0; i < v.Count; i++)
+        {
+            var vizinhos = new LineSegment(v[(i + v.Count - 1) % v.Count], v[(i + 1) % v.Count]);
+            if (vizinhos.Distance(v[i]) > 1e-7) cantos.Add(v[i]);
+        }
+        for (int i = 0; i < cantos.Count; i++)
+            yield return new LineSegment(cantos[i], cantos[(i + 1) % cantos.Count]);
+    }
+
+    // Sem id2 não há evidência de que duas feições representem a mesma via ou calçada.
+    static (string Id, Elemento? SemId) Identidade(Elemento e) => (e.Dados.Id, e.Dados.Id.Length == 0 ? e : null);
+    static bool MesmosDados(Elemento a, Elemento b) => a.Via == b.Via &&
+        a.Dados.Atributos.Count == b.Dados.Atributos.Count &&
+        a.Dados.Atributos.All(p => b.Dados.Atributos.TryGetValue(p.Key, out var valor) && valor == p.Value);
 
     public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false) =>
         FrenteNaTestada(b,a,via,aceitarInscricaoAnterior).Registros;
@@ -315,21 +342,20 @@ public sealed partial class MobilidadePmu
         var chave=Chave(via);
 
         var frentesPossiveis=new HashSet<Feicao>();
-        var encontrados=new List<(string Rua,Dictionary<Elemento,int> Linhas)>();   // cada elemento com o nº de pontos da testada que caíram nele
+        var encontrados=new List<(string Rua,Dictionary<Elemento,double> Linhas)>();
+        var conflitos = new HashSet<(string Tabela,string Id)>();
         var vizinhos=b[Camada.Lotes]?.Perto(area).Where(f=>!a.Lotes.Contains(f)).ToArray() ?? [];
         foreach(var f in candidatos)
         {
             var eixo=f.Geometria!;
-            var linhas=new Dictionary<Elemento,int>();
+            var linhas=new Dictionary<Elemento,double>();
             var limite=Math.Min(AlcanceVia,eixo.Distance(lote)+3);
             var borda=lote.Boundary;
             for(int j=0;j<borda.NumGeometries;j++)
             {
-                var c=borda.GetGeometryN(j).Coordinates;
-                for(int i=1;i<c.Length;i++)
+                foreach (var lado in Alinhamentos(borda.GetGeometryN(j).Coordinates))
                 {
-                    var lado=new LineSegment(c[i-1],c[i]);
-                    if(lado.Length<1) continue;
+                    if(lado.Length<=0) continue;
                     var partes=(int)Math.Ceiling(lado.Length/2);
                     for(int n=0;n<partes;n++)
                     {
@@ -350,11 +376,14 @@ public sealed partial class MobilidadePmu
                         foreach(var grupo in espacial.Query(busca).Where(e=>e.Forma is LineString).GroupBy(e=>e.Dados.Tabela))
                         {
                             var correspondencias=grupo.Select(e=>(Elemento:e,Projecao:Projetar(e.Forma,pe,lado,toleranciaEntreBases)))
-                                .Where(x=>x.Projecao.HasValue).OrderBy(x=>x.Projecao!.Value.Distancia).Take(2).ToArray();
+                                .Where(x=>x.Projecao.HasValue).OrderBy(x=>x.Projecao!.Value.Distancia)
+                                .GroupBy(x=>Identidade(x.Elemento)).Take(2).ToArray();
                             if(correspondencias.Length==0 || (correspondencias.Length==2 &&
-                                correspondencias[1].Projecao!.Value.Distancia-correspondencias[0].Projecao!.Value.Distancia<1)) continue;
-                            var achado=correspondencias[0].Elemento;
-                            linhas[achado]=linhas.GetValueOrDefault(achado)+1;
+                                correspondencias[1].First().Projecao!.Value.Distancia-correspondencias[0].First().Projecao!.Value.Distancia<1)) continue;
+                            var achado=correspondencias[0].First().Elemento;
+                            if (correspondencias[0].Any(x => !MesmosDados(x.Elemento, achado)))
+                                conflitos.Add((achado.Dados.Tabela,achado.Dados.Id));
+                            linhas[achado]=linhas.GetValueOrDefault(achado)+lado.Length/partes;
                         }
                     }
                 }
@@ -369,23 +398,25 @@ public sealed partial class MobilidadePmu
             encontrados.RemoveAll(g=>!g.Linhas.Keys.Any(e=>e.Via==nomePmu));
         else if(referenciaAnterior || frentesPossiveis.Count!=1) return new([],[]);
         if(encontrados.Select(g=>g.Rua).Distinct().Count()!=1) return new([],[]);
-        // Por tabela (Via, Calçada), o trecho com mais pontos da testada projetados nele (maior extensão de frente); empate: o mais perto
-        // do lote. Feições com o mesmo id2 são o mesmo trecho: somam os pontos e saem uma vez.
-        var pontos=new Dictionary<Elemento,int>();
-        foreach(var (elemento,n) in encontrados.SelectMany(g=>g.Linhas)) pontos[elemento]=pontos.GetValueOrDefault(elemento)+n;
+        // Cada amostra pesa pelo comprimento que representa, em metros. No empate, prefira o trecho mais próximo do lote.
+        var metros=new Dictionary<Elemento,double>();
+        foreach(var (elemento,n) in encontrados.SelectMany(g=>g.Linhas)) metros[elemento]=metros.GetValueOrDefault(elemento)+n;
         var escolhidos=new List<Elemento>();
         var outros=new List<Registro>();
-        foreach(var tabela in pontos.Keys.GroupBy(e=>e.Dados.Tabela))
+        var avisos = new List<string>();
+        foreach(var tabela in metros.Keys.GroupBy(e=>e.Dados.Tabela))
         {
-            var trechos=tabela.GroupBy(e=>e.Dados.Id.Length>0 ? e.Dados.Id : Guid.NewGuid().ToString("N"))
-                .Select(g=>(Elemento:g.OrderBy(e=>e.Forma.Distance(lote)).First(),Pontos:g.Sum(e=>pontos[e]),Dist:g.Min(e=>e.Forma.Distance(lote))))
-                .OrderByDescending(t=>t.Pontos).ThenBy(t=>t.Dist).ToList();
-            escolhidos.Add(trechos[0].Elemento);
-            outros.AddRange(trechos.Skip(1).Select(t=>t.Elemento.Dados));
+            var trechos=tabela.GroupBy(Identidade)
+                .Select(g=>(Elemento:g.MinBy(e=>e.Forma.Distance(lote))!,Metros:g.Sum(e=>metros[e]),Dist:g.Min(e=>e.Forma.Distance(lote)),
+                    Conflito:conflitos.Contains((tabela.Key,g.Key.Id)) || g.Any(e=>!MesmosDados(e,g.First()))))
+                .OrderByDescending(t=>t.Metros).ThenBy(t=>t.Dist).ToList();
+            foreach (var trecho in trechos.Where(t=>t.Conflito)) avisos.Add($"{tabela.Key} · ID {trecho.Elemento.Dados.Id}");
+            if (!trechos[0].Conflito) escolhidos.Add(trechos[0].Elemento);
+            outros.AddRange(trechos.Skip(1).Where(t=>!t.Conflito).Select(t=>t.Elemento.Dados));
         }
         var resultado=escolhidos.ToList();
         foreach(var v in escolhidos.Where(e=>e.Dados.Tabela=="Via")) resultado.AddRange(PontosDoTrecho(v));
         return new(resultado.Select(e=>e.Dados).DistinctBy(r=>r.Id.Length>0 ? (r.Tabela,r.Id) : (r.Tabela,r.GetHashCode().ToString())).ToArray(),
-            outros.OrderBy(r=>r.Tabela).ThenBy(r=>r.Id,StringComparer.Ordinal).ToArray());
+            outros.OrderBy(r=>r.Tabela).ThenBy(r=>r.Id,StringComparer.Ordinal).ToArray()) { Conflitos = avisos };
     }
 }

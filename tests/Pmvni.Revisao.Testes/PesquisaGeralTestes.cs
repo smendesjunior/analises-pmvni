@@ -374,7 +374,12 @@ public class PesquisaGeralTestes
         Assert.Equal(4, arquivos.Count);
         Assert.Contains(arquivos, a => Path.GetFileName(a.Caminho) == "original.docx");
         Assert.DoesNotContain(arquivos, a => Path.GetFileName(a.Caminho).StartsWith("~$"));
-        Assert.Single(PesquisaGeral.ArquivosDosProcessos([processo], limite: 1));
+        var avisos = new List<string>();
+        Assert.Single(PesquisaGeral.ArquivosDosProcessos([processo], limite: 1, avisar: avisos.Add));
+        Assert.Single(avisos);
+        avisos.Clear();
+        Assert.Equal(4, PesquisaGeral.ArquivosDosProcessos([processo], limite: 4, avisar: avisos.Add).Count);
+        Assert.Empty(avisos);
         Assert.Empty(PesquisaGeral.ArquivosDosProcessos([processo], limite: 0));
         Assert.Throws<OperationCanceledException>(() =>
             PesquisaGeral.ArquivosDosProcessos([processo], new CancellationToken(canceled: true)));
@@ -421,6 +426,25 @@ public class PesquisaGeralTestes
         Assert.Equal([("Salv", true), ("amento ", false), ("auto", true), ("mático", false)], dois);
         Assert.Equal([("Zoom", false)], PesquisaGeral.Destacar("Zoom", "tema"));
         Assert.Equal([("Zoom", false)], PesquisaGeral.Destacar("Zoom", ""));
+    }
+
+    [Fact]
+    public void cada_acao_rapida_depende_do_proprio_modelo()
+    {
+        var acoes = PesquisaGeral.AcoesRapidasPara(Modulo.Despachos, disponivel: t => t == TipoDespacho.Correcao);
+        Assert.Contains(acoes, a => a.Id == ComandosApp.DespachosNovoCorrecao);
+        Assert.DoesNotContain(acoes, a => a.Id == ComandosApp.DespachosNovoGenerico);
+        Assert.DoesNotContain(acoes, a => a.Id == ComandosApp.DespachosNovoAprovacao);
+    }
+
+    [Fact]
+    public void relatorio_em_recentes_continua_localizavel_pelo_processo()
+    {
+        var p = new Processo(@"C:\P\pasta", "pasta", 123, 2026, "Experimento Marfim");
+        var caminho = Path.Combine(p.Pasta, "Memorial.rpmvni");
+        var itens = PesquisaGeral.DeRecentes([caminho]).Concat(PesquisaGeral.DeArquivos([(caminho, p)])).ToList();
+        foreach (var termo in new[] { "Marfim", "123/2026", "recente", "Memorial", "recente marfim" })
+            Assert.Equal(caminho, Assert.Single(Achados(termo, itens)).Dado);
     }
 
     [Fact]

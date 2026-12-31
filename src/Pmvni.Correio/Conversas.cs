@@ -166,6 +166,10 @@ public sealed record Cartao(Resumo Mensagem, IReadOnlyList<Resumo> Ocorrencias, 
 
 public sealed record Conversa(string Id, IReadOnlyList<Cartao> Cartoes)
 {
+    // A mesma exclusão de pontes vale para preferências e respostas vistas posteriormente.
+    internal IReadOnlySet<string>? IdsAmbiguos { get; init; }
+    internal IEnumerable<string> Vinculos(Resumo mensagem) =>
+        Conversas.Referencias(mensagem).Where(id => IdsAmbiguos?.Contains(id) != true);
     public Cartao Ultima => Cartoes[^1];
     public int NaoLidas => Cartoes.Count(c => !c.Mensagem.Lida);
     public bool Contem(Chave chave) => Cartoes.Any(c => c.Ocorrencias.Any(o => o.Chave == chave));
@@ -261,7 +265,8 @@ public static class Conversas
                     primeira.Referencias.Select(Id).FirstOrDefault(r => r.Length > 0 && !ambiguos.Contains(r)) ??
                     (Id(primeira.MessageId).Length > 0 && !ambiguos.Contains(Id(primeira.MessageId))
                         ? Id(primeira.MessageId) : Identidade(primeira));
-                conversas.Add(new(ChaveLocal(conta.Key, baseId), cartoes));
+                conversas.Add(new(ChaveLocal(conta.Key, baseId), cartoes)
+                    { IdsAmbiguos = ambiguos.Count == 0 ? null : ambiguos });
             }
         }
         return conversas.OrderByDescending(c => c.Ultima.Mensagem.Data).ToArray();
@@ -270,6 +275,7 @@ public static class Conversas
     internal static string Id(string? id) => id?.Trim().Trim('<', '>').Trim() ?? "";
     public static IEnumerable<string> Referencias(Resumo m) => m.Referencias.Append(m.EmRespostaA)
         .Append(m.MessageId).Select(Id).Where(id => id.Length is > 0 and <= 998 && !id.Any(char.IsControl)).Distinct();
+    internal static string Impressao(Resumo m) => ChaveLocal(m.Chave.ContaId, Identidade(m));
     static string Identidade(Resumo m) => m.GmailMessageId is { } gm ? "g/" + gm :
         Id(m.MessageId) == "" ? $"u/{m.Chave.Pasta}/{m.Chave.UidValidity}/{m.Chave.Uid}" :
         $"m/{Id(m.MessageId)}\0{m.De}\0{m.Para}\0{m.Cc}\0{m.Data.UtcTicks}\0{m.Assunto}\0{m.Bytes}";

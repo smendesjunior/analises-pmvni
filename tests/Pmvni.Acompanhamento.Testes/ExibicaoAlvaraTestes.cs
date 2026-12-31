@@ -6,6 +6,29 @@ namespace Pmvni.Acompanhamento.Testes;
 public class ExibicaoAlvaraTestes
 {
     [Theory]
+    [InlineData("ALVARÁ NÃO CANCELADO")]
+    [InlineData("OBRA NÃO INDEFERIDA")]
+    [InlineData("OBRA NUNCA FOI ANULADA")]
+    [InlineData("REVISÃO DE ALVARÁ ANTERIOR CANCELADO")]
+    [InlineData("RECURSO CONTRA PROJETO INDEFERIDO")]
+    public void Negacao_e_ato_anterior_nao_indicam_situacao_atual(string texto)
+    {
+        var linha = ExibicaoAlvara.De(new Alvara(2099, "", "", texto, "", "", ""));
+        Assert.Equal(texto, linha.Assunto);
+        Assert.Empty(linha.Situacao);
+        var livre = ExibicaoAlvara.De(new Alvara(2099, "", "", "OBRA", texto, "", ""));
+        Assert.Empty(livre.Situacao);
+        Assert.Equal(texto, livre.Observacao);
+    }
+
+    [Fact]
+    public void Cancelamento_afirmativo_continua_visivel()
+    {
+        var linha = ExibicaoAlvara.De(new Alvara(2099, "", "", "OBRA CANCELADA", "", "", ""));
+        Assert.Equal(("OBRA", "CANCELADA"), (linha.Assunto, linha.Situacao));
+    }
+
+    [Theory]
     [InlineData("OBRA RESIDENCIAL NA RUA JOÃO PAULO II, 450, VILA BETANEA INDEFERIDO", "", "OBRA RESIDENCIAL", "RUA JOÃO PAULO II, 450, VILA BETANEA", "INDEFERIDO")]
     [InlineData("HABITE-SE NA AV. ANGELO ALTOE, S/N", "", "HABITE-SE", "AV. ANGELO ALTOE, S/N", "")]
     [InlineData("DESMEMBRAMENTO EM 6 SALAS", "", "DESMEMBRAMENTO EM 6 SALAS", "", "")]

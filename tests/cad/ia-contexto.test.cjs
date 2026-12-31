@@ -15,6 +15,17 @@ const texto = (id, texto, x, y) => ({id, camada: "Texto", layout: "Model", tipo:
 const lote = ret("A", "LOTE", 0, 0, 20, 30);
 const casa = ret("B", "CONSTRUÇÃO", 3, 5, 10, 12);
 const doc = (...entidades) => ({nome: "A.dwg", layouts: ["Model"], entidades, metrosPorUnidade: 1});
+const muitos = () => doc(ret("L","LOTE",0,0,40,40),texto("T","Área permeável 249 m²",45,45),
+  ...Array.from({length:251}, (_,i) => ret("P"+i, "PERMEÁVEL",1+2*(i%19),1+2*Math.floor(i/19),1,1)));
+
+test("Reconhecimento identifica cada omissão por limite de contornos, tamanho ou geometria inválida", () => {
+  const resultado=IA.reconhecerPorRegras(muitos());
+  assert.deepEqual(resultado.omitidos.map(o=>o.id),["P249","P250"]);
+  assert.ok(resultado.omitidos.every(o=>/250/.test(o.motivo)));
+  const invalido={ ...casa, pontos:[[0,0],[1,1]] };
+  const pequenos=IA.reconhecerPorRegras(doc(lote,invalido,ret("P","JARDIM",1,1,.1,.1)));
+  assert.deepEqual(pequenos.omitidos.map(o=>o.id),["B","P"]);
+});
 
 for (const nome of ["PISO IMPERMEÁVEL", "NÃO PERMEÁVEL", "PAVIMENTO NÃO COMPUTÁVEL", "ÁREA NÃO COMPUTÁVEL"]) {
   test("Exclui do índice o contorno " + nome, () => {
@@ -115,6 +126,49 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     await abrir();
     const ids = await pagina.evaluate(() => CadIaConferencia.selecao("indices", {indice:"ocupacao"})?.map(e=>e.id));
     assert.deepEqual(ids, ["A","B"]);
+  });
+  await t.test("O limite de 250 contornos bloqueia a conformidade automática na seleção, no quadro e na zona", async () => {
+    await abrir(muitos());
+    assert.equal(await pagina.evaluate(() => CadIaConferencia.selecao("indices", {indice:"permeavel"})),null);
+    await comando("ia.reconhecer");
+    await painel.getByText("Contorno #P250",{exact:true}).waitFor({timeout:5000});
+    assert.match(await painel.innerText(),/Contorno #P249/);
+    await comando("ia.carimbo");
+    const carimbo=await enviado("iaConf");
+    await receber({tipo:"iaConfResposta",pedido:carimbo.pedido,dados:{areas:[{chave:"permeavel",rotulo:"Permeável",valor:249,unidade:"m²"}]}});
+    assert.match(await painel.innerText(),/Cobertura parcial/);
+    assert.doesNotMatch(await painel.innerText(),/Conforme/);
+    await comando("ia.zona");
+    const {pedido}=await enviado("iaConf");
+    const parametros={zona:"Z1",origem:"confirmado",itens:[{chave:"tp_min",rotulo:"Permeabilidade",valor:1,unidade:"%"}]};
+    await receber({tipo:"iaConfResposta",pedido,dados:{zonas:[{zona:"Z1",parametros}]}});
+    assert.match(await painel.innerText(),/Cobertura parcial/);
+    assert.doesNotMatch(await painel.innerText(),/Conforme/);
+  });
+  await t.test("Quadro soma a parcela não computável só na construída e impede confirmação se a parcela faltar", async () => {
+    const computavel=ret("C","ÁREA COMPUTÁVEL",1,2,10,12), livre=ret("N","PAVIMENTO NÃO COMPUTÁVEL",14,1,4,5);
+    const areas=[
+      {chave:"construida",rotulo:"Construída",valor:140,unidade:"m²"},
+      {chave:"computavel",rotulo:"Computável",valor:120,unidade:"m²"},
+      {chave:"outra",rotulo:"Área não computável",texto:"Área não computável 20 m²",valor:20,unidade:"m²"},
+      {chave:"ca",rotulo:"Coeficiente",valor:.2}
+    ];
+    for (const parcelas of [[computavel,livre],[computavel],[computavel,ret("N","NÃO COMPUTÁVEL",2,3,4,5)]]) {
+      await abrir(doc(lote,...parcelas,texto("T","Área construída 140 m²",25,25)));
+      await comando("ia.carimbo");
+      const {pedido}=await enviado("iaConf");
+      // A leitura assistida também pode trazer o rótulo genérico, mantendo a linha original do quadro.
+      const declaradas=areas.map(a=>parcelas.length===1&&a.chave==="outra"?{...a,rotulo:"Área"}:a);
+      await receber({tipo:"iaConfResposta",pedido,dados:{areas:declaradas}});
+      const medidos=await painel.locator("tr td:nth-child(3)").allTextContents();
+      if (parcelas.includes(livre)) {
+        assert.deepEqual(medidos,["140,00 m²","120,00 m²","20,00 m²","0,20"]);
+        assert.equal(await painel.getByText("Conforme",{exact:true}).count(),4);
+      } else {
+        assert.equal(medidos[0],"—");
+        assert.equal(medidos[3],"—");
+      }
+    }
   });
   await t.test("Num desenho com mais de um lote usa o selecionado e a construção interna", async () => {
     const outro = ret("C", "TERRENO", 40, 0, 10, 10), anexo = ret("D", "PROJEÇÃO", 42, 1, 5, 8);

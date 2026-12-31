@@ -22,14 +22,31 @@ public sealed record PreferenciaConversa(string Id, bool Fixada = false, bool Si
     public bool EmEspera => Aguardando || PrazoAutomatico != null;
     internal bool Manter => Fixada || Silenciada || PrazoEfetivo != null || Adiada != null || Aguardando;
     public ulong? GmailThreadId { get; init; }
+    // O Message-ID pode reaparecer sozinho em outra página. Conserve a identidade
+    // das mensagens conhecidas, sem guardar o envelope inteiro nas preferências.
+    [System.Text.Json.Serialization.JsonInclude]
+    internal Dictionary<string, string>? Identidades { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string[]? IdsAmbiguos { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string? IdentidadeEnvio { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool EnvioNaoLocalizado { get; init; }
 
     public bool Localizar(Conversa c)
     {
         if (Referencia is not { } r) return Id == c.Id;
         if (r.ContaId != c.Ultima.Mensagem.Chave.ContaId) return false;
         if (GmailThreadId is { } thread && IdGmail(c) is { } outra) return thread == outra;
-        return Id == c.Id || c.Contem(r) || Vinculos is { Length: > 0 } &&
-            c.Cartoes.Any(a => Conversas.Referencias(a.Mensagem).Any(Vinculos.Contains));
+        if (c.Contem(r)) return true;
+        if (Identidades != null)
+        {
+            foreach (var a in c.Cartoes)
+                if (Identidades.TryGetValue(Conversas.Id(a.Mensagem.MessageId), out var conhecida))
+                    return conhecida == Conversas.Impressao(a.Mensagem);
+        }
+        return Id == c.Id && Identidades is not { Count: > 0 } || Vinculos is { Length: > 0 } &&
+            c.Cartoes.Any(a => c.Vinculos(a.Mensagem).Any(Vinculos.Contains));
     }
 
     static ulong? IdGmail(Conversa c) => c.Ultima.Mensagem.GmailThreadId ??
@@ -39,10 +56,15 @@ public sealed record PreferenciaConversa(string Id, bool Fixada = false, bool Si
     {
         // Uma resposta pode citar somente a mensagem anterior. Preserve a raiz e os
         // últimos elos inclusive quando um único cabeçalho contiver mais de 64 IDs.
-        var raiz = Conversas.Referencias(c.Cartoes[0].Mensagem).Take(1);
-        var recentes = c.Cartoes.Reverse().SelectMany(a => Conversas.Referencias(a.Mensagem).Reverse());
+        var raiz = c.Vinculos(c.Cartoes[0].Mensagem).Take(1);
+        var recentes = c.Cartoes.Reverse().SelectMany(a => c.Vinculos(a.Mensagem).Reverse());
+        var identidades = c.Cartoes.Take(1).Concat(c.Cartoes.Reverse())
+            .Select(a => a.Mensagem).Where(m => Conversas.Id(m.MessageId).Length is > 0 and <= 998)
+            .DistinctBy(m => Conversas.Id(m.MessageId)).Take(64)
+            .ToDictionary(m => Conversas.Id(m.MessageId), Conversas.Impressao);
         return new(c.Id, Referencia: c.Ultima.Mensagem.Chave,
-            Vinculos: raiz.Concat(recentes).Distinct().Take(64).ToArray()) { GmailThreadId = IdGmail(c) };
+            Vinculos: raiz.Concat(recentes).Distinct().Take(64).ToArray())
+            { GmailThreadId = IdGmail(c), Identidades = identidades };
     }
 }
 
@@ -87,6 +109,8 @@ public sealed record Compromisso(string ContaId, string Id, string Titulo, DateT
 {
     public bool DiaInteiro { get; init; }
     public bool SemData { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FusoPendente { get; init; }
     public ReferenciaDav? Remoto { get; init; }
 }
 public enum TipoProvedor { CardDav, CalDav, Ics, Ldap, Conversa, Outro }
@@ -173,21 +197,64 @@ public sealed record Preferencias
         return this with { Vistas = [.. vistas] };
     }
 
-    internal PreferenciaConversa? Configurada(Conversa c) => Conversas.FirstOrDefault(p => p.Localizar(c));
+    internal PreferenciaConversa? Configurada(Conversa c)
+    {
+        PreferenciaConversa? candidata = null;
+        bool ambigua = false;
+        foreach (var p in Conversas)
+        {
+            if (!p.Localizar(c)) continue;
+            if (p.Referencia is { } r && c.Contem(r)) return p;
+            ambigua |= candidata != null;
+            candidata = p;
+        }
+        return ambigua ? null : candidata;
+    }
     public PreferenciaConversa DaConversa(Conversa c) => Configurada(c) ?? new(c.Id, Referencia: c.Ultima.Mensagem.Chave);
+
+    internal Preferencias ConferirIdentificador(Resumo mensagem)
+    {
+        if (mensagem.GmailThreadId != null || string.IsNullOrEmpty(mensagem.MessageId)) return this;
+        var id = global::Pmvni.Correio.Conversas.Id(mensagem.MessageId);
+        bool Colisao(PreferenciaConversa p) => p.Referencia?.ContaId == mensagem.Chave.ContaId &&
+            p.GmailThreadId == null && p.Vinculos?.Contains(id) == true &&
+            p.Identidades != null && p.Identidades.TryGetValue(id, out var conhecida) &&
+            conhecida != global::Pmvni.Correio.Conversas.Impressao(mensagem);
+        if (!Conversas.Any(Colisao)) return this;
+        // Se o segundo envelope chegar sozinho pelo IDLE, as respostas que apenas
+        // citam o ID em colisão também devem permanecer sem associação automática.
+        return this with { Conversas = Conversas.Select(p => Colisao(p)
+            ? p with { Vinculos = p.Vinculos!.Where(v => v != id).ToArray(),
+                IdsAmbiguos = (p.IdsAmbiguos ?? []).Append(id).Distinct().TakeLast(64).ToArray() } : p).ToArray() };
+    }
     public Preferencias Alterar(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> alterar,
         bool encerramentoManual = false)
     {
         var existente = DaConversa(c);
         var nova = alterar(existente);
         if (nova.PrazoEfetivo != existente.PrazoEfetivo) nova = nova with { PrazoAvisado = null };
-        if (nova.PrazoAutomatico == null) nova = nova with { EnvioAutomatico = null };
+        if (nova.PrazoAutomatico == null) nova = nova with
+            { EnvioAutomatico = null, IdentidadeEnvio = null, EnvioNaoLocalizado = false };
         var vinculos = PreferenciaConversa.Criar(c);
         var anteriores = nova.Vinculos ?? [];
+        var identidades = vinculos.Identidades!;
+        if (anteriores.Length > 0 && identidades.Count < 64 &&
+            existente.Identidades?.TryGetValue(anteriores[0], out var raiz) == true)
+            identidades.TryAdd(anteriores[0], raiz);
+        foreach (var par in existente.Identidades ?? [])
+            if (identidades.Count < 64) identidades.TryAdd(par.Key, par.Value);
+        var envio = nova.PrazoAutomatico == null ? null : c.Cartoes.SelectMany(a => a.Ocorrencias)
+            .FirstOrDefault(m => m.Chave == nova.Referencia);
+        var ambiguos = (existente.IdsAmbiguos ?? []).Concat(identidades.Keys.Where(id =>
+            c.IdsAmbiguos?.Contains(id) == true)).Distinct().TakeLast(64).ToArray();
         nova = nova with { Referencia = nova.PrazoAutomatico != null ? nova.Referencia ?? vinculos.Referencia : vinculos.Referencia,
             GmailThreadId = vinculos.GmailThreadId ?? existente.GmailThreadId,
-            Vinculos = anteriores.Take(1).Concat(vinculos.Vinculos ?? []).Concat(anteriores).Distinct().Take(64).ToArray() };
-        var atuais = Conversas.Where(p => !p.Localizar(c));
+            Identidades = identidades, IdsAmbiguos = ambiguos.Length == 0 ? null : ambiguos,
+            IdentidadeEnvio = envio == null ? nova.IdentidadeEnvio : global::Pmvni.Correio.Conversas.Impressao(envio),
+            EnvioNaoLocalizado = envio == null && nova.EnvioNaoLocalizado,
+            Vinculos = anteriores.Take(1).Concat(vinculos.Vinculos ?? []).Concat(anteriores)
+                .Where(id => c.IdsAmbiguos?.Contains(id) != true && !ambiguos.Contains(id)).Distinct().Take(64).ToArray() };
+        var atuais = Conversas.Where(p => !ReferenceEquals(p, existente));
         if (nova.Manter) atuais = atuais.Append(nova);
         var resultado = this with { Conversas = atuais.ToArray() };
         // Ao consultar uma mensagem antiga da mesma conversa, o servidor pode

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Pmvni.Composicao.Kit;
@@ -7,9 +8,12 @@ using Pmvni.Composicao.Kit;
 namespace Pmvni.Composicao;
 
 /// <summary>Um texto impresso do modelo. <paramref name="Variavel"/>: vem dos dados (<c>{{ … }}</c>), não é texto fixo do modelo.</summary>
-public sealed record TextoDoModelo(string Original, string Atual, bool Visivel, string? Grupo = null, bool Variavel = false);
+public sealed record TextoDoModelo(string Original, string Atual, bool Visivel, string? Grupo = null, bool Variavel = false)
+{
+    public string? Expressao { get; init; }
+}
 
-/// <summary>Endereça os textos impressos pela posição no modelo e pela identidade de cada ocorrência nas listas.</summary>
+/// <summary>Endereça os textos pela expressão ou pelo literal no seu contexto e pela identidade da ocorrência nas listas.</summary>
 internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> revisoes)
 {
     static readonly Regex Blocos = new(
@@ -43,27 +47,70 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         return chaves;
     }
 
-    internal static string Instrumentar(string modelo)
+    static string Identificador(string valor) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(valor)).AsSpan(0, 16));
+
+    internal static string Instrumentar(string modelo, Dictionary<int, string>? posicoesAntigas = null)
     {
         var inicio = modelo.IndexOf("<body>", StringComparison.Ordinal);
         var fim = modelo.LastIndexOf("</body>", StringComparison.Ordinal);
         if (inicio < 0 || fim < inicio) return modelo;
         inicio += "<body>".Length;
         var resultado = new StringBuilder(modelo[..inicio]);
-        var i = 0;
-        // 2026-12-07: o trecho entre <!--sem-slot--> e <!--/sem-slot--> fica fora da numeração. Os textos revisados dos pacotes salvos
-        // são guardados pelo número do texto no modelo; um bloco novo marcado assim não desloca os números dos textos que vêm depois.
+        // A posição só serve para importar as chaves anteriores. O contexto distingue, por exemplo, os dois
+        // {{ s }} dos déficits, antes da análise e na conclusão. Os blocos sem-slot não geram campos.
+        var partes = Blocos.Split(modelo[inicio..fim]);
+        var chaves = new Dictionary<int, string>();
+        var contexto = new List<string>();
         var semSlot = false;
-        foreach (var token in Blocos.Split(modelo[inicio..fim]))
+        for (var i = 0; i < partes.Length; i++)
         {
+            var token = partes[i];
             if (token == "<!--sem-slot-->") semSlot = true;
             else if (token == "<!--/sem-slot-->") semSlot = false;
-            if (semSlot || string.IsNullOrWhiteSpace(token) || token.StartsWith('<') || token.StartsWith("{%") || token.StartsWith("{#"))
+            if (semSlot || string.IsNullOrWhiteSpace(token) || token.StartsWith('<') || token.StartsWith("{#")) continue;
+            if (token.StartsWith("{%"))
+            {
+                var tag = token[2..^2].Trim();
+                if (tag.StartsWith("for ") || tag.StartsWith("if ")) contexto.Add(tag);
+                else if (tag == "else" && contexto.Count > 0) contexto[^1] += " else";
+                else if (tag is "endfor" or "endif" && contexto.Count > 0) contexto.RemoveAt(contexto.Count - 1);
+                continue;
+            }
+            var variavel = token.StartsWith("{{");
+            var valor = variavel ? token[2..^2].Trim() : token.Trim();
+            chaves[i] = (variavel, valor) switch
+            {
+                (true, "conclusao") => CamposDoModelo.Conclusao,
+                (false, "CONCLUSÃO") => CamposDoModelo.TituloConclusao,
+                _ => (variavel ? "v" : "f") + Identificador(string.Join('\n', contexto.Where(c => c != "if iluminacao.ambientes")) + "\n" + valor)
+            };
+        }
+        // Use os vizinhos únicos como âncoras de um trecho repetido. A conta nominal e blocos
+        // opcionais em outras seções não devem mudar as chaves da capa ou da conclusão.
+        var repetidas = chaves.Values.GroupBy(c => c).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var posicoes = chaves.Keys.ToArray();
+        for (var a = 0; a < posicoes.Length; a++)
+        {
+            if (!repetidas.Contains(chaves[posicoes[a]])) continue;
+            var b = a + 1;
+            while (b < posicoes.Length && repetidas.Contains(chaves[posicoes[b]])) b++;
+            var trecho = posicoes[Math.Max(0, a - 1)..Math.Min(posicoes.Length, b + 1)];
+            var sequencia = Identificador(string.Join('\n', trecho.Select(i => chaves[i])));
+            for (var i = a; i < b; i++) chaves[posicoes[i]] = "d" + sequencia + "-" + (i - a + 1).ToString(CultureInfo.InvariantCulture);
+            a = b - 1;
+        }
+        var numero = 0;
+        for (var i = 0; i < partes.Length; i++)
+        {
+            var token = partes[i];
+            if (!chaves.TryGetValue(i, out var slot))
             {
                 resultado.Append(token);
                 continue;
             }
-            var slot = (++i).ToString(CultureInfo.InvariantCulture);
+            numero++;
+            posicoesAntigas?.Add(numero, slot);
             if (token.StartsWith("{{"))
             {
                 var expr = token[2..^2].Trim();
@@ -82,10 +129,10 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         return resultado.Append(modelo.AsSpan(fim)).ToString();
     }
 
-    internal void Anexar(StringBuilder html, string slot, string ocorrencia, string originalHtml, bool variavel = false)
+    internal void Anexar(StringBuilder html, string slot, string ocorrencia, string originalHtml, string? expressao)
     {
         var original = WebUtility.HtmlDecode(originalHtml).Trim();
-        if (original.Length == 0)
+        if (original.Length == 0 && expressao is not ("conclusao" or "r.rotulo" or "r.texto"))
         {
             html.Append(originalHtml);
             return;
@@ -94,7 +141,7 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         var revisao = Dados.Obter(revisoes, chave) as IReadOnlyDictionary<string, object?>;
         var revisado = revisao is null ? null : Dados.Obter(revisao, "texto") as string;
         var visivel = revisao is null || !Equals(Dados.Obter(revisao, "visivel"), false);
-        Campos[chave] = new(original, revisado ?? original, visivel, Variavel: variavel);
+        Campos[chave] = new(original, revisado ?? original, visivel, Variavel: expressao is not null) { Expressao = expressao };
         html.Append("<pmvni-texto data-texto-modelo=\"").Append(PythonTexto.Escape(chave)).Append('"');
         if (!visivel) html.Append(" style=\"display:none\"");
         html.Append('>');

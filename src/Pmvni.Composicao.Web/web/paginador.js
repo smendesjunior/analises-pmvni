@@ -189,7 +189,7 @@ var Paginador = (() => {
     for (; ; ) {
       await comLimite(document.fonts.ready, resta());
       const imagens = Array.from(document.images);
-      await comLimite(Promise.all(imagens.map((i) => i.decode().catch(() => void 0))), resta());
+      await decodificar(imagens, resta());
       const antes = raiz2.getBoundingClientRect().height;
       await quadro();
       await quadro();
@@ -209,13 +209,22 @@ var Paginador = (() => {
       }
     }
   }
+  async function decodificar(imagens, limiteMs) {
+    if (!imagens.length) return;
+    const prontas = Promise.all(imagens.map(async (i) => {
+      try {
+        await i.decode();
+      } catch {
+        throw new ErroComposicao("instavel", "Não foi possível decodificar uma imagem do relatório.");
+      }
+      if (!i.complete || !i.naturalWidth || !i.naturalHeight)
+        throw new ErroComposicao("instavel", "Uma imagem do relatório não tem dimensões válidas.");
+    }));
+    if (await comLimite(prontas, limiteMs) === ESGOTADO)
+      throw new ErroComposicao("instavel", "Uma imagem do relatório não carregou no tempo previsto.");
+  }
   async function imagensProntas(raiz2, limiteMs = LIMITE_ESTABILIDADE_MS) {
-    const pendentes = Array.from(raiz2.querySelectorAll("img")).filter((i) => !i.complete);
-    if (!pendentes.length) return;
-    const r = await comLimite(Promise.all(pendentes.map((i) => i.decode().catch(() => void 0))), limiteMs);
-    if (r === ESGOTADO) {
-      throw new ErroComposicao("instavel", `${pendentes.filter((i) => !i.complete).length} imagem(ns) não carregaram em ${limiteMs} ms.`);
-    }
+    await decodificar(Array.from(raiz2.querySelectorAll("img")), limiteMs);
   }
   var atomico = (cs) => cs.display !== "inline" && cs.display !== "contents";
   function linhasDe(el) {
@@ -758,11 +767,13 @@ var Paginador = (() => {
     folha.className = "folha";
     const cab = document.createElement("div");
     cab.className = "folha-cabecalho";
-    const img = document.createElement("img");
-    img.alt = "";
-    img.src = cfg.cabecalhoUri;
-    img.setAttribute("data-texto-modelo", "cabecalho");
-    cab.appendChild(img);
+    if (cfg.cabecalhoUri !== "data:,") {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = cfg.cabecalhoUri;
+      img.setAttribute("data-texto-modelo", "cabecalho");
+      cab.appendChild(img);
+    }
     const area = document.createElement("div");
     area.className = "area";
     const rodape = document.createElement("div");
@@ -1600,6 +1611,7 @@ var Paginador = (() => {
     "Ctrl+5"
   ]);
   var ATR_CLICAVEL = "data-pmvni-clicavel";
+  var ATR_ALVO = "data-pmvni-alvo";
   var AZUL = "26, 115, 232";
   var SEM_EDICAO = `:where(:root:not(:has([${ATR_EDITANDO}])) section.folha .area)`;
   var BLOCOS = `:where(.card[data-ref], .fig[data-ref], [${ATR_CLICAVEL}])`;
@@ -1617,6 +1629,7 @@ var Paginador = (() => {
   ${SEM_EDICAO} :where(td[${ATR_CAMPO2}]):hover { outline-offset: -2px; border-radius: 0; }
   [${ATR_SELECIONADO}] { outline: 2px solid #1a73e8; outline-offset: 1px; }
   [${ATR_EDITANDO}] { outline: 2px solid #1a73e8; outline-offset: 1px; background-color: #fff8d6 !important; cursor: text; }
+  section.folha [${ATR_ALVO}]:focus-visible { outline: 3px solid Highlight; outline-offset: -1px; }
 }
 ${CSS_MARCAS}`;
   var ativo = false;
@@ -1700,6 +1713,32 @@ ${CSS_MARCAS}`;
     if (!(alvo instanceof Element)) return;
     const texto2 = alvo.closest("[data-texto-modelo]") ?? alvo.closest(".ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row")?.querySelector("[data-texto-modelo]");
     return texto2?.getAttribute("data-texto-modelo") ?? void 0;
+  }
+  function prepararTeclado() {
+    const vistos = /* @__PURE__ */ new Set();
+    const seletores = [
+      SELETOR_PEDACOS,
+      SELETOR_FIGURAS,
+      "section.folha [data-pmvni-linha]",
+      "section.folha .cover",
+      "section.folha .sec [data-texto-modelo]"
+    ];
+    for (const el of document.querySelectorAll(seletores.join(","))) {
+      if (el.closest(`[${ATR_OCULTO}], [hidden], [aria-hidden="true"]`)) continue;
+      const capa = el.matches(".cover");
+      const linha = el.getAttribute("data-pmvni-linha");
+      const id = capa ? PROTOCOLO_CAPA : linha ?? el.getAttribute("data-ref") ?? textoDoModelo(el);
+      if (!id || vistos.has(id)) continue;
+      const alvo = el.querySelector(capa ? "[data-texto-modelo]" : "td.nm span.sm, .ttl, .cap") ?? el;
+      if (alvo.closest('[style*="display:none"]')) continue;
+      vistos.add(id);
+      alvo.tabIndex = 0;
+      alvo.setAttribute(ATR_ALVO, id);
+      alvo.setAttribute("aria-keyshortcuts", "Enter F2");
+      if (!alvo.matches("table,tr,td,.card,.fig,.cover,.sec")) alvo.setAttribute("role", "button");
+      const texto2 = el.textContent?.replace(/\s+/g, " ").trim().slice(0, 100);
+      alvo.setAttribute("aria-label", capa ? "Abrir capa" : "Abrir " + (texto2 || id));
+    }
   }
   function lerTexto(el) {
     let s = "";
@@ -1909,6 +1948,7 @@ ${CSS_MARCAS}`;
       let camposMarcados = 0;
       if (e.campos) camposMarcados = marcarCampos();
       else desmarcarCampos();
+      prepararTeclado();
       aplicarSelecao(e.selecao);
       const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento("excluidoClicado", { id, x, y }));
       definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX, enviar2);
@@ -1997,6 +2037,15 @@ ${CSS_MARCAS}`;
         return;
       }
       if (edicao || e.isComposing) return;
+      if (e.target instanceof HTMLElement && e.target.hasAttribute(ATR_ALVO) && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && (e.key === "Enter" || e.key === " " || e.key === "F2")) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const id = e.target.getAttribute(ATR_ALVO);
+        const ref = id === PROTOCOLO_CAPA ? id : localizar2(e.target).ref;
+        aplicarSelecao(ref);
+        evento("selecionado", { ref, campo: null, textoModelo: ref === null ? textoDoModelo(e.target) : void 0 });
+        return;
+      }
       const nome = nomeDoAtalho(e);
       if (nome !== null && ATALHOS.has(nome)) {
         e.preventDefault();
@@ -2142,13 +2191,18 @@ ${CSS_MARCAS}`;
       behavior: "instant"
     });
   }
-  function refDaAtual() {
-    const no = ocorrencias[indice]?.startContainer;
+  function referencia(pos) {
+    const no = ocorrencias[pos]?.startContainer;
     const el = no instanceof Element ? no : no?.parentElement;
     return el?.closest("[data-ref]")?.getAttribute("data-ref") ?? null;
   }
   function resposta() {
-    return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref: refDaAtual() };
+    const ref = referencia(indice);
+    let ordemNoBloco = 1;
+    if (ref) {
+      for (let j = 0; j < indice; j++) if (referencia(j) === ref) ordemNoBloco++;
+    }
+    return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref, ordemNoBloco };
   }
   function registrarPesquisa(registrar2) {
     window.addEventListener("beforeprint", ocultarRealces);
@@ -2177,8 +2231,17 @@ ${CSS_MARCAS}`;
       ocorrencias = buscar(alvo);
       const n = ocorrencias.length;
       if (n === 0) indice = 0;
-      else if (manter !== void 0) indice = Math.min(manter - 1, n - 1);
-      else if (passo === 0) indice = mudou ? 0 : Math.min(anterior, n - 1);
+      else if (manter !== void 0) {
+        indice = Math.min(manter - 1, n - 1);
+        if (typeof dados.referencia === "string" && dados.referencia) {
+          let ordem = typeof dados.ordemNoBloco === "number" ? dados.ordemNoBloco : 1;
+          for (let j = 0; j < n; j++) {
+            if (referencia(j) !== dados.referencia) continue;
+            indice = j;
+            if (--ordem <= 0) break;
+          }
+        }
+      } else if (passo === 0) indice = mudou ? 0 : Math.min(anterior, n - 1);
       else indice = mudou ? passo === 1 ? 0 : n - 1 : ((anterior + passo) % n + n) % n;
       pintar();
       if (manter === void 0 && (passo !== 0 || mudou)) rolarAteAtual();

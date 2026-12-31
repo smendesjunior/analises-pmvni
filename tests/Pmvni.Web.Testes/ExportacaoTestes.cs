@@ -32,6 +32,29 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
     }
 
     [Fact]
+    public async Task VerificadorMantemDadosCabecalhoEReciboDaMesmaLeituraEmRascunho()
+    {
+        var raiz = Directory.CreateTempSubdirectory("pmvni-leitura-");
+        try
+        {
+            var caminho = Path.Combine(raiz.FullName, "dados.json");
+            File.Copy(CaminhoCorpus("curto"), caminho);
+            var dados = await File.ReadAllBytesAsync(caminho);
+            var render = RelatorioRenderer.Renderizar(dados, caminho, new(false, true), Modelo);
+            await File.WriteAllTextAsync(caminho, """{"config":{"orgao":"Outro órgão"}}""");
+            var cfg = ConfigFolhas.PadraoDeBytes(Modelo, dados);
+            Assert.NotEqual(ConfigFolhas.PadraoDeDados(Modelo, caminho), cfg);
+            var pdf = Path.Combine(raiz.FullName, "rascunho.pdf");
+            var x = await Exportador.ExportarAsync(render, cfg, pdf, dados, Modelo, rascunho: true);
+            using var recibo = JsonDocument.Parse(await File.ReadAllBytesAsync(x.CaminhoRecibo));
+            Assert.Equal(Sha(dados), recibo.RootElement.GetProperty("sha256_dados").GetString());
+            Assert.Equal(PlanoQuebras.Sha256De(render.Html), recibo.RootElement.GetProperty("sha256_html").GetString());
+            Assert.True(recibo.RootElement.GetProperty("rascunho").GetBoolean());
+        }
+        finally { raiz.Delete(true); }
+    }
+
+    [Fact]
     public async Task impressao_nativa_publica_em_destino_profundo_do_kit()
     {
         var raiz = Directory.CreateTempSubdirectory("pmvni-teste-pdf-");

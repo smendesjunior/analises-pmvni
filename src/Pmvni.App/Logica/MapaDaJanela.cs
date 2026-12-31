@@ -159,6 +159,19 @@ public static class MapaDaJanela
         documento["_conferencia_chatgpt"]?["consulta_qgis"] is JsonObject consulta && consulta["modalidade"]?.ToString() != "RELATORIO_PDF" &&
         consulta["feicao"] is JsonValue v && v.TryGetValue<int>(out var i) && i >= 0 ? i : null;
 
+    /// <summary>O índice do SHP só identifica uma feição na mesma versão. A seleção explícita do analista
+    /// tem sua própria validação de inscrição e geometria em TerrenoNoMapa.</summary>
+    public static string? RecusaDaBase(JsonObject documento, string? inscricao, string versaoAtual)
+    {
+        var consulta = documento["_conferencia_chatgpt"]?["consulta_qgis"] as JsonObject;
+        if (MapaParaAnalise.ApenasPdf(consulta, documento["localizacao"])) return null;
+        var versaoConsulta = consulta?["identidade_base"]?.ToString();
+        if (!string.IsNullOrEmpty(versaoConsulta))
+            return versaoConsulta == versaoAtual ? null : "A base QGIS mudou desde a análise. Reconfira a localização e as conclusões do grupo 2.";
+        return Feicao(documento) is not null && Inscricoes.Normalizar(inscricao) is null
+            ? "A feição antiga não tem inscrição nem versão da base QGIS. Marque o terreno novamente." : null;
+    }
+
     static string? ValorDaFicha(JsonArray dados, string rotulo) =>
         dados.OfType<JsonObject>().FirstOrDefault(d => d["rotulo"]?.ToString() == rotulo)?["valor"] is JsonValue v && v.TryGetValue<string>(out var s)
             && s.Trim().Length > 0 ? s.Trim() : null;
@@ -227,7 +240,7 @@ public static class MapaDaJanela
     /// <summary>As opções do mapa novo para este relatório: as escolhas e a área declarada da ficha.</summary>
     public static OpcoesMapa ParaGerar(Projeto p, OpcoesMapa escolhas)
     {
-        var (area, fonte) = AreaDeclarada(MapaDoRelatorio.Dados(p));
+        var (area, fonte) = AreaDeclarada(MapaDoRelatorio.DadosRevisados(p));
         if (area is null)
         {
             foreach (var id in TabelasRevisao.Ids(p))
@@ -281,7 +294,7 @@ public static class MapaDaJanela
     public static (string Titulo, string Rotulos) Resumo(JsonArray dados, IReadOnlySet<string> ocultos)
     {
         var rotulos = dados.OfType<JsonObject>().Select(d => d["rotulo"]?.ToString() ?? "").Where(r => r.Length > 0).ToList();
-        var visiveis = rotulos.Where(r => !ocultos.Contains(r)).ToList();
+        var visiveis = rotulos.Where((r, i) => !ocultos.Contains(r) && !ocultos.Contains(MapaDoRelatorio.IdDoDado(dados, i))).ToList();
         var titulo = visiveis.Count.ToString(CultureInfo.InvariantCulture) + (visiveis.Count == 1 ? " dado" : " dados") + " no relatório"
             + (visiveis.Count < rotulos.Count ? " de " + rotulos.Count.ToString(CultureInfo.InvariantCulture) : "");
         return (titulo, string.Join(" · ", visiveis));

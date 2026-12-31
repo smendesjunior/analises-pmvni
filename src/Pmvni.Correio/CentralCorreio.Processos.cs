@@ -45,7 +45,8 @@ public sealed partial class CentralCorreio
                     : ampliadas.Contains(p.Key) ? p.Value with { AntesUid = null } : p.Value),
             Conversas = depois.Conversas.Select(p => p.PrazoAutomatico != null &&
                 p.Referencia is { } r && alteradas.Contains(r.ContaId) ?
-                p with { PrazoAutomatico = null, EnvioAutomatico = null, PrazoAvisado = p.Prazo == null ? null : p.PrazoAvisado }
+                p with { PrazoAutomatico = null, EnvioAutomatico = null, IdentidadeEnvio = null,
+                    EnvioNaoLocalizado = false, PrazoAvisado = p.Prazo == null ? null : p.PrazoAvisado }
                 : p).Where(p => p.Manter).ToArray()
         };
     }
@@ -177,7 +178,22 @@ public sealed partial class CentralCorreio
         if (anteriores.Length > 0)
         {
             var resumos = await remoto.AtualizarResumosAsync(anteriores, ct).ConfigureAwait(false);
-            foreach (var chave in anteriores) revisar.Remove(chave.Uid);
+            foreach (var chave in anteriores)
+            {
+                if (remoto is not Transporte.CorreioMailKit && !resumos.Any(m => m.Chave == chave))
+                {
+                    // Um FETCH com OK pode omitir uma mensagem existente. Só uma
+                    // busca vazia nesse UID e nessa geração confirma a exclusão.
+                    var busca = await remoto.BuscarAsync(pasta, new() { UidMinimo = chave.Uid },
+                        chave.Uid == uint.MaxValue ? null : chave.Uid + 1, 1, ct).ConfigureAwait(false);
+                    if (busca.UidValidity != chave.UidValidity || busca.HaMais || busca.Itens.Count != 0)
+                    {
+                        completa = false;
+                        continue;
+                    }
+                }
+                revisar.Remove(chave.Uid);
+            }
             candidatos = candidatos.Concat(resumos.Where(m => anteriores.Contains(m.Chave)));
         }
         int orcamento = ConversasPorEtapa;
@@ -228,10 +244,12 @@ public sealed partial class CentralCorreio
         // ou movidas direto para outra pasta. Nunca avise com histórico incompleto.
         // Distribua a revisão dos prazos antigos em rodízio, sem repassar toda
         // a pasta a cada conexão. Os lembretes devidos têm prioridade.
-        var antigos = ativos.Where(p => !Venceu(p) && !vistas.Contains(p.Referencia!.Value))
+        bool MesmaGeracao(PreferenciaConversa p) => p.Referencia is { } r &&
+            r.Pasta == pasta && r.UidValidity == lote.Posicao.Validade;
+        var antigos = ativos.Where(p => MesmaGeracao(p) && !Venceu(p) && !vistas.Contains(p.Referencia!.Value))
             .OrderBy(p => p.Referencia!.Value.Uid <= ultimoRevisto).ThenBy(p => p.Referencia!.Value.Uid)
             .Take(ConversasPorEtapa);
-        foreach (var p in ativos.Where(Venceu)
+        foreach (var p in ativos.Where(p => MesmaGeracao(p) && Venceu(p))
             .Concat(reconectou || !posicao.Continuar ? antigos : []))
         {
             if (p.Referencia is not { } chave || vistas.Contains(chave)) continue;
@@ -247,7 +265,7 @@ public sealed partial class CentralCorreio
 
         var novos = new List<Resumo>();
         var avisar = new List<PreferenciaConversa>();
-        bool mudou = false;
+        bool mudou = false, perdeuReferencia = false;
         ct.ThrowIfCancellationRequested();
         await AlterarAsync(atual =>
         {
@@ -259,11 +277,23 @@ public sealed partial class CentralCorreio
                 var previa = inicial.Configurada(grupo);
                 // Uma resposta, remoção ou edição local durante o FETCH tem precedência.
                 if (!ReferenceEquals(previa, atual.Configurada(grupo))) continue;
+                if (previa?.PrazoAutomatico != null && !MesmaGeracao(previa))
+                {
+                    // Durante a nova varredura, uma referência em comum não
+                    // basta para migrar um prazo nem para dar baixa por resposta.
+                    var correspondentes = grupo.Cartoes.SelectMany(c => c.Ocorrencias)
+                        .Where(m => m.Chave.Pasta == pasta && m.Chave.UidValidity == lote.Posicao.Validade &&
+                            m.Data == previa.EnvioAutomatico && (previa.IdentidadeEnvio is { } identidade
+                                ? Conversas.Impressao(m) == identidade
+                                : previa.Vinculos?.Contains(Conversas.Id(m.MessageId)) == true &&
+                                    grupo.IdsAmbiguos?.Contains(Conversas.Id(m.MessageId)) != true));
+                    if (correspondentes.Take(2).Count() != 1) continue;
+                }
                 if (espera == null)
                 {
                     if (previa?.PrazoAutomatico == null) continue;
                     bool respondeu = grupo.Cartoes.Any(c => c.Mensagem.Data >= previa.EnvioAutomatico &&
-                        EsperaDeProcesso.Resposta(conta, c.Mensagem));
+                        EsperaDeProcesso.Resposta(conta, c, pasta, inicial));
                     final = final.Alterar(grupo, p => p with { PrazoAutomatico = null, Aguardando = p.Aguardando && !respondeu });
                     mudou = true;
                     continue;
@@ -284,12 +314,25 @@ public sealed partial class CentralCorreio
             var pendentes = revisar.Values.OrderBy(r => r.Uid).ToArray();
             var proxima = posicao with { AntesUid = antes, UltimoUid = ultimoUid, UltimoRevisto = ultimoRevisto,
                 InicioHistorico = inicio, Revisar = pendentes.SequenceEqual(posicao.Revisar) ? posicao.Revisar : pendentes };
+            if (!proxima.Continuar && completa)
+            {
+                var semOrigem = final.Conversas.Where(p => p.PrazoAutomatico != null && p.Referencia?.ContaId == id &&
+                    !MesmaGeracao(p) && !p.EnvioNaoLocalizado).ToHashSet();
+                if (semOrigem.Count != 0)
+                {
+                    final = final with { Conversas = final.Conversas.Select(p => semOrigem.Contains(p)
+                        ? p with { EnvioNaoLocalizado = true } : p).ToArray() };
+                    perdeuReferencia = mudou = true;
+                }
+            }
             if ((anterior?.Continuar ?? true) != proxima.Continuar) mudou = true;
             if (proxima != anterior || anterior.ConferidoEm.LocalDateTime.Date != agora.LocalDateTime.Date)
                 final = final with { EnviosConferidos = new(final.EnviosConferidos)
                     { [id] = proxima with { ConferidoEm = agora } } };
             return final;
         }, ct).ConfigureAwait(false);
+        if (perdeuReferencia)
+            Informar($"A pasta de enviados de {conta.Endereco} mudou. Há prazos preservados sem envio localizado. Confira Acompanhar.");
         if (mudou) AcompanhamentoAlterado?.Invoke(novos);
         foreach (var p in avisar) await LembrarAsync(p, ct, agora).ConfigureAwait(false);
         return completa;

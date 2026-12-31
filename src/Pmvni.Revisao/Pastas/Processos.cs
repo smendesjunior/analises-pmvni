@@ -16,6 +16,12 @@ public sealed record Processo(string Pasta, string NomePasta, int? Numero, int? 
 
 public sealed record ArquivoEncontrado(string Caminho, string Relativo, long Tamanho, DateTime AlteradoUtc);
 
+public sealed record AvisoDescoberta(string Caminho, string Tipo, string Motivo)
+{
+    public static AvisoDescoberta DaFalha(string caminho, Exception erro) =>
+        new(caminho, erro is FileNotFoundException or DirectoryNotFoundException ? "ausente" : "inacessivel", erro.Message);
+}
+
 public enum TipoRelatorio { Pacote, AnaliseIa }
 
 public sealed record RelatorioEncontrado(string Caminho, TipoRelatorio Tipo, DateTime AlteradoUtc);
@@ -131,25 +137,36 @@ public static class Processos
         return InterpretarNome(pasta, Path.GetFileName(pasta), Path.GetFileName(Path.GetDirectoryName(pasta)));
     }
 
+    // Para diretórios remotos, só a forma estruturada identifica o processo sem ambiguidade.
+    // Não consulte marcadores locais nem tente adivinhar o número a partir do requerente.
+    public static (string Identificador, int Ano, string Requerente)? IdentificarNomeEstruturado(string nome)
+    {
+        var m = NomeProcesso.Match(nome);
+        return m.Success ? (m.Groups["num"].Value, int.Parse(m.Groups["ano"].Value, CultureInfo.InvariantCulture),
+            m.Groups["req"].Value.Trim()) : null;
+    }
+
     internal static Processo InterpretarNome(string pasta, string nome, string? anoPasta)
     {
         var m = NomeProcesso.Match(nome);
         if (!m.Success)
         {
             var livre = Regex.Replace(nome, @"^\s*FINALIZADO\s*-\s*", "", RegexOptions.IgnoreCase);
-            var par = Regex.Match(livre, @"(?<!\w)(?:(?<ano>(?:19|20)\d{2})\s*[-_/]\s*(?<num>\d+)|(?<num>\d+)\s*(?:[-_/]|\s)\s*(?<ano>(?:19|20)\d{2}|\d{2}))(?!\w)");
+            const string numeroEmTexto = @"(?<num>[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)";
+            var par = Regex.Match(livre, @"(?<![\w.])(?:(?<ano>(?:19|20)\d{2})\s*[-_/]\s*" + numeroEmTexto + "|" + numeroEmTexto +
+                @"\s*(?:[-_/]|\s)\s*(?<ano>(?:19|20)\d{2}|\d{2}))(?![\w.])");
             if (!par.Success)
-                par = Regex.Match(livre, @"(?:^|(?<=-))\s*(?<num>\d+)\s*$|^\s*(?<num>\d+)\s*-");
+                par = Regex.Match(livre, @"(?:^|(?<=-))\s*" + numeroEmTexto + @"\s*$|^\s*" + numeroEmTexto + @"\s*-");
             // Um número longo e isolado também pode aparecer entre palavras. Um ano ou um algarismo do nome comercial não basta.
             if (!par.Success)
             {
-                var candidatos = Regex.Matches(livre, @"(?<!\w)\d{4,}(?!\w)")
-                    .Where(c => int.TryParse(c.Value, out var n) && n is < 1900 or > 2099).ToList();
+                var candidatos = Regex.Matches(livre, @"(?<![\w.])" + numeroEmTexto + @"(?![\w.])")
+                    .Where(c => c.Value.Length >= 4 && ProtocoloProcesso.NumeroDe(c.Value) is < 1900 or > 2099).ToList();
                 if (candidatos.Count == 1) par = candidatos[0];
             }
             var idLivre = par.Groups["num"].Success ? par.Groups["num"].Value : par.Value;
             var anoLivre = par.Groups["ano"].Value;
-            if (!int.TryParse(idLivre, out var numeroLivre) || anoLivre.Length == 0 && numeroLivre is >= 1900 and <= 2099)
+            if (ProtocoloProcesso.NumeroDe(idLivre) is not { } numeroLivre || anoLivre.Length == 0 && numeroLivre is >= 1900 and <= 2099)
                 return new Processo(pasta, nome, null, null, null);
             if (anoLivre.Length == 0) anoLivre = anoPasta ?? "";
             else if (anoLivre.Length == 2) anoLivre = (anoPasta?.Length == 4 ? anoPasta[..2] : "20") + anoLivre;
@@ -175,7 +192,7 @@ public static class Processos
             }
             catch (Exception e) when (Ilegivel(e)) { }
         }
-        int? numero = int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        int? numero = ProtocoloProcesso.NumeroDe(id);
         return new Processo(pasta, nome, numero, int.Parse(m.Groups["ano"].Value, CultureInfo.InvariantCulture), m.Groups["req"].Value.Trim())
         { Identificador = id };
     }
@@ -388,12 +405,13 @@ public static class Processos
     }
 
     // Mesmas cinco categorias do registro ANEXOS.JSON e da seleção do kit.
-    public static IReadOnlyList<ArquivoEncontrado> PecasParaAnalise(Processo processo, IReadOnlySet<string> atendidas, CancellationToken ct)
+    public static IReadOnlyList<ArquivoEncontrado> PecasParaAnalise(Processo processo, IReadOnlySet<string> atendidas, CancellationToken ct,
+        Action<AvisoDescoberta>? aoFalhar = null)
     {
         var avisos = new List<string>();
         if (atendidas.Count == 0)
-            return ArquivosAte3Niveis(processo, "PROJETO", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho)
-                .Concat(ArquivosAte3Niveis(processo, "DOCUMENTOS", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho)).ToList();
+            return ArquivosAte3Niveis(processo, "PROJETO", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho, aoFalhar: aoFalhar)
+                .Concat(ArquivosAte3Niveis(processo, "DOCUMENTOS", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho, aoFalhar: aoFalhar)).ToList();
         if (atendidas.IsSupersetOf(["projetos", "bci", "art_rrt", "escritura_certidao", "outros_documentos"]))
             return [];
 
@@ -408,7 +426,7 @@ public static class Processos
             {
                 var relativo = Path.GetRelativePath(processo.Pasta, arquivo);
                 return ArquivoDeTrabalho(arquivo) && !atendidas.Contains(CategoriaDoArquivo(relativo));
-            }, int.MaxValue);
+            }, int.MaxValue, aoFalhar);
     }
 
     /// <summary>Despacho ou relatório anterior que a reanálise precisa consultar como referência.
@@ -493,11 +511,37 @@ public static class Processos
 
     /// <summary>Arquivos de <c>PROJETO</c> ou <c>DOCUMENTOS</c>: até 3 níveis (a própria pasta e duas de subpastas), por nome; links ignorados.</summary>
     static List<ArquivoEncontrado> ArquivosAte3Niveis(Processo p, string nome, List<string> avisos, CancellationToken ct,
-        Func<string, bool>? entrar = null, Func<string, bool>? incluir = null, int profundidade = NiveisMaximos)
+        Func<string, bool>? entrar = null, Func<string, bool>? incluir = null, int profundidade = NiveisMaximos,
+        Action<AvisoDescoberta>? aoFalhar = null)
     {
         var lista = new List<ArquivoEncontrado>();
         var pasta = Path.Combine(p.Pasta, nome);
-        if (!Directory.Exists(pasta) || EhLink(pasta)) return lista;
+        if (aoFalhar is null)
+        {
+            if (!Directory.Exists(pasta) || EhLink(pasta)) return lista;
+        }
+        else
+        {
+            try
+            {
+                // Directory.Exists também retorna false para falta de permissão e falhas de rede.
+                var atributos = File.GetAttributes(pasta);
+                if ((atributos & FileAttributes.Directory) == 0) throw new IOException("O caminho da pasta contém um arquivo.");
+                if ((atributos & FileAttributes.ReparsePoint) != 0 && new DirectoryInfo(pasta).LinkTarget is not null) return lista;
+            }
+            catch (Exception e) when (nome.Length > 0 && e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // PROJETO e DOCUMENTOS são opcionais quando a raiz permanece acessível.
+                try { _ = File.GetAttributes(p.Pasta); }
+                catch (Exception falha) when (Ilegivel(falha)) { aoFalhar(AvisoDescoberta.DaFalha(p.Pasta, falha)); }
+                return lista;
+            }
+            catch (Exception e) when (Ilegivel(e))
+            {
+                aoFalhar(AvisoDescoberta.DaFalha(pasta, e));
+                return lista;
+            }
+        }
         // A enumeração já entrega atributos, data e tamanho. Evite consultar a rede
         // outra vez para cada arquivo e não mantenha as subpastas abertas ao descer.
         var fila = new Stack<(string Dir, int Nivel)>();
@@ -525,12 +569,14 @@ public static class Processos
                     catch (Exception e) when (Ilegivel(e))
                     {
                         avisos.Add($"Não foi possível ler {entrada.FullName}: {e.Message}");
+                        aoFalhar?.Invoke(AvisoDescoberta.DaFalha(entrada.FullName, e));
                     }
                 }
             }
             catch (Exception e) when (Ilegivel(e))
             {
                 avisos.Add($"A pasta {atual.Dir} não pôde ser lida: {e.Message}");
+                aoFalhar?.Invoke(AvisoDescoberta.DaFalha(atual.Dir, e));
             }
         }
         return lista.OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToList();

@@ -69,11 +69,11 @@ public static partial class FormularioProcesso
 
     /// <summary>Os campos editáveis da seção, na ordem do formulário (as colunas calculadas ficam de fora; "Outras" na ordem da planilha,
     /// sem a coluna de título automático do Excel, como "Coluna1", que está vazia em todas as linhas).</summary>
-    public static IReadOnlyList<Coluna> Campos(PlanilhaLida p, SecaoFormulario s)
+    public static IReadOnlyList<Coluna> Campos(PlanilhaLida p, SecaoFormulario s, LinhaProcesso? linha = null)
     {
-        var editaveis = p.Colunas.Where(c => c.Tipo != TipoColuna.Calculada && Secao(c.Chave) == s);
+        var editaveis = p.Colunas.Where(c => Secao(c.Chave) == s).Select(c => p.CampoEditavel(c, linha)).OfType<Coluna>();
         if (s == SecaoFormulario.Outras) return editaveis.Where(c => !ColunaAutomaticaVazia(p, c)).ToList();
-        if (s == SecaoFormulario.Identificacao && ColunaDeInscricaoNova(p) is { } nova) editaveis = editaveis.Append(nova);
+        if (s == SecaoFormulario.Identificacao && !p.Protegida && ColunaDeInscricaoNova(p) is { } nova) editaveis = editaveis.Append(nova);
         return editaveis.OrderBy(c => Array.IndexOf(Ordem, c.Chave)).ThenBy(c => c.Indice).ToList();
     }
 
@@ -242,9 +242,12 @@ public static partial class FormularioProcesso
         return texto.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: texto);
     }
 
-    public static bool NumeroEmUso(PlanilhaLida p, LinhaProcesso? l, string numero) =>
-        !string.Equals(l?.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase) &&
-        p.Linhas.Any(x => string.Equals(x.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase));
+    public static bool NumeroEmUso(PlanilhaLida p, LinhaProcesso? l, string numero)
+    {
+        var chave = Planilha.ChaveProcesso(numero);
+        return !string.Equals(l?.ChaveProcesso, chave, StringComparison.OrdinalIgnoreCase) &&
+            p.Linhas.Any(x => string.Equals(x.ChaveProcesso, chave, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static IReadOnlyList<Alteracao> AlteracoesParaGravar(LinhaProcesso? l,
         IReadOnlyDictionary<int, ValorNovo> mudancas, IReadOnlyCollection<int> automaticas)

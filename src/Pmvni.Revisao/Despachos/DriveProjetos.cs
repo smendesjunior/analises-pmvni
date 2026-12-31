@@ -141,18 +141,20 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
                 if (via.Assinaturas != 2)
                     throw new InvalidDataException("A via atual não pode ser substituída por esta revisão.");
                 ConferirHash(atual, via.PrimeiroHash);
-                // A API v3 nem sempre fornece ETag. Nesse caso releia a versão imediatamente
-                // antes do envio. Essa verificação não é um bloqueio entre estações.
+                // Uma releitura de versão sozinha não protege o intervalo até o PATCH.
+                // Só atualize se o Drive aceitar a condição sobre a mesma via conferida.
                 if (etag is null || etag.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
                 {
-                    var (recente, _) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos);
+                    var (recente, confirmado) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos);
                     ConferirArquivo(recente, via.Id);
                     ConferirHash(recente, via.PrimeiroHash);
                     var versao = atual.GetProperty("version").GetString();
                     if (string.IsNullOrWhiteSpace(versao) || recente.GetProperty("version").GetString() != versao ||
                         recente.GetProperty("appProperties").GetProperty("primeiraVia").GetString() != via.PrimeiroHash)
                         throw new InvalidDataException("O arquivo mudou no Drive. Confira a versão antes de repetir.");
-                    etag = null;
+                    if (confirmado is null || confirmado.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("O Drive não forneceu uma versão protegida para a atualização (ETag). A via anterior foi mantida. Confira o arquivo no Drive e tente novamente.");
+                    etag = confirmado;
                 }
                 var (novo, _) = await Google(HttpMethod.Patch, Upload+"/"+via.Id+"?uploadType=media&fields="+Campos,
                     Conteudo(pdf, "application/pdf"), etag);
@@ -161,6 +163,8 @@ public sealed class DriveProjetos(HttpClient http, string acesso, string pasta)
                 var (gravado, _) = await Google(HttpMethod.Get, Api+"files/"+via.Id+"?fields="+Campos);
                 ConferirArquivo(gravado, via.Id);
                 ConferirHash(gravado, via.Hash);
+                if (gravado.GetProperty("appProperties").GetProperty("primeiraVia").GetString() != via.PrimeiroHash)
+                    throw new InvalidDataException("O vínculo com a primeira via mudou no Drive. Confira a versão antes de publicar.");
             }
         }
         await RegistroProjeto.PublicarAsync(http, via, chave);

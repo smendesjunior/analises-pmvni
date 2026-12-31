@@ -23,9 +23,12 @@ public sealed class TravaDoKit : IDisposable
 
     TravaDoKit(string caminho) => this.caminho = caminho;
 
-    /// <summary>Abre (ou reaproveita) a trava. Nunca impede a análise: sem como gravar o arquivo, devolve null e a análise segue.</summary>
-    public static TravaDoKit? Pegar(string? caminho = null)
+    /// <summary>Tenta abrir a trava compartilhada. A análise só pode iniciar com uma trava válida.</summary>
+    public static TravaDoKit? Pegar(string? caminho = null) => Pegar(caminho, out _);
+
+    internal static TravaDoKit? Pegar(string? caminho, out string? impedimento)
     {
+        impedimento = null;
         caminho = Path.GetFullPath(caminho ?? CaminhoPadrao);
         lock (Guarda)
         {
@@ -52,6 +55,13 @@ public sealed class TravaDoKit : IDisposable
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 try { fs?.Dispose(); } catch (IOException) { }
+                impedimento = e switch
+                {
+                    UnauthorizedAccessException => "Sem permissão para gravar a trava do kit PMVNI. Confira o acesso à pasta do usuário.",
+                    IOException when (e.HResult & 0xffff) is 32 or 33 =>
+                        "O kit PMVNI está em uso exclusivo. Aguarde o fim da atualização e retome a análise.",
+                    _ => "Não foi possível abrir a trava do kit PMVNI. Confira o acesso e retome a análise. " + e.Message
+                };
                 return null;
             }
         }

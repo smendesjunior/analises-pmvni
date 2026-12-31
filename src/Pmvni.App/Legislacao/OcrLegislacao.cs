@@ -17,7 +17,7 @@ internal static class OcrLegislacao
     const int MaximoCache = 8 * 1024 * 1024;
 
     internal static async Task<IReadOnlyDictionary<int, string>> LerAsync(
-        string pastaCache, string pdf, Anexo anexo, CancellationToken ct)
+        string pastaCache, string pdf, Anexo anexo, CancellationToken ct, bool incluirVazias = false)
     {
         ct.ThrowIfCancellationRequested();
         var resultado = new Dictionary<int, string>();
@@ -36,9 +36,10 @@ internal static class OcrLegislacao
             var cache = await LerCacheAsync(destino, ct);
             // O texto vazio também é um resultado válido (por exemplo, uma folha em branco).
             foreach (var n in paginas)
-                if (cache.TryGetValue(n, out var texto) && !string.IsNullOrWhiteSpace(texto)) resultado[n] = texto;
+                if (cache.TryGetValue(n, out var texto) && texto is not null &&
+                    (incluirVazias || !string.IsNullOrWhiteSpace(texto))) resultado[n] = texto;
 
-            var faltam = paginas.Where(n => !cache.ContainsKey(n)).ToArray();
+            var faltam = paginas.Where(n => cache.GetValueOrDefault(n) is null).ToArray();
             if (faltam.Length == 0) return resultado;
             var motor = OcrEngine.TryCreateFromLanguage(new Language("pt-BR")) ?? OcrEngine.TryCreateFromUserProfileLanguages();
             if (motor is null) return resultado;
@@ -57,7 +58,7 @@ internal static class OcrLegislacao
                     limite.CancelAfter(TimeSpan.FromSeconds(30));
                     using var pagina = documento.GetPage((uint)n - 1);
                     var texto = await ReconhecerAsync(pagina, motor, limite.Token);
-                    if (texto.Length > 0) resultado[n] = texto;
+                    if (incluirVazias || texto.Length > 0) resultado[n] = texto;
                     cache[n] = texto;
                     mudou = true;
                 }

@@ -44,6 +44,9 @@ public sealed partial class MainWindow
     IReadOnlyList<ItemPesquisaGeral> processosLidosGeral = [], arquivosGeral = [];
     string? pastaLidaGeral;
     DateTime arquivosLidosEm;
+    string avisoPastasGeral = "";
+    bool falhaLeisGeral;
+    bool pesquisaIncompleta;
     Task leituraGeral = Task.CompletedTask;
     CancellationTokenSource? leituraDePastasGeral;
     IReadOnlyList<Anexo> leisLidasGeral = [];
@@ -136,15 +139,20 @@ public sealed partial class MainWindow
         }
         switch (e.Key)
         {
+            case VirtualKey.F5 when pesquisaIncompleta:
+                e.Handled = true;
+                arquivosLidosEm = leisLidasEm = default;
+                _ = PesquisarGeralAsync();
+                break;
             case VirtualKey.Down: e.Handled = true; MoverSelecaoGeral(+1); break;
             case VirtualKey.Up: e.Handled = true; MoverSelecaoGeral(-1); break;
             case VirtualKey.PageDown: e.Handled = true; MoverSelecaoGeral(+5); break;
             case VirtualKey.PageUp: e.Handled = true; MoverSelecaoGeral(-5); break;
-            case VirtualKey.Enter when selecionadoGeral >= 0 && selecionadoGeral < linhasGeral.Count
+            case VirtualKey.Enter when AlvoGeral >= 0 && AlvoGeral < linhasGeral.Count
                 && CaixaPesquisa.Text.Trim() == termoGeralMostrado:
                 // Só com um resultado escolhido; sem escolha, o Enter segue para o módulo (próxima ocorrência etc.).
                 e.Handled = true;
-                _ = EscolherResultadoGeralAsync(linhasGeral[selecionadoGeral].Item);
+                _ = EscolherResultadoGeralAsync(linhasGeral[AlvoGeral].Item);
                 break;
             case VirtualKey.Escape:
                 // O primeiro Esc fecha a lista; o seguinte faz o de sempre (limpa a caixa).
@@ -176,11 +184,13 @@ public sealed partial class MainWindow
             Anunciar($"{linhasGeral[indice].Item.NomeAcessivel}. {(indice + 1).ToString(CultureInfo.InvariantCulture)} de {linhasGeral.Count.ToString(CultureInfo.InvariantCulture)}");
     }
 
+    int AlvoGeral => apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;
+
     void AtualizarRealceLinhasGeral()
     {
         // Apenas uma linha fica destacada por vez: o ponteiro tem prioridade visual imediata,
         // e ao sair da lista o destaque volta à seleção do teclado (se houver).
-        int ativo = apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;
+        int ativo = AlvoGeral;
         for (var i = 0; i < linhasGeral.Count; i++) Realcar(linhasGeral[i].Linha, i == ativo);
     }
 
@@ -255,6 +265,7 @@ public sealed partial class MainWindow
             try { await leituraGeral.WaitAsync(ct); } catch (Exception e) when (e is not OperationCanceledException) { }
             try { await leituraDasLeisGeral.WaitAsync(ct); } catch (Exception e) when (e is not OperationCanceledException) { }
             IReadOnlyList<ItemPesquisaGeral> trechos = [];
+            bool falhaTexto = false;
             if (comTexto)
             {
                 try
@@ -264,7 +275,7 @@ public sealed partial class MainWindow
                     var leis = LeisConhecidas().DistinctBy(a => a.Id).ToDictionary(a => a.Id, StringComparer.Ordinal);
                     trechos = PesquisaGeral.DeTrechos(achados.Resultados.Take(6), leis, termo);
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { RegistroErros.Gravar("pesquisa.geral.leis", e); }
+                catch (Exception e) when (e is not OperationCanceledException) { falhaTexto = true; RegistroErros.Gravar("pesquisa.geral.leis", e); }
             }
             if (ct.IsCancellationRequested || fechada) return;
             var todos = ItensEmMemoriaGeral().Concat(trechos).ToList();
@@ -275,7 +286,7 @@ public sealed partial class MainWindow
             while (listaGeral.Children.OfType<Button>().Any(b => b.IsPressed))
                 await Task.Delay(32, ct);
             ct.ThrowIfCancellationRequested();
-            MostrarResultadosGerais(termo, grupos, pendente: false, selecionarPrimeiro);
+            MostrarResultadosGerais(termo, grupos, pendente: false, selecionarPrimeiro, falhaTexto);
         }
         catch (OperationCanceledException) { /* uma letra nova assumiu */ }
         catch (Exception e) { RegistroErros.Gravar("pesquisa.geral", e); }
@@ -338,6 +349,7 @@ public sealed partial class MainWindow
         leituraDePastasGeral?.Cancel();
         leituraGeral = Task.CompletedTask;
         pastaLidaGeral = null;
+        avisoPastasGeral = "";
         processosLidosGeral = arquivosGeral = [];
         processosGeral = despachosGeral = (null, []);
     }
@@ -348,21 +360,38 @@ public sealed partial class MainWindow
         var ct = origem.Token;
         try
         {
-            var (processos, arquivos) = await Task.Run(() =>
+            var (processos, arquivos, aviso) = await Task.Run(() =>
             {
-                if (!Directory.Exists(pasta)) return ((IReadOnlyList<ItemPesquisaGeral>)[], (IReadOnlyList<ItemPesquisaGeral>)[]);
-                var lidos = Processos.Listar(pasta, ct).Itens;
-                return (PesquisaGeral.DeProcessos(lidos), PesquisaGeral.DeArquivos(PesquisaGeral.ArquivosDosProcessos(lidos, ct)));
+                if (!Directory.Exists(pasta)) throw new DirectoryNotFoundException();
+                var lidos = Processos.Listar(pasta, ct);
+                string mensagem = lidos.Avisos.Count > 0 ? "Lista de processos incompleta." : "";
+                var lista = PesquisaGeral.ArquivosDosProcessos(lidos.Itens, ct, avisar: m => mensagem = m);
+                return (PesquisaGeral.DeProcessos(lidos.Itens), PesquisaGeral.DeArquivos(lista), mensagem);
             }, ct);
             if (ct.IsCancellationRequested || fechada) return;
+            avisoPastasGeral = aviso;
+            if (aviso.Length > 0 && pastaLidaGeral == pasta && arquivosGeral.Count > 0)
+            {
+                avisoPastasGeral += " Exibindo a última leitura completa.";
+                arquivosLidosEm = default;
+                return;
+            }
             processosLidosGeral = processos;
             arquivosGeral = arquivos;
             // 2026-11-28 (APP-26): só uma leitura bem-sucedida marca a pasta como lida; uma falha volta a tentar na próxima pesquisa.
             pastaLidaGeral = pasta;
-            arquivosLidosEm = DateTime.UtcNow;
+            arquivosLidosEm = aviso.Length == 0 ? DateTime.UtcNow : default;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception e) { RegistroErros.Gravar("pesquisa.geral.pastas", e); }
+        catch (Exception e)
+        {
+            if (ct.IsCancellationRequested || fechada) return;
+            avisoPastasGeral = "Pastas indisponíveis.";
+            if (pastaLidaGeral != pasta) processosLidosGeral = arquivosGeral = [];
+            else if (arquivosGeral.Count > 0) avisoPastasGeral += " Exibindo a última leitura.";
+            arquivosLidosEm = default;
+            if (e is not DirectoryNotFoundException) RegistroErros.Gravar("pesquisa.geral.pastas", e);
+        }
         finally { if (ReferenceEquals(leituraDePastasGeral, origem)) leituraDePastasGeral = null; }
     }
 
@@ -372,14 +401,16 @@ public sealed partial class MainWindow
         {
             var leis = await Task.Run(legislacao.Acervo.Listar);
             if (!fechada) leisLidasGeral = leis;
+            falhaLeisGeral = false;
+            leisLidasEm = DateTime.UtcNow;
         }
-        catch (Exception e) { RegistroErros.Gravar("pesquisa.geral.leis", e); }
-        finally { leisLidasEm = DateTime.UtcNow; }
+        catch (Exception e) { falhaLeisGeral = true; RegistroErros.Gravar("pesquisa.geral.leis", e); }
     }
 
     // ---------- a lista ----------
 
-    void MostrarResultadosGerais(string termo, IReadOnlyList<GrupoPesquisaGeral> grupos, bool pendente, bool selecionarPrimeiro)
+    void MostrarResultadosGerais(string termo, IReadOnlyList<GrupoPesquisaGeral> grupos, bool pendente, bool selecionarPrimeiro,
+        bool falhaTexto = false)
     {
         if (fechada || CaixaPesquisa.Text.Trim() != termo) return;
         var mesmoTermo = termo == termoGeralMostrado && ListaGeralAberta;
@@ -397,10 +428,15 @@ public sealed partial class MainWindow
                 listaGeral.Children.Add(botao);
             }
         }
+        var aviso = pendente ? "" : (avisoPastasGeral + (falhaTexto || falhaLeisGeral ? " Consulta de leis incompleta." : "")).Trim();
+        pesquisaIncompleta = aviso.Length > 0;
         if (linhasGeral.Count == 0)
-            listaGeral.Children.Add(CabecalhoGeral(pendente ? "Procurando…" : $"Nada encontrado para “{termo}”.", vazio: true));
+            listaGeral.Children.Add(CabecalhoGeral(pendente ? "Procurando…" : aviso.Length > 0
+                ? "Sem resultados nas fontes consultadas." : $"Nada encontrado para “{termo}”.", vazio: true));
         rodapeGeral.Visibility = termo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        rodapeGeral.Text = (pendente ? "Procurando também nas pastas dos processos e no texto das leis…  " : "")
+        rodapeGeral.TextWrapping = TextWrapping.Wrap;
+        rodapeGeral.Text = (pendente ? "Procurando também nas pastas dos processos e no texto das leis…  " :
+            aviso.Length > 0 ? aviso + "  F5 tenta de novo.  " : "")
             + (linhasGeral.Count > 0 ? "↑↓ escolhem · Enter abre · Esc fecha" : "Esc fecha");
         // A escolha continua no mesmo item quando a lista se completa; sem escolha, só com termo digitado e nos módulos sem pesquisa própria
         // já escolhe o primeiro (no menu inicial vazio nada começa preso em destaque até o usuário apontar ou teclar).
@@ -411,7 +447,7 @@ public sealed partial class MainWindow
         if (!mesmoTermo) rolagemGeral.ChangeView(null, 0, null, disableAnimation: true);
         SelecionarGeral(indice, anunciar: false);
         if (!mesmoTermo || !pendente)
-            Anunciar(linhasGeral.Count == 0 ? (pendente ? "Procurando" : "Nenhum resultado")
+            Anunciar(aviso.Length > 0 ? aviso : linhasGeral.Count == 0 ? (pendente ? "Procurando" : "Nenhum resultado")
                 : linhasGeral.Count == 1 ? "1 resultado" : $"{linhasGeral.Count.ToString(CultureInfo.InvariantCulture)} resultados");
     }
 

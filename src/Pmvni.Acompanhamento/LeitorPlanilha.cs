@@ -57,7 +57,8 @@ public static class LeitorPlanilha
         return lidas;
     }
 
-    sealed record Folha(string Nome, string Parte, XElement Dados, int Cabecalho, int ColIni, int ColFim, int InicioProximaTabela);
+    sealed record Folha(string Nome, string Parte, XElement Dados, int Cabecalho, int ColIni, int ColFim, int InicioProximaTabela,
+        int FimTabela, int InicioTotais);
 
     // As listas de apoio permanecem no pacote para resolver as validações, mas não são destinos de edição.
     // Só a falta de cabeçalho exclui a aba. Erros de leitura do arquivo continuam chegando ao usuário.
@@ -80,7 +81,8 @@ public static class LeitorPlanilha
                 // Tabelas lado a lado podem começar na mesma linha. Só a que contém Processo pertence à grade.
                 var colunaProcesso = processo.Coluna;
                 var tabelas = Tabelas(p, parte).ToList();
-                var (inicio, fim, _) = TabelaDeProcessos(tabelas, r, colunaProcesso);
+                var (inicio, fim, fimTabela) = TabelaDeProcessos(tabelas, r, colunaProcesso);
+                var totais = tabelas.FirstOrDefault(t => t.Linha == r && t.ColIni == inicio && t.ColFim == fim).Totais;
                 if (inicio < 0)
                 {
                     // Sem tabela de processos, não incorpore títulos das tabelas de apoio vizinhas.
@@ -93,7 +95,8 @@ public static class LeitorPlanilha
                 if (titulos.Count(x => x.Valor.Formula is null && x.Coluna >= inicio && x.Coluna <= fim) < 3) continue;
                 var proxima = tabelas.Where(t => t.Linha > r && t.ColIni <= fim && t.ColFim >= inicio)
                     .Select(t => t.Linha).DefaultIfEmpty(int.MaxValue).Min();
-                yield return new Folha(nome, parte, dados, r, inicio, fim, proxima);
+                yield return new Folha(nome, parte, dados, r, inicio, fim, proxima, fimTabela,
+                    totais > 0 ? fimTabela - totais + 1 : int.MaxValue);
                 break;
             }
         }
@@ -116,8 +119,10 @@ public static class LeitorPlanilha
 
     static PlanilhaLida LerAba(PacoteXlsx p, string caminho, Folha folha, IReadOnlyList<string> nomes, bool ausente)
     {
-        var (aba, parte, dados, cab, colIni, colFim, proximaTabela) = folha;
+        var (aba, parte, dados, cab, colIni, colFim, proximaTabela, fimTabela, inicioTotais) = folha;
         var doc = dados.Document!;
+        var protegida = (bool?)doc.Root!.Element(S + "sheetProtection")?.Attribute("sheet") == true;
+        var desbloqueadas = new HashSet<(int, int)>();
 
         // Todas as células, por linha e coluna (com as fórmulas compartilhadas resolvidas pelo texto da mestra).
         var celulas = new Dictionary<int, Dictionary<int, (Celula Valor, int Estilo)>>();
@@ -142,14 +147,16 @@ public static class LeitorPlanilha
                 if (c.Element(S + "f") is { } f && f.Value.Length == 0 && (string?)f.Attribute("t") == "shared"
                     && (string?)f.Attribute("si") is { } grupo && mestras.TryGetValue(grupo, out var m))
                     v = v with { Formula = GravadorPlanilha.Deslocar(m.Formula, m.Linha, r, col - m.Coluna) };
-                linha[col] = (v, (int?)c.Attribute("s") ?? 0);
+                var estilo = (int?)c.Attribute("s") ?? 0;
+                if (protegida && p.EstiloDesbloqueado(estilo)) desbloqueadas.Add((r, col));
+                linha[col] = (v, estilo);
             }
         }
         Celula Em(int r, int c) => celulas.TryGetValue(r, out var l) && l.TryGetValue(c, out var x) ? x.Valor : Celula.Vazia;
 
-        var listas = Listas(p, doc, celulas, parte);
+        var listas = Listas(p, doc, celulas, parte, cab, colIni, colFim);
         var regras = Regras(p, doc);
-        var linhasDeDados = celulas.Keys.Where(r => r > cab && r < proximaTabela).Order().ToArray();
+        var linhasDeDados = celulas.Keys.Where(r => r > cab && r < proximaTabela && r < inicioTotais).Order().ToArray();
 
         var colunas = new List<Coluna>();
         for (var c = colIni; c <= colFim; c++)
@@ -160,7 +167,7 @@ public static class LeitorPlanilha
             if (chave != ChaveColuna.Outra && colunas.Any(x => x.Chave == chave)) chave = ChaveColuna.Outra; // título repetido: só o primeiro tem o papel
             // Uma célula formatada no fim da aba não deve criar até um milhão de amostras vazias por coluna.
             int comValor = 0, formulas = 0, numeros = 0;
-            var temData = false;
+            bool temData = false, temHora = false;
             foreach (var r in linhasDeDados)
             {
                 if (!celulas[r].TryGetValue(c, out var amostra) || amostra.Valor.EhVazia) continue;
@@ -168,20 +175,22 @@ public static class LeitorPlanilha
                 if (amostra.Valor.Formula is not null) formulas++;
                 if (amostra.Valor.Numero is null) continue;
                 numeros++;
+                temHora |= amostra.Valor.Horario;
                 temData = temData || p.EstiloDeData(amostra.Estilo);
             }
-            listas.TryGetValue(c, out var lista);
-            TipoColuna tipo;
-            if (lista is { Data: true } || temData || chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
-                tipo = TipoColuna.Data;
-            else if (lista is { Opcoes.Count: > 0 }) tipo = TipoColuna.Lista;
-            else if (chave == ChaveColuna.DiasSemAtualizacao || (comValor > 0 && formulas * 2 >= comValor)) tipo = TipoColuna.Calculada;
-            else if (chave == ChaveColuna.Numero || (comValor > 0 && numeros == comValor)) tipo = TipoColuna.Numero;
-            else tipo = TipoColuna.Texto;
+            var validacoes = listas.GetValueOrDefault(c) ?? [];
+            var opcoes = Planilha.OpcoesUnicas(validacoes.SelectMany(v => v.Opcoes));
+            TipoColuna baseCampo;
+            if (chave == ChaveColuna.DiasSemAtualizacao || comValor > 0 && formulas == comValor) baseCampo = TipoColuna.Calculada;
+            else if (temData || !temHora && chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
+                baseCampo = TipoColuna.Data;
+            else if (chave == ChaveColuna.Numero || (comValor > 0 && numeros == comValor)) baseCampo = TipoColuna.Numero;
+            else baseCampo = TipoColuna.Texto;
+            var tipo = opcoes.Count > 0 ? TipoColuna.Lista : validacoes.Any(v => v.Data) ? TipoColuna.Data : baseCampo;
             colunas.Add(new Coluna
             {
                 Indice = c, Titulo = titulo, Chave = chave, Tipo = tipo,
-                Opcoes = lista?.Opcoes ?? [],
+                Opcoes = opcoes, TipoSemValidacao = baseCampo, Validacoes = validacoes,
                 Regras = regras.Where(x => x.Colunas.Contains(c)).Select(x => x.Regra).OrderBy(x => x.Prioridade).ToList(),
             });
         }
@@ -208,10 +217,19 @@ public static class LeitorPlanilha
             .Where(t => !t.StartsWith("Prefeitura", StringComparison.OrdinalIgnoreCase) && !t.StartsWith("Estado d", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        var livre = cab + 1;
+        foreach (var linha in linhas)
+        {
+            if (linha.Linha != livre) break;
+            livre++;
+        }
         var lida = new PlanilhaLida
         {
             Caminho = caminho, Aba = aba, AbaPedidaAusente = ausente, Abas = nomes,
             Colunas = colunas, Linhas = linhas, LinhaCabecalho = cab, InicioProximaTabela = proximaTabela,
+            InicioTotais = inicioTotais, FimTabela = fimTabela, PrimeiraLivre = livre,
+            FormulasDaLinhaLivre = colunas.Where(c => Em(livre, c.Indice).Formula is not null).Select(c => c.Indice).ToHashSet(),
+            Protegida = protegida, Desbloqueadas = desbloqueadas,
             Titulo = textos.ElementAtOrDefault(0) ?? "", Subtitulo = textos.ElementAtOrDefault(1) ?? "",
         };
         foreach (var l in linhas) l.Dono = lida;
@@ -222,7 +240,7 @@ public static class LeitorPlanilha
     internal static (int ColIni, int ColFim, int Fim) IntervaloDaTabela(PacoteXlsx p, string parte, int cab, int? colunaProcesso = null) =>
         TabelaDeProcessos(Tabelas(p, parte), cab, colunaProcesso);
 
-    readonly record struct Tabela(int Linha, int ColIni, int ColFim, int Fim);
+    readonly record struct Tabela(int Linha, int ColIni, int ColFim, int Fim, int Totais);
 
     static (int ColIni, int ColFim, int Fim) TabelaDeProcessos(IEnumerable<Tabela> tabelas, int cab, int? coluna)
     {
@@ -241,27 +259,37 @@ public static class LeitorPlanilha
             var refT = (string?)t?.Attribute("ref");
             if (refT is null || !refT.Contains(':')) continue;
             var (a, b) = (Planilha.Referencia(refT.Split(':')[0]), Planilha.Referencia(refT.Split(':')[1]));
-            yield return new Tabela(a.Linha, a.Coluna, b.Coluna, b.Linha);
+            var totais = (int?)t!.Attribute("totalsRowCount") ?? 0;
+            if (totais < 0 || totais > b.Linha - a.Linha)
+                throw new InvalidDataException("A quantidade de linhas de totais da tabela é inválida.");
+            yield return new Tabela(a.Linha, a.Coluna, b.Coluna, b.Linha, totais);
         }
     }
 
-    sealed record Lista(IReadOnlyList<string> Opcoes, bool Data);
-
-    /// <summary>A validação de dados por coluna: listas (literais ou intervalos, inclusive de outra aba) e datas.</summary>
-    static Dictionary<int, Lista> Listas(PacoteXlsx p, XDocument doc, Dictionary<int, Dictionary<int, (Celula Valor, int Estilo)>> celulas, string parteAtual)
+    /// <summary>Conserva cada intervalo de validação, sem expandir uma coluna inteira em milhões de células.</summary>
+    static Dictionary<int, List<Validacao>> Listas(PacoteXlsx p, XDocument doc, Dictionary<int, Dictionary<int, (Celula Valor, int Estilo)>> celulas,
+        string parteAtual, int cab, int colIni, int colFim)
     {
-        var r = new Dictionary<int, Lista>();
+        var r = new Dictionary<int, List<Validacao>>();
         void Registrar(string? tipo, string? formula, string? sqref)
         {
-            if (sqref is null) return;
-            Lista? l = tipo switch
+            if (sqref is null || tipo is not ("list" or "date")) return;
+            var opcoes = tipo == "list" && formula is not null ? Opcoes(p, formula, celulas, parteAtual) : [];
+            foreach (var trecho in sqref.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             {
-                "list" when formula is not null => new Lista(Opcoes(p, formula, celulas, parteAtual), false),
-                "date" => new Lista([], true),
-                _ => null,
-            };
-            if (l is null) return;
-            foreach (var c in ColunasDe(sqref)) r.TryAdd(c, l);
+                var extremos = trecho.Split(':');
+                var (c1, l1) = Planilha.Referencia(extremos[0]);
+                var (c2, l2) = Planilha.Referencia(extremos[^1]);
+                var fim = l1 == 0 && l2 == 0 ? 1048576 : Math.Max(l1, l2);
+                if (fim <= cab) continue;
+                var regra = new Validacao(Math.Min(l1, l2), fim, tipo == "date", opcoes,
+                    l1 >= cab && l2 == fim && c1 >= colIni && c2 <= colFim);
+                for (int c = Math.Max(colIni, Math.Min(c1, c2)); c <= Math.Min(colFim, Math.Max(c1, c2)); c++)
+                {
+                    if (!r.TryGetValue(c, out var regras)) r[c] = regras = [];
+                    regras.Add(regra);
+                }
+            }
         }
         foreach (var dv in doc.Root!.Element(S + "dataValidations")?.Elements(S + "dataValidation") ?? [])
             Registrar((string?)dv.Attribute("type"), dv.Element(S + "formula1")?.Value, (string?)dv.Attribute("sqref"));

@@ -91,7 +91,8 @@ public sealed partial class MainWindow
 
     async Task ProporOrientacaoAsync(string? tema, string? motivo = null, string? sugestao = null)
     {
-        var termos = sessao?.Conteudo.Recebido is { } dados ? DadosSensiveis.TermosDoProcesso(dados) : [];
+        var termos = sessao is { } atual ? DadosSensiveis.IncluirCapaAtual(atual.Revisao.Projeto,
+            DadosSensiveis.TermosDoProcesso(atual.Conteudo.Recebido)) : [];
         var (d, assuntos, motivos, caixa) = FormularioDeOrientacao(tema, motivo, sugestao, termos);
         if (await filaDialogos.MostrarAsync(d, Glifos.Livro) != ContentDialogResult.Primary ||
             assuntos.SelectedItem is not ComboBoxItem { Tag: string assunto } ||

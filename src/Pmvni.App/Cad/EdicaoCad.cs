@@ -298,11 +298,12 @@ internal sealed partial class DocumentoCad
 
     /// <summary>Chamado no fim de <see cref="Modelo"/>: diz à página o que pode ser movido (e copiado), girado e excluído. As peças
     /// de um bloco seguem a inserção a que pertencem.</summary>
-    void MarcarEdicao(List<FeicaoCad> entidades)
+    void MarcarEdicao(List<FeicaoCad> entidades, CancellationToken cancelamento)
     {
         var cache = new Dictionary<Entity, (bool Mover, bool Girar, bool Excluir)>(ReferenceEqualityComparer.Instance);
         foreach (var f in entidades)
         {
+            cancelamento.ThrowIfCancellationRequested();
             if (Topo(f.id) is not { } e) { f.movel = false; continue; }
             if (!cache.TryGetValue(e, out var pode))
                 cache[e] = pode = (MotivoTransformar(e, false) == null, MotivoTransformar(e, true) == null, MotivoExcluir(e) == null);

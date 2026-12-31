@@ -124,16 +124,52 @@ public sealed partial class OrquestradorAnalise
                 solicitado is null || observado is not null ? null : new RetomadaIndisponivel());
     }
 
+    // A obrigação de conferir um novo pedido é independente das mudanças de peças. A matriz
+    // continua determinando quais grupos perderam provas por causa de um documento alterado.
+    internal static string? ManterRevisaoDoPedido(string arquivo, string execucao, JsonObject anterior, JsonObject atual,
+        JsonObject? anteriorPendente = null)
+    {
+        static string Escopo(JsonObject entrada)
+        {
+            var campos = new JsonObject();
+            foreach (var chave in new[] { "pedido_para_ia", "processo", "pasta_qgis_configurada", "pasta_kit_configurada",
+                "assinatura_plano_ia", "leitura_dirigida_ia", "leitura_por_secao_ia" })
+                campos[chave] = entrada[chave]?.DeepClone();
+            return InventarioVisual.Hash(campos);
+        }
+        var escopo = Escopo(atual);
+        if (File.Exists(arquivo))
+        {
+            var salvo = LerRegistroParcial(arquivo);
+            if (salvo?["id_execucao"]?.ToString() != execucao || !Guid.TryParseExact(salvo["versao"]?.ToString(), "D", out var versao))
+                throw new InvalidDataException("A revisão do pedido não corresponde à execução.");
+            if (salvo["escopo"]?.ToString() == escopo) return versao.ToString("D");
+        }
+        else if (Escopo(anterior) == escopo && (anteriorPendente is null || Escopo(anteriorPendente) == escopo)) return null;
+
+        var nova = Guid.NewGuid().ToString("D");
+        GravarJsonChatGpt(arquivo, new JsonObject { ["id_execucao"] = execucao, ["escopo"] = escopo, ["versao"] = nova }.ToJsonString());
+        return nova;
+    }
+
+    internal static bool ConferiuPedido(JsonObject? recibo, string execucao, string versao, int grupo, string ficha, string itens) =>
+        ficha.Length == 64 && itens.Length == 64 &&
+        recibo?["id_execucao"]?.ToString() == execucao && recibo["versao_pedido"]?.ToString() == versao &&
+        InventarioVisual.Inteiro(recibo["grupo"]) == grupo && recibo["ficha"]?.ToString() == ficha && recibo["itens"]?.ToString() == itens;
+
     // A fila substitui o coordenador livre nos planos dirigidos. As análises continuam sendo
     // sessões do Codex na conta do analista, com os níveis efetivos da cópia desta execução.
     async Task<int> ExecutarFilaAsync(PedidoExecucao pe, string rota, string plugin, string pasta, string idExecucao,
-        string resposta, string plano, Action<IDictionary<string, string?>> ambiente, DiarioAnaliseChatGpt diario, CancellationToken ct)
+        string resposta, string plano, JsonObject entradaValidada, string? versaoPedido,
+        Action<IDictionary<string, string?>> ambiente, DiarioAnaliseChatGpt diario, CancellationToken ct)
     {
         const string gerador = "gerar-rpmvni.mjs", matriz = "matriz-evidencias.json", auditoria = "auditoria-final.json";
         var grupos = JsonSerializer.Deserialize<GrupoChatGpt[]>(plano, JsonChatGpt) ?? [];
         if (!GruposChatGptValidos(grupos)) throw new InvalidDataException("Plano de grupos incompleto.");
         var perfis = grupos.ToDictionary(g => g.Id, g => new PerfilDoPlugin(g.Modelo, g.Esforco));
         var entradaDaFila = LerRegistroParcial(Path.Combine(pasta,"entrada-editor.json"));
+        if (!JsonNode.DeepEquals(entradaDaFila, entradaValidada))
+            throw new InvalidDataException("A entrada mudou depois da conferência das peças. Retome a análise.");
         var semDiagrama = RelatorioSemDiagrama(entradaDaFila);
         var dirigida = entradaDaFila?["leitura_dirigida_ia"] is JsonValue v && v.TryGetValue<bool>(out var ativa) && ativa;
         var porSecao = dirigida && entradaDaFila?["leitura_por_secao_ia"] is JsonValue opSecao &&
@@ -150,8 +186,7 @@ public sealed partial class OrquestradorAnalise
         var entradaAnterior = dirigida && pe.Retomar && File.Exists(Path.Combine(pasta,"dados-entrada-anterior.sha256"))
             ? LerRegistroParcial(Path.Combine(pasta,"entrada-anterior.json")) ??
                 throw new InvalidDataException("A entrada anterior não está legível para conferir as mudanças.") : null;
-        var outroPedido = entradaAnterior is not null && new[] { "pedido_para_ia", "processo", "pasta_qgis_configurada", "pasta_kit_configurada" }
-            .Any(k=>!JsonNode.DeepEquals(entradaAnterior[k],entradaDaFila?[k]));
+        var outroPedido = versaoPedido is not null;
         var coordenador = perfilUnico ? new PerfilDoPlugin(perfilAuditor.Modelo,"medium")
             : new PerfilDoPlugin(ModeloDoCoordenador(pe.Pecas, rota), EsforcoCoordenador);
         var perfilGrafico = semDiagrama ? coordenador :
@@ -168,13 +203,8 @@ public sealed partial class OrquestradorAnalise
         }
         string ReciboDoPedido(int n)=>Path.Combine(pe.Registro.Pasta,$"pedido-conferido-{n:00}.json");
         var marcaDaEntrada=dirigida ? VersaoDaFicha(Arq("entrada-editor.json")).Sha : "";
-        bool ConferiuPedido(int n)
-        {
-            var salvo=LerRegistroParcial(ReciboDoPedido(n));
-            return salvo?["id_execucao"]?.ToString()==idExecucao && salvo["entrada"]?.ToString()==marcaDaEntrada &&
-                salvo["grupo"]?.ToString()==n.ToString() && salvo["ficha"]?.ToString()==VersaoDaFicha(Arq($"grupo-{n:00}.json")).Sha &&
-                salvo["itens"]?.ToString()==VersaoDaFicha(Arq($"itens-grupo-{n:00}.json")).Sha;
-        }
+        bool PedidoConferido(int n) => ConferiuPedido(LerRegistroParcial(ReciboDoPedido(n)), idExecucao, versaoPedido!, n,
+            VersaoDaFicha(Arq($"grupo-{n:00}.json")).Sha, VersaoDaFicha(Arq($"itens-grupo-{n:00}.json")).Sha);
         // A cópia na execução é para leitura pelo plugin. Cada alteração parte do diário do
         // Editor, nunca de um arquivo que tenha sido gravado por um agente na sua sessão.
         void AtualizarRecibo()
@@ -622,7 +652,10 @@ public sealed partial class OrquestradorAnalise
                         return (resultado.Id,LerRegistroParcial(Mensagem(resultado.Funcao)) ??
                             throw new InvalidDataException($"G{n} · formulário não recebido do serviço."));
                     },nota=>diario.Registrar("etapa",nota),
-                    ()=>UltimaSessaoDoGrupo(ReciboDeFichas(),idExecucao,n,perfis[n]),ct),ajustes,idsEmRevisao);
+                    ()=>UltimaSessaoDoGrupo(ReciboDeFichas(),idExecucao,n,perfis[n]),ct,()=>diario.CotaConfirmada,
+                    id => ReciboDeFichas()?["sessoes"] is JsonArray sessoes && sessoes.OfType<JsonObject>().Any(s =>
+                        s["id"]?.ToString() == id && s["funcao"]?.ToString() == nome &&
+                        s["modelo"]?.ToString() == perfis[n].Modelo && s["esforco"]?.ToString() == perfis[n].Esforco)),ajustes,idsEmRevisao);
                 var conclusao=await leitura.Executar();
                 if (conclusao.Vistas.Count>0) vistasDeApoio[n]=conclusao.Vistas;
                 if (n==2 && conclusao.Localizacao!=null) fichaTerritorial=conclusao.Localizacao;
@@ -833,6 +866,7 @@ public sealed partial class OrquestradorAnalise
                                 GravarJsonChatGpt(ReciboDoPedido(n),new JsonObject
                                 {
                                     ["id_execucao"]=idExecucao, ["entrada"]=marcaDaEntrada, ["grupo"]=n,
+                                    ["versao_pedido"]=versaoPedido,
                                     ["ficha"]=VersaoDaFicha(Arq($"grupo-{n:00}.json")).Sha,
                                     ["itens"]=VersaoDaFicha(Arq($"itens-grupo-{n:00}.json")).Sha
                                 }.ToJsonString());
@@ -1039,29 +1073,28 @@ public sealed partial class OrquestradorAnalise
             var imagens = new List<string>();
             var candidatas = new List<RecorteDireto>();
             var anexadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (LerRegistroParcial(Arq("entrada-editor.json"))?["pecas"] is not JsonArray pecas)
-                throw new InvalidDataException("Manifesto ausente ao conferir as pranchas.");
+            if (!JsonNode.DeepEquals(entradaValidada, LerRegistroParcial(Arq("entrada-editor.json"))) ||
+                entradaValidada["pecas"] is not JsonArray pecas)
+                throw new InvalidDataException("Manifesto ausente ou alterado ao conferir as pranchas.");
             for (var i=0; i<pecas.Count; i++)
             {
                 var p = pecas[i];
                 var categoria = p?["categoria"]?.ToString();
                 if (categoria is not ("projetos" or "outros_documentos") ||
                     p!["relativo"]?.ToString() is not { } relativo || !relativo.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) continue;
-                var anexo = pe.Anexos.FirstOrDefault(a => a.Categoria == categoria && a.Relativo == relativo &&
-                    a.Sha256.Equals(p["sha256"]?.ToString(), StringComparison.OrdinalIgnoreCase));
-                if (anexo is null) throw new InvalidDataException("Prancha sem correspondência na lista de anexos.");
+                var (raiz, sha) = OrigemDaPrancha(pe, p.AsObject());
                 var folhas = Array.Empty<RecorteDireto>();
                 try
                 {
-                    var texto = await LerAnexo(i+1, anexo.Sha256);
-                    folhas = SelecionarRecortes(5,i+1,anexo.Sha256,categoria,texto).ToArray();
+                    var texto = await LerAnexo(i+1, sha);
+                    folhas = SelecionarRecortes(5,i+1,sha,categoria,texto).ToArray();
                     candidatas.AddRange(folhas);
                 }
                 catch (Exception e) when (e is InvalidDataException or IOException)
                 { diario.Registrar("aviso", $"Peça {i+1} · confira a imagem pelo original.", e.GetType().Name); }
-                if (categoria != "projetos" && folhas.Length == 0 || !anexadas.Add(anexo.Sha256)) continue;
-                var arquivo = PrepararFonteGrafica(RaizDosAnexos(pe), anexo.Relativo, anexo.Sha256, pasta, ct);
-                arquivos.Add(new JsonObject { ["anexo"] = anexo.Relativo, ["arquivo"] = arquivo, ["sha256"] = anexo.Sha256.ToLowerInvariant(),
+                if (categoria != "projetos" && folhas.Length == 0 || !anexadas.Add(sha)) continue;
+                var arquivo = PrepararFonteGrafica(raiz, relativo, sha, pasta, ct);
+                arquivos.Add(new JsonObject { ["anexo"] = relativo, ["arquivo"] = arquivo, ["sha256"] = sha.ToLowerInvariant(),
                     ["peca"] = i+1, ["categoria"] = categoria, ["paginas_para_localizar"] = JsonSerializer.SerializeToNode(folhas.Select(f => f.Pagina)) });
             }
             foreach (var folha in OrdenarRecortes(5,candidatas,5))
@@ -1579,7 +1612,7 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar("etapa",$"Inventário visual · {inventarioDasVistas["estado"]} · {(inventarioDasVistas["paginas"] as JsonArray)?.Count} páginas.");
             }
             var loteAnterior = pe.Retomar && File.Exists(Arq("dados.json")) && Vinculado("conferencia.json") ? await Lote() : null;
-            var usarMontagem = entradaAnterior is null && loteAnterior != null && await RevisarAntesDeDevolver(loteAnterior);
+            var usarMontagem = !outroPedido && entradaAnterior is null && loteAnterior != null && await RevisarAntesDeDevolver(loteAnterior);
             if (pe.Retomar) await GuardarMarcos();
             var devolvidas = !dirigida && loteAnterior is not null && Vinculado(auditoria) && perfilAuditor.Modelo == "gpt-6.1-terra"
                 ? GruposParaComplemento(loteAnterior, LerRegistroParcial(Arq("conferencia.json"))?["itens"] as JsonArray,
@@ -1597,14 +1630,14 @@ public sealed partial class OrquestradorAnalise
                 foreach (var frente in frentes)
                 {
                     var faltas = await Pendentes();
-                    var conferir = outroPedido ? frente.Where(n=>faltas.Contains(n) || !ConferiuPedido(n)) : frente.Intersect(faltas.Union(devolvidas));
+                    var conferir = outroPedido ? frente.Where(n=>faltas.Contains(n) || !PedidoConferido(n)) : frente.Intersect(faltas.Union(devolvidas));
                     if (entradaAnterior is not null)
                         await Frente(conferir,"A entrada mudou. Compare entrada-anterior.json e entrada-editor.json. Reavalie o efeito das peças e do pedido atual, sem reaproveitar prova antiga que perdeu a origem.");
                     else if (devolvidas.Length == 0) await Frente(conferir);
                     else await Frente(conferir, "Complete os pontos identificados no exame independente. Confirme no original e na norma o que ficou sem verificação. Registre a contraprova e o recorte decisivo. Preserve IDs e achados anteriores que continuem válidos. Não altere a auditoria.", false);
                 }
             }
-            if (outroPedido && !Enumerable.Range(1,15).All(ConferiuPedido))
+            if (outroPedido && !Enumerable.Range(1,15).All(PedidoConferido))
                 throw new InvalidDataException("Ainda falta verificar o efeito do novo pedido. Os grupos que já o examinaram estão registrados.");
             var faltam = await Pendentes();
             if (faltam.Length > 0) Avisar($"Conferência pendente nos grupos {string.Join(", ", faltam)}.");
@@ -1629,8 +1662,12 @@ public sealed partial class OrquestradorAnalise
             else if (pe.Retomar && LerRegistroParcial(Arq("dados.json"))?["indices"]?["linhas"] is JsonArray tabelaAtual &&
                 CelulasExtensas(tabelaAtual).Length > 0 && File.Exists(Arq("dados-base.json")))
                 await Montar(false);
+            if (porSecao) ConferirVersoesNormativas(LerRegistroParcial(Arq(matriz)) ??
+                throw new InvalidDataException("Matriz indisponível para conferência das normas."));
             await Rever();
             AtualizarRecibo();
+            if (porSecao) ConferirVersoesNormativas(LerRegistroParcial(Arq(matriz)) ??
+                throw new InvalidDataException("Matriz indisponível para conferência das normas."));
             var entrega = await Script(gerador, "dados.json", "conferencia.json", "entrega-plugin.rpmvni");
             diario.Registrar("etapa", "Resultado do gerador", entrega.ToJsonString());
             var fim = await Lote();
@@ -1788,6 +1825,15 @@ public sealed partial class OrquestradorAnalise
             // Não deixe o processo de outro grupo solto após cancelar ou falhar na gravação.
             await ((Task)Task.WhenAll(tarefas)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
+    }
+
+    internal static (string Raiz, string Sha) OrigemDaPrancha(PedidoExecucao pe, JsonObject peca)
+    {
+        var raiz = JsonNode.DeepEquals(peca["anexado_nesta_analise"], JsonValue.Create(true)) ? RaizDosAnexos(pe) : pe.Processo.Pasta;
+        if (peca["relativo"]?.ToString() is not { } relativo || peca["sha256"]?.ToString() is not { Length: 64 } sha ||
+            !string.Equals(peca["caminho"]?.ToString(), Path.GetFullPath(relativo, raiz), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("O caminho ou a versão da prancha não confere com a entrada.");
+        return (raiz, sha);
     }
 
     internal static string PrepararFonteGrafica(string raiz, string relativo, string hash, string pasta, CancellationToken ct)

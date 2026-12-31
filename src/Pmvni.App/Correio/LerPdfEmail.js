@@ -3,15 +3,14 @@ pdfjs.GlobalWorkerOptions.workerSrc = './pdfjs/build/pdf.worker.min.mjs';
 const $ = id => document.getElementById(id);
 const painel = document.querySelector('main'), canvas = document.querySelector('canvas');
 const base = new URL('pdfjs/', location.href).href;
-let pdf, pagina, numero = 1, zoom = 1, pedido, geracao = 0, ajustar;
-function erro(e) {
-    if (e.name === 'RenderingCancelledException') return;
+let pdf, pagina, numero = 1, zoom = 1, pedido, geracao = 0, ajustar, encerrado = false;
+function erro(e, agora) {
+    if (encerrado || geracao !== agora || e?.name === 'RenderingCancelledException') return;
+    pedido = null;
     $('estado').textContent = 'Não foi possível exibir a página. Salve o documento para verificar o arquivo.';
     canvas.hidden = true;
 }
-async function pintar(n, fator, inicio) {
-    if (!pdf) return;
-    const agora = ++geracao;
+async function pintar(n, fator, inicio, agora) {
     pedido?.cancel();
     if (pedido) await pedido.promise.catch(() => {});
     if (geracao !== agora) return;
@@ -39,7 +38,7 @@ async function pintar(n, fator, inicio) {
     $('p').value = numero;
     $('zoom').textContent = Math.round(100 * zoom) + '%';
     const tarefa = pagina.render({canvasContext:canvas.getContext('2d',{alpha:false}), viewport:visual,
-        transform:[escala,0,0,escala,0,0],annotationMode:pdfjs.AnnotationMode.DISABLE});
+        transform:[escala,0,0,escala,0,0],annotationMode:pdfjs.AnnotationMode.ENABLE});
     pedido = tarefa;
     await tarefa.promise;
     if (geracao !== agora) return;
@@ -48,7 +47,11 @@ async function pintar(n, fator, inicio) {
     canvas.hidden = false;
     if (inicio) painel.scrollTo(0,0);
 }
-function ir(n = numero, z = zoom, inicio = true) { pintar(n,z,inicio).catch(erro); }
+function ir(n = numero, z = zoom, inicio = true) {
+    if (encerrado || !pdf) return;
+    const agora = ++geracao;
+    pintar(n,z,inicio,agora).catch(e => erro(e, agora));
+}
 $('ant').onclick = () => ir(numero-1);
 $('prox').onclick = () => ir(numero+1);
 $('ajuste').onclick = () => ir(numero, 1);
@@ -61,12 +64,15 @@ document.addEventListener('keydown', e => {
     if (e.key === 'PageUp') { e.preventDefault(); ir(numero-1); }
 });
 addEventListener('resize', () => { clearTimeout(ajustar); ajustar = setTimeout(() => ir(numero,zoom,false),120); });
-addEventListener('pagehide', () => { ++geracao; pedido?.cancel(); pdf?.destroy(); });
+addEventListener('pagehide', () => { encerrado = true; ++geracao; clearTimeout(ajustar); pedido?.cancel(); pdf?.destroy(); });
 try {
     pdf = await pdfjs.getDocument({url:new URL('documento.pdf', location.href).href, standardFontDataUrl:base+'standard_fonts/',
         cMapUrl:base+'cmaps/', cMapPacked:true, wasmUrl:base+'wasm/', isEvalSupported:false, enableXfa:false,
         maxImageSize:24000000, disableRange:true, disableStream:false, disableAutoFetch:true}).promise;
-    $('total').textContent = 'de ' + pdf.numPages;
-    $('p').max = pdf.numPages;
-    ir();
-} catch (e) { erro(e); }
+    if (encerrado) await pdf.destroy();
+    else {
+        $('total').textContent = 'de ' + pdf.numPages;
+        $('p').max = pdf.numPages;
+        ir();
+    }
+} catch (e) { erro(e, 0); }

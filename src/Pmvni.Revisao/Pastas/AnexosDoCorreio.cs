@@ -22,13 +22,13 @@ public sealed record CopiaDeAnexos(IReadOnlyList<ArquivoSalvo> Salvos, IReadOnly
 public static class AnexosDoCorreio
 {
     // Em uma data como 14/12/2026, o mês e o ano não identificam o processo 12/2026.
-    static readonly Regex NumeroNoAssunto = new(@"\b(?<!\b[0-9]{1,2}\s*/\s*)([0-9]{1,6})\s*/\s*(20[0-9]{2})\b", RegexOptions.CultureInvariant);
+    static readonly Regex NumeroNoAssunto = new(@"\b(?<!\b[0-9]{1,2}\s*[/–-]\s*)([0-9]{1,6})\s*[/–-]\s*(20[0-9]{2})\b", RegexOptions.CultureInvariant);
     const string Indicador = @"(?:n[ºo°.]{1,2}|n[uú]mero)";
     static readonly Regex ProcessoExplicito = new(
         @"\b(?:processo(?:\s+administrativo)?|protocolo|proc\.?)\s*(?:" + Indicador + @"\s*)?(?:[:#-]\s*)?([0-9]{1,6})\s*[/–-]\s*(20[0-9]{2})\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly Regex OutraReferencia = new(
-        @"(?:[0-9][.,]|\b(?:lei|lc|complementar|decreto|portaria|resolu[çc][ãa]o|of[ií]cio|memorando|edital|contrato)\s*(?:" + Indicador + @"\s*)?)\z",
+        @"(?:[0-9][.,]|\b(?:lei|lc|complementar|decreto|portaria|resolu[çc][ãa]o|of[ií]cio|memorando|edital|contrato)(?:\s+(?:municipal|estadual|federal))?\s*(?:" + Indicador + @"\s*)?(?:[:#–-]\s*)?)\z",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.RightToLeft);
     static readonly Regex Reservados = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly char[] InvalidosNome = [.. Path.GetInvalidFileNameChars(), '<', '>', ':', '"', '/', '\\', '|', '?', '*'];
@@ -39,7 +39,7 @@ public static class AnexosDoCorreio
 
     /// <summary>Se o assunto não indicar um único processo, o usuário escolhe onde salvar os anexos.</summary>
     public static (int Numero, int Ano)? DoAssunto(string? assunto) =>
-        Unico(NumeroNoAssunto.Matches(assunto ?? ""));
+        DaLista(assunto, null);
 
     /// <summary>Usa apenas o texto disponível na lista. Uma prévia só identifica o processo
     /// quando o assunto não tem candidato e o trecho menciona o processo ou protocolo.</summary>

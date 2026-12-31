@@ -11,14 +11,15 @@ public sealed record Inventario(string Pasta, IReadOnlyDictionary<Camada, Arquiv
     IReadOnlyList<ArquivoFonte> Arquivos, IReadOnlyList<string> Avisos)
 {
     internal bool LeituraParcial { get; init; }
+    public string Identidade { get; init; } = "";
     public bool Utilizavel => BaseCadastral is not null || Camadas.Values.Any(c => c is not null)
         || Arquivos.Any(a => Path.GetFileName(a.Caminho).Equals("Mapa PDM.qgz", StringComparison.OrdinalIgnoreCase));
     public IEnumerable<Camada> Faltando => Camadas.Where(p => p.Value is null).Select(p => p.Key);
 }
 
-/// <summary>Localiza as fontes na pasta QGIS escolhida em Ajustes: primeiro o caminho conhecido da base municipal (o mesmo do projeto
-/// "Mapa PDM.qgz"), depois o mesmo nome de arquivo em qualquer subpasta. Só lê metadados; links e junções não são seguidos.</summary>
-public static class FontesQgis
+/// <summary>Localiza as fontes da base municipal, respeita a seleção do projeto QGIS e confere o conteúdo
+/// dos arquivos de consulta. Links e junções não são seguidos durante a busca.</summary>
+public static partial class FontesQgis
 {
     public static string Rotulo(Camada c) => c switch
     {
@@ -46,7 +47,7 @@ public static class FontesQgis
         [Camada.Numeracao] = (@"shapes\numeracao.shp", "numeracao.shp"),
         [Camada.Lotes] = (@"shapes\Lotes.shp", "Lotes.shp"),
         [Camada.Edificacoes] = (@"shapes\Edificacao.shp", "Edificacao.shp"),
-        [Camada.Zoneamento] = (@"2025_10\Zoneamento_2025_10.shp", "Zoneamento*.shp"),
+        [Camada.Zoneamento] = (@"Zoneamento.shp", "Zoneamento*.shp"),
         [Camada.Logradouros] = (@"shapes\Logradouro.shp", "Logradouro.shp"),
         [Camada.HidroApp] = (@"shapes\Hidro_app.shp", "Hidro_app.shp"),
         [Camada.PerimetroUrbano] = (@"shapes\Per_urb_2022.shp", "Per_urb*.shp"),
@@ -63,15 +64,25 @@ public static class FontesQgis
 
     public static bool TemFonteQgis(string pasta) =>
         File.Exists(Path.Combine(pasta, BaseConhecida)) || File.Exists(Path.Combine(pasta, @"shapes\Lotes.shp"))
-        || File.Exists(Path.Combine(pasta, "Mapa PDM.qgz")) || Verificar(pasta).Utilizavel;
+        || File.Exists(Path.Combine(pasta, "Mapa PDM.qgz")) || Verificar(pasta, default, identificar: false).Utilizavel;
+
+    /// <summary>Na sondagem rápida da pasta da análise, não confunda uma base só de desenho com um cadastro.</summary>
+    public static bool TemFonteParaAnalise(string pasta)
+    {
+        var inventario = Verificar(pasta, default, identificar: false);
+        return inventario.BaseCadastral is { Tamanho: > 0 } && inventario.Camadas[Camada.Lotes] is { Tamanho: > 0 } lotes
+            && File.Exists(Path.ChangeExtension(lotes.Caminho, ".prj")) && File.Exists(Path.ChangeExtension(lotes.Caminho, ".dbf"));
+    }
 
     static readonly HashSet<string> Extensoes = new(StringComparer.OrdinalIgnoreCase)
         { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".sqlite", ".sqlite-wal", ".sqlite-journal", ".gpkg", ".geojson", ".tif", ".tiff", ".qgz", ".qgs" };
 
-    public static Inventario Verificar(string pasta, CancellationToken ct = default)
+    public static Inventario Verificar(string pasta, CancellationToken ct = default) => Verificar(pasta, ct, identificar: true);
+
+    static Inventario Verificar(string pasta, CancellationToken ct, bool identificar)
     {
         if (string.IsNullOrWhiteSpace(pasta)) throw new ArgumentException("Escolha a pasta dos arquivos QGIS em Ajustes › Pastas e fontes de dados.");
-        var raiz = Path.GetFullPath(pasta);
+        var raiz = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta));
         if (!Directory.Exists(raiz)) throw new DirectoryNotFoundException($"A pasta {raiz} não está acessível (rede desconectada, unidade removida ou pasta apagada).");
         var arquivos = new List<ArquivoFonte>();
         var parcial = false;
@@ -107,12 +118,29 @@ public static class FontesQgis
         }
 
         var porCaminho = arquivos.ToDictionary(a => a.Caminho, StringComparer.OrdinalIgnoreCase);
+        var projetos = Projetos(raiz, porCaminho);
+        var referencias = Referencias(projetos, avisos, ct);
         var camadas = new Dictionary<Camada, ArquivoFonte?>();
         foreach (var (camada, (rel, padrao)) in Conhecidos)
         {
-            var achado = porCaminho.GetValueOrDefault(Path.Combine(raiz, rel))
-                ?? arquivos.Where(a => Path.GetExtension(a.Caminho).Equals(".shp", StringComparison.OrdinalIgnoreCase) && Casa(Path.GetFileName(a.Caminho), padrao))
-                           .OrderByDescending(a => a.Caminho, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            var candidatos = arquivos.Where(a => Casa(Path.GetFileName(a.Caminho), padrao))
+                .OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToArray();
+            var indicadas = referencias.Where(r => Casa(Path.GetFileName(r), padrao)).ToArray();
+            ArquivoFonte? achado;
+            if (indicadas.Length == 1 && porCaminho.TryGetValue(indicadas[0], out achado))
+            {
+                if (candidatos.Length > 1)
+                    avisos.Add($"{Rotulo(camada)} com várias fontes. O projeto QGIS indica {achado.Relativo}.");
+            }
+            else if (indicadas.Length > 0 || candidatos.Length > 1)
+            {
+                camadas[camada] = null;
+                var conflito = indicadas.Length == 1 ? "Arquivo indicado pelo projeto QGIS não encontrado na pasta" : "Fontes em conflito";
+                avisos.Add($"{Rotulo(camada)} indisponível. {conflito}. Confira o projeto QGIS e as fontes: " +
+                    string.Join(", ", candidatos.Select(a => a.Relativo).Concat(indicadas.Select(Path.GetFileName)).Distinct()) + ".");
+                continue;
+            }
+            else achado = candidatos.SingleOrDefault();
             if (achado is null && camada is (Camada.FaixaDominioDer or Camada.Numeracao or Camada.Bairros)) continue; // complemento opcional da base municipal
             camadas[camada] = achado;
             if (achado is null) { avisos.Add($"Camada não encontrada: {Rotulo(camada)} ({Path.GetFileName(rel)})."); continue; }
@@ -124,7 +152,8 @@ public static class FontesQgis
             ?? arquivos.FirstOrDefault(a => Path.GetExtension(a.Caminho).Equals(".sqlite", StringComparison.OrdinalIgnoreCase));
         if (baseCad is null) avisos.Insert(0, "Base cadastral (.sqlite) não encontrada: a pesquisa precisa dela. Confira se escolheu a pasta \"2 - QGIS\".");
         if (arquivos.Count == 0) avisos.Insert(0, "Nenhum arquivo QGIS reconhecido nesta pasta.");
-        return new Inventario(raiz, camadas, baseCad, arquivos, avisos) { LeituraParcial = parcial };
+        var identidade = identificar ? Identificar(raiz, arquivos, camadas, baseCad, projetos, avisos, ref parcial, ct) : "";
+        return new Inventario(raiz, camadas, baseCad, arquivos, avisos) { LeituraParcial = parcial, Identidade = identidade };
     }
 
     static bool Casa(string nome, string padrao)
@@ -146,6 +175,8 @@ public static class FontesQgis
             $"Camadas: {ok} de {i.Camadas.Count} encontradas; {i.Arquivos.Count} arquivos reconhecidos.",
         };
         if (i.Faltando.Any()) linhas.Add("Faltam: " + string.Join(", ", i.Faltando.Select(Rotulo)) + ".");
+        if (i.Camadas.GetValueOrDefault(Camada.Zoneamento) is { } zona) linhas.Add("Zoneamento: " + zona.Relativo + ".");
+        linhas.AddRange(i.Avisos.Where(a => a.Contains("projeto QGIS", StringComparison.OrdinalIgnoreCase)));
         return string.Join("\n", linhas);
     }
 }

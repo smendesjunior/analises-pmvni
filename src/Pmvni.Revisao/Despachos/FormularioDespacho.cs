@@ -39,6 +39,11 @@ public sealed class FormularioDespacho
         // DOCX sem o corpo: InvalidDataException (o tipo fica indisponível), não uma NullReferenceException solta.
         using var stream = (pacote.GetEntry(Parte) ?? throw new InvalidDataException("O modelo não tem " + Parte + ".")).Open();
         var xml = XDocument.Load(stream);
+        // A prévia e as chaves de edição são indexadas pelos parágrafos diretos do corpo.
+        // Um campo de célula ficaria obrigatório sem que o usuário pudesse preenchê-lo.
+        foreach (var p in xml.Descendants(W + "p").Where(p => p.Ancestors(W + "tbl").Any()))
+            if (Campo.Match(PreenchimentoDocx.Texto(p)) is { Success: true } marca)
+                throw new InvalidDataException($"O campo {marca.Value} está em uma tabela. Mova-o para um parágrafo do corpo do modelo.");
         Campos = xml.Descendants(W + "t").SelectMany(t => Campo.Matches(t.Value))
             .Select(NomeCampo).Distinct().ToArray();
         if (Campos.Count == 0) throw new InvalidDataException("O modelo não contém campos editáveis.");
@@ -54,6 +59,7 @@ public sealed class FormularioDespacho
         if (cabecalho.Count > 0 && cabecalho.Min > 0 && Paragrafos[cabecalho.Min - 1].Trim().Length > 0) cabecalho.Add(cabecalho.Min - 1);
         IndicesDoCabecalho = cabecalho;
         IndiceDaData = Enumerable.Range(0, ps.Count).FirstOrDefault(i => camposPorParagrafo[i].Contains("Data"), -1);
+        if (IndiceDaData < 0) throw new InvalidDataException("O fecho do modelo não contém o campo [Data].");
     }
 
     /// <summary>Os parágrafos do corpo que são grupos (<c>bloco:&lt;n&gt;</c>): os não vazios depois do cabeçalho e antes da data.</summary>
@@ -74,6 +80,22 @@ public sealed class FormularioDespacho
         if (ocultos.Count == 0) return false;
         var onde = Enumerable.Range(0, camposPorParagrafo.Count).Where(i => camposPorParagrafo[i].Contains(campo)).ToList();
         return onde.Count > 0 && onde.All(ocultos.Contains);
+    }
+
+    internal IEnumerable<TextoRico> BlocosFormatados(DespachoFinal d)
+    {
+        var editaveis = Blocos().ToHashSet();
+        for (var i = 0; i < Paragrafos.Count; i++)
+        {
+            if (d.ParagrafosOcultos?.Contains(i) == true) continue;
+            if (editaveis.Contains(i) && d.TextosDoModelo?.GetValueOrDefault(i) is { } substituto)
+            {
+                yield return substituto;
+                continue;
+            }
+            foreach (Match marca in Campo.Matches(Paragrafos[i]))
+                if (d.FormularioRico?.GetValueOrDefault(NomeCampo(marca)) is { } rico) yield return rico;
+        }
     }
 
     /// <summary>O fecho que todo despacho precisa para a assinatura digital, igual ao dos modelos de Correção e Aprovação do kit: a data à
@@ -98,8 +120,8 @@ public sealed class FormularioDespacho
     /// <summary>O modelo de formulário com o fecho de assinatura padronizado (2026-12-02), o mesmo dos despachos de Correção e Aprovação.
     /// O modelo de Uso geral do kit termina no texto livre, sem data nem linha "____" (a assinatura digital, que vai em cima da linha, não
     /// tinha onde ficar: <see cref="AssinaturaPdf.SemLinha"/>): o <see cref="Fecho"/> inteiro entra depois do último parágrafo. Os modelos
-    /// com a linha (Devolução, com [Responsável] e [Cargo]; Retirada, com REQUERENTE) ficam com tudo o que vem depois dela trocado pelo bloco
-    /// do profissional. O bloco sai preenchido com o profissional dos Ajustes. DOCX ilegível: os mesmos bytes.</summary>
+    /// com a linha depois da data (Devolução e Retirada) recebem o bloco do profissional no lugar das marcas de assinatura conhecidas.
+    /// O bloco sai preenchido com o profissional dos Ajustes. DOCX ilegível: os mesmos bytes.</summary>
     public static byte[] ComFecho(byte[] modelo)
     {
         ArgumentNullException.ThrowIfNull(modelo);
@@ -111,19 +133,35 @@ public sealed class FormularioDespacho
         if (paragrafos.Count == 0) return modelo;
         foreach (var p in corpo!.Descendants(W + "p")) UnirCamposFragmentados(p);
         var ns = $"<w:x xmlns:w=\"{W.NamespaceName}\">";
-        var linha = paragrafos.FindIndex(p => PreenchimentoDocx.Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
-        if (linha < 0)
-            paragrafos[^1].AddAfterSelf(XElement.Parse(ns + string.Concat(Fecho) + "</w:x>").Elements().ToList());
+        var datas = paragrafos.Where(p => PreenchimentoDocx.Texto(p).Contains("[Data]", StringComparison.Ordinal)).ToList();
+        if (datas.Count > 1) throw new InvalidDataException("Há mais de uma data de assinatura no modelo.");
+        var data = datas.FirstOrDefault();
+        var linha = data?.ElementsAfterSelf().FirstOrDefault(e => e.Name != W + "p" || PreenchimentoDocx.Texto(e).Trim().Length > 0);
+        if (linha is null || linha.Name == W + "sectPr")
+        {
+            // Sem data, os sublinhados são parte do corpo. Inclua o fecho após o último
+            // bloco, inclusive quando o modelo termina em tabela, antes da seção final.
+            var inicio = data is null ? 0 : AntesDaLinha - 1;
+            var novos = XElement.Parse(ns + string.Concat(Fecho.Skip(inicio)) + "</w:x>").Elements().ToList();
+            if (data is not null) data.AddAfterSelf(novos);
+            else corpo.Elements().Last(e => e.Name != W + "sectPr").AddAfterSelf(novos);
+        }
         else
         {
-            // A linha fica (é nela que a assinatura visível é posta); o que vem depois dela vira o bloco padrão. A seção que estiver
-            // num dos parágrafos removidos passa para o último parágrafo novo.
-            var removidos = paragrafos.Skip(linha + 1).ToList();
-            var secao = removidos.Select(p => p.Element(W + "pPr")?.Element(W + "sectPr")).LastOrDefault(s => s is not null);
+            var traco = PreenchimentoDocx.Texto(linha).Trim();
+            var removidos = linha.ElementsAfterSelf().Where(e => e.Name != W + "sectPr").ToList();
+            var gerado = removidos.Count == Fecho.Length - AntesDaLinha - 1 && removidos[0].Elements(W + "bookmarkStart")
+                .Any(m => (string?)m.Attribute(W + "name") == "AssinaturaNomeProfissional");
+            var secoes = removidos.Elements(W + "pPr").Elements(W + "sectPr").ToList();
+            if (linha.Name != W + "p" || traco.Length < 10 || traco.Any(c => c != '_') || secoes.Count > 1 ||
+                removidos.Any(p => p.Name != W + "p" || p.Descendants(W + "drawing").Any() || p.Descendants(W + "pict").Any() ||
+                    !gerado && PreenchimentoDocx.Texto(p).Trim() is not ("" or "[Responsável]" or "[Cargo]" or "REQUERENTE")))
+                throw new InvalidDataException("Não foi possível reconhecer a assinatura após [Data]. Verifique a linha e os parágrafos finais do modelo.");
+            // A seção do fecho fica no último parágrafo do bloco padrão.
             foreach (var p in removidos) p.Remove();
             var bloco = XElement.Parse(ns + string.Concat(Fecho.Skip(AntesDaLinha + 1)) + "</w:x>").Elements().ToList();
-            if (secao is not null) bloco[^1].Element(W + "pPr")!.Add(new XElement(secao));
-            paragrafos[linha].AddAfterSelf(bloco);
+            if (secoes.Count > 0) bloco[^1].Element(W + "pPr")!.Add(new XElement(secoes[0]));
+            linha.AddAfterSelf(bloco);
         }
         // O bloco do profissional dos Ajustes (nome, profissão, registro e matrícula), como nos despachos de Correção e Aprovação.
         return PreenchimentoDocx.ComProfissional(PreenchimentoDocx.GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting)),
@@ -340,17 +378,19 @@ public sealed class FormularioDespacho
                 t.SetAttributeValue(XNamespace.Xml + "space", "preserve");
                 if (soOCampo && linhas.Length > 1 && t.Parent!.Parent is { } par)
                 {
+                    var secao = par.Element(W + "pPr")?.Element(W + "sectPr");
+                    secao?.Remove();
                     XElement anteriorP = par;
                     foreach (var linha in linhas.Skip(1))
                     {
                         var novo = new XElement(par);
-                        novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
                         novo.Attribute(W14 + "paraId")?.Remove();
                         novo.Attribute(W14 + "textId")?.Remove();
                         novo.Descendants(W + "t").Single().Value = linha;
                         anteriorP.AddAfterSelf(novo);
                         anteriorP = novo;
                     }
+                    if (secao is not null) anteriorP.Element(W + "pPr")!.Add(secao);
                     continue;
                 }
                 XNode anterior = t;
@@ -386,106 +426,85 @@ public sealed class FormularioDespacho
         var rico = ricos?.GetValueOrDefault(campo);
         if (valores[campo].TrimEnd().EndsWith('.') || rico?.Paragrafos[^1].Tabela is not null)
             nos[^1].Remove();
-        else if (rico is not null && nos.Count == 2 && marcas.Count == 1)
-        {
-            t.Value += ".";
-            nos[^1].Remove();
-        }
     }
 
-    /// <summary>Troca o run do <paramref name="t"/> pelos runs do texto: literais e campos puros com o formato do run do modelo; campos
-    /// formatados com os runs do editor.</summary>
+    // Divida o parágrafo no ponto da marca. Guarde os elementos reais à direita
+    // para que os outros campos, estilos, tabulações e marcadores continuem no lugar.
     static void PreencherRico(XElement t, IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico> ricos, int largura)
     {
         var run = t.Parent!;
         var paragrafo = run.Parent!;
         var rPr = run.Element(W + "rPr");
         var negrito = PreenchimentoDocx.RunNegrito(run);
-        var rPrBase = rPr is null ? null : new XElement(rPr);
-        rPrBase?.Element(W + "b")?.Remove(); // o negrito do modelo volta pelo negritoBase de cada run
-        var marcas = Campo.Matches(t.Value).ToList();
-        // Nos modelos do kit os campos livres ocupam o parágrafo ou dividem o mesmo run com
-        // “Material entregue/devolvido: ” e o ponto. Mantenha cada bloco no lugar, inclusive o texto
-        // depois da tabela. Uma quebra suave numa linha justificada esticaria a linha inteira.
-        if (marcas.Count == 1 && ricos.TryGetValue(NomeCampo(marcas[0]), out var inteiro)
-            && paragrafo.Descendants(W + "t").Count() == 1)
+        var secao = paragrafo.Element(W + "pPr")?.Element(W + "sectPr");
+        secao?.Remove();
+        var baseP = new XElement(W + "p", paragrafo.Attributes(), paragrafo.Element(W + "pPr"));
+        baseP.Attribute(W14 + "paraId")?.Remove();
+        baseP.Attribute(W14 + "textId")?.Remove();
+
+        var sufixo = run.ElementsAfterSelf().ToList();
+        sufixo.Remove();
+        var resto = t.ElementsAfterSelf().ToList();
+        resto.Remove();
+        if (resto.Count > 0) sufixo.Insert(0, new XElement(W + "r", rPr, resto));
+        t.Remove();
+        if (!run.Elements().Any(e => e.Name != W + "rPr")) run.Remove();
+
+        var blocos = new List<XElement>();
+        XElement? atual = paragrafo;
+        XElement Atual() => atual ??= new XElement(baseP);
+        void Fechar()
         {
-            var m = marcas[0];
-            var antes = t.Value[..m.Index];
-            var depois = t.Value[(m.Index + m.Length)..];
-            var ps = inteiro.Paragrafos.ToList();
-            if (antes.Length > 0)
-            {
-                if (ps[0].Tabela is not null || ps[0].Lista != ListaRica.Nenhuma)
-                    ps.Insert(0, new ParagrafoRico([new(antes.TrimEnd())]));
-                else ps[0] = ps[0] with { Trechos = [new(antes), .. ps[0].Trechos] };
-            }
-            if (depois.Length > 0 && !(depois == "." && ps[^1].Texto.TrimEnd().EndsWith('.')))
-            {
-                if (ps[^1].Tabela is null) ps[^1] = ps[^1] with { Trechos = [.. ps[^1].Trechos, new(depois)] };
-                else if (depois.Trim() != ".") ps.Add(new ParagrafoRico([new(depois.TrimStart())]));
-            }
-            PreenchimentoDocx.TrocarParagrafo(paragrafo, new TextoRico(ps), largura);
-            return;
+            if (atual is null) return;
+            if (atual != paragrafo || atual.Elements().Any(e => e.Name != W + "pPr"))
+                blocos.Add(atual);
+            atual = null;
         }
-        var novos = new List<XElement>();
-        var tabelas = new List<XElement>(); // tabelas de um campo no meio da frase: logo depois do parágrafo
-        var inicio = 0;
         void Literal(string texto)
         {
-            if (texto.Length == 0) return;
-            var linhas = texto.ReplaceLineEndings("\n").Split('\n');
-            for (var i = 0; i < linhas.Length; i++)
-            {
-                if (i > 0) novos.Add(Quebra(rPrBase));
-                if (linhas[i].Length > 0) novos.Add(TextoRicoDocx.Run(rPrBase, new TrechoRico(linhas[i]), negrito));
-            }
+            if (texto.Length > 0) Atual().Add(TextoRicoDocx.Run(rPr, new TrechoRico(texto), negrito));
         }
-        foreach (var m in marcas)
+
+        var inicio = 0;
+        foreach (Match m in Campo.Matches(t.Value))
         {
             Literal(t.Value[inicio..m.Index]);
             var campo = NomeCampo(m);
-            if (ricos.TryGetValue(campo, out var rico))
-            {
-                var marcadores = rico.Marcadores();
-                var primeiro = true;
-                for (var i = 0; i < rico.Paragrafos.Count; i++)
-                {
-                    var pr = rico.Paragrafos[i];
-                    if (pr.Tabela is { } tabela) { tabelas.Add(TextoRicoDocx.Tabela(rPrBase, tabela, largura)); continue; }
-                    if (!primeiro) novos.Add(Quebra(rPrBase));
-                    if (primeiro) TextoRicoDocx.FormatarParagrafo(paragrafo, pr.Alinhamento, ListaRica.Nenhuma);
-                    primeiro = false;
-                    novos.AddRange(TextoRicoDocx.Runs(rPrBase, pr, marcadores[i], negrito));
-                }
-            }
-            else Literal(valores[campo].Trim());
             inicio = m.Index + m.Length;
+            if (!ricos.TryGetValue(campo, out var rico))
+            {
+                Literal(valores[campo].Trim());
+                continue;
+            }
+            var partes = TextoRicoDocx.Blocos(rico);
+            for (var i = 0; i < partes.Count; i++)
+            {
+                var parte = partes[i];
+                var p = parte.Paragrafo;
+                if (p.Tabela is { } tabela)
+                {
+                    Fechar();
+                    blocos.Add(TextoRicoDocx.Tabela(rPr, tabela, largura));
+                    continue;
+                }
+                if (i > 0 || p.Lista != ListaRica.Nenhuma) Fechar();
+                TextoRicoDocx.FormatarParagrafo(Atual(), p.Alinhamento, p.Lista, parte.Recuo);
+                Atual().Add(TextoRicoDocx.Runs(rPr, p, parte.Marcador, negrito));
+            }
+            if (t.Value[inicio..] == "." && (partes[^1].EhTabela || partes[^1].Paragrafo.Texto.TrimEnd().EndsWith('.')))
+                inicio++;
         }
         Literal(t.Value[inicio..]);
-        if (novos.Count == 0) novos.Add(TextoRicoDocx.Run(rPrBase, new TrechoRico(""), negrito));
-        // Preserve a ordem dos demais w:t, quebras e tabulações do mesmo run.
-        var resto = t.ElementsAfterSelf().ToList();
-        run.AddAfterSelf(novos);
-        if (resto.Count > 0)
-        {
-            var r = new XElement(W + "r");
-            if (rPr is not null) r.Add(new XElement(rPr));
-            foreach (var e in resto) { e.Remove(); r.Add(e); }
-            novos[^1].AddAfterSelf(r);
-        }
-        t.Remove();
-        if (!run.Elements().Any(e => e.Name != W + "rPr")) run.Remove();
-        if (tabelas.Count > 0) paragrafo.AddAfterSelf(tabelas);
+        if (sufixo.Any(e => e.Name != W + "r" || e.Elements().Any(f => f.Name != W + "rPr"))) Atual().Add(sufixo);
+        Fechar();
+        if (blocos.Count == 0 || blocos[^1].Name == W + "tbl" && (secao is not null || !paragrafo.ElementsAfterSelf(W + "p").Any()))
+            blocos.Add(new XElement(W + "p", new XElement(W + "pPr")));
+        for (var i = 0; i < blocos.Count; i++)
+            if (blocos[i].Name == W + "p") PreenchimentoDocx.AjustarEspacoInterno(blocos[i], i, blocos.Count);
+        if (secao is not null) blocos[^1].Element(W + "pPr")!.Add(secao);
+        paragrafo.AddAfterSelf(blocos.Where(b => b != paragrafo));
+        if (blocos[0] != paragrafo) paragrafo.Remove();
     }
 
     static readonly XNamespace W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
-
-    static XElement Quebra(XElement? rPr)
-    {
-        var r = new XElement(W + "r");
-        if (rPr is not null) r.Add(new XElement(rPr));
-        r.Add(new XElement(W + "br"));
-        return r;
-    }
 }

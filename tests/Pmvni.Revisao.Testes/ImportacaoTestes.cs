@@ -264,6 +264,31 @@ public class ImportacaoTestes
     }
 
     [Fact]
+    public void PngTruncadoOuCorrompidoNaoEntraNaImportacaoNemNoRascunho()
+    {
+        using var pasta = Ambiente.PastaDeTeste("png-incompleto");
+        var dados = ModeloOficial.LerArquivo("dados_modelo.json");
+        var caminho = Path.Combine(pasta, "dados.json");
+        var imagem = Path.Combine(pasta, "exemplo_figura.png");
+        var png = ModeloOficial.LerArquivo("exemplo_figura.png");
+        File.WriteAllBytes(Path.Combine(pasta, "exemplo_mapa.png"), ModeloOficial.LerArquivo("exemplo_mapa.png"));
+        var corrompido = png.ToArray();
+        corrompido[corrompido.Length / 2] ^= 1;
+        foreach (var bytes in new[] { png[..8], png[..33], png[..^1], corrompido })
+        {
+            File.WriteAllBytes(imagem, bytes);
+            Assert.False(CaminhoImagem.ImagemAceita("exemplo_figura.png", imagem));
+            Assert.False(RelatorioRenderer.Renderizar(dados, caminho, new(false, true), Modelo).Ok);
+            Assert.True(RelatorioRenderer.PreviaParaRevisao(dados, caminho, new(false, true), Modelo).SomenteDiagnostico);
+            foreach (var entrega in new[] { false, true })
+                Assert.Throws<ImportacaoRecusadaException>(() => Importador.Importar(dados, caminho, Modelo, Ambiente.Contexto(), entrega));
+        }
+        File.WriteAllBytes(imagem, png);
+        Assert.True(RelatorioRenderer.Renderizar(dados, caminho, new(false, true), Modelo).Ok);
+        Assert.Contains(Importador.Importar(dados, caminho, Modelo, Ambiente.Contexto()).Assets.Values, a => a.SequenceEqual(png));
+    }
+
+    [Fact]
     public void imagem_com_assinatura_desconhecida_recusa_importacao()
     {
         using var pasta = Ambiente.PastaDeTeste("assinatura");

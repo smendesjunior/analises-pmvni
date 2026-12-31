@@ -53,7 +53,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 
     SessaoEdicao(string caminho, PacoteAberto aberto, ResultadoTrava? travou, Recompositor recompositor, ModeloCarregado modelo, ITelaEdicao tela, string raizDados)
     {
-        gravador = new GravadorPacote(caminho, aberto.Disco);
+        gravador = new GravadorPacote(caminho, aberto.Disco, () => encerrada || SomenteLeitura ? null : trava);
         Conteudo = aberto.Conteudo;
         this.raizDados = raizDados;
         diario = new DiarioDaSessao(raizDados);
@@ -114,7 +114,12 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     public bool TemAlteracoesNaoGravadas => Revisao.Pendentes.Count > 0;
 
     /// <summary>"Descartar rascunho": ao fechar, o diário de recuperação sai junto (as alterações não gravadas não voltam a ser oferecidas).</summary>
-    public bool DescartarAlteracoes { get; set; }
+    public bool DescartarAlteracoes(out string? erro)
+    {
+        var ok = diario.Fechar(guardar: false);
+        erro = ok ? null : diario.UltimoErro;
+        return ok;
+    }
 
     /// <summary>O diário de recuperação está recebendo os registros.</summary>
     public bool DiarioAtivo => diario.Ativo;
@@ -177,11 +182,11 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 
     /// <summary>O diário deixado para este arquivo (null se não há ou não tem registros). Só com a trava nossa: com outra janela ou outro
     /// usuário editando, o diário pode ser o dela.</summary>
-    public Recuperacao? LerRecuperacao()
+    public Recuperacao? LerRecuperacao(out string? aviso)
     {
+        aviso = null;
         if (SomenteLeitura) return null;
-        try { return Diario.Ler(raizDados, Caminho, Disco.Sha256); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { FalhaNoDiario?.Invoke(MensagensDeErro.ParaUsuario(e)); return null; }
+        return Diario.Ler(raizDados, Caminho, Disco.Sha256, out aviso);
     }
 
     /// <summary>Reaplica o diário (tudo ou nada: <see cref="InvalidOperationException"/> e nada muda) e o estado vira "Não salvo".</summary>
@@ -448,6 +453,12 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             DefinirEstado(SomenteLeitura ? EstadoGravacao.SomenteLeitura : tudo ? EstadoGravacao.Salvo : EstadoGravacao.NaoSalvo, final: true);
         }
         catch (ConflitoNoDiscoException) { gravacoesEmCurso--; DefinirEstado(EstadoGravacao.Conflito, final: true); throw; }
+        catch (TravaPerdidaException)
+        {
+            gravacoesEmCurso--;
+            if (!encerrada) PerderTrava();
+            throw;
+        }
         catch
         {
             gravacoesEmCurso--;
@@ -484,20 +495,20 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256, planoTela: r.Composicao.Plano);
     }
 
-    /// <summary>Gravado: num arquivo novo (Salvar como), solta a trava do antigo e tenta a do novo (sem ela, somente leitura); o diário
-    /// recomeça com o sha novo e o que chegou durante a gravação.</summary>
+    /// <summary>Em Salvar como, mantém a trava do arquivo anterior até fechar o diário dele.
+    /// O diário do novo arquivo recomeça com o sha novo e o que chegou durante a gravação.</summary>
     void DepoisDeGravar(string caminhoAntes, int registros)
     {
-        if (!string.Equals(caminhoAntes, Caminho, StringComparison.OrdinalIgnoreCase) && !somenteLeituraDoPacote)
+        var trocou = !string.Equals(caminhoAntes, Caminho, StringComparison.OrdinalIgnoreCase) && !somenteLeituraDoPacote;
+        using var anterior = trocou ? trava : null;
+        if (trocou)
         {
-            var velha = trava;
-            trava = null;
-            try { velha?.Dispose(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             AplicarTrava(Travar(Caminho));
-            TravaMudou?.Invoke();
         }
         var extras = Revisao.HistoricoCompleto.Skip(registros).ToList();
-        if (diario.DepoisDeGravar(caminhoAntes, Caminho, Disco.Sha256, extras, continuar: !SomenteLeitura)) DiarioVoltou?.Invoke();
+        var ok = diario.DepoisDeGravar(caminhoAntes, Caminho, Disco.Sha256, extras, continuar: !SomenteLeitura);
+        if (trocou) TravaMudou?.Invoke();
+        if (ok) DiarioVoltou?.Invoke();
         else FalhaNoDiario?.Invoke(diario.UltimoErro ?? "erro desconhecido");
     }
 
@@ -509,7 +520,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         Mudou?.Invoke();
     }
 
-    /// <summary>Fecha: solta a trava, fecha o diário (guardado se há alterações não gravadas; apagado se tudo está no arquivo) e apaga a
+    /// <summary>Fecha o diário (guardado se há alterações não gravadas; apagado se tudo está no arquivo), solta a trava e apaga a
     /// pasta de trabalho fora da thread da interface (o Dispose dela pode esperar ~1 s por arquivos presos).</summary>
     public async ValueTask DisposeAsync()
     {
@@ -518,8 +529,8 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         if (batendo is { } b) try { await b; } catch { /* o batimento nunca lança; só espera ele terminar */ }
         var t = trava;
         trava = null;
+        diario.Fechar(guardar: TemAlteracoesNaoGravadas);
         try { t?.Dispose(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        diario.Fechar(guardar: TemAlteracoesNaoGravadas && !DescartarAlteracoes);
         await Task.Run(Recompositor.Dispose);
     }
 }

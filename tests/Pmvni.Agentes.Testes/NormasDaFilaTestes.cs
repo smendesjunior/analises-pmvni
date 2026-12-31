@@ -189,6 +189,62 @@ public class NormasDaFilaTestes
     }
 
     [Fact]
+    public async Task recibo_da_secao_conserva_referencia_e_versao_sem_levar_caminho_ao_modelo()
+    {
+        var origens = new OrquestradorAnalise.OrigensNormativas();
+        var oc = new JsonArray(Ocorrencia(6, "OF-A", "norma_codigo-obras_art-10"));
+        var caminho = Path.Combine(Path.GetTempPath(), "PastaPrivada", "ficticia.pdf");
+        var pacote = await OrquestradorAnalise.NormasDaFilaAsync(oc, [6], ["OF-A"], (_, args) =>
+        {
+            var dado = Artigos(args);
+            dado["caminho_pdf"] = caminho;
+            dado["sha256_norma"] = new string('b', 64);
+            origens.Anotar(dado);
+            return Task.FromResult(dado);
+        }, porSecao: true);
+        Assert.DoesNotContain("PastaPrivada", pacote.ToJsonString());
+        var recibo = Assert.Single(origens.Recibos(9, pacote))!;
+        Assert.Equal(9, (int)recibo["secao"]!);
+        Assert.Equal("codigo-obras", (string?)recibo["id"]);
+        Assert.Equal(caminho, (string?)recibo["caminho_pdf"]);
+        Assert.Equal(new string('b', 64), (string?)recibo["sha256_norma"]);
+        Assert.Equal("vigente", (string?)recibo["vigencia"]!["situacao"]);
+        Assert.DoesNotContain("Texto de teste", recibo.ToJsonString());
+        var dispositivo = Assert.Single(recibo["dispositivos"]!.AsArray())!;
+        Assert.Equal("artigo", (string?)dispositivo["tipo"]);
+        Assert.Equal("10", (string?)dispositivo["consulta"]);
+        Assert.Equal(12, (int)dispositivo["paginas"]![0]!);
+    }
+
+    [Fact]
+    public void consulta_de_referencia_licenciada_sem_texto_registra_a_lacuna_sem_atribuir_dispositivo()
+    {
+        var origens = new OrquestradorAnalise.OrigensNormativas();
+        var referencia = Base("nbr-9999");
+        referencia["situacao"] = "LACUNA";
+        referencia["modo"] = "licenciada";
+        referencia["caminho_indice"] = Path.Combine(Path.GetTempPath(), "ficticia.json");
+        referencia["sha256_norma"] = new string('e',64);
+        origens.Anotar(referencia);
+        var recibo = Assert.Single(origens.Recibos(21, new JsonObject()))!;
+        Assert.Equal("licenciada", (string?)recibo["modo"]);
+        Assert.Null(recibo["caminho_pdf"]);
+        Assert.Empty(recibo["dispositivos"]!.AsArray());
+    }
+
+    [Fact]
+    public void recusa_grupos_com_versoes_distintas_do_mesmo_pdf()
+    {
+        JsonObject Grupo(int n) => new() { ["id"] = n, ["normas_consultadas"] = new JsonArray(
+            new JsonObject { ["id"] = "pdm", ["sha256"] = new string('a',64), ["sha256_norma"] = new string('b',64) }) };
+        var outro = Grupo(7);
+        var matriz = new JsonObject { ["grupos"] = new JsonArray(Grupo(3), outro) };
+        OrquestradorAnalise.ConferirVersoesNormativas(matriz);
+        outro["normas_consultadas"]![0]!["sha256_norma"] = new string('c',64);
+        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.ConferirVersoesNormativas(matriz));
+    }
+
+    [Fact]
     public async Task versao_alterada_entre_lotes_invalida_tambem_trechos_sob_a_referencia_antiga()
     {
         var oc = new JsonArray(Ocorrencia(8, "OF-A",
