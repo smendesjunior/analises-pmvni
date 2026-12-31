@@ -56,6 +56,7 @@ public sealed partial class MainWindow
             g.Children.Add(b);
             return g;
         }
+        var divisorias = new List<Grid>();
         ToggleSwitch Opcao(string nome, string glifo)
         {
             var entrada = new ToggleSwitch { OffContent = "", OnContent = "", MinWidth = 0,
@@ -65,8 +66,9 @@ public sealed partial class MainWindow
             legenda.Children.Add(new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeAcao") });
             legenda.Children.Add(Texto(nome));
             var linha = Linha(legenda, entrada);
-            linha.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+            linha.BorderBrush = AparenciaDoMotor.Pincel(Raiz, "CardStrokeColorDefaultBrush");
             linha.BorderThickness = MotorInterface.BordaSuperior;
+            divisorias.Add(linha);
             painel.Children.Add(linha);
             return entrada;
         }
@@ -153,8 +155,20 @@ public sealed partial class MainWindow
             Sincronizar();
             Atualizar();
         };
+        void AtualizarDivisorias(FrameworkElement _, object __)
+        {
+            var borda = AparenciaDoMotor.Pincel(Raiz, "CardStrokeColorDefaultBrush");
+            foreach (var d in divisorias) d.BorderBrush = borda;
+            if (!sincronizando)
+            {
+                sincronizando = true;
+                escuro.IsOn = Raiz.ActualTheme == ElementTheme.Dark;
+                sincronizando = false;
+            }
+        }
+        Raiz.ActualThemeChanged += AtualizarDivisorias;
         fim.Click += (_, _) => janela.Hide();
-        janela.Closed += (_, _) => Salvar();
+        janela.Closed += (_, _) => { Raiz.ActualThemeChanged -= AtualizarDivisorias; Salvar(); };
         return janela;
     }
 }

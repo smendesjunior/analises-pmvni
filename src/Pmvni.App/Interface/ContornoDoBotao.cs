@@ -97,7 +97,8 @@ public sealed class ContornoDoBotao : Canvas
         sombraUI.Visibility=luzUI!.Visibility=Visibility.Visible;
         sombraUI.Width=luzUI.Width=ActualWidth;
         sombraUI.Height=luzUI.Height=ActualHeight;
-        var raio=Math.Min(ActualHeight/2,ActualWidth/2);
+        var limiteRaio=Math.Min(ActualHeight/2,ActualWidth/2);
+        var raio=Raio.TopLeft>0?Math.Min(Raio.TopLeft,limiteRaio):limiteRaio;
         luzUI.CornerRadius=new(raio);
         for(int j=6;j>0;j--){
             var camada=(Border)sombraUI.Children[6-j];double v=j*.73;
@@ -105,8 +106,11 @@ public sealed class ContornoDoBotao : Canvas
             camada.CornerRadius=new(raio+v);
         }
         if(Vidro.MovimentoAtivo){
-            sombraUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(155)};
-            luzUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(155)};
+            sombraUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(Ritmo.Sobre)};
+            luzUI.OpacityTransition??=new ScalarTransition{Duration=TimeSpan.FromMilliseconds(Ritmo.Sobre)};
+        }else{
+            sombraUI.OpacityTransition=null;
+            luzUI.OpacityTransition=null;
         }
         LuzUI();
     }

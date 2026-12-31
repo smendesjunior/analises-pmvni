@@ -97,13 +97,15 @@ public sealed partial class MainWindow
                 menu.Y < campo.Y + MolduraPesquisa.ActualHeight - 1)
                 throw new InvalidOperationException("Resultados ausentes ou desalinhados na busca do cabeçalho.");
             await CapturaXaml.CapturarXamlAsync(molduraGeral, Path.Combine(pasta, $"{largura}-Pesquisa.png"));
-            // O menu inicial deve aceitar as setas e a ação nativa da linha, mesmo sem termo.
+            // O menu inicial deve começar sem destaque preso e aceitar as setas e a ação nativa da linha, mesmo sem termo.
             CaixaPesquisa.Text = "";
             Sugerir();
             Raiz.UpdateLayout();
+            if (selecionadoGeral != -1)
+                throw new InvalidOperationException("O menu inicial da pesquisa não deve iniciar com item preso em destaque.");
             MoverSelecaoGeral(+1);
             var indiceRelatorios = linhasGeral.FindIndex(l => l.Item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo.Relatorios });
-            if (selecionadoGeral != 1 || indiceRelatorios < 0 ||
+            if (selecionadoGeral != 0 || indiceRelatorios < 0 ||
                 listaGeral.Children.OfType<Button>().ElementAtOrDefault(indiceRelatorios) is not { } botao || botao.AllowFocusOnInteraction)
                 throw new InvalidOperationException("Os atalhos da pesquisa perderam a navegação por teclado ou o botão de abertura.");
             new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();

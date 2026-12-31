@@ -72,7 +72,7 @@ public sealed partial class Trilho : UserControl
             if(XamlRoot!=null && !ponteiro && !FocoInterno())FecharPrevia();
         });
         Loaded+=(_,_)=>{AjustarBotoes();Terminar();};
-        Unloaded+=(_,_)=>{espera.Stop();EmPrevia=false;Terminar();};
+        Unloaded+=(_,_)=>{espera.Stop();EmPrevia=false;PararAnimacoesGlifos();Terminar();};
         SizeChanged+=(_,e)=>{if(Math.Abs(e.NewSize.Height-e.PreviousSize.Height)>.1)AjustarBotoes();};
         Rolagem.ViewChanged+=(_,_)=>Baloes.FecharAoRolar(Rolagem);
     }
@@ -135,15 +135,19 @@ public sealed partial class Trilho : UserControl
         // Complete o alfa antes do desfoque, inclusive sobre uma WebView2. O trilho muda
         // de largura sem atravessar os comandos do documento com opacidade parcial.
         var baseTrilho = acesso.HighContrast ? baseCor : cor("Fundo").Color;
-        Plano.Background = new DesfoqueDoFundo
-        {
-            FallbackColor = baseTrilho, BaseAmostra = baseTrilho,
-            TemaMenu = dark ? ElementTheme.Dark : ElementTheme.Light
-        };
-        Tinta.Background = Movimento.TransparenciaPermitida ? cor("VidroTrilho") : new SolidColorBrush(baseTrilho);
-        Reflexo.Background=!Movimento.TransparenciaPermitida?vazio:dark?
-            Gradiente(new(0,0),new(1,1),(0,18,255,255,255),(.38,0,255,255,255),(.68,2,255,255,255),(1,10,255,255,255)):
-            Gradiente(new(0,0),new(1,1),(0,104,255,255,255),(.37,0,255,255,255),(.67,5,255,255,255),(1,82,255,255,255));
+        var temaTrilho = dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (Plano.Background is not DesfoqueDoFundo atualPlano || atualPlano.TemaMenu != temaTrilho || atualPlano.BaseAmostra != baseTrilho)
+            Plano.Background = new DesfoqueDoFundo
+            {
+                FallbackColor = baseTrilho, BaseAmostra = baseTrilho,
+                TemaMenu = temaTrilho
+            };
+        Tinta.Background = AparenciaDoMotor.VidroAtivo ? cor("VidroTrilho") : new SolidColorBrush(baseTrilho);
+        var escalaReflexo = AparenciaDoMotor.VidroAtivo ? AparenciaDoMotor.Vidro / 100d : 0;
+        byte RAlfa(double a) => (byte)Math.Round(a * escalaReflexo);
+        Reflexo.Background=!AparenciaDoMotor.VidroAtivo?vazio:dark?
+            Gradiente(new(0,0),new(1,1),(0,RAlfa(18),255,255,255),(.38,0,255,255,255),(.68,RAlfa(2),255,255,255),(1,RAlfa(10),255,255,255)):
+            Gradiente(new(0,0),new(1,1),(0,RAlfa(104),255,255,255),(.37,0,255,255,255),(.67,RAlfa(5),255,255,255),(1,RAlfa(82),255,255,255));
         PainelIcone.Stroke=texto;
         CaixaAlternar.Width=larguraBase-12;
         FundoAlternar.BackgroundTransition=Animar?fundoSuave:null;
@@ -202,21 +206,53 @@ public sealed partial class Trilho : UserControl
         AnimarGlifoUI(t.Icone,sobre);
         Escalar(t.Fundo,pressionados.Contains(m)?.965f:1,pressionados.Contains(m)?90:215,false);
     }
-    readonly Dictionary<IconeDeModulo,int> geracaoUI=new();
-    async void AnimarGlifoUI(IconeDeModulo icone,bool sobre)
+    sealed class EstadoGlifoUI(double inicioPx, double fimPx, double dpi, long t0)
     {
-        var id=geracaoUI[icone]=geracaoUI.GetValueOrDefault(icone)+1;
-        double dpi=XamlRoot?.RasterizationScale??1;
-        double inicio=Math.Round((icone.TamanhoUI>0?icone.TamanhoUI:icone.Width)*dpi),fim=Math.Round(glifo*dpi*(sobre&&Animar?zoom:1));
-        var relogio=System.Diagnostics.Stopwatch.StartNew();
-        while(geracaoUI[icone]==id){
-            var t=!Animar||!icone.IsLoaded||fim==inicio?1:Math.Min(1,relogio.Elapsed.TotalMilliseconds/tempoGlifo);
-            var p=1-Math.Pow(1-t,3);
-            var lado=Math.Round(inicio+(fim-inicio)*p)/dpi;
-            if(icone.TamanhoUI!=lado)icone.AjustarVetorUI(lado);
-            if(t>=1)break;
-            await Task.Delay(15);
+        public double InicioPx = inicioPx, FimPx = fimPx, Dpi = dpi;
+        public long T0 = t0;
+    }
+    readonly Dictionary<IconeDeModulo, EstadoGlifoUI> animacoesGlifo = [];
+    bool quadroGlifosLigado;
+
+    void PararAnimacoesGlifos()
+    {
+        animacoesGlifo.Clear();
+        if (quadroGlifosLigado) { CompositionTarget.Rendering -= QuadroGlifos; quadroGlifosLigado = false; }
+    }
+
+    void QuadroGlifos(object? sender, object e)
+    {
+        if (animacoesGlifo.Count == 0) { PararAnimacoesGlifos(); return; }
+        var agora = Stopwatch.GetTimestamp();
+        List<IconeDeModulo>? concluidos = null;
+        foreach (var (icone, st) in animacoesGlifo)
+        {
+            var t = !Animar || !icone.IsLoaded ? 1 : Math.Min(1, Stopwatch.GetElapsedTime(st.T0, agora).TotalMilliseconds / tempoGlifo);
+            var p = 1 - Math.Pow(1 - t, 3);
+            var lado = Math.Round(st.InicioPx + (st.FimPx - st.InicioPx) * p) / st.Dpi;
+            if (icone.TamanhoUI != lado) icone.AjustarVetorUI(lado);
+            if (t >= 1) (concluidos ??= []).Add(icone);
         }
+        if (concluidos != null) foreach (var ic in concluidos) animacoesGlifo.Remove(ic);
+        if (animacoesGlifo.Count == 0) PararAnimacoesGlifos();
+    }
+
+    void AnimarGlifoUI(IconeDeModulo icone,bool sobre)
+    {
+        double dpi=XamlRoot?.RasterizationScale??1;
+        double atual=icone.TamanhoUI>0?icone.TamanhoUI:icone.Width;
+        double inicioPx=Math.Round(atual*dpi);
+        double fimPx=Math.Round(glifo*dpi*(sobre&&Animar?zoom:1));
+        if(!Animar||!icone.IsLoaded||inicioPx==fimPx){
+            animacoesGlifo.Remove(icone);
+            var lado=fimPx/dpi;
+            if(icone.TamanhoUI!=lado)icone.AjustarVetorUI(lado);
+            if(animacoesGlifo.Count==0)PararAnimacoesGlifos();
+            return;
+        }
+        if(animacoesGlifo.TryGetValue(icone,out var existente)&&existente.FimPx==fimPx&&existente.Dpi==dpi)return;
+        animacoesGlifo[icone]=new(inicioPx,fimPx,dpi,Stopwatch.GetTimestamp());
+        if(!quadroGlifosLigado){quadroGlifosLigado=true;CompositionTarget.Rendering+=QuadroGlifos;}
     }
     void Escalar(FrameworkElement e,float escala,double ms,bool mola)
     {

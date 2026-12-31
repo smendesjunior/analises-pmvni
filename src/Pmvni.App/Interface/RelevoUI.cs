@@ -21,16 +21,20 @@ internal static class RelevoUI
         return g;
     }
     internal static FrameworkElement Envolver(Button b,Func<bool> ativo){
+        Movimento.SetAmpliarAoApontar(b,false);
         var casa=new Grid{VerticalAlignment=VerticalAlignment.Center};
         casa.Children.Add(b);
         var luz=new Border{IsHitTestVisible=false,BorderThickness=new(1),CornerRadius=new(16)};
         casa.Children.Add(luz);
+        var transicaoPressao=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(Ritmo.Pressionar)};
+        var transicaoRepouso=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(Ritmo.Sobre)};
         bool sobre=false,pressionado=false;
         void Atualizar(){
             if(!Vidro.Pronto||new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)return;
             var verde=ativo();
             var h=Vidro.N("AlturaAcao",32);
-            b.Height=b.MinHeight=h;b.CornerRadius=luz.CornerRadius=new(h/2);
+            var raio=h/2;
+            b.Height=b.MinHeight=h;b.CornerRadius=luz.CornerRadius=new(raio);
             b.FontSize=14;b.FontWeight=new(){Weight=(ushort)(verde?625:440)};
             b.Padding=new(13,0,13,0);b.BorderThickness=new(1);
             b.Shadow=null;Elevacao.SetAltura(b,0);
@@ -47,10 +51,10 @@ internal static class RelevoUI
             Realcar();
         }
         void Realcar(){
-
             luz.Opacity=!b.IsEnabled?0:pressionado?.35:sobre?1:.83;
-            if(!Vidro.MovimentoAtivo){casa.Translation=Vector3.Zero;return;}
-            casa.TranslationTransition=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(pressionado?80:190)};
+            if(!Vidro.MovimentoAtivo){casa.TranslationTransition=null;casa.Translation=Vector3.Zero;return;}
+            var alvoTransicao=pressionado?transicaoPressao:transicaoRepouso;
+            if(!ReferenceEquals(casa.TranslationTransition,alvoTransicao))casa.TranslationTransition=alvoTransicao;
             casa.Translation=new(0,b.IsEnabled&&sobre&&!pressionado?-1:0,0);
         }
         b.Loaded+=(_,_)=>{TelaInicial.RevisarEstilosUI+=Atualizar;Atualizar();};

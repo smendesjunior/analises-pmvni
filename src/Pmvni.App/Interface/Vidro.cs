@@ -15,7 +15,7 @@ internal static class Vidro
     static Func<string,SolidColorBrush>? cor;
     static Func<bool>? animar;
     internal static bool Pronto=>medida!=null;
-    internal static bool MovimentoAtivo=>animar?.Invoke()==true;
+    internal static bool MovimentoAtivo=>Movimento.Permitido && animar?.Invoke()!=false;
     internal static void Iniciar(Func<string,double> m,Func<string,SolidColorBrush> c,Func<bool> a){medida=m;cor=c;animar=a;}
     internal static double N(string k,double v)=>medida?.Invoke(k)??v;
     internal static SolidColorBrush C(string k)=>cor?.Invoke(k)??new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -31,9 +31,9 @@ internal static class Vidro
     }
     internal static Brush Fundo(string tom){
         var tinta=C(tom);
-        if(C("Texto").Color.R>=128)return tinta;
+        if(C("Texto").Color.R>=128 || !AparenciaDoMotor.VidroAtivo)return tinta;
         var b=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(.88,1)};
-        var c=tinta.Color;var luz=Math.Clamp(N("Luz",1),0,1.2);
+        var c=tinta.Color;var luz=Math.Clamp(N("Luz",1),0,1.2)*(AparenciaDoMotor.Vidro/100d);
         foreach(var (o,p) in new[]{(0d,.58),(.19,.18),(.47,0d),(.73,.02),(1d,.23)}){
             byte Luz(byte v)=>(byte)(v+(255-v)*p*luz);
             b.GradientStops.Add(new(){Offset=o,Color=Color.FromArgb((byte)(c.A+(255-c.A)*p*luz*.65),Luz(c.R),Luz(c.G),Luz(c.B))});
@@ -45,7 +45,7 @@ internal static class Vidro
     internal static double Filete=>Alinhar(1);
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Grid,GeometriaUI> moldurasUI=new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border,GeometriaUI> caixasUI=new();
-    sealed record GeometriaUI(double Raio,double Forca,string Tinta);
+    sealed record GeometriaUI(double Raio,double Forca,string Tinta,bool Noite=false,double Escala=0,Color CorAro=default);
     internal static void EscalaDaJanela(double escala){
         if(!double.IsFinite(escala)||escala<=0||EscalaUI==escala)return;
         EscalaUI=escala;
@@ -63,19 +63,39 @@ internal static class Vidro
     }
     // Filete externo e sombra distribuídos fora da caixa, sem retirar espaço interno.
     internal static void Aro(Grid fundo,double raio,double profundidade=1,string tinta="Aro"){
-        moldurasUI.AddOrUpdate(fundo,new(raio,profundidade,tinta));
-        raio=Alinhar(raio);
-        fundo.UseLayoutRounding=true;fundo.IsHitTestVisible=false;fundo.Children.Clear();
-        double forca=Math.Clamp(N("IntensidadeSombra",1),0,3)*profundidade;
         bool noite=C("Texto").Color.R>128;
+        var corAro=C(tinta);
+        var estado=new GeometriaUI(raio,profundidade,tinta,noite,EscalaUI,corAro.Color);
+        if(moldurasUI.TryGetValue(fundo,out var anterior)&&anterior==estado&&fundo.Children.Count==7)return;
+        moldurasUI.AddOrUpdate(fundo,estado);
+        var raioAlinhado=Alinhar(raio);
+        fundo.UseLayoutRounding=true;fundo.IsHitTestVisible=false;
+        double forca=Math.Clamp(N("IntensidadeSombra",1),0,3)*profundidade;
+        bool reutilizar=fundo.Children.Count==7&&fundo.Children.All(c=>c is Border);
+        if(!reutilizar)fundo.Children.Clear();
         for(int j=6;j>=1;j--){
             var a=(byte)Math.Clamp(Math.Round((noite?5:1.65)*(7-j)*forca),0,100);
-            var tintaSombra=new SolidColorBrush(Color.FromArgb(a,12,15,26));
+            var corSombra=Color.FromArgb(a,12,15,26);
             double v=Alinhar(j*.86);
-            fundo.Children.Add(new Border{UseLayoutRounding=true,BorderThickness=new(Filete),BorderBrush=tintaSombra,CornerRadius=new(raio+v),
-                Margin=new(-v,Filete,-v,-Alinhar(j*.86*1.47))});
+            var margem=new Thickness(-v,Filete,-v,-Alinhar(j*.86*1.47));
+            var canto=new CornerRadius(raioAlinhado+v);
+            var idx=6-j;
+            if(reutilizar&&(Border)fundo.Children[idx] is { } camada){
+                camada.BorderThickness=new(Filete);camada.CornerRadius=canto;camada.Margin=margem;
+                if(camada.BorderBrush is SolidColorBrush sb)sb.Color=corSombra;
+                else camada.BorderBrush=new SolidColorBrush(corSombra);
+            }else{
+                fundo.Children.Add(new Border{UseLayoutRounding=true,BorderThickness=new(Filete),
+                    BorderBrush=new SolidColorBrush(corSombra),CornerRadius=canto,Margin=margem});
+            }
         }
-        fundo.Children.Add(new Border{Margin=new(-Filete),UseLayoutRounding=true,BorderThickness=new(Filete),BorderBrush=C(tinta),CornerRadius=new(raio+Filete)});
+        var cantoAro=new CornerRadius(raioAlinhado+Filete);
+        var margemAro=new Thickness(-Filete);
+        if(reutilizar&&(Border)fundo.Children[6] is { } aro){
+            aro.Margin=margemAro;aro.BorderThickness=new(Filete);aro.BorderBrush=corAro;aro.CornerRadius=cantoAro;
+        }else{
+            fundo.Children.Add(new Border{Margin=margemAro,UseLayoutRounding=true,BorderThickness=new(Filete),BorderBrush=corAro,CornerRadius=cantoAro});
+        }
     }
     internal static Grid Moldura(FrameworkElement b,double sombra=1,double raio=0){
         var g=new Grid();var baseUI=new Grid();Aro(baseUI,raio>0?raio:N("RaioCartao",17),sombra);
@@ -110,7 +130,17 @@ internal static class Vidro
         a.InsertKeyFrame(0,de);a.InsertKeyFrame(1,para,curva);v.StartAnimation(prop,a);
     }
     internal static void Hover(Button b,double altura=1){
-        void Mudar(float y){if(!MovimentoAtivo)return;var v=ElementCompositionPreview.GetElementVisual(b);var a=v.Compositor.CreateScalarKeyFrameAnimation();a.InsertExpressionKeyFrame(0,"this.StartingValue");a.InsertKeyFrame(1,y);a.Duration=TimeSpan.FromMilliseconds(240);ElementCompositionPreview.SetIsTranslationEnabled(b,true);v.StartAnimation("Translation.Y",a);}
+        void Mudar(float y){
+            var v=ElementCompositionPreview.GetElementVisual(b);
+            if(!MovimentoAtivo){v.StopAnimation("Translation.Y");b.Translation=Vector3.Zero;return;}
+            var c=v.Compositor;
+            var a=c.CreateScalarKeyFrameAnimation();
+            a.InsertExpressionKeyFrame(0,"this.StartingValue");
+            a.InsertKeyFrame(1,y,Movimento.CurvaPadrao(c));
+            a.Duration=TimeSpan.FromMilliseconds(Ritmo.Sobre);
+            ElementCompositionPreview.SetIsTranslationEnabled(b,true);
+            v.StartAnimation("Translation.Y",a);
+        }
         b.PointerEntered+=(_,_)=>Mudar((float)-altura);b.PointerExited+=(_,_)=>Mudar(0);
         b.AddHandler(UIElement.PointerPressedEvent,new PointerEventHandler((_,_)=>Mudar(0)),true);
     }

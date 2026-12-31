@@ -293,11 +293,12 @@ internal sealed class SessaoNovoDespacho
         return await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.Preparar(f, modelo, pasta, conv, assinador, ct, url), f);
     }
 
-    /// <summary>Gerar PDF: converte uma cópia do DOCX gravado (que tem de conferir com o recibo), assinada como no Novo despacho.</summary>
+    /// <summary>Gerar PDF: converte uma cópia do DOCX gravado (que tem de conferir com o recibo), assinada como no Novo despacho.
+    /// Reutiliza a URL do QR já gravada no DOCX quando presente, para que DOCX e PDF apontem para o mesmo código verificável.</summary>
     public Task<Preparacao> PrepararPdfAsync(IConversorPdf conv, IAssinadorPdf? assinador = null)
     {
         var docx = DocxGravado ?? throw new InvalidOperationException("Não é um Gerar PDF.");
-        var url = UrlQr = RegistroProjeto.NovaUrlDespacho();
+        var url = UrlQr = QrDoDespacho.LerUrlDoDocx(docx) ?? RegistroProjeto.NovaUrlDespacho();
         return PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.PrepararPdf(docx, pasta, conv, assinador, ct, url), null);
     }
 

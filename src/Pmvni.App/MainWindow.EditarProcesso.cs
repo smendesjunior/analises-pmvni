@@ -408,7 +408,7 @@ public sealed partial class MainWindow
         var dlg = new ContentDialog
         {
             XamlRoot = Raiz.XamlRoot, Title = cabecalho,
-            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"), Background=AparenciaDoMotor.Pincel(Raiz,"PmvniFundoGrupoUI"),
+            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"),
             PrimaryButtonText = "Gravar na planilha", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme, IsPrimaryButtonEnabled = false,
         };

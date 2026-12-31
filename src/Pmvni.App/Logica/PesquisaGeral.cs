@@ -109,6 +109,120 @@ public static class PesquisaGeral
     public const int Total = 30;
     public const string Placeholder = "Pesquisar arquivos, funções, leis e configurações...";
     public const string NomeAcessivel = "Pesquisar no app";
+    public const string ComandoAparencia = "pesquisa.aparencia";
+    public const string ComandoAlternarTema = "pesquisa.alternarTema";
+
+    public sealed record AcaoRapidaSugerida(string Id, string? Titulo, string Descricao, string Glifo = "");
+
+    /// <summary>Ações rápidas sugeridas quando a caixa de pesquisa abre vazia, adaptadas ao módulo aberto.</summary>
+    public static IReadOnlyList<AcaoRapidaSugerida> AcoesRapidasPara(Modulo modulo, bool relatorioAberto = false,
+        bool despachoLiberado = true, bool temaEscuro = false)
+    {
+        var lista = new List<AcaoRapidaSugerida>(6);
+        void Add(string id, string descricao, string? titulo = null, string glifo = "") =>
+            lista.Add(new(id, titulo, descricao, glifo));
+        switch (modulo)
+        {
+            case Modulo.Relatorios when relatorioAberto:
+                Add(ComandosApp.ArquivoSalvar, "Gravar alterações no relatório aberto", "Salvar relatório");
+                Add(ComandosApp.ArquivoExportarPdf, "Gerar o PDF final do relatório", "Exportar PDF");
+                Add(ComandosApp.ArquivoImprimir, "Imprimir ou salvar visualização em PDF", "Imprimir relatório");
+                Add(ComandosApp.ArquivoEnviarEmail, "Anexar o relatório a uma nova mensagem", "Enviar por e-mail");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar, assinar e gerar QR de pranchas", "Emitir projeto aprovado");
+                Add(ComandosApp.ArquivoAbrir, "Escolher outro arquivo .rpmvni ou .pmvrel", "Abrir relatório");
+                break;
+            case Modulo.Relatorios:
+                Add(ComandosApp.RelatoriosNovo, "Iniciar nova análise assistida por IA", "Novo relatório");
+                Add(ComandosApp.ArquivoAbrir, "Escolher um arquivo .rpmvni ou .pmvrel", "Abrir relatório");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar, assinar e gerar QR de pranchas", "Emitir projeto aprovado");
+                Add(ComandosApp.ProjetosAprovados, "Consultar processos e despachos arquivados no e-mail", "Processos aprovados");
+                Add(ComandosApp.RelatoriosComparar, "Comparar duas versões de projeto", "Comparar projetos");
+                break;
+            case Modulo.Correio:
+                Add(ComandosApp.CorreioNovo, "Escrever uma nova mensagem", "Novo e-mail");
+                Add(ComandosApp.CorreioAtualizar, "Sincronizar mensagens da conta", "Atualizar e-mails");
+                Add(ComandosApp.CorreioPesquisar, "Filtrar mensagens na caixa atual", "Pesquisar no e-mail");
+                Add("correio.pesquisaAvancada", "Filtrar por remetente, período, anexos ou etiqueta", "Busca avançada no e-mail");
+                Add(ComandosApp.CorreioAjustes, "Gerenciar contas, assinaturas e regras", "Ajustes do e-mail");
+                break;
+            case Modulo.Despachos:
+                if (despachoLiberado)
+                {
+                    Add(ComandosApp.DespachosNovoCorrecao, "Montar despacho com exigências de correção", "Novo despacho de correção");
+                    Add(ComandosApp.DespachosNovoGenerico, "Definir título e texto livres", "Novo despacho de uso geral");
+                    Add(ComandosApp.DespachosNovoAprovacao, "Emitir despacho de aprovação de projeto", "Novo despacho de aprovação");
+                    Add(ComandosApp.DespachosNovoEntrega, "Emitir despacho de entrega de documentos", "Novo despacho de entrega");
+                }
+                Add(ComandosApp.DespachosGerarPdf, "Converter despacho existente em PDF com QR", "Gerar PDF de despacho");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar e assinar pranchas aprovadas", "Emitir projeto aprovado");
+                break;
+            case Modulo.Processos:
+                Add(ComandosApp.ProcessosNovo, "Criar a pasta estruturada do processo", "Novo processo");
+                Add(ComandosApp.ProcessosAtualizar, "Recarregar pastas de processos", "Atualizar processos");
+                Add(ComandosApp.ProjetosAprovados, "Consultar projetos e despachos arquivados", "Processos aprovados");
+                if (despachoLiberado)
+                    Add(ComandosApp.DespachosNovoGenerico, "Definir título e texto livres", "Novo despacho de uso geral");
+                Add(ComandosApp.ArquivoAbrir, "Escolher um arquivo .rpmvni ou .pmvrel", "Abrir relatório");
+                break;
+            case Modulo.Pdf:
+                Add(ComandosApp.PdfAbrir, "Escolher um PDF para análise", "Abrir PDF");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar, assinar e gerar QR de pranchas", "Emitir projeto aprovado");
+                Add(ComandosApp.RelatoriosComparar, "Comparar duas versões de projeto", "Comparar projetos");
+                Add(ComandosApp.RelatoriosNovo, "Iniciar nova análise assistida por IA", "Novo relatório");
+                break;
+            case Modulo.Cad:
+                Add(ComandosApp.CadAbrir, "Abrir um arquivo DWG ou DXF", "Abrir desenho CAD");
+                Add(ComandosApp.CadNovo, "Criar uma prancha CAD em branco", "Novo desenho CAD");
+                Add(ComandosApp.CadIaConferirPrancha, "Executar conferência automática com IA", "Conferir prancha");
+                Add(ComandosApp.CadExibirCamadas, "Alternar visibilidade das camadas", "Camadas");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar e assinar pranchas aprovadas", "Emitir projeto aprovado");
+                break;
+            case Modulo.Legislacao:
+                Add(ComandosApp.LegislacaoConsultar, "Pesquisar artigos e termos na legislação", "Consultar legislação");
+                Add(ComandosApp.LegislacaoAnexar, "Adicionar uma nova lei em PDF ao acervo", "Anexar lei");
+                Add(ComandosApp.LegislacaoGerenciar, "Organizar e revisar leis anexadas", "Gerenciar leis");
+                Add(ComandosApp.LegislacaoEscopoTodas, "Ampliar a busca para todas as leis", "Pesquisar em todas as leis");
+                break;
+            case Modulo.Acompanhamento:
+                Add(ComandosApp.AcompanhamentoNovo, "Cadastrar novo processo na planilha", "Novo processo na planilha");
+                Add(ComandosApp.AcompanhamentoRecarregar, "Reler a planilha de acompanhamento", "Atualizar planilha");
+                Add(ComandosApp.AcompanhamentoAbrirExcel, "Abrir a planilha original no Excel", "Abrir no Excel");
+                Add(ComandosApp.ProcessosNovo, "Criar a pasta do processo", "Novo processo");
+                break;
+            case Modulo.Alvaras:
+                Add(ComandosApp.AlvarasRecarregar, "Reler a lista de alvarás", "Atualizar alvarás");
+                Add(ComandosApp.AlvarasAbrirExcel, "Abrir a planilha de alvarás no Excel", "Abrir no Excel");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar e assinar pranchas aprovadas", "Emitir projeto aprovado");
+                break;
+            case Modulo.Imoveis:
+                Add(ComandosApp.ProcessosNovo, "Criar a pasta do processo", "Novo processo");
+                Add(ComandosApp.ImoveisRecarregar, "Atualizar consulta de imóveis", "Recarregar imóveis");
+                Add(ComandosApp.ImoveisConfigurar, "Definir pastas da base QGIS", "Configurar base QGIS");
+                break;
+            case Modulo.WhatsApp:
+                Add(ComandosApp.WhatsAppAtualizar, "Recarregar a página do WhatsApp", "Atualizar WhatsApp");
+                Add(ComandosApp.WhatsAppInicio, "Voltar à tela inicial do WhatsApp", "Início do WhatsApp");
+                Add(ComandosApp.WhatsAppNavegador, "Abrir a conversa no navegador padrão", "Abrir no navegador");
+                Add(ComandosApp.CorreioNovo, "Escrever uma nova mensagem", "Novo e-mail");
+                break;
+            case Modulo.Ajustes:
+                Add(ComandoAparencia, "Ajustar tema, vidro, desfoque e animações", "Aparência e transparência", Glifos.CamadasMapa);
+                Add(ComandoAlternarTema, "Alternar imediatamente a aparência da janela", temaEscuro ? "Usar tema claro" : "Usar tema escuro",
+                    temaEscuro ? Glifos.TemaClaro : Glifos.TemaEscuro);
+                Add(ComandosApp.AjudaAtalhos, "Consultar todos os atalhos disponíveis", "Atalhos de teclado");
+                Add(ComandosApp.ProjetosAprovados, "Consultar processos e despachos arquivados", "Processos aprovados");
+                Add(ComandosApp.EmitirProcessoAprovado, "Carimbar e assinar pranchas aprovadas", "Emitir projeto aprovado");
+                break;
+            default:
+                Add(ComandosApp.SiteAtualizar, "Recarregar a página atual", "Atualizar página");
+                Add(ComandosApp.SiteInicio, "Voltar à página inicial do portal", "Página inicial");
+                Add(ComandosApp.SiteNavegador, "Abrir este endereço no navegador externo", "Abrir no navegador");
+                Add(ComandosApp.ProcessosNovo, "Criar a pasta do processo", "Novo processo");
+                Add(ComandosApp.CorreioNovo, "Escrever uma nova mensagem", "Novo e-mail");
+                break;
+        }
+        return lista;
+    }
 
     // Os filtros locais também sincronizam o texto da barra, sem receber as teclas da lista geral.
     internal static bool PodeSugerir(string termo, bool caixaComFoco) =>
@@ -336,6 +450,10 @@ public static class PesquisaGeral
                     { Atalhos = atalho?.Split(" ou ").Select(Tecla).ToArray() ?? [] });
             }
         }
+        if (ids.Add(ComandoAparencia))
+            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Funcao, "Aparência e transparência", "Comando · Barra superior",
+                Glifos.CamadasMapa, "funcao:" + ComandoAparencia,
+                ["acrílico", "acrilico", "vidro", "desfoque", "blur", "transparência", "animações", "movimento"], ComandoAparencia));
         return lista;
     }
 

@@ -252,8 +252,13 @@ public sealed partial class MainWindow
             vidaCorreio.Cancel();
             if (inicioCorreio is { } tarefa)
             {
-                try { await (await tarefa).DisposeAsync(); }
+                try
+                {
+                    var central = await tarefa.WaitAsync(TimeSpan.FromSeconds(4));
+                    await central.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(4));
+                }
                 catch (OperationCanceledException) when (vidaCorreio.IsCancellationRequested) { }
+                catch (TimeoutException) { RegistroErros.Gravar("correio.encerrar", new TimeoutException("Tempo esgotado ao encerrar a sessão do E-mail.")); }
                 catch (Exception e) { RegistroErros.Gravar("correio.encerrar", new InvalidOperationException(e.GetType().Name)); }
             }
             correioEncerrado = true;

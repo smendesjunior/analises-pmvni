@@ -1197,9 +1197,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// motivo aparece se não estiver). Ctrl+F foca a caixa de pesquisa da barra de título.</summary>
     internal Task ExecutarComandoAsync(string id) => ExecutarComandoRegistradoAsync(id, navegacaoLeis.Documento);
 
-    Task ExecutarComandoRegistradoAsync(string id, long? documentoLeiNaOrigem) => NaFilaAsync(async () =>
+    // Comandos que têm controle próprio de concorrência e não alteram o relatório composto:
+    // não precisam segurar a fila global (evita travar o fechamento da janela durante rede ou janelas próprias).
+    static bool ComandoForaDaFilaGlobal(string id) =>
+        id.StartsWith("correio.", StringComparison.Ordinal)
+        || id is ComandosApp.EmitirProcessoAprovado or ComandosApp.ProjetosAprovados;
+
+    Task ExecutarComandoRegistradoAsync(string id, long? documentoLeiNaOrigem)
     {
         if (moduloAtual == Modulo.Correio && id == ComandosApp.PesquisaFocar) id = ComandosApp.CorreioPesquisar;
+        return ComandoForaDaFilaGlobal(id)
+            ? ExecutarCorpoComandoAsync(id, documentoLeiNaOrigem)
+            : NaFilaAsync(() => ExecutarCorpoComandoAsync(id, documentoLeiNaOrigem));
+    }
+
+    async Task ExecutarCorpoComandoAsync(string id, long? documentoLeiNaOrigem)
+    {
         if (!manipuladores.TryGetValue(id, out var acao)) return;
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
         // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) também não; em Imóveis a tecla vai ao Salvar PDF… do imóvel (Atalhos.MapaImoveis).
@@ -1220,7 +1233,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Ctrl+K pode iniciar a sessão antes de montar a primeira página de mensagens.
         if (!PodeAbrirPainelDoCorreio(id) && !Faixa.Habilitado(id)) { AvisarIndisponivel(id); return; }
         await TentarAsync(acao);
-    });
+    }
 
     /// <summary>Atalhos de teclado (<see cref="Atalhos.Mapa"/>) com o foco fora das folhas; dentro delas a página repassa a tecla na
     /// mensagem <c>atalho</c>, pelo mesmo mapa. Numa caixa de texto, Delete, Ctrl+Z e Ctrl+Y ficam com ela.</summary>
@@ -1600,11 +1613,38 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
     }
 
+    CancellationTokenSource? esperaFechamento;
+
+    void CancelarEsperaDeFechamento()
+    {
+        try { esperaFechamento?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    void MostrarAvisoAguardandoFechamento()
+    {
+        if (fechada) return;
+        MostrarMensagem(InfoBarSeverity.Informational, "Aguarde", "A janela fecha assim que a operação em andamento terminar.");
+        if (moduloAtual != Modulo.Imoveis)
+        {
+            var botao = new Button { Content = "Fechar agora" };
+            botao.Click += (_, _) => CancelarEsperaDeFechamento();
+            AvisoDoModulo.ActionButton = botao;
+        }
+    }
+
     /// <summary>Fechar a janela (desenho §5.1): cancela o fechamento e, na fila de comandos (depois do que já está nela e de uma operação
-    /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>).</summary>
+    /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>). Se a operação demorar ou
+    /// travar, o segundo clique em Fechar (ou o botão "Fechar agora") interrompe a espera e encerra a janela sem prender o usuário.</summary>
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (fechando && !fecharDeVez) { args.Cancel = true; return; }
+        if (fechando && !fecharDeVez)
+        {
+            args.Cancel = true;
+            // Segundo clique no X enquanto aguarda a fila/operação libera imediatamente o encerramento.
+            CancelarEsperaDeFechamento();
+            return;
+        }
         if (fecharDeVez || (!ConferirPlanilhaAoFechar && !cadModificado && !cadEmOperacao && sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
@@ -1635,24 +1675,46 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         args.Cancel = true;
         if (fechando) return;
         fechando = true;
+        var ctsEspera = new CancellationTokenSource();
+        esperaFechamento = ctsEspera;
         try
         {
             if (!await PodeFecharCadAsync()) return;
             // Análises em andamento (desenho §12.7): o ChatGPT pergunta (Continuar ⇒ não fecha); o Claude só informa e segue sozinho.
             var tratadas = new HashSet<ExecucaoEmCurso>();
             if (!await PodeFecharComAnalisesAsync(tratadas)) return;
-            if (ocupado || naFila > 0)
-                MostrarMensagem(InfoBarSeverity.Informational, "Aguarde", "A janela fecha assim que a operação em andamento terminar.");
-            var fechar = await NaFilaAsync(async () =>
+            // Se não há nada editável para salvar (nem relatório, nem despacho, nem operação crítica), não fique preso
+            // indefinidamente a uma tarefa de leitura na fila: dá um curto prazo para terminar sozinha e então fecha.
+            var semEdicaoAberta = sessao is null && novo is null && !ocupado && !ConferirPlanilhaAoFechar && !cadModificado;
+            if (semEdicaoAberta && naFila > 0) ctsEspera.CancelAfter(TimeSpan.FromSeconds(2));
+            if (ocupado || naFila > 0) MostrarAvisoAguardandoFechamento();
+            bool fechar;
+            try
             {
-                // Abrir, importar ou exportar chamados fora da fila (linha de comando, roteiro): termina antes.
-                while (ocupado && !fechada) await (fimDaOperacao ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
-                // Um despacho em edição (passo 2 ou 3) pergunta antes de ser descartado; nada dele foi gravado na pasta do processo.
-                if (!await SairDoNovoDespachoAsync()) return false;
-                // Uma análise que partiu enquanto a janela esperava a vez (o Analisar copiava os anexos) pergunta agora, como as outras.
-                if (!await PodeFecharComAnalisesAsync(tratadas)) return false;
-                return await FecharSessaoAsync();
-            });
+                fechar = await NaFilaAsync(async () =>
+                {
+                    // Abrir, importar ou exportar chamados fora da fila (linha de comando, roteiro): termina antes.
+                    while (ocupado && !fechada)
+                        await (fimDaOperacao ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task.WaitAsync(ctsEspera.Token);
+                    // Um despacho em edição (passo 2 ou 3) pergunta antes de ser descartado; nada dele foi gravado na pasta do processo.
+                    if (!await SairDoNovoDespachoAsync()) return false;
+                    // Uma análise que partiu enquanto a janela esperava a vez (o Analisar copiava os anexos) pergunta agora, como as outras.
+                    if (!await PodeFecharComAnalisesAsync(tratadas)) return false;
+                    return await FecharSessaoAsync();
+                }, ctsEspera.Token);
+            }
+            catch (OperationCanceledException) when (ctsEspera.IsCancellationRequested)
+            {
+                // O usuário pediu "Fechar agora" (ou a operação sem edição aberta não respondeu no prazo).
+                if (sessao is { TemAlteracoesNaoGravadas: true })
+                {
+                    if (!await Perguntas.Atual.ConfirmarAsync("Fechar mesmo com a operação em andamento?",
+                        "Há alterações no relatório que ainda podem não estar gravadas. Deseja encerrar a janela agora?",
+                        "Fechar mesmo assim", "Continuar aguardando"))
+                        return;
+                }
+                fechar = true;
+            }
             if (fechar && !fechada)
             {
                 await GuardarSitesAoFecharAsync();
@@ -1662,7 +1724,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             }
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível fechar", Erro(e)); }
-        finally { fechando = false; }
+        finally
+        {
+            if (ReferenceEquals(esperaFechamento, ctsEspera)) esperaFechamento = null;
+            ctsEspera.Dispose();
+            fechando = false;
+        }
     }
 
     bool sitesGuardados;

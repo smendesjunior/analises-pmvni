@@ -100,6 +100,9 @@ test('Erro no serviço nunca vira código inválido e uma amostra jamais passa p
   assert.equal(await titulo(await consulta()),'Consulta indisponível');
   delete env.HMAC_SECRET;
   assert.equal((await consulta()).status,503);
+  const putSemSegredo = await consulta(id,{method:'PUT'});
+  assert.equal(putSemSegredo.status,503);
+  assert.match(putSemSegredo.headers.get('content-type') || '', /text\/plain/);
 });
 
 test('Despachos têm código, registro e campos próprios, sem fluxo de coassinatura de pranchas',async () => {

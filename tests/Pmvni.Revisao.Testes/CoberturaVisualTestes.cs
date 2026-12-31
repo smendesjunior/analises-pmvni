@@ -186,7 +186,7 @@ public class CoberturaVisualTestes
     public void pesquisa_vazia_separa_acoes_e_modulos_com_titulos_acessiveis()
     {
         var sugestoes = File.ReadAllText(Path.Combine(App, "MainWindow.Identidade.cs"));
-        Assert.Contains("\"Ações rápidas\"", sugestoes);
+        Assert.Contains("Ações rápidas", sugestoes);
         Assert.Contains("\"Módulos\"", sugestoes);
         var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
         Assert.Contains("if (g.Itens.Count > 0) listaGeral.Children.Add(CabecalhoGeral(g.Nome))", pesquisa);
@@ -197,8 +197,9 @@ public class CoberturaVisualTestes
     public void realce_da_pesquisa_preserva_a_selecao_do_teclado_ao_sair_com_o_ponteiro()
     {
         var pesquisa = File.ReadAllText(Path.Combine(App, "MainWindow.PesquisaGeral.cs"));
-        Assert.Contains("botao.PointerEntered += (_, _) => AplicarRealceGeral(realce, 1)", pesquisa);
-        Assert.Contains("botao.PointerExited += (_, _) => AplicarRealceGeral(realce, indice == selecionadoGeral ? 1 : 0)", pesquisa);
+        Assert.Contains("botao.PointerEntered += (_, _) => { apontadoGeral = indice; AtualizarRealceLinhasGeral(); };", pesquisa);
+        Assert.Contains("botao.PointerExited += (_, _) => { if (apontadoGeral == indice) { apontadoGeral = -1; AtualizarRealceLinhasGeral(); } };", pesquisa);
+        Assert.Contains("int ativo = apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;", pesquisa);
     }
 
     [Fact]

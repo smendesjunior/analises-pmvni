@@ -118,23 +118,41 @@ public sealed partial class MainWindow
                 return;
             }
             int enviados = 0;
+            var falhas = new List<string>();
             try
             {
                 var conta = await AbrirContaProjetosAsync();
-                foreach (var item in emissao.Itens)
+                for (int i = 0; i < emissao.Itens.Count; i++)
                 {
-                    var pdf = await File.ReadAllBytesAsync(item.Destino);
-                    var via = await RegistroProjeto.ArquivarImapAsync(TransporteDrive, pdf, chave,
-                        (via, nome, arquivo, ct) => GuardarPranchaAsync(conta, via, nome, arquivo, item.Origem, ct),
-                        vidaCorreio.Token);
-                    enviados++;
-                    if (total == 1) await MostrarRegistroAsync(via);
+                    var item = emissao.Itens[i];
+                    if (total > 1)
+                        MostrarMensagem(InfoBarSeverity.Informational, "Registrando projetos aprovados",
+                            $"Arquivando e registrando prancha {i + 1} de {total} ({Path.GetFileName(item.Destino)})…");
+                    try
+                    {
+                        var pdf = await File.ReadAllBytesAsync(item.Destino);
+                        var via = await RegistroProjeto.ArquivarImapAsync(TransporteDrive, pdf, chave,
+                            (via, nome, arquivo, ct) => GuardarPranchaAsync(conta, via, nome, arquivo, item.Origem, ct),
+                            vidaCorreio.Token);
+                        enviados++;
+                        if (total == 1) await MostrarRegistroAsync(via);
+                    }
+                    catch (Exception erroItem) when (erroItem is not OutOfMemoryException)
+                    {
+                        RegistroErros.Gravar("aprovacao.publicar", erroItem);
+                        falhas.Add($"{Path.GetFileName(item.Destino)}: {Erro(erroItem)}");
+                    }
                 }
             }
-            catch (Exception erro)
+            catch (Exception erro) when (erro is not OutOfMemoryException)
+            {
+                RegistroErros.Gravar("aprovacao.publicar", erro);
+                falhas.Add(Erro(erro));
+            }
+            if (falhas.Count > 0)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Publicação incompleta",
-                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados. {erro.Message} Para tentar novamente, use Atualizar QR de PDF nos Ajustes.");
+                    $"PDFs salvos em {emissao.Pasta}. {enviados} de {total} códigos registrados. {falhas[0]} Para tentar novamente, use Atualizar QR de PDF nos Ajustes.");
                 return;
             }
             MostrarMensagem(InfoBarSeverity.Success, "Registro concluído", $"{total} PDF(s) em {emissao.Pasta}. O QR já pode ser consultado.");
@@ -142,6 +160,10 @@ public sealed partial class MainWindow
                 ? "A prancha aprovada foi gravada em PDF."
                 : $"{total} pranchas aprovadas foram gravadas em PDF.");
         }
-        finally { signatario?.Dispose(); }
+        finally
+        {
+            if (chave is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(chave);
+            signatario?.Dispose();
+        }
     }
 }

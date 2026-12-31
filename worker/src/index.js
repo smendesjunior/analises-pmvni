@@ -121,7 +121,7 @@ export default {
           request.headers.get('accept')?.includes('application/validador-iti+json'))
         return reply(403, 'Arquivo privado. Consulte o registro pelo QR.');
       if (url.search) return reply(400);
-      if (!hash.test(env.HMAC_SECRET)) return exibir(503, 'indisponivel');
+      if (!hash.test(env.HMAC_SECRET)) return request.method === 'GET' ? exibir(503, 'indisponivel') : reply(503);
       if (request.method === 'PUT') return await registrar(request, env, tag);
       if (request.method !== 'GET') return reply(405);
       if (tag.startsWith('D-')) {

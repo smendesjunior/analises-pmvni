@@ -160,4 +160,20 @@ public sealed class QrDoDespachoTestes
         Assert.Null(falha.Pdf);
         Assert.NotEmpty(falha.Erros);
     }
+
+    [Fact]
+    public void Le_url_do_qr_gravado_no_docx_e_identifica_pdf_de_despacho()
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelo = RegistroModelos.Ler(kit).Modelos.First();
+        var baseDocx = File.ReadAllBytes(modelo.Caminho);
+        Assert.Null(QrDoDespacho.LerUrlDoDocx(baseDocx));
+        var personalizado = QrDoDespacho.PreencherModelo(baseDocx, Url);
+        Assert.Equal(Url, QrDoDespacho.LerUrlDoDocx(personalizado));
+
+        var pdfSemQr = AssinaturaFicticia.Pdf(1).Bytes;
+        Assert.False(QrDoDespacho.TemQrDespacho(pdfSemQr));
+        var pdfComQr = QrDoDespacho.Aplicar(pdfSemQr, Url);
+        Assert.True(QrDoDespacho.TemQrDespacho(pdfComQr));
+    }
 }

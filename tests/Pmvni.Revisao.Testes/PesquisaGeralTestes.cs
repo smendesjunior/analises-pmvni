@@ -478,4 +478,34 @@ public class PesquisaGeralTestes
         cts.Cancel();
         Assert.Throws<OperationCanceledException>(() => PesquisaGeral.Pesquisar("item", itens, cts.Token));
     }
+
+    [Fact]
+    public void acoes_rapidas_se_adaptam_ao_modulo_aberto_e_aparencia_entra_no_catalogo()
+    {
+        var correio = PesquisaGeral.AcoesRapidasPara(Modulo.Correio);
+        Assert.Equal(ComandosApp.CorreioNovo, correio[0].Id);
+        Assert.Contains(correio, a => a.Id == ComandosApp.CorreioAtualizar);
+
+        var relatorioVazio = PesquisaGeral.AcoesRapidasPara(Modulo.Relatorios, relatorioAberto: false);
+        Assert.Equal(ComandosApp.RelatoriosNovo, relatorioVazio[0].Id);
+        Assert.Contains(relatorioVazio, a => a.Id == ComandosApp.EmitirProcessoAprovado);
+
+        var relatorioAberto = PesquisaGeral.AcoesRapidasPara(Modulo.Relatorios, relatorioAberto: true);
+        Assert.Equal(ComandosApp.ArquivoSalvar, relatorioAberto[0].Id);
+        Assert.Contains(relatorioAberto, a => a.Id == ComandosApp.ArquivoExportarPdf);
+
+        var despachos = PesquisaGeral.AcoesRapidasPara(Modulo.Despachos);
+        Assert.Contains(despachos, a => a.Id == ComandosApp.DespachosNovoCorrecao);
+        Assert.Contains(despachos, a => a.Id == ComandosApp.DespachosGerarPdf);
+
+        var pdf = PesquisaGeral.AcoesRapidasPara(Modulo.Pdf);
+        Assert.Equal(ComandosApp.PdfAbrir, pdf[0].Id);
+
+        var cad = PesquisaGeral.AcoesRapidasPara(Modulo.Cad);
+        Assert.Equal(ComandosApp.CadAbrir, cad[0].Id);
+
+        var funcoes = PesquisaGeral.Funcoes();
+        Assert.Contains(Achados("desfoque", funcoes), i => i.Dado as string == PesquisaGeral.ComandoAparencia);
+        Assert.Contains(Achados("acrilico", funcoes), i => i.Dado as string == PesquisaGeral.ComandoAparencia);
+    }
 }

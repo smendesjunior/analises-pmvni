@@ -73,7 +73,17 @@ public sealed partial class CorreioMailKit
                     {
                         if (atual.DirectorySeparator != delim) throw MensagemMudou();
                         await ConferirPermissoesAsync(atual, ct, AccessRight.CreateFolder).ConfigureAwait(false);
-                        filha = await atual.CreateAsync(segmento, true, ct).ConfigureAwait(false) ??
+                        try
+                        {
+                            filha = await atual.CreateAsync(segmento, true, ct).ConfigureAwait(false);
+                        }
+                        catch (ImapCommandException)
+                        {
+                            // Outra sessão pode ter criado a mesma pasta simultaneamente (ALREADYEXISTS).
+                            try { filha = await atual.GetSubfolderAsync(segmento, ct).ConfigureAwait(false); }
+                            catch { throw; }
+                        }
+                        if (filha == null)
                             throw new InvalidOperationException("Não foi possível criar a pasta do processo na conta.");
                     }
                     if (!PastaPessoal(cliente, filha) || !nome.Equals(filha.FullName, StringComparison.OrdinalIgnoreCase))
@@ -208,8 +218,12 @@ public sealed partial class CorreioMailKit
         return parte;
     }
 
+    const long MaximoPdfImap = 256L * 1024 * 1024;
+
     async Task<byte[]> LerPdfProjetoAsync(IMailFolder pasta, ProjetoImap item, CancellationToken ct)
     {
+        if (item.Tamanho <= 0 || item.Tamanho > MaximoPdfImap)
+            throw new InvalidDataException("O tamanho do PDF registrado no servidor está fora do limite aceito.");
         var parte = await ConferirProjetoAsync(pasta, item, ct).ConfigureAwait(false);
         var chave = new Chave(Conta.Id, pasta.FullName, item.Validade, item.Uid);
         var bytes = new byte[checked((int)item.Tamanho)];
@@ -224,6 +238,9 @@ public sealed partial class CorreioMailKit
     {
         ConferirContaDeProjetos();
         ct.ThrowIfCancellationRequested();
+        var tamanhoEstimado = 4L * ((pdf.LongLength + 2) / 3) + 16_384;
+        if (Conta.LimiteBytes > 0 && tamanhoEstimado > Conta.LimiteBytes)
+            throw new InvalidDataException($"O PDF excede o limite de mensagem da conta ({Conta.LimiteBytes / (1024 * 1024)} MB considerando a codificação de e-mail).");
         var nova = MensagemProjetoImap.Preparar(via, nome, pdf);
         await GravacaoDeProjetos.WaitAsync(ct).ConfigureAwait(false);
         try

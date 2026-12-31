@@ -9,11 +9,15 @@ using Windows.UI.ViewManagement;
 namespace Pmvni.App;
 public sealed partial class MainWindow
 {
-    bool escuro, sobreDica;
+    bool escuro, sobreDica, atualizacaoAparenciaAgendada;
+    readonly Dictionary<(bool Escuro, int Vidro, string Nome), SolidColorBrush> cacheCoresUI = [];
+    readonly Vector3Transition transicaoSetaDica = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) };
+    readonly Vector3Transition transicaoPressaoDica = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Pressionar) };
+    readonly Vector3Transition transicaoSoltaDica = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Soltar) };
     static bool Animar => Movimento.Permitido;
     static double MedidaUI(string nome) => nome switch
     {
-        "RaioDica" => 17,
+        "RaioDica" => 18,
         "RaioSelo" => 14,
         "RaioCampo" => 16,
         "RaioMenu" => 21,
@@ -90,45 +94,67 @@ public sealed partial class MainWindow
     };
     SolidColorBrush Cor(string nome)
     {
-        var valor = nome switch
+        int vidro = AparenciaDoMotor.VidroAtivo ? AparenciaDoMotor.Vidro : 0;
+        var chave = (escuro, vidro, nome);
+        if (cacheCoresUI.TryGetValue(chave, out var existente)) return existente;
+        if (cacheCoresUI.Count > 256) cacheCoresUI.Clear();
+        static Windows.UI.Color Fixa(uint v) => Windows.UI.Color.FromArgb(
+            (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v);
+        static Windows.UI.Color VidroCor(uint vVidro, uint vSolido) =>
+            AparenciaDoMotor.CalibrarSuperficie(vVidro, vSolido);
+        var cor = nome switch
         {
-            "Fundo" => escuro ? 0xFF161617u : 0xFFE5E5E7u,
-            "Texto" => escuro ? 0xFFF3F3F5u : 0xFF202126u,
-            "Secundario" => escuro ? 0xFFBFBFC7u : 0xFF50535Bu,
-            "Destaque" => 0xFF236444u,
-            "TextoDestaque" => escuro ? 0xFF92C7A8u : 0xFF236444u,
-            "Superficie" => escuro ? 0x4F24252Au : 0x4BF6F6FBu,
-            "Interior" => escuro ? 0x12FFFFFFu : 0x77FFFFFFu,
-            "Contorno" => escuro ? 0x26FFFFFFu : 0x26111218u,
-            "Campo" => escuro ? 0x73121318u : 0x87FFFFFFu,
-            "Selecao" => escuro ? 0x16FFFFFFu : 0x11151725u,
-            "FundoHover" => escuro ? 0x16FFFFFFu : 0x0D202130u,
-            "FundoAtivo" => escuro ? 0x33B3D8C2u : 0x8AC6D7CFu,
-            "VidroTrilho" => escuro ? 0xC427282Du : 0xC5F2F2F5u,
-            "BrilhoTrilho" => escuro ? 0x12FFFFFFu : 0xC9FFFFFFu,
-            "Topo" => escuro ? 0x24FFFFFFu : 0xC7FFFFFFu,
-            "Base" => escuro ? 0x27000000u : 0x15141620u,
-            "BordaFina" => escuro ? 0x1CFFFFFFu : 0x15000000u,
-            "Divisao" => escuro ? 0x19FFFFFFu : 0x19222633u,
-            "Papel" => escuro ? 0x0BFFFFFFu : 0x45FAFAFFu,
-            "Vidro" => escuro ? 0xB32C2D32u : 0x9EFEFEFFu,
-            "TomTitulo" => escuro ? 0xFFFAFAFAu : 0xFF1B1C20u,
-            "TintaAtiva" => 0xFFFFFFFFu,
-            "Painel" => escuro ? 0x09FFFFFFu : 0x26FDFDFFu,
-            "Aro" => escuro ? 0x21FFFFFFu : 0x150A0C15u,
-            "AroJanela" => escuro ? 0x34000000u : 0x17141620u,
-            "Reflexo" => escuro ? 0x17FFFFFFu : 0xABFFFFFFu,
-            "FundoDicaEtapa" => escuro ? 0xC12B2C32u : 0xACFAFAFDu,
-            "FundoCartao" => escuro ? 0xC02C2D32u : 0xA6FCFCFFu,
-            "RealceCartao" => escuro ? 0xE4393B42u : 0xE6FFFFFFu,
+            "Fundo" => Fixa(escuro ? 0xFF161617u : 0xFFE5E5E7u),
+            "Texto" => Fixa(escuro ? 0xFFF3F3F5u : 0xFF202126u),
+            "Secundario" => Fixa(escuro ? 0xFFBFBFC7u : 0xFF50535Bu),
+            "Destaque" => Fixa(0xFF236444u),
+            "TextoDestaque" => Fixa(escuro ? 0xFF92C7A8u : 0xFF236444u),
+            "Superficie" => VidroCor(escuro ? 0x5224252Au : 0x5CF6F6FBu, escuro ? 0xFF26272Cu : 0xFFF3F3F6u),
+            "Interior" => VidroCor(escuro ? 0x16FFFFFFu : 0x7EFFFFFFu, escuro ? 0xFF2E3036u : 0xFFFFFFFFu),
+            "Contorno" => Fixa(escuro ? 0x26FFFFFFu : 0x26111218u),
+            "Campo" => VidroCor(escuro ? 0x78121318u : 0x8FFFFFFFu, escuro ? 0xFF1F2025u : 0xFFFFFFFFu),
+            "Selecao" => Fixa(escuro ? 0x1AFFFFFFu : 0x12151725u),
+            "FundoHover" => Fixa(escuro ? 0x18FFFFFFu : 0x0E202130u),
+            "FundoAtivo" => Fixa(escuro ? 0x33B3D8C2u : 0x8AC6D7CFu),
+            "VidroTrilho" => VidroCor(escuro ? 0xBA24252Au : 0xB8F2F2F6u, escuro ? 0xFF222328u : 0xFFF0F0F3u),
+            "BrilhoTrilho" => VidroCor(escuro ? 0x14FFFFFFu : 0xC9FFFFFFu, escuro ? 0x0AFFFFFFu : 0x55FFFFFFu),
+            "Topo" => Fixa(escuro ? 0x24FFFFFFu : 0xC7FFFFFFu),
+            "Base" => Fixa(escuro ? 0x27000000u : 0x15141620u),
+            "BordaFina" => Fixa(escuro ? 0x1CFFFFFFu : 0x15000000u),
+            "Divisao" => Fixa(escuro ? 0x19FFFFFFu : 0x19222633u),
+            "Papel" => VidroCor(escuro ? 0x0DFFFFFFu : 0x48FAFAFFu, escuro ? 0xFF1E1F23u : 0xFFF5F5F8u),
+            "Vidro" => VidroCor(escuro ? 0xB32C2D32u : 0x9EFEFEFFu, escuro ? 0xFF2B2C32u : 0xFFFAFAFCu),
+            "TomTitulo" => Fixa(escuro ? 0xFFFAFAFAu : 0xFF1B1C20u),
+            "TintaAtiva" => Fixa(0xFFFFFFFFu),
+            "Painel" => VidroCor(escuro ? 0x0BFFFFFFu : 0x2CFDFDFFu, escuro ? 0xFF1B1C20u : 0xFFEFEFF2u),
+            "Aro" => Fixa(escuro ? 0x21FFFFFFu : 0x150A0C15u),
+            "AroJanela" => Fixa(escuro ? 0x34000000u : 0x17141620u),
+            "Reflexo" => VidroCor(escuro ? 0x17FFFFFFu : 0xABFFFFFFu, escuro ? 0x0BFFFFFFu : 0x48FFFFFFu),
+            "FundoDicaEtapa" => VidroCor(escuro ? 0xC12B2C32u : 0xACFAFAFDu, escuro ? 0xFF2B2C32u : 0xFFF9F9FCu),
+            "FundoCartao" => VidroCor(escuro ? 0xBC2C2D32u : 0xA8FCFCFFu, escuro ? 0xFF2A2B30u : 0xFFFAFAFCu),
+            "RealceCartao" => VidroCor(escuro ? 0xE4393B42u : 0xE6FFFFFFu, escuro ? 0xFF36383Fu : 0xFFFFFFFFu),
             _ => throw new ArgumentOutOfRangeException(nameof(nome), nome, "Cor desconhecida")
         };
-        return new(Windows.UI.Color.FromArgb((byte)(valor >> 24), (byte)(valor >> 16), (byte)(valor >> 8), (byte)valor));
+        var pincel = new SolidColorBrush(cor);
+        cacheCoresUI[chave] = pincel;
+        return pincel;
+    }
+    void AgendarAtualizacaoAparenciaUI()
+    {
+        if (fechada || atualizacaoAparenciaAgendada) return;
+        atualizacaoAparenciaAgendada = true;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            atualizacaoAparenciaAgendada = false;
+            if (!fechada) AplicarUI();
+        });
     }
     void IniciarInterface()
     {
         ArteCabecalho.SizeChanged+=(_,_)=>RasterizarMarcaUI();
         PrepararFaixa();AplicarUI();
+        AparenciaDoMotor.Mudou += AgendarAtualizacaoAparenciaUI;
+        Closed += (_, _) => AparenciaDoMotor.Mudou -= AgendarAtualizacaoAparenciaUI;
         Raiz.SizeChanged += (_, e) =>
         {
             if ((e.PreviousSize.Width <= 850) != (e.NewSize.Width <= 850))
@@ -203,7 +229,7 @@ public sealed partial class MainWindow
 
         MolduraPesquisa.CornerRadius=FocoPesquisa.CornerRadius=new(MedidaUI("RaioCampo"));
         MolduraPesquisa.Background=Cor("Campo");CaixaPesquisa.FontSize=MedidaUI("FonteCampo");
-        FocoPesquisa.BorderBrush=Cor("Destaque");FocoPesquisa.BorderThickness=new(0,0,0,2);
+        FocoPesquisa.BorderBrush=Cor("TextoDestaque");FocoPesquisa.BorderThickness=new(1.5);
         FocoPesquisa.Margin=new(0);
         AtalhoPesquisa.CornerRadius=new(6);
         Faixa.CartaoFaixa.CornerRadius=new(MedidaUI("RaioFaixa"));
@@ -220,13 +246,44 @@ public sealed partial class MainWindow
     {
         var catalogo = funcoesGeral ??= PesquisaGeral.Funcoes();
         var acoes = new List<ItemPesquisaGeral>();
-        Acao(ComandosApp.ArquivoAbrir, "Escolher um arquivo .rpmvni ou .pmvrel", "Abrir relatório");
-        Acao(ComandosApp.CorreioNovo, "Escrever uma mensagem");
-        if (novo is not { Gravando: true } && (modelos is null ||
-            FluxoNovoDespacho.MotivoDesabilitado(Pmvni.Revisao.TipoDespacho.Generico, modelos, false) is null))
-            Acao(ComandosApp.DespachosNovoGenerico, "Definir título e texto livres", "Novo despacho de uso geral");
-        Acao(ComandosApp.ProcessosNovo, "Criar a pasta do processo");
-        Acao(ComandosApp.PdfAbrir, "Escolher um PDF para análise");
+        var adicionadas = new HashSet<string>(StringComparer.Ordinal);
+        bool despachoLiberado = novo is not { Gravando: true } && (modelos is null ||
+            FluxoNovoDespacho.MotivoDesabilitado(Pmvni.Revisao.TipoDespacho.Generico, modelos, false) is null);
+
+        foreach (var sugestao in PesquisaGeral.AcoesRapidasPara(moduloAtual,
+            relatorioAberto: sessao is not null && !FolhasOcultas, despachoLiberado: despachoLiberado, temaEscuro: escuro))
+        {
+            if (!adicionadas.Add(sugestao.Id)) continue;
+            if (sugestao.Id is PesquisaGeral.ComandoAparencia or PesquisaGeral.ComandoAlternarTema)
+            {
+                acoes.Add(new ItemPesquisaGeral(TipoResultadoGeral.Funcao, sugestao.Titulo ?? "", sugestao.Descricao,
+                    sugestao.Glifo, "funcao:" + sugestao.Id, dado: sugestao.Id));
+                continue;
+            }
+            var item = catalogo.FirstOrDefault(x => x.Tipo == TipoResultadoGeral.Funcao && x.Dado is string comando && comando == sugestao.Id);
+            if (item is not null)
+                acoes.Add(Sugestao(item, sugestao.Titulo ?? item.Titulo, sugestao.Descricao));
+        }
+
+        // Atalhos rápidos sempre disponíveis para aparência/tema/atalhos (sem duplicar se já vieram do módulo).
+        void Extra(string id, string titulo, string descricao, string glifo)
+        {
+            if (!adicionadas.Add(id)) return;
+            var item = catalogo.FirstOrDefault(x => x.Tipo == TipoResultadoGeral.Funcao && x.Dado is string comando && comando == id);
+            if (item is not null) acoes.Add(Sugestao(item, titulo, descricao));
+            else acoes.Add(new ItemPesquisaGeral(TipoResultadoGeral.Funcao, titulo, descricao, glifo, "funcao:" + id, dado: id));
+        }
+        Extra(PesquisaGeral.ComandoAparencia, "Aparência e transparência", "Ajustar tema, vidro, desfoque e animações", Glifos.CamadasMapa);
+        Extra(PesquisaGeral.ComandoAlternarTema, escuro ? "Usar tema claro" : "Usar tema escuro", "Alternar imediatamente a aparência da janela", escuro ? Glifos.TemaClaro : Glifos.TemaEscuro);
+
+        var grupos = new List<GrupoPesquisaGeral>
+        {
+            new($"Ações rápidas · {Modulos.Rotulo(moduloAtual)}", acoes)
+        };
+
+        var recentes = ajustes.Recentes.Where(File.Exists).Take(3).ToArray();
+        if (recentes.Length > 0)
+            grupos.Add(new("Recentes", PesquisaGeral.DeRecentes(recentes)));
 
         var modulos = catalogo.Where(x => x.Tipo == TipoResultadoGeral.Modulo && x.Modulo.HasValue)
             .OrderByDescending(x => x.Modulo == Modulo.Relatorios)
@@ -239,13 +296,10 @@ public sealed partial class MainWindow
                 Modulo.Ajustes => "Configurar o Editor",
                 _ => Modulos.Descricao(x.Modulo!.Value)
             })).ToArray();
-        MostrarResultadosGerais("", [new("Ações rápidas", acoes), new("Módulos", modulos)], false, true);
+        grupos.Add(new("Módulos", modulos));
 
-        void Acao(string id, string descricao, string? titulo = null)
-        {
-            var item = catalogo.FirstOrDefault(x => x.Tipo == TipoResultadoGeral.Funcao && x.Dado is string comando && comando == id);
-            if (item is not null) acoes.Add(Sugestao(item, titulo ?? item.Titulo, descricao));
-        }
+        // Sem termo digitado, nenhum item começa preso com destaque visual até o usuário apontar ou usar as setas.
+        MostrarResultadosGerais("", grupos, pendente: false, selecionarPrimeiro: false);
 
         static ItemPesquisaGeral Sugestao(ItemPesquisaGeral item, string titulo, string descricao) =>
             new(item.Tipo, titulo, descricao, item.Glifo, item.Chave, dado: item.Dado, modulo: item.Modulo)
@@ -279,17 +333,16 @@ public sealed partial class MainWindow
     {
         sobreDica=sim;
         if(!new AccessibilitySettings().HighContrast)FaixaVoceSabia.Background=Cor(sim?"Interior":"Superficie");
-        if(!Animar)return;
         var f=(FontIcon)ProximaDica.Content;
-        f.TranslationTransition=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(230)};
-        f.Translation=new((float)(sim?MedidaUI("Seta"):0),0,0);
+        f.TranslationTransition=Animar?transicaoSetaDica:null;
+        f.Translation=new((float)(sim&&Animar?MedidaUI("Seta"):0),0,0);
     }
     void Pressionar(bool sim)
     {
         var e=ConjuntoDicaUI;
         if(!Animar){e.ScaleTransition=null;e.Scale=new(1,1,1);return;}
         e.CenterPoint=new((float)e.ActualWidth/2,(float)e.ActualHeight/2,0);
-        e.ScaleTransition=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(sim?90:215)};
+        e.ScaleTransition=sim?transicaoPressaoDica:transicaoSoltaDica;
         var k=sim?(float)MedidaUI("EscalaClique"):1f;e.Scale=new(k,k,1);
     }
     void AnimarDica()
@@ -298,14 +351,50 @@ public sealed partial class MainWindow
     }
     void AnimarMenu()
     {
-        // Nunca mover ou escalar o visual que recebe o ponteiro.
+        // Usa a fachada do UIElement (mesmo motor de Movimento.AnimarMenu):
+        // anima opacidade, mola de escala a partir do topo e acomodação vertical sem deslocar o hit-test.
         if (!Animar) return;
-        var visual = ElementCompositionPreview.GetElementVisual(molduraGeral);
-        var aparecer = visual.Compositor.CreateScalarKeyFrameAnimation();
-        aparecer.InsertKeyFrame(0, .55f);
-        aparecer.InsertKeyFrame(1, 1);
-        aparecer.Duration = TimeSpan.FromMilliseconds(MedidaUI("EntradaMenuMs"));
-        visual.StartAnimation("Opacity", aparecer);
+        void Executar()
+        {
+            var c = CompositionTarget.GetCompositorForCurrentThread();
+            var curva = Movimento.CurvaPadrao(c);
+            var aparecer = c.CreateScalarKeyFrameAnimation();
+            aparecer.Target = nameof(UIElement.Opacity);
+            aparecer.InsertKeyFrame(0, Ritmo.OpacidadeMenu);
+            aparecer.InsertKeyFrame(1, 1f, curva);
+            aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
+            molduraGeral.StartAnimation(aparecer);
+
+            if (molduraGeral.ActualSize is { X: > 0, Y: > 0 } tamanho)
+            {
+                molduraGeral.CenterPoint = new Vector3(tamanho.X / 2f, 0, 0);
+                var mola = c.CreateSpringVector3Animation();
+                mola.Target = nameof(UIElement.Scale);
+                mola.InitialValue = new Vector3(Ritmo.EscalaMenu, Ritmo.EscalaMenu, 1f);
+                mola.FinalValue = Vector3.One;
+                mola.DampingRatio = Ritmo.AmortecimentoMenu;
+                mola.Period = TimeSpan.FromMilliseconds(Ritmo.PeriodoMenu);
+                molduraGeral.StartAnimation(mola);
+            }
+
+            var deslizar = c.CreateVector3KeyFrameAnimation();
+            deslizar.Target = nameof(UIElement.Translation);
+            deslizar.InsertKeyFrame(0, new Vector3(0, Ritmo.DeslocamentoMenu, 0));
+            deslizar.InsertKeyFrame(1, Vector3.Zero, curva);
+            deslizar.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
+            molduraGeral.StartAnimation(deslizar);
+        }
+        if (molduraGeral.ActualSize.X > 0) Executar();
+        else
+        {
+            void AoMedir(object sender, SizeChangedEventArgs e)
+            {
+                molduraGeral.SizeChanged -= AoMedir;
+                if (ListaGeralAberta && Animar) Executar();
+            }
+            molduraGeral.SizeChanged -= AoMedir;
+            molduraGeral.SizeChanged += AoMedir;
+        }
     }
     void EntradaUI(FrameworkElement el,double ms,float y,float op,int atraso=0,bool menu=false)
     {

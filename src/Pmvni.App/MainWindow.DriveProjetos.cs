@@ -166,28 +166,34 @@ public sealed partial class MainWindow
         var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".pdf");
         if (arquivo == null) return;
         var chave = ChavePublicacao();
-        var bytes = await File.ReadAllBytesAsync(arquivo);
-        if (await RetomarRegistroDespachoAsync(bytes, chave)) return;
-        var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
-        if (RegistroProjeto.UsaImap(via.Id) && via.Assinaturas != 1)
-            throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");
-        var resumo = "O código de consulta do QR será mantido.";
-        if (via.Dados != null)
-            resumo += "\n\nQuem tiver o QR poderá consultar os dados da aprovação e os nomes informados. O PDF ficará privado.";
-        var imap = RegistroProjeto.UsaImap(via.Id);
-        var titulo = imap ? "Arquivar no e-mail institucional e registrar o QR?" : "Atualizar a emissão anterior no Drive privado?";
-        if (!await Perguntas.Atual.ConfirmarAsync(titulo,
-            $"{Path.GetFileName(arquivo)} · {resumo}", "Arquivar e registrar", "Cancelar")) return;
-        if (imap)
+        try
         {
-            var conta = await AbrirContaProjetosAsync();
-            await MostrarRegistroAsync(await RegistroProjeto.ArquivarImapAsync(TransporteDrive, bytes, chave,
-                (conferida, nome, pdf, ct) => GuardarPranchaAsync(conta, conferida, nome, pdf, arquivo, ct),
-                vidaCorreio.Token));
-            return;
+            var bytes = await File.ReadAllBytesAsync(arquivo);
+            if (await RetomarRegistroDespachoAsync(bytes, chave)) return;
+            if (await Task.Run(() => QrDoDespacho.TemQrDespacho(bytes)))
+                throw new InvalidDataException("Este PDF é um despacho com QR sem pendência local nesta estação. Se ele foi emitido em outro computador, conclua o registro por lá ou consulte o código pelo QR.");
+            var via = await Task.Run(() => AutenticidadeProjeto.Conferir(bytes, chave));
+            if (RegistroProjeto.UsaImap(via.Id) && via.Assinaturas != 1)
+                throw new InvalidDataException("Selecione o PDF original emitido pelo Editor.");
+            var resumo = "O código de consulta do QR será mantido.";
+            if (via.Dados != null)
+                resumo += "\n\nQuem tiver o QR poderá consultar os dados da aprovação e os nomes informados. O PDF ficará privado.";
+            var imap = RegistroProjeto.UsaImap(via.Id);
+            var titulo = imap ? "Arquivar no e-mail institucional e registrar o QR?" : "Atualizar a emissão anterior no Drive privado?";
+            if (!await Perguntas.Atual.ConfirmarAsync(titulo,
+                $"{Path.GetFileName(arquivo)} · {resumo}", "Arquivar e registrar", "Cancelar")) return;
+            if (imap)
+            {
+                var conta = await AbrirContaProjetosAsync();
+                await MostrarRegistroAsync(await RegistroProjeto.ArquivarImapAsync(TransporteDrive, bytes, chave,
+                    (conferida, nome, pdf, ct) => GuardarPranchaAsync(conta, conferida, nome, pdf, arquivo, ct),
+                    vidaCorreio.Token));
+                return;
+            }
+            var drive = await AbrirDriveAsync() ?? throw new InvalidOperationException("Para esta emissão anterior, conecte o Drive em Configurar QR › Drive anterior.");
+            await MostrarRegistroAsync(await drive.PublicarAsync(bytes, chave));
         }
-        var drive = await AbrirDriveAsync() ?? throw new InvalidOperationException("Para esta emissão anterior, conecte o Drive em Configurar QR › Drive anterior.");
-        await MostrarRegistroAsync(await drive.PublicarAsync(bytes, chave));
+        finally { CryptographicOperations.ZeroMemory(chave); }
     }
 
     async Task AnexosPrivadosAsync(DriveProjetos drive)

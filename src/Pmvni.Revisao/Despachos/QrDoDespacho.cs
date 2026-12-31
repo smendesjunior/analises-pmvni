@@ -1,8 +1,10 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Xml.Linq;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
+using ZXing;
 
 namespace Pmvni.Revisao;
 
@@ -42,21 +44,165 @@ public static class QrDoDespacho
     internal static byte[] ParaConversao(byte[] docx)
     {
         using var zip = new ZipArchive(new MemoryStream(docx, writable: false), ZipArchiveMode.Read);
-        if (zip.GetEntry(Cabecalho) is not { } entrada) return docx;
-        using var fluxo = entrada.Open();
-        var xml = XDocument.Load(fluxo, LoadOptions.PreserveWhitespace);
-        var desenho = xml.Descendants(PreenchimentoDocx.W + "drawing").SingleOrDefault(d =>
-            EhSelo((string?)d.Element(Wp + "anchor")?.Element(Wp + "docPr")?.Attribute("name")));
-        if (desenho is null)
+        var alteracoes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var cabecalhos = zip.Entries
+            .Where(e => e.FullName.StartsWith("word/header", StringComparison.OrdinalIgnoreCase) &&
+                        e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        foreach (var entrada in cabecalhos)
+        {
+            using var fluxo = entrada.Open();
+            var xml = XDocument.Load(fluxo, LoadOptions.PreserveWhitespace);
+            var desenhos = xml.Descendants(PreenchimentoDocx.W + "drawing").Where(d =>
+                EhSelo((string?)d.Element(Wp + "anchor")?.Element(Wp + "docPr")?.Attribute("name")
+                    ?? (string?)d.Element(Wp + "inline")?.Element(Wp + "docPr")?.Attribute("name"))).ToArray();
+            if (desenhos.Length == 0) continue;
+            foreach (var desenho in desenhos) desenho.Remove();
+            alteracoes[entrada.FullName] = xml.Root!.ToString(SaveOptions.DisableFormatting);
+        }
+        if (alteracoes.Count == 0)
         {
             if (zip.GetEntry(Imagem) != null) throw new InvalidDataException("A posição do QR lateral não foi encontrada no modelo.");
             return docx;
         }
-        desenho.Remove();
-        return PreenchimentoDocx.GravarPartes(docx, new Dictionary<string, string>
+        return PreenchimentoDocx.GravarPartes(docx, alteracoes);
+    }
+
+    /// <summary>Lê a URL de despacho já embutida no QR de um DOCX gravado (nulo se ausente ou neutra).</summary>
+    public static string? LerUrlDoDocx(string caminhoDocx)
+    {
+        if (string.IsNullOrWhiteSpace(caminhoDocx) || !File.Exists(caminhoDocx)) return null;
+        try { return LerUrlDoDocx(File.ReadAllBytes(caminhoDocx)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
+    }
+
+    internal static string? LerUrlDoDocx(byte[] docx)
+    {
+        try
         {
-            [Cabecalho] = xml.Root!.ToString(SaveOptions.DisableFormatting)
-        });
+            using var zip = new ZipArchive(new MemoryStream(docx, writable: false), ZipArchiveMode.Read);
+            if (zip.GetEntry(Imagem) is not { } entrada) return null;
+            using var ms = new MemoryStream();
+            using (var s = entrada.Open()) s.CopyTo(ms);
+            return DecodificarQrPng(ms.ToArray()) is { } url && UrlValida(url) ? url : null;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException) { return null; }
+    }
+
+    /// <summary>Indica se o PDF contém o metadado <see cref="Campo"/> de um despacho com QR.</summary>
+    public static bool TemQrDespacho(byte[] pdf)
+    {
+        try
+        {
+            using var doc = PdfReader.Open(new MemoryStream(pdf, writable: false), PdfDocumentOpenMode.Import);
+            return doc.Info.Elements.GetString(Campo) is { Length: > 0 } url && UrlValida(url);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+    }
+
+    static string? DecodificarQrPng(byte[] png)
+    {
+        if (png.Length < 33 || png[0] != 0x89 || png[1] != 0x50 || png[2] != 0x4E || png[3] != 0x47) return null;
+        int largura = 0, altura = 0, bits = 0, tipoCor = -1;
+        byte[]? paleta = null;
+        using var idat = new MemoryStream();
+        int pos = 8;
+        while (pos + 12 <= png.Length)
+        {
+            int len = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(pos, 4));
+            if (len < 0 || pos + 12 + len > png.Length) return null;
+            var tipo = System.Text.Encoding.ASCII.GetString(png, pos + 4, 4);
+            var dados = png.AsSpan(pos + 8, len);
+            if (tipo == "IHDR" && len >= 13)
+            {
+                largura = BinaryPrimitives.ReadInt32BigEndian(dados[0..4]);
+                altura = BinaryPrimitives.ReadInt32BigEndian(dados[4..8]);
+                bits = dados[8];
+                tipoCor = dados[9];
+                if (dados[10] != 0 || dados[11] != 0 || dados[12] != 0) return null;
+            }
+            else if (tipo == "PLTE") paleta = dados.ToArray();
+            else if (tipo == "IDAT") idat.Write(dados);
+            else if (tipo == "IEND") break;
+            pos += 12 + len;
+        }
+        if (largura is < 21 or > 2048 || altura != largura) return null;
+        int bytesPorLinha = tipoCor switch
+        {
+            3 when bits == 1 => (largura + 7) / 8,
+            0 when bits == 8 => largura,
+            2 when bits == 8 => largura * 3,
+            6 when bits == 8 => largura * 4,
+            _ => -1
+        };
+        if (bytesPorLinha <= 0) return null;
+        idat.Position = 0;
+        var bruto = new byte[altura * (bytesPorLinha + 1)];
+        using (var zlib = new ZLibStream(idat, CompressionMode.Decompress))
+        {
+            int lidos = 0;
+            while (lidos < bruto.Length)
+            {
+                int n = zlib.Read(bruto, lidos, bruto.Length - lidos);
+                if (n <= 0) return null;
+                lidos += n;
+            }
+        }
+        // Remove filtro PNG (QRCoder usa filtro 0; suporta também Sub/Up/Average/Paeth para PNGs salvos externamente).
+        int bpp = tipoCor switch { 2 => 3, 6 => 4, _ => 1 };
+        var linhas = new byte[altura * bytesPorLinha];
+        for (int y = 0; y < altura; y++)
+        {
+            byte filtro = bruto[y * (bytesPorLinha + 1)];
+            int src = y * (bytesPorLinha + 1) + 1, dst = y * bytesPorLinha, acima = (y - 1) * bytesPorLinha;
+            for (int x = 0; x < bytesPorLinha; x++)
+            {
+                byte v = bruto[src + x];
+                byte a = x >= bpp ? linhas[dst + x - bpp] : (byte)0;
+                byte b = y > 0 ? linhas[acima + x] : (byte)0;
+                byte c = x >= bpp && y > 0 ? linhas[acima + x - bpp] : (byte)0;
+                linhas[dst + x] = filtro switch
+                {
+                    0 => v,
+                    1 => (byte)(v + a),
+                    2 => (byte)(v + b),
+                    3 => (byte)(v + ((a + b) >> 1)),
+                    4 => (byte)(v + Paeth(a, b, c)),
+                    _ => v
+                };
+            }
+        }
+        var cinza = new byte[largura * altura];
+        for (int y = 0; y < altura; y++)
+        {
+            int linha = y * bytesPorLinha;
+            for (int x = 0; x < largura; x++)
+            {
+                if (tipoCor == 3 && bits == 1)
+                {
+                    int idx = (linhas[linha + x / 8] >> (7 - (x % 8))) & 1;
+                    cinza[y * largura + x] = paleta != null && idx * 3 + 2 < paleta.Length
+                        ? (byte)((paleta[idx * 3] + paleta[idx * 3 + 1] + paleta[idx * 3 + 2]) / 3)
+                        : idx == 0 ? (byte)0 : (byte)255;
+                }
+                else if (tipoCor == 0) cinza[y * largura + x] = linhas[linha + x];
+                else
+                {
+                    int off = linha + x * bpp;
+                    cinza[y * largura + x] = (byte)((linhas[off] + linhas[off + 1] + linhas[off + 2]) / 3);
+                }
+            }
+        }
+        var leitor = new BarcodeReaderGeneric { Options = { PossibleFormats = [BarcodeFormat.QR_CODE], PureBarcode = true } };
+        return leitor.Decode(cinza, largura, altura, RGBLuminanceSource.BitmapFormat.Gray8)?.Text;
+
+        static byte Paeth(byte a, byte b, byte c)
+        {
+            int p = a + b - c;
+            int pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+            return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }
     }
 
     internal static bool EhSelo(string? nome) => nome is "QR de autenticidade" or "Brasão lateral";

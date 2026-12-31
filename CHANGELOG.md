@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.2
+
+- Os interruptores e controles deslizantes seguem o verde institucional dos botões nos temas claro e escuro.
+- Os controles de transparência e desfoque agora atuam em toda a interface, incluindo menus suspensos, caixa de pesquisa, barra lateral, painéis, janela de edição do grupo e diálogos, com desfoque mais suave e cores equilibradas.
+- O cabeçalho ganhou pílulas simétricas e contorno de foco uniforme. A pesquisa geral abre com animação fluida, destaca apenas um item por vez e sugere ações rápidas conforme a página aberta, além de recentes e acesso direto a Aparência e tema.
+- Corrigido o bloqueio que impedia fechar a janela durante operações no E-mail ou em fila, com opção imediata para encerrar com segurança.
+- No fluxo de carimbos e despachos com QR e arquivamento IMAP, Gerar PDF reutiliza o mesmo código QR já gravado no DOCX, a chave de publicação é validada antes do envio, o lote mostra progresso por prancha e falhas são registradas com mensagens claras.
+
 ## 10.2.1
 
 - A pesquisa geral usa um menu nativo sobre a página. Ao passar o mouse, a linha ganha destaque cinza. Um clique abre o destino.

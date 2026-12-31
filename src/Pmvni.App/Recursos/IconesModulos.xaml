@@ -96,9 +96,9 @@
       <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1F18191D"/>
       <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#202126"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#202126"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#35353B"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#45464A"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#236444"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#2B7551"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#1B4F35"/>
       <SolidColorBrush x:Key="SliderTrackFill" Color="#320C0D12"/>
       <StaticResource x:Key="SliderTrackValueFill" ResourceKey="ToggleSwitchFillOn"/>
       <StaticResource x:Key="SliderThumbBackground" ResourceKey="ToggleSwitchFillOn"/>
@@ -379,15 +379,15 @@
       <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#11FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#98989A"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D6D7DC"/>
-      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#202126"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#24FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#98989A"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#EBEBEF"/>
-      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#202126"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#32FFFFFF"/>
       <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#98989A"/>
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FDFDFD"/>
-      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#202126"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ButtonBackground" Color="#343434"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="#29FFFFFF"/>
       <SolidColorBrush x:Key="ToggleButtonBackground" Color="#343434"/>
@@ -395,9 +395,9 @@
       <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#2E2E2E"/>
       <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#24FFFFFF"/>
       <SolidColorBrush x:Key="DropDownButtonForegroundPointerOver" Color="#F3F3F5"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#F6F6F8"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#E3E4E7"/>
-      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#CDCED1"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#2B7551"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#36835D"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#236444"/>
       <SolidColorBrush x:Key="SliderTrackFill" Color="#42FAFAFC"/>
       <StaticResource x:Key="SliderTrackValueFill" ResourceKey="ToggleSwitchFillOn"/>
       <StaticResource x:Key="SliderThumbBackground" ResourceKey="ToggleSwitchFillOn"/>

@@ -43,6 +43,22 @@ internal static class AparenciaDoMotor
     internal static double Tinta(double minima) =>
         VidroAtivo ? 1 - (1 - minima) * Vidro / 100d : 1;
 
+    // Interpola uma superfície translúcida (Vidro=100%) até sua reserva sólida (Vidro=0%)
+    // sem nunca clarear superfícies escuras com tinta branca semitransparente.
+    internal static Windows.UI.Color CalibrarSuperficie(uint vidroHex, uint solidoHex)
+    {
+        static Windows.UI.Color De(uint v) => Windows.UI.Color.FromArgb(
+            (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v);
+        var s = De(solidoHex);
+        if (!VidroAtivo) return s;
+        var g = De(vidroHex);
+        if (Vidro >= 100) return g;
+        double t = Vidro / 100d;
+        static byte Misturar(byte de, byte para, double k) => (byte)Math.Clamp(Math.Round(de + (para - de) * k), 0, 255);
+        return Windows.UI.Color.FromArgb(
+            Misturar(s.A, g.A, t), Misturar(s.R, g.R, t), Misturar(s.G, g.G, t), Misturar(s.B, g.B, t));
+    }
+
     internal static double MinimaCartao(bool escuro) => escuro ? .60 : .64;
 
     internal static void Definir(Ajustes a)
@@ -99,15 +115,25 @@ internal static class AparenciaDoMotor
                 Superficie("PmvniPlanoDeTrabalho", escuro ? .40 : .55);
                 foreach (var recurso in new[] { "PmvniVidroPainel", "PmvniVidroCartao" })
                 {
-                    if (tema[recurso] is not LinearGradientBrush faixa) continue;
-                    var pontos = faixa.GradientStops;
-                    if (!intensidades.TryGetValue((nome, recurso), out var baseAlfa))
-                        intensidades[(nome, recurso)] = baseAlfa = pontos.Select(p => p.Color.A).ToArray();
-                    for (int i = 0; i < pontos.Count; i++)
+                    if (!tema.TryGetValue(recurso, out var valor)) continue;
+                    if (valor is LinearGradientBrush faixa)
                     {
-                        var cor = pontos[i].Color;
-                        cor.A = (byte)Math.Round(255 * Tinta(baseAlfa[i] / 255d));
-                        if (cor != pontos[i].Color) pontos[i].Color = cor;
+                        var pontos = faixa.GradientStops;
+                        if (!intensidades.TryGetValue((nome, recurso), out var baseAlfa))
+                            intensidades[(nome, recurso)] = baseAlfa = pontos.Select(p => p.Color.A).ToArray();
+                        for (int i = 0; i < pontos.Count; i++)
+                        {
+                            var cor = pontos[i].Color;
+                            cor.A = (byte)Math.Round(255 * Tinta(baseAlfa[i] / 255d));
+                            if (cor != pontos[i].Color) pontos[i].Color = cor;
+                        }
+                    }
+                    else if (valor is SolidColorBrush solido)
+                    {
+                        double minima = recurso == "PmvniVidroPainel" ? (escuro ? .58 : .62) : (escuro ? .68 : .72);
+                        var cor = solido.Color;
+                        cor.A = (byte)Math.Round(255 * Tinta(minima));
+                        if (cor != solido.Color) solido.Color = cor;
                     }
                 }
             }

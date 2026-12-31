@@ -30,14 +30,17 @@ public sealed partial class MainWindow
     void PrepararFaixa(){
         LigarPaginasUI();
         void AnimarAparencia(Grid casa,Button b,Border capa){
+            var trSobre=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(Ritmo.Sobre)};
+            var trPressao=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(Ritmo.Pressionar)};
+            var trSolta=new Vector3Transition{Duration=TimeSpan.FromMilliseconds(Ritmo.Soltar)};
             void Sobre(bool ativo){
                 capa.Background=Vidro.Fundo(ativo?"Vidro":"Superficie");
-                casa.TranslationTransition=Animar?new Vector3Transition{Duration=TimeSpan.FromMilliseconds(240)}:null;
+                casa.TranslationTransition=Animar?trSobre:null;
                 casa.Translation=new(0,ativo&&Animar?-1:0,0);
             }
             void Pressao(bool ativo){
-                casa.CenterPoint=new((float)casa.ActualWidth/2,17,0);float k=Animar&&ativo?.965f:1;
-                casa.ScaleTransition=Animar?new Vector3Transition{Duration=TimeSpan.FromMilliseconds(ativo?90:215)}:null;
+                casa.CenterPoint=new((float)casa.ActualWidth/2,(float)casa.ActualHeight/2,0);float k=Animar&&ativo?.965f:1;
+                casa.ScaleTransition=Animar?(ativo?trPressao:trSolta):null;
                 casa.Scale=new(k,k,1);
             }
             b.PointerEntered+=(_,_)=>Sobre(true);b.PointerExited+=(_,_)=>{Sobre(false);Pressao(false);};
@@ -51,14 +54,14 @@ public sealed partial class MainWindow
     void TamanhoAparenciaUI(double w){
         var curta=w<=850;
         var recuo = MolduraBarras.Margin.Right;
-        CapaAparencia.Width=w>1110?109:curta?31:34;
-        GrupoTemaRapido.Width=curta?30:34;
-        CapaAparencia.Height=GrupoTemaRapido.Height=curta?32:34;
+        CapaAparencia.Width=w>1110?108:32;
+        GrupoTemaRapido.Width=32;
+        CapaAparencia.Height=GrupoTemaRapido.Height=32;
         BotaoAparencia.Width=CapaAparencia.Width-2;
         BotaoTemaRapido.Width=GrupoTemaRapido.Width-2;
-        BotaoAparencia.Height=BotaoTemaRapido.Height=CapaAparencia.Height-2;
+        BotaoAparencia.Height=BotaoTemaRapido.Height=30;
         BotaoAparencia.Padding=new(w>1110?11:0,0,w>1110?11:0,0);
-        GrupoAparencia.Spacing=w>1110?7:w<=740?6:4;
+        GrupoAparencia.Spacing=w>1110?7:6;
         // Ações na segunda linha, fora da área dos botões nativos de legenda.
         var altura = w <= 740 ? 74 : curta ? 84 : 92;
         BarraTitulo.Height = altura;
@@ -71,14 +74,14 @@ public sealed partial class MainWindow
     }
     void AplicarFaixaVisual(){
         Vidro.Aro(AroExterno,25,.3,"AroJanela");
-        Vidro.Aro(AroAparencia,17,.55,"Divisao");Vidro.Aro(AroTema,17,.55,"Divisao");
+        Vidro.Aro(AroAparencia,16,.55,"Divisao");Vidro.Aro(AroTema,16,.55,"Divisao");
         Vidro.Aro(AroDicas,18,.55,"Divisao");Vidro.Aro(AroOcorrencias,16,.55,"Divisao");Vidro.Aro(AroPesquisa,16,.55,"Divisao");
         FaixaVoceSabia.BorderBrush=MolduraPesquisa.BorderBrush=Vidro.Borda();
         FaixaVoceSabia.Background=Vidro.Fundo("Superficie");
         Vidro.Cartao(MolduraBarras,"Painel",25,0);
         Faixa.AcertarFaixa();
         foreach(var b in new[]{CapaAparencia,GrupoTemaRapido,GrupoOcorrencias}){
-            b.Height=b==GrupoOcorrencias?32:34;b.MinHeight=0;Vidro.Cartao(b,"Superficie",17,2);
+            b.Height=32;b.MinHeight=0;Vidro.Cartao(b,"Superficie",16,2);
         }
         BotaoTemaRapido.Template=BotaoAparencia.Template=(ControlTemplate)Application.Current.Resources["PmvniBotaoPlano"];
         BotaoTemaRapido.HorizontalContentAlignment=BotaoAparencia.HorizontalContentAlignment=HorizontalAlignment.Center;

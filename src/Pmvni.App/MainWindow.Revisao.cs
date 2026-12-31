@@ -311,11 +311,19 @@ public sealed partial class MainWindow
     static readonly AsyncLocal<bool> naVez = new();
     int naFila;
 
-    async Task NaFilaAsync(Func<Task> acao)
+    async Task NaFilaAsync(Func<Task> acao, CancellationToken ct = default)
     {
         if (naVez.Value) { await acao(); return; }
         naFila++;
-        await fila.WaitAsync();
+        try
+        {
+            await fila.WaitAsync(ct);
+        }
+        catch
+        {
+            naFila--;
+            throw;
+        }
         try
         {
             naVez.Value = true;
@@ -341,13 +349,13 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary><see cref="NaFilaAsync(Func{Task})"/> com resultado.</summary>
-    async Task<T> NaFilaAsync<T>(Func<Task<T>> acao)
+    /// <summary><see cref="NaFilaAsync(Func{Task}, CancellationToken)"/> com resultado.</summary>
+    async Task<T> NaFilaAsync<T>(Func<Task<T>> acao, CancellationToken ct = default)
     {
         T resultado = default!;
         // Corpo em bloco: com uma expressão, o lambda viraria Func<Task<T>> e chamaria esta mesma sobrecarga sem fim.
         Func<Task> semResultado = async () => { resultado = await acao(); };
-        await NaFilaAsync(semResultado);
+        await NaFilaAsync(semResultado, ct);
         return resultado;
     }
 

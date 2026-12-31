@@ -44,6 +44,8 @@ public sealed partial class MainWindow
                 if (recibo["processo"]?["identificador"]?.GetValue<string>() is { Length: > 0 } identificador &&
                     recibo["processo"]?["ano"]?.GetValue<int>() is >= 1900 and <= 9999)
                     peticao = identificador + "/" + recibo["processo"]!["ano"];
+                if (string.IsNullOrWhiteSpace(requerente) && recibo["processo"]?["pasta"]?.GetValue<string>() is { Length: > 0 } nomePasta)
+                    requerente = Processos.Interpretar(Path.Combine(PastaProcessosEfetiva, nomePasta)).Requerente;
             }
             var titular = preparacao.Assinatura?.Certificado.Titular;
             var emitente = DadosRegistroPrancha.NomeAprovador(titular);
@@ -74,16 +76,26 @@ public sealed partial class MainWindow
 
     async Task EnviarDespachoImapAsync(DespachoPendente d, byte[] pdf, byte[]? chave = null)
     {
-        var via = RegistroProjeto.ViaDespacho(d.Url, d.Hash, d.Assinado);
-        var raiz = PastaProcessosEfetiva;
-        var ct = vidaCorreio.Token;
-        var destino = await Task.Run(() => DestinoArquivoImap.Despacho(raiz, d.Processo, d.Pasta,
-            d.Peticao, d.Requerente, d.Data), ct);
-        var conta = await AbrirContaProjetosAsync();
-        await conta.ArquivarProjetoAsync(via, d.Nome, pdf, destino, ct);
-        await RegistroProjeto.PublicarDespachoAsync(TransporteDrive, via, chave ?? ChavePublicacao(), d.Data, d.Emitente, ct);
-        try { File.Delete(PendenciaDespachoQr(d.Hash)); }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { RegistroErros.Gravar("despacho.pendencia", e); }
+        // Confere a chave de publicação ANTES de conectar e enviar o PDF ao servidor IMAP.
+        var chaveLocal = chave is null ? ChavePublicacao() : null;
+        var segredo = chave ?? chaveLocal!;
+        try
+        {
+            var via = RegistroProjeto.ViaDespacho(d.Url, d.Hash, d.Assinado);
+            var raiz = PastaProcessosEfetiva;
+            var ct = vidaCorreio.Token;
+            var destino = await Task.Run(() => DestinoArquivoImap.Despacho(raiz, d.Processo, d.Pasta,
+                d.Peticao, d.Requerente, d.Data), ct);
+            var conta = await AbrirContaProjetosAsync();
+            await conta.ArquivarProjetoAsync(via, d.Nome, pdf, destino, ct);
+            await RegistroProjeto.PublicarDespachoAsync(TransporteDrive, via, segredo, d.Data, d.Emitente, ct);
+            try { File.Delete(PendenciaDespachoQr(d.Hash)); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { RegistroErros.Gravar("despacho.pendencia", e); }
+        }
+        finally
+        {
+            if (chaveLocal is not null) CryptographicOperations.ZeroMemory(chaveLocal);
+        }
     }
 
     async Task<bool> RetomarRegistroDespachoAsync(byte[] pdf, byte[] chave)

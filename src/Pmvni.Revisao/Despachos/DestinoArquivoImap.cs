@@ -59,12 +59,16 @@ public sealed record DestinoArquivoImap(string[] Pasta, IReadOnlyList<string[]> 
 
         if (processo != null)
         {
+            const int ProfundidadeMaxima = 4;
+            const int LimitePastas = 64;
             var fila = new Queue<(DirectoryInfo Pasta, string[] Partes)>();
             fila.Enqueue((processo, []));
-            while (fila.TryDequeue(out var atual))
+            while (fila.TryDequeue(out var atual) && pastas.Count < LimitePastas)
             {
+                if (atual.Partes.Length >= ProfundidadeMaxima) continue;
                 foreach (var filha in Filhas(atual.Pasta))
                 {
+                    if (pastas.Count >= LimitePastas) break;
                     // As etapas antigas ficam diretamente no processo no PC e na rede.
                     string[] partes = atual.Partes.Length == 0 && Etapas.ComData.IsMatch(filha.Name)
                         ? [Despachos, filha.Name] : [.. atual.Partes, filha.Name];

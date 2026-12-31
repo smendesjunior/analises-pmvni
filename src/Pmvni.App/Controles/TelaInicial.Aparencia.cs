@@ -51,6 +51,7 @@ public sealed partial class TelaInicial
             var t=(TextBlock)total.Child;Vidro.Tipo(t,12,500);t.VerticalAlignment=VerticalAlignment.Center;t.HorizontalAlignment=HorizontalAlignment.Center;
         });
     }
+    static readonly ScalarTransition transicaoRealceUI = new() { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) };
     void FormatarAcaoUI(Button b,TextBlock titulo,TextBlock descricao,FontIcon seta,bool vertical){
         var sobre=false;var pressionado=false;
         void Aplicar(){
@@ -71,7 +72,7 @@ public sealed partial class TelaInicial
             if(raiz.FindName("RealceAcao") is Border hover){
                 hover.CornerRadius=new(Math.Max(0,r-1));
                 hover.Background=Vidro.Fundo("RealceCartao");
-                hover.OpacityTransition=Vidro.MovimentoAtivo?new ScalarTransition{Duration=TimeSpan.FromMilliseconds(170)}:null;
+                hover.OpacityTransition=Vidro.MovimentoAtivo?transicaoRealceUI:null;
             }
         }
         void Realcar(){

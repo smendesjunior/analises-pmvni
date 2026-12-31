@@ -69,9 +69,17 @@ internal static class NavegacaoUI
             n.SelectionChanged+=(_,_)=>Mover(true);
             n.SizeChanged+=(_,_)=>Mover(false);
             n.ActualThemeChanged+=(_,_)=>Mover(false);
-            n.Loaded+=(_,_)=>Mover(false);
+            n.Loaded+=(_,_)=>{
+                if(!iniciou){n.LayoutUpdated-=AoPrimeiroLayout;n.LayoutUpdated+=AoPrimeiroLayout;}
+                Mover(false);
+            };
+            n.Unloaded+=(_,_)=>n.LayoutUpdated-=AoPrimeiroLayout;
             n.AddHandler(UIElement.PointerWheelChangedEvent,new PointerEventHandler((_,_)=>Mover(false)),true);
-            n.LayoutUpdated+=(_,_)=>{if(!iniciou&&n.IsLoaded)Posicionar(false);};
+            n.LayoutUpdated+=AoPrimeiroLayout;
+        }
+        void AoPrimeiroLayout(object? sender,object e){
+            if(iniciou){menu.LayoutUpdated-=AoPrimeiroLayout;return;}
+            if(menu.IsLoaded)Posicionar(false);
         }
         internal void Mover(bool animar)=>menu.DispatcherQueue.TryEnqueue(()=>Posicionar(animar));
         void Posicionar(bool animar){
@@ -82,13 +90,10 @@ internal static class NavegacaoUI
             float y = (float)(p.Y + 2 - lateral.BorderThickness.Top - lateral.Padding.Top);
             fita.Width=Math.Max(1,item.ActualWidth-8);fita.Height=Math.Max(1,item.ActualHeight-4);
             fita.Background=Vidro.C("Destaque");
-            if(iniciou&&animar&&Vidro.MovimentoAtivo){
-                var c=ElementCompositionPreview.GetElementVisual(fita).Compositor;
-                var a=c.CreateVector3KeyFrameAnimation();a.Duration=TimeSpan.FromMilliseconds(Math.Max(1,Vidro.N("DeslizarMs",345)));
-                a.Target="Translation";a.InsertExpressionKeyFrame(0,"this.StartingValue");a.InsertKeyFrame(1,new(x,y,0),c.CreateCubicBezierEasingFunction(new(.2f,.82f),new(.2f,1)));
-                fita.StartAnimation(a);
-            }else fita.Translation=new(x,y,0);
-            iniciou=true;
+            if(iniciou&&animar&&Vidro.MovimentoAtivo)
+                Movimento.DeslizarPara(fita,new(x,y,0),animar:true);
+            else fita.Translation=new(x,y,0);
+            if(!iniciou){iniciou=true;menu.LayoutUpdated-=AoPrimeiroLayout;}
         }
     }
 }

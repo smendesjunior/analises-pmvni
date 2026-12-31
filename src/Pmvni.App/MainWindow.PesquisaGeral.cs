@@ -35,6 +35,7 @@ public sealed partial class MainWindow
     TextBlock rodapeGeral = null!;
     readonly List<(ItemPesquisaGeral Item, Grid Linha)> linhasGeral = [];
     int selecionadoGeral = -1;
+    int apontadoGeral = -1;
     string termoGeralMostrado = "";
 
     // Fontes (cada uma reaproveita os itens enquanto a lista de origem é a mesma).
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
         Raiz.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (e.OriginalSource is not DependencyObject o) return;
-            if (DentroDe(o, molduraGeral) || DentroDe(o, CaixaPesquisa)) return;
+            if (DentroDe(o, molduraGeral) || DentroDe(o, MolduraPesquisa)) return;
             FecharPesquisaGeral();
         }), handledEventsToo: true);
         Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) FecharPesquisaGeral(); };
@@ -101,7 +102,7 @@ public sealed partial class MainWindow
         molduraGeral.VerticalAlignment = VerticalAlignment.Top;
         // O Popup recebe o ponteiro acima da página. O campo continua editável e
         // o clique externo é tratado na raiz, sem consumir o próximo comando.
-        resultadosGeral = new Popup { Child = molduraGeral, IsLightDismissEnabled = false };
+        resultadosGeral = new Popup { Child = molduraGeral, IsLightDismissEnabled = false, ShouldConstrainToRootBounds = true };
         Closed += (_, _) => resultadosGeral.IsOpen = false;
     }
 
@@ -165,13 +166,22 @@ public sealed partial class MainWindow
 
     void SelecionarGeral(int indice, bool anunciar)
     {
-        for (var i = 0; i < linhasGeral.Count; i++) Realcar(linhasGeral[i].Linha, i == indice);
+        apontadoGeral = -1;
         selecionadoGeral = indice;
+        AtualizarRealceLinhasGeral();
         if (indice < 0 || indice >= linhasGeral.Count) return;
         var linha = linhasGeral[indice].Linha;
         linha.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         if (anunciar)
             Anunciar($"{linhasGeral[indice].Item.NomeAcessivel}. {(indice + 1).ToString(CultureInfo.InvariantCulture)} de {linhasGeral.Count.ToString(CultureInfo.InvariantCulture)}");
+    }
+
+    void AtualizarRealceLinhasGeral()
+    {
+        // Apenas uma linha fica destacada por vez: o ponteiro tem prioridade visual imediata,
+        // e ao sair da lista o destaque volta à seleção do teclado (se houver).
+        int ativo = apontadoGeral >= 0 ? apontadoGeral : selecionadoGeral;
+        for (var i = 0; i < linhasGeral.Count; i++) Realcar(linhasGeral[i].Linha, i == ativo);
     }
 
     static void Realcar(Grid linha, bool sim)
@@ -210,6 +220,7 @@ public sealed partial class MainWindow
         if (!ListaGeralAberta) return;
         resultadosGeral.IsOpen = false;
         selecionadoGeral = -1;
+        apontadoGeral = -1;
     }
 
     // ---------- a pesquisa ----------
@@ -391,10 +402,11 @@ public sealed partial class MainWindow
         rodapeGeral.Visibility = termo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         rodapeGeral.Text = (pendente ? "Procurando também nas pastas dos processos e no texto das leis…  " : "")
             + (linhasGeral.Count > 0 ? "↑↓ escolhem · Enter abre · Esc fecha" : "Esc fecha");
-        // A escolha continua no mesmo item quando a lista se completa; sem escolha, só os módulos sem pesquisa própria já escolhem o
-        // primeiro (nos outros, Enter continua sendo a pesquisa do módulo até o usuário descer na lista).
+        // A escolha continua no mesmo item quando a lista se completa; sem escolha, só com termo digitado e nos módulos sem pesquisa própria
+        // já escolhe o primeiro (no menu inicial vazio nada começa preso em destaque até o usuário apontar ou teclar).
         var indice = chaveAntes is null ? -1 : linhasGeral.FindIndex(l => l.Item.Chave == chaveAntes);
-        if (indice < 0 && linhasGeral.Count > 0 && (selecionarPrimeiro || !pesquisaDoModuloHabilitada)) indice = 0;
+        if (indice < 0 && linhasGeral.Count > 0 && (selecionarPrimeiro || (termo.Length > 0 && !pesquisaDoModuloHabilitada))) indice = 0;
+        apontadoGeral = -1;
         AbrirListaGeral();
         if (!mesmoTermo) rolagemGeral.ChangeView(null, 0, null, disableAnimation: true);
         SelecionarGeral(indice, anunciar: false);
@@ -411,8 +423,10 @@ public sealed partial class MainWindow
         {
             resultadosGeral.XamlRoot = Raiz.XamlRoot;
             resultadosGeral.IsOpen = true;
+            DesfoqueDoFundo.AplicarNoPopup(molduraGeral);
             AnimarMenu();
         }
+        else DesfoqueDoFundo.AplicarNoPopup(molduraGeral);
         FormatarLinhas();
     }
 
@@ -474,9 +488,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(botao, item.NomeAcessivel);
         ToolTipService.SetToolTip(botao, item.NomeAcessivel);
         // O Button decide entre clique, toque e rolagem. O foco continua na caixa para as setas e Enter.
-        var realce = (Border)linha.FindName("Realce");
-        botao.PointerEntered += (_, _) => AplicarRealceGeral(realce, 1);
-        botao.PointerExited += (_, _) => AplicarRealceGeral(realce, indice == selecionadoGeral ? 1 : 0);
+        botao.PointerEntered += (_, _) => { apontadoGeral = indice; AtualizarRealceLinhasGeral(); };
+        botao.PointerExited += (_, _) => { if (apontadoGeral == indice) { apontadoGeral = -1; AtualizarRealceLinhasGeral(); } };
         botao.Click += async (_, _) =>
         {
             if (!ListaGeralAberta || CaixaPesquisa.Text.Trim() != termoGeralMostrado ||
@@ -504,8 +517,20 @@ public sealed partial class MainWindow
                 await MudarModuloAsync(m);
                 break;
             case TipoResultadoGeral.Funcao when item.Dado is string id:
+                if (id == PesquisaGeral.ComandoAparencia)
+                {
+                    AbrirAparencia(BotaoAparencia, new RoutedEventArgs());
+                    break;
+                }
+                if (id == PesquisaGeral.ComandoAlternarTema)
+                {
+                    AlternarTemaRapido(BotaoTemaRapido, new RoutedEventArgs());
+                    break;
+                }
+                // Comandos globais (tema, ajuda, atalhos, aparência) atuam no módulo atual sem trocar de tela.
+                bool comandoGlobal = ComandosApp.TemaDoComando(id) is not null || id is ComandosApp.AjudaAtalhos or ComandosApp.AjudaSobre;
                 // O comando vale no módulo à vista se a faixa dele o tem (Imprimir, Ajuda, Novo despacho…); senão, vai ao módulo dele primeiro.
-                var alvo = Faixas.Comandos(Faixas.Para(moduloAtual)).Any(c => c.Id == id) ? moduloAtual : item.Modulo ?? moduloAtual;
+                var alvo = comandoGlobal || Faixas.Comandos(Faixas.Para(moduloAtual)).Any(c => c.Id == id) ? moduloAtual : item.Modulo ?? moduloAtual;
                 if (alvo != moduloAtual)
                 {
                     await MudarModuloAsync(alvo);
