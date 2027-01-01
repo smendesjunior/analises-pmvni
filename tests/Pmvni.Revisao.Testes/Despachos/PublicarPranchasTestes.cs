@@ -83,6 +83,50 @@ public sealed class PublicarPranchasTestes
         var lote = Preparar(pasta);
         Assert.Throws<InvalidOperationException>(() => lote.Gravar(i =>
             i == lote.Itens[1] ? throw new InvalidOperationException("Simulação") : i.Desenhada));
-        Assert.Empty(Directory.GetFiles(pasta));
+        Assert.Empty(Directory.GetFiles(pasta).Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData("breve")]
+    [InlineData("persistente")]
+    [InlineData("modificado")]
+    public void Falha_de_assinatura_respeita_leitor_e_versao_do_temporario(string caso)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var pasta = new PastaTeste(Directory.CreateTempSubdirectory("pmvni-prancha-").FullName);
+        var lote = Preparar(pasta);
+        var avisos = new List<Exception>();
+        FileStream? leitor = null;
+        Thread? liberar = null;
+        string? temporario = null;
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => lote.Gravar(item =>
+            {
+                if (item != lote.Itens[1]) return item.Desenhada;
+                temporario = Assert.Single(Directory.GetFiles(pasta, "*.TMP"));
+                leitor = File.Open(temporario, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+                if (caso == "modificado") { leitor.WriteByte(99); leitor.Flush(); }
+                if (caso != "persistente")
+                {
+                    liberar = new Thread(() => { Thread.Sleep(35); leitor.Dispose(); });
+                    liberar.Start();
+                }
+                throw new InvalidOperationException("Simulação");
+            }, avisos.Add));
+        }
+        finally { liberar?.Join(); leitor?.Dispose(); }
+        Assert.Empty(Directory.GetFiles(pasta, "*.pdf"));
+        if (caso == "breve")
+        {
+            Assert.Empty(avisos);
+            Assert.False(File.Exists(temporario));
+        }
+        else
+        {
+            Assert.Single(avisos);
+            Assert.True(File.Exists(temporario));
+            if (caso == "modificado") Assert.Equal(new byte[] { 99 }, File.ReadAllBytes(temporario!));
+        }
     }
 }

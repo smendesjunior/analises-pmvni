@@ -35,6 +35,28 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
 {
     sealed record Saida(CopiaAprovacao Item, string Temporario, string Anterior, string Hash, string Id);
 
+    static void RemoverTemporario(string caminho, string hash)
+    {
+        // Um sincronizador pode ainda estar lendo a prancha. Reconfira o conteúdo
+        // a cada tentativa e mantenha a leitura sem permitir escrita até a exclusão.
+        for (var tentativa = 0; ; tentativa++)
+        {
+            try
+            {
+                using var arquivo = File.Open(caminho, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (Convert.ToHexStringLower(SHA256.HashData(arquivo)) != hash)
+                    throw new IOException($"O temporário {Path.GetFileName(caminho)} foi alterado e foi preservado.");
+                File.Delete(caminho);
+                return;
+            }
+            catch (FileNotFoundException) { return; }
+            catch (IOException e) when (OperatingSystem.IsWindows() && (e.HResult & 0xffff) is 32 or 33 && tentativa < 8)
+            {
+                Thread.Sleep(25);
+            }
+        }
+    }
+
     internal IReadOnlyList<ReciboPrancha> Gravar(Func<CopiaAprovacao, byte[]> assinar, Action<Exception>? falhaDeLimpeza = null,
         ReservaDePranchas? reserva = null)
     {
@@ -43,11 +65,16 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
             throw new IOException("Existe uma emissão interrompida. Escolha a pasta novamente para conferir os arquivos.");
         var diario = new DiarioPranchas(Pasta);
         var preparadas = new List<Saida>(Itens.Count);
+        var completas = 0;
         var recibos = new List<ReciboPrancha>(Itens.Count);
         var publicadas = new Stack<Saida>(Itens.Count);
-        void Limpar(string caminho)
+        void Limpar(string caminho, string? hash = null)
         {
-            try { File.Delete(caminho); }
+            try
+            {
+                if (hash is null) File.Delete(caminho);
+                else RemoverTemporario(caminho, hash);
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { falhaDeLimpeza?.Invoke(e); }
         }
         foreach (var item in Itens) item.ConferirDestino();
@@ -64,6 +91,7 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
                 preparadas.Add(saida);
                 arquivo.Write(pdf);
                 arquivo.Flush(true);
+                completas++;
             }
 
             diario.Registrar(preparadas.Select(s => new DiarioPranchas.Item(Path.GetFileName(s.Item.Destino),
@@ -115,7 +143,10 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
         }
         finally
         {
-            foreach (var saida in preparadas) Limpar(saida.Temporario);
+            // As trocas consomem os temporários em ordem. Um arquivo recriado
+            // com o mesmo nome depois da troca já não pertence a esta emissão.
+            for (var i = publicadas.Count; i < preparadas.Count; i++)
+                Limpar(preparadas[i].Temporario, i < completas ? preparadas[i].Hash : null);
         }
         foreach (var saida in preparadas.Where(s => s.Item.Substituir)) Limpar(saida.Anterior);
         if (preparadas.All(s => !File.Exists(s.Anterior)))
