@@ -85,11 +85,16 @@ internal static class VisualDialogos
                     AplicarCores(dialogo, modelo, rodape);
             }
             void Tema(FrameworkElement _, object args) => Cores();
+            void TemaDaJanela(FrameworkElement origem, object args) => dialogo.RequestedTheme = origem.ActualTheme;
+            var temaSolicitado = dialogo.RegisterPropertyChangedCallback(FrameworkElement.RequestedThemeProperty, (_, _) => Cores());
+            conteudo.ActualThemeChanged += TemaDaJanela;
             dialogo.ActualThemeChanged += Tema;
             AparenciaDoMotor.Mudou += Cores;
             try { return await dialogo.ShowAsync(); }
             finally
             {
+                conteudo.ActualThemeChanged -= TemaDaJanela;
+                dialogo.UnregisterPropertyChangedCallback(FrameworkElement.RequestedThemeProperty, temaSolicitado);
                 dialogo.ActualThemeChanged -= Tema;
                 AparenciaDoMotor.Mudou -= Cores;
             }

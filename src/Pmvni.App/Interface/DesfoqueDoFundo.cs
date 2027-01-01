@@ -128,11 +128,13 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         }
         void Preferencia() => AtualizarFundo(true);
         void Tema(FrameworkElement _, object args) => Preferencia();
+        var temaSolicitado = origem.RegisterPropertyChangedCallback(FrameworkElement.RequestedThemeProperty, (_, _) => Preferencia());
         void FecharDialogo(ContentDialog _, ContentDialogClosedEventArgs args) => Fechar();
         void Descarregar(object _, RoutedEventArgs args) => Fechar();
         void Fechar()
         {
             origem.ActualThemeChanged -= Tema;
+            origem.UnregisterPropertyChangedCallback(FrameworkElement.RequestedThemeProperty, temaSolicitado);
             AparenciaDoMotor.Mudou -= Preferencia;
             if (dialogo is not null) dialogo.Closed -= FecharDialogo;
             else area.Unloaded -= Descarregar;

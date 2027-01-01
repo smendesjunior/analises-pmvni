@@ -24,8 +24,9 @@ internal static class AparenciaDoMotor
     // em C# usar a paleta da própria janela, assim como faz ThemeResource.
     internal static Brush Pincel(FrameworkElement elemento, string chave)
     {
-        var nome = acessibilidade.HighContrast ? "HighContrast" :
-            elemento.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        // No popup o pedido explícito pode chegar antes de ActualTheme.
+        var tema = elemento.RequestedTheme == ElementTheme.Default ? elemento.ActualTheme : elemento.RequestedTheme;
+        var nome = acessibilidade.HighContrast ? "HighContrast" : tema == ElementTheme.Dark ? "Dark" : "Light";
         foreach (var d in Application.Current.Resources.MergedDictionaries)
             if (d.ThemeDictionaries.TryGetValue(nome, out var td) && td is ResourceDictionary paleta &&
                 paleta.TryGetValue(chave, out var valor) && valor is Brush tinta) return tinta;
