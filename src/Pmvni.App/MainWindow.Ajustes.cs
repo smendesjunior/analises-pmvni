@@ -506,7 +506,8 @@ public sealed partial class MainWindow
         if (!string.Equals(pastaAnterior, ajustes.PastaProcessosEfetiva, StringComparison.OrdinalIgnoreCase))
             InvalidarPastaProcessos();
         // A assinatura volta a "nenhuma": a senha lembrada do certificado sai do cofre junto.
-        CofreSenhaCertificado.Remover(PastaDados.Raiz);
+        opcaoPendente = null;
+        var revogacao = CofreSenhaCertificado.Remover(PastaDados.Raiz);
         certificadoConferido = null;
         MostrarAssinaturaNosAjustes();
         PaginaDeAjustes.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
@@ -527,8 +528,11 @@ public sealed partial class MainWindow
         MontarSecoes();
         AtualizarComandos();
         if (sessao is { Atual: { } r } s) { MostrarRecomposicao(r); await s.EnviarEstadoAsync(); }
-        if (CofreSenhaCertificado.Existe(PastaDados.Raiz))
-            MostrarMensagem(InfoBarSeverity.Warning, "Ajustes restaurados com uma pendência", "O certificado foi desativado, mas a senha lembrada ainda está guardada neste computador.");
+        if (revogacao != ResultadoRevogacao.Concluida)
+            MostrarMensagem(InfoBarSeverity.Warning, "Ajustes restaurados com uma pendência",
+                revogacao == ResultadoRevogacao.LimpezaPendente
+                    ? "A senha foi desativada. A cópia cifrada ainda precisa ser removida."
+                    : "Não foi possível confirmar a revogação no cofre. Verifique o acesso à pasta de dados.");
         else MostrarMensagem(InfoBarSeverity.Success, "Ajustes restaurados", "As opções voltaram ao padrão.");
         return true;
     }
@@ -715,7 +719,8 @@ public sealed partial class MainWindow
             if (lida.CopiaSemFonte) modelos = modelos with { SoPeloTodos = true };
             var soffice = ajustes.Soffice;
             var pdf = await Task.Run(() => ComponentesDoKit.LerPdf(soffice));
-            var poppler = await Task.Run(() => ComponentesDoKit.LerPoppler(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+            var poppler = await Task.Run(() => ComponentesDoKit.LerPoppler(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), lida.FonteAcessivel ? lida.Fonte : null));
             leitura = leitura with { Linhas = [modelos, .. linhasPlugins, pdf, poppler, .. leitura.Linhas] };
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
@@ -793,7 +798,7 @@ public sealed partial class MainWindow
             situacao = atualizar > 0 ? SituacaoComponente.AtualizacaoDisponivel : emDia == linhas.Count ? SituacaoComponente.EmDia : SituacaoComponente.NaoVerificado;
             titulo = atualizar > 0 ? (atualizar == 1 ? "1 módulo precisa de atenção" : $"{atualizar} módulos precisam de atenção")
                 : emDia == linhas.Count ? "O kit está em dia"
-                : "Kit funcionando, sem acesso à fonte";
+                : "Verificação do kit incompleta";
             var partes = new List<string> { $"{emDia} de {linhas.Count} módulos em dia" };
             partes.Add(leitura.Fonte is null ? "fonte não configurada" : leitura.FonteAcessivel ? "fonte: " + leitura.Fonte : "fonte fora do alcance agora (fora da rede da Prefeitura?)");
             if (verificadoAs is { } v) partes.Add("verificado às " + v.ToString("HH:mm", CultureInfo.InvariantCulture));

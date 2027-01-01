@@ -473,6 +473,25 @@ public sealed class AprendizadoDoAnalistaTestes
     }
 
     [Fact]
+    public void captura_anterior_a_exclusao_nao_recria_o_aprendizado()
+    {
+        using var pasta = Ambiente.PastaDeTeste("aprendizado-pendente");
+        var c = Relatorio();
+        var v = Veredito(c, Sessao(c));
+        var raiz = pasta.Caminho;
+        var geracao = ArmazemDeVereditos.Geracao(raiz);
+        Action pendente = () => Assert.False(ArmazemDeVereditos.GravarSeAtual(raiz, v, geracao));
+        ArmazemDeVereditos.DefinirUsarLicoes(raiz, false);
+        ArmazemDeVereditos.Apagar(raiz);
+        pendente();
+        Assert.Empty(ArmazemDeVereditos.Ler(raiz));
+        Assert.True(ArmazemDeVereditos.GravarSeAtual(raiz, v, ArmazemDeVereditos.Geracao(raiz)));
+        pendente();
+        Assert.Single(ArmazemDeVereditos.Ler(raiz));
+        Assert.False(ArmazemDeVereditos.UsarLicoes(raiz));
+    }
+
+    [Fact]
     public void usar_as_licoes_vem_ligado_e_guarda_a_escolha()
     {
         using var pasta = Ambiente.PastaDeTeste("aprendizado-preferencia");

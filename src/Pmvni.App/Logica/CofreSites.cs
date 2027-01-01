@@ -41,7 +41,7 @@ public static class CofreSites
         finally { CryptographicOperations.ZeroMemory(claro); }
     }
 
-    static T? Ler<T>(string arquivo) where T : class
+    static T? Ler<T>(string arquivo, bool exigirLeitura = false) where T : class
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("DPAPI exige Windows.");
         try
@@ -51,13 +51,33 @@ public static class CofreSites
             try { return JsonSerializer.Deserialize<T>(claro, Json); }
             finally { CryptographicOperations.ZeroMemory(claro); }
         }
-        catch (Exception e) when (e is CryptographicException or JsonException or IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (!exigirLeitura && e is CryptographicException or JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     public static void GuardarCookies(string raiz, Modulo m, IReadOnlyList<CookieSite> cookies) =>
         Gravar(ArquivoCookies(raiz, m), JsonSerializer.SerializeToUtf8Bytes(cookies, Json));
 
     public static IReadOnlyList<CookieSite> LerCookies(string raiz, Modulo m) => Ler<List<CookieSite>>(ArquivoCookies(raiz, m)) ?? [];
+
+    internal static IEnumerable<CookieSite> ParaRestaurar(string raiz, Modulo m) =>
+        Saiu(raiz, m) ? [] : (Ler<List<CookieSite>>(ArquivoCookies(raiz, m), exigirLeitura: true) ?? [])
+            .Where(c => Exclusivo(m, c.Dominio));
+
+    // O perfil é compartilhado. Só o host configurado está autorizado, nunca
+    // os redirecionamentos, cookies de domínio ou uma sessão de outro portal.
+    internal static bool Exclusivo(Modulo m, string dominio) =>
+        string.Equals(dominio, new Uri(Modulos.Endereco(m)).Host, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool LembrarSessao(string raiz, Modulo m, IEnumerable<CookieSite> cookies,
+        bool documentoValido, bool confirmado)
+    {
+        if (!documentoValido || !confirmado) return false;
+        var locais = cookies.Where(c => Exclusivo(m, c.Dominio)).ToList();
+        if (locais.Count == 0) return false;
+        GuardarCookies(raiz, m, locais);
+        Voltou(raiz, m);
+        return true;
+    }
 
     public static void GuardarLogin(string raiz, Modulo m, CredencialSite c)
     {
@@ -83,9 +103,10 @@ public static class CofreSites
     /// <summary>"Sair": apaga os cookies guardados e o login guardado e marca o site como saído.</summary>
     public static void Sair(string raiz, Modulo m)
     {
-        foreach (var a in new[] { ArquivoCookies(raiz, m), ArquivoLogin(raiz, m) }) if (File.Exists(a)) File.Delete(a);
         Directory.CreateDirectory(Pasta(raiz));
-        File.WriteAllText(ArquivoGerado.Caminho(ArquivoSaiu(raiz, m)), DateTimeOffset.UtcNow.ToString("O"));
+        File.WriteAllText(ArquivoGerado.Caminho(ArquivoSaiu(raiz, m)),
+            $"Local · {new Uri(Modulos.Endereco(m)).Host} · {DateTimeOffset.UtcNow:O}");
+        foreach (var a in new[] { ArquivoCookies(raiz, m), ArquivoLogin(raiz, m) }) if (File.Exists(a)) File.Delete(a);
     }
 
     /// <summary>O usuário entrou de novo (ou guardou um login): o site volta a ser lembrado.</summary>
@@ -99,7 +120,7 @@ public static class CofreSites
     public static bool DoSite(string dominioCookie, string host)
     {
         var d = dominioCookie.TrimStart('.');
-        return host.Equals(d, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase)
-            || d.EndsWith("." + host, StringComparison.OrdinalIgnoreCase);
+        return d.Length > 0 && (host.Equals(d, StringComparison.OrdinalIgnoreCase) ||
+            dominioCookie.StartsWith('.') && host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
     }
 }

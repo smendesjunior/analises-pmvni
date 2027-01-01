@@ -106,11 +106,13 @@ public sealed partial class MainWindow
             if (signatario == null || chave == null || emissao.Itens.Any(i => string.IsNullOrWhiteSpace(i.Url)))
                 throw new InvalidOperationException("A emissão exige um QR para cada prancha.");
             var relogio = AgoraDaAssinatura;
+            using var vias = new ReservaDePranchas();
+            IReadOnlyList<ReciboPrancha> recibos;
             try
             {
-                await Task.Run(() => emissao.Gravar(
+                recibos = await Task.Run(() => emissao.Gravar(
                     item => item.Assinar(signatario, relogio(), mostrarCertificado, matricula),
-                    e => RegistroErros.Gravar("aprovacao.temporario", e)));
+                    e => RegistroErros.Gravar("aprovacao.temporario", e), vias));
             }
             catch (Exception e)
             {
@@ -138,7 +140,7 @@ public sealed partial class MainWindow
                             $"Arquivando e registrando prancha {i + 1} de {total} ({Path.GetFileName(item.Destino)})…");
                     try
                     {
-                        var pdf = await File.ReadAllBytesAsync(item.Destino);
+                        var pdf = await recibos[i].LerConferidaAsync();
                         var via = await RegistroProjeto.ArquivarImapAsync(TransporteDrive, pdf, chave,
                             (via, nome, arquivo, ct) => GuardarPranchaAsync(conta, via, nome, arquivo, item.Origem, ct),
                             vidaCorreio.Token);

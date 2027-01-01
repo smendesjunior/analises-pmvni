@@ -64,6 +64,21 @@ public class PendenciasWhatsAppTestes
     }
 
     [Fact]
+    public void sem_previa_so_a_mesma_identidade_repete_um_aviso()
+    {
+        var avisos = new AvisosWhatsApp();
+        var a = ChegadaWhatsApp.Criar("evento-1", "Contato", "Mensagem privada", "foto", false);
+        var b = ChegadaWhatsApp.Criar("evento-2", "Outro", "Outra mensagem", "foto", false);
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(a, true, 1));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(b, false, 2));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(b, false, 3));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(a, false, 4));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(a with { Id = "evento-3" }, true, 5));
+        Assert.Null(avisos.PedirFoto());
+        Assert.Equal(("", "", null), (a.Nome, a.Texto, a.Foto));
+    }
+
+    [Fact]
     public void resumo_generico_nao_substitui_o_remetente_e_a_foto()
     {
         var avisos = new AvisosWhatsApp();

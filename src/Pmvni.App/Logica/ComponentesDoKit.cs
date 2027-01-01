@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -123,17 +125,52 @@ public static class ComponentesDoKit
     }
 
     /// <summary>O pdftoppm do Poppler que o instalador do kit põe em <c>%LOCALAPPDATA%\PMVNI\ferramentas\poppler</c>.</summary>
-    internal static LinhaComponente LerPoppler(string dadosLocais)
+    internal static LinhaComponente LerPoppler(string dadosLocais, string? fonte = null)
     {
-        var exe = Path.Combine(dadosLocais, "PMVNI", "ferramentas", "poppler", "Library", "bin", "pdftoppm.exe");
-        string? versao = null;
-        if (File.Exists(exe))
+        var pasta = Path.Combine(dadosLocais, "PMVNI", "ferramentas", "poppler", "Library", "bin");
+        var exe = Path.Combine(pasta, "pdftoppm.exe");
+        var disponivel = VersaoPopplerDaFonte(fonte);
+        if (!File.Exists(exe))
+            return new(Poppler, null, disponivel, SituacaoComponente.Ausente, "O Poppler não foi localizado neste computador.", false);
+        LinhaComponente Erro() => new(Poppler, "não confirmada", disponivel, SituacaoComponente.ComErro,
+            "Instalação incompleta ou sem resposta do pdftoppm. Reinstale o componente.", false);
+        try
         {
-            var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).ProductVersion;
-            versao = string.IsNullOrWhiteSpace(v) ? "instalado" : v.Trim();
+            if (!File.Exists(Path.Combine(pasta, "poppler.dll")) || new FileInfo(exe).LinkTarget is not null) return Erro();
+            using var processo = Process.Start(new ProcessStartInfo(exe, "-v")
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = pasta,
+                RedirectStandardError = true, RedirectStandardOutput = true
+            });
+            if (processo is null) return Erro();
+            var erro = processo.StandardError.ReadToEndAsync();
+            var saida = processo.StandardOutput.ReadToEndAsync();
+            if (!processo.WaitForExit(3000)) { processo.Kill(); return Erro(); }
+            if (processo.ExitCode != 0 || !Task.WaitAll([erro, saida], 1000)) return Erro();
+            var m = Regex.Match(erro.Result + "\n" + saida.Result, @"(?m)^pdftoppm version (\d+\.\d+\.\d+)\s*$");
+            if (!m.Success || !Version.TryParse(m.Groups[1].Value, out _)) return Erro();
+            var local = m.Groups[1].Value;
+            return new(Poppler, local, disponivel, Comparar(local, disponivel),
+                disponivel is null ? "O pdftoppm respondeu, mas não foi possível confirmar a versão oferecida pelo kit." : Poppler.Ajuda, false);
         }
-        return new LinhaComponente(Poppler, versao, versao, versao is null ? SituacaoComponente.Ausente : SituacaoComponente.EmDia,
-            versao is null ? "Não instalado: a análise recorta as pranchas por outro meio, mais lento." : Poppler.Ajuda, false);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or AggregateException) { return Erro(); }
+    }
+
+    // Leia a versão portátil designada pelo instalador, sem executar o script da fonte.
+    internal static string? VersaoPopplerDaFonte(string? fonte)
+    {
+        if (string.IsNullOrWhiteSpace(fonte)) return null;
+        try
+        {
+            var script = File.ReadAllText(Path.Combine(fonte, "00 - INDICE DO KIT", "instalador.ps1"));
+            var pasta = Regex.Matches(script, @"(?m)^\$PASTA_POPPLER\s*=\s*'poppler-(\d+\.\d+\.\d+)'\s*$");
+            var url = Regex.Matches(script, @"(?m)^\$URL_POPPLER\s*=\s*'https://github\.com/oschwartz10612/poppler-windows/releases/download/v(\d+\.\d+\.\d+)-(\d+)/Release-\1-\2\.zip'\s*$");
+            if (pasta.Count != 1 || url.Count != 1) return null;
+            var versao = pasta[0].Groups[1].Value;
+            return versao == url[0].Groups[1].Value && Version.TryParse(versao, out _) ? versao : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>O que a atualização de um plugin faz, para a dica e o resultado: "o plugin analise-chatgpt no Codex".</summary>

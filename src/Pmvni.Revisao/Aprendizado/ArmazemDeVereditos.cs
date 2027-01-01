@@ -18,6 +18,43 @@ public static partial class ArmazemDeVereditos
 
     public static string Pasta(string raiz) => Path.Combine(raiz, NomeDaPasta, "vereditos");
 
+    // A captura guarda a geração antes de entrar na fila. Apagar troca a geração sob a mesma
+    // guarda das gravações, inclusive se ainda não havia nenhum veredito no disco.
+    static string Marca(string raiz) => Path.Combine(raiz, NomeDaPasta, "geracao.txt");
+
+    public static Guid Geracao(string raiz)
+    {
+        var arquivo = Marca(raiz);
+        ConferirPasta(raiz, arquivo);
+        try
+        {
+            if (Guid.TryParseExact(File.ReadAllText(arquivo), "N", out var marca) && marca != Guid.Empty) return marca;
+            throw new IOException("Não foi possível conferir a geração do aprendizado.");
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return Guid.Empty; }
+    }
+
+    static T ComGuarda<T>(string raiz, Func<T> acao)
+    {
+        var caminho = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raiz)).ToUpperInvariant();
+        var chave = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(caminho));
+        using var mutex = new Mutex(false, "pmvni-aprendizado-" + Convert.ToHexString(chave));
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(10))) throw new IOException("O aprendizado está em uso em outra janela.");
+        }
+        catch (AbandonedMutexException) { }
+        try { return acao(); }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    public static bool GravarSeAtual(string raiz, VereditoDoRelatorio v, Guid geracao) => ComGuarda(raiz, () =>
+    {
+        if (Geracao(raiz) != geracao) return false;
+        GravarAgora(raiz, v);
+        return true;
+    });
+
     internal static void ConferirPasta(string raiz, string destino)
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
@@ -28,7 +65,9 @@ public static partial class ArmazemDeVereditos
     /// <summary>Grava o veredito no lugar do anterior do mesmo relatório, por arquivo temporário e troca (nunca fica um arquivo pela metade).
     /// O veredito da exportação do relatório não apaga o que a emissão do despacho registrou: o despacho e os itens que viraram exigência
     /// vêm do veredito anterior. Devolve o que ficou gravado.</summary>
-    public static VereditoDoRelatorio Gravar(string raiz, VereditoDoRelatorio v)
+    public static VereditoDoRelatorio Gravar(string raiz, VereditoDoRelatorio v) => ComGuarda(raiz, () => GravarAgora(raiz, v));
+
+    static VereditoDoRelatorio GravarAgora(string raiz, VereditoDoRelatorio v)
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
         ArgumentNullException.ThrowIfNull(v);
@@ -98,10 +137,13 @@ public static partial class ArmazemDeVereditos
     }
 
     /// <summary>Apaga o aprendizado deste computador. Preserva a preferência e devolve o número de vereditos apagados.</summary>
-    public static int Apagar(string raiz)
+    public static int Apagar(string raiz) => ComGuarda(raiz, () =>
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
         ConferirPasta(raiz, Pasta(raiz));
+        ConferirPasta(raiz, Marca(raiz));
+        Directory.CreateDirectory(Path.Combine(raiz, NomeDaPasta));
+        EscreverTrocando(Marca(raiz), System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("N")));
         CentralDeConhecimento.Apagar(raiz);
         HistoricoDasRevisoes.Apagar(raiz);
         var pasta = Pasta(raiz);
@@ -113,7 +155,7 @@ public static partial class ArmazemDeVereditos
             if (arquivo.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) apagados++;
         }
         return apagados;
-    }
+    });
 
     /// <summary>Ligado na primeira utilização. Uma preferência ilegível nunca autoriza o envio.</summary>
     public static bool UsarLicoes(string raiz)

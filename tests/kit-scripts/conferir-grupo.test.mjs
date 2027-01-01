@@ -47,6 +47,15 @@ test('diagnóstico somente leitura aceita vínculos reais inclusive de outro gru
   assert.equal(v.vinculadas,1);
   assert.deepEqual(retrato(),antes);
 });
+test('o contrato rejeita blocos de outro responsável antes de juntar os grupos', t=>{
+  const {dir,itens,gravar}=ensaio(t);
+  gravar('itens-grupo-13',{...itens,blocos:{localizacao:{fonte:'errada'}}});
+  for(const familia of [AG,AC,AA]) {
+    const r=cli(dir,[13],'conferir-grupo',familia);
+    assert.equal(r.ok,false);
+    assert.match(r.pendencias.join(' '),/localizacao/);
+  }
+});
 test('ausência e JSON inválido voltam no stdout sem divulgar o conteúdo', t=>{
   const {dir,conferir} = ensaio(t);
   rmSync(join(dir,'grupo-13.json'));

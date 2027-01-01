@@ -14,9 +14,9 @@ public class EventosCodexTestes
         yield return new object?[] { "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1}}", null };
         yield return new object?[] { Item("{\"id\":\"i1\",\"type\":\"agent_message\",\"text\":\"Lendo o processo\"}"), "Mensagem: Lendo o processo" };
         yield return new object?[] { Item("{\"type\":\"command_execution\",\"command\":\"python conferir.py\",\"status\":\"completed\"}"), "Ação: executando a etapa conferir" };
-        yield return new object?[] { Item("{\"type\":\"file_change\",\"changes\":[{\"path\":\"a\",\"kind\":\"add\"},{\"path\":\"b\",\"kind\":\"update\"}]}"), "Ação: gravou 2 arquivos de trabalho" };
-        yield return new object?[] { Item("{\"type\":\"file_change\",\"changes\":[]}"), "Ação: gravou 0 arquivos de trabalho" };
-        yield return new object?[] { Item("{\"type\":\"mcp_tool_call\",\"server\":\"kit\",\"tool\":\"buscar\"}"), "Ação: consultou buscar" };
+        yield return new object?[] { Item("{\"type\":\"file_change\",\"changes\":[{\"path\":\"a\",\"kind\":\"add\"},{\"path\":\"b\",\"kind\":\"update\"}]}"), "Sem confirmação · alteração de arquivos" };
+        yield return new object?[] { Item("{\"type\":\"file_change\",\"changes\":[]}"), "Sem confirmação · alteração de arquivos" };
+        yield return new object?[] { Item("{\"type\":\"mcp_tool_call\",\"server\":\"kit\",\"tool\":\"buscar\"}"), "Sem confirmação · MCP · buscar" };
         yield return new object?[] { Item("{\"type\":\"reasoning\",\"text\":\"pensando\"}"), null };
         yield return new object?[] { "{\"type\":\"item.started\",\"item\":{\"type\":\"command_execution\",\"command\":\"x\"}}", null };
         yield return new object?[] { "{\"type\":\"error\",\"message\":\"sem rede\"}", "Erro: sem rede" };
@@ -28,7 +28,25 @@ public class EventosCodexTestes
         yield return new object?[] { "   ", null };
         yield return new object?[] { "{\"sem_tipo\":true}", null };    // objeto desconhecido
         yield return new object?[] { Item("{\"type\":\"agent_message\"}"), null };    // sem texto: tolerante, nada a mostrar
-        yield return new object?[] { Item("{\"type\":\"mcp_tool_call\",\"tool\":\"so_ferramenta\"}"), "Ação: consultou so ferramenta" };
+        yield return new object?[] { Item("{\"type\":\"mcp_tool_call\",\"tool\":\"so_ferramenta\"}"), "Sem confirmação · MCP · so_ferramenta" };
+    }
+
+    [Theory]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","result":null}""", "Sem confirmação")]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","result":{}}""", "Sem confirmação")]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","result":{"content":[{}]}}""", "Sem confirmação")]
+    [InlineData("""{"type":"mcp_tool_call","status":"failed","result":{"content":[1]}}""", "Falha")]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","result":{"isError":true,"content":[1]}}""", "Falha")]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","error":"x","result":{"content":[1]}}""", "Falha")]
+    [InlineData("""{"type":"mcp_tool_call","status":"completed","result":{"content":[{"text":"ok"}]}}""", "Ação concluída")]
+    [InlineData("""{"type":"file_change","status":"declined","changes":[]}""", "Recusa")]
+    [InlineData("""{"type":"file_change","status":"completed","changes":[]}""", "Sem confirmação")]
+    [InlineData("""{"type":"file_change","status":"failed","changes":[{}]}""", "Falha")]
+    [InlineData("""{"type":"file_change","status":"completed","changes":[{"kind":"update","path":"A"}]}""", "Ação concluída")]
+    public void Situacao_da_ferramenta_exige_confirmacao(string item, string inicio)
+    {
+        Assert.StartsWith(inicio, EventosCodex.Linha(Item(item)));
+        Assert.StartsWith("Tentativa", EventosCodex.Linha(Item(item).Replace("item.completed", "item.started")));
     }
 
     [Theory]

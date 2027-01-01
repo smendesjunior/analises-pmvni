@@ -176,13 +176,17 @@ public sealed class MapaDaEntregaTestes
         });
         projeto.Documento["localizacao"] = JsonSerializer.SerializeToNode(new
         {
-            situacao = "CONFIRMADO", origem_grafica = "relatorio_pdf", imagem = chave
+            situacao = "CONFIRMADO", origem_grafica = "relatorio_pdf", imagem = chave,
+            identidade_base_mapa = "anterior", fonte = $"Memorial. Base municipal: Lotes antigos. {MapaLocalizacao.Crs}."
         });
         if (revisado) projeto.Mapa = new JsonObject { ["imagem"] = chave };
 
         MapaAusente.Completar(projeto, imagens, null);
 
         Assert.Equal(esperado, projeto.Documento["localizacao"]!["situacao"]!.ToString());
+        var loc = projeto.Documento["localizacao"]!;
+        Assert.Equal(revisado ? "anterior" : null, loc["identidade_base_mapa"]?.ToString());
+        if (!revisado) Assert.Equal("Memorial.", loc["fonte"]?.ToString());
         Assert.Equal(revisado ? chave : MapaAusente.ChaveDoAviso, projeto.Documento["localizacao"]!["imagem"]!.ToString());
     }
 

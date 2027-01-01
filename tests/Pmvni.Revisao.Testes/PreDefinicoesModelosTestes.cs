@@ -7,6 +7,14 @@ namespace Pmvni.Revisao.Testes;
 public class PreDefinicoesModelosTestes
 {
     [Fact]
+    public void Mesmo_o_padrao_salvo_exige_nivel_compativel_com_catalogo_confirmado()
+    {
+        var padrao = Etapas.ToDictionary(e => e, e => ("gpt-6.2-sol", "ultra"));
+        Assert.NotNull(PreDefinicoesModelos.Impedimento(padrao, Codex, padrao));
+        Assert.Null(PreDefinicoesModelos.Impedimento(padrao, [], padrao));
+    }
+
+    [Fact]
     public void ReservaNaoRebaixaAstraAoAbrirAjustes()
     {
         var reserva = CatalogoIa.Reserva(FonteIa.Codex).Modelos;

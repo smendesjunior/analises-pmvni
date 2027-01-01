@@ -54,13 +54,14 @@ internal static class CopiaExtensaoWhatsApp
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
-    internal static async Task<T> InstalarAsync<T>(string origem, string destino, Func<Task> liberar, Func<Task<T>> instalar)
+    internal static async Task<T> InstalarAsync<T>(string origem, string destino, Func<Task> liberar, Func<Task<T>> instalar,
+        Action<string>? validar = null)
     {
         var provisoria = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var anterior = provisoria + ".anterior";
         try
         {
-            await Task.Run(() => Copiar(origem, provisoria));
+            await Task.Run(() => { Copiar(origem, provisoria); validar?.Invoke(provisoria); });
             await liberar();
             if (Directory.Exists(destino)) Directory.Move(destino, anterior);
             T nova;

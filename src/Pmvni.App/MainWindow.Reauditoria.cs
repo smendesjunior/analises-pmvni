@@ -15,20 +15,24 @@ public sealed partial class MainWindow
     /// <summary>A execução do relatório aberto (null = não veio de uma análise com IA cuja pasta ainda existe, ou a procura não terminou).</summary>
     ExecucaoDoRelatorio? execucaoDoAberto;
     string? execucaoProcuradaPara;
+    SessaoEdicao? sessaoProcurada;
     /// <summary>O que o botão da janela do grupo faz agora ("Reauditar este item" ou "Reauditar com instrução").</summary>
     Func<Task>? acaoReauditarNaJanela;
     bool preparandoReauditoria;
 
     /// <summary>O relatório aberto pode ter uma etapa refeita agora: tem a pasta da execução e não há análise em andamento no processo.</summary>
     bool Reauditavel => Editavel && sessao is not null && execucaoDoAberto is { } x && MesmoRegistro(execucaoProcuradaPara ?? "", sessao.Caminho)
+        && ReferenceEquals(sessaoProcurada, sessao) && x.OriginalSha256 == ExecucaoDoRelatorio.Identidade(sessao.Conteudo)
         && !sessaoNR.EmAndamento(x.Processo.Pasta);
 
     /// <summary>Procura (fora da thread da janela) a execução do relatório aberto quando ele muda; ao achar, atualiza os comandos.</summary>
     void ProcurarExecucaoDoAberto()
     {
-        var caminho = sessao?.Caminho;
-        if (caminho is null) { execucaoDoAberto = null; execucaoProcuradaPara = null; return; }
-        if (execucaoProcuradaPara is not null && MesmoRegistro(execucaoProcuradaPara, caminho)) return;
+        var atual = sessao;
+        if (atual is null) { execucaoDoAberto = null; execucaoProcuradaPara = null; sessaoProcurada = null; return; }
+        var caminho = atual.Caminho;
+        if (ReferenceEquals(sessaoProcurada, atual) && execucaoProcuradaPara is not null && MesmoRegistro(execucaoProcuradaPara, caminho)) return;
+        sessaoProcurada = atual;
         execucaoProcuradaPara = caminho;
         execucaoDoAberto = null;
         _ = ProcurarAsync();
@@ -36,8 +40,8 @@ public sealed partial class MainWindow
         {
             try
             {
-                var achada = await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho));
-                if (fechada || sessao is null || !MesmoRegistro(sessao.Caminho, caminho)) return;
+                var achada = await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho, ExecucaoDoRelatorio.Identidade(atual.Conteudo)));
+                if (fechada || !ReferenceEquals(sessao, atual) || !MesmoRegistro(atual.Caminho, caminho)) return;
                 execucaoDoAberto = achada;
                 AtualizarComandos();
                 if (JanelaGrupoAberta) AtualizarPropriedades();
@@ -107,9 +111,8 @@ public sealed partial class MainWindow
         var versao = versaoJanelaGrupo;
         bool MesmaOrigem() => !fechada && Editavel && ReferenceEquals(sessao, origem) && MesmoRegistro(origem.Caminho, caminho) &&
             (grupo is null || JanelaGrupoAberta && versaoJanelaGrupo == versao && grupoNaJanela == grupo);
-        var execucao = execucaoProcuradaPara is { } procurada && MesmoRegistro(procurada, caminho)
-            ? execucaoDoAberto : null;
-        execucao ??= await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho));
+        var identidade = ExecucaoDoRelatorio.Identidade(origem.Conteudo);
+        var execucao = await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho, identidade));
         if (!MesmaOrigem()) return;
         var titulo = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens.Count);
         if (execucao is null)
@@ -130,8 +133,11 @@ public sealed partial class MainWindow
         if ((origem.TemAlteracoesNaoGravadas || pendentes.Quantidade > 0) && !await GravarAgoraAsync()) return;
         if (!MesmaOrigem() || pendentes.Quantidade > 0) return;
         var contexto = grupo is not null ? ContextoParaAjuste(origem.Revisao.Projeto, grupo) : null;
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao, contexto);
-        var iniciada = await PartirAsync(async _ => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAnaliseAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao, contexto)
+            { OriginalSha256 = identidade };
+        var qgis = await ajustes.ResolverPastaQgisAnaliseAsync();
+        if (!MesmaOrigem()) return;
+        var iniciada = await PartirAsync(async _ => await sessaoNR.ReauditarAsync(execucao, pedido, qgis, ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
         AtualizarComandos();
@@ -154,9 +160,12 @@ public sealed partial class MainWindow
             // e recompor esperavam a página escondida sem fim, e a reauditoria ficava parada em "aguardando_aplicacao".
             FecharPaginaNovoRelatorio();
             if (sessao is not { SomenteLeitura: false } s || cancelar.IsCancellationRequested) return null;
-            var conteudo = await Task.Run(() => Pacote.Ler(pacote, completarMapa: false).Conteudo);
+            using var trava = await Task.Run(() => TravaExecucao.Tentar(e.Processo.Pasta, r.Perfil.Provedor));
+            if (trava is null) return null;
+            var conteudo = await Task.Run(() => r.ConferirResultado(e.Registro.Pasta, pacote));
             bool PodeAplicar() => !fechada && !cancelar.IsCancellationRequested && ReferenceEquals(sessao, s) &&
-                (r.RelatorioOriginal is null || MesmoRegistro(s.Caminho, r.RelatorioOriginal));
+                r.RelatorioOriginal is not null && MesmoRegistro(s.Caminho, r.RelatorioOriginal) &&
+                ExecucaoDoRelatorio.Identidade(s.Conteudo) == r.OriginalSha256;
             if (!PodeAplicar()) return null;
             var valoresDaIa = ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto);
             var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, valoresDaIa);
@@ -165,6 +174,18 @@ public sealed partial class MainWindow
             if (comInstrucao)
                 mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
             if (mescla.Lote is not null && !await AplicarResultadoDaRevisaoAsync(s, mescla.Lote, PodeAplicar)) return null;
+            // Ainda sob a trava da execução, sem regravar uma tentativa posterior à mescla.
+            try
+            {
+                using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
+                RegistrarSituacaoDaReauditoria(registro, r, "aplicada");
+            }
+            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+            {
+                RegistroErros.Gravar("reauditar.registro", erro);
+                const string aviso = "O resultado entrou no relatório, mas não foi possível registrar a aplicação na execução.";
+                cobertura = string.IsNullOrWhiteSpace(cobertura) ? aviso : cobertura + Environment.NewLine + aviso;
+            }
             var indices = AvisoDaEntrega.IndicesDaProposta(conteudo.Manifesto.Avisos, comInstrucao);
             MostrarResultadoDaMescla(titulo, r.Etapa, mescla, cobertura, indices);
             return (mescla.SemCorrespondencia > 0, indices.Count > 0);

@@ -49,6 +49,7 @@ public sealed class ExecucaoEmCurso
     public DateTime InicioUtc { get; }
 
     readonly RelogioAnalise relogio;
+    internal RelogioAnalise Relogio => relogio;
     readonly bool relogioProprio;
     internal TimeSpan TempoAtivo => relogio.TempoAtivo;
     internal TimeSpan TempoDecorrido => relogio.TempoDecorrido;
@@ -129,12 +130,7 @@ public sealed class ExecucaoEmCurso
             for (var i = 0; i < excesso; i++) linhas.RemoveAt(0);
             foreach (var l in novas) linhas.Add(l);
         }
-        if (lote.Situacao is { } situacao)
-        {
-            Situacao = situacao;
-            if (PrevisaoDoPlugin.EmEspera(situacao.Codigo)) relogio.EmEspera(true);
-            else if (situacao.Codigo is "EM_ANDAMENTO" or "RODANDO") relogio.EmEspera(false);
-        }
+        if (lote.Situacao is { } situacao) Situacao = situacao;
     }
 }
 
@@ -320,11 +316,11 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     {
         e.Aplicar(lote);
         Atualizada?.Invoke(e);
-    }));
+    }), relogio: e.Relogio);
 
     static async Task<FimAnalise> RodarAsync(Func<Task<FimAnalise>> executar, ProgressoAgrupado progresso, IDisposable? trava)
     {
-        try { return await Task.Run(executar); }
+        try { return await Task.Run(executar).ConfigureAwait(false); }
         finally
         {
             progresso.Dispose();     // entrega o que faltar antes do fim (na mesma fila da janela)

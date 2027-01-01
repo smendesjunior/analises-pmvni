@@ -74,7 +74,8 @@ for (const provedor of provedores) {
     assert.ok(r.informes.some(i=>i.includes('não é aceito')));
     assert.deepEqual(r.incorporados,['incorp']);
     const dados=JSON.parse(readFileSync(join(p,'dados.json')));
-    assert.equal(dados.iluminacao.tag,'do grupo');
+    assert.equal(dados.iluminacao,undefined); // A iluminação de G1 não substitui nem supre G8.
+    assert.ok(r.informes.some(i=>i.includes('iluminacao') && i.includes('grupo 8')));
     assert.equal(dados.itens.filter(i=>i.id===id).length,1);
     assert.ok(dados.itens.some(i=>i.id.startsWith(id+'-G01')));
     const principal=dados.itens.find(i=>i.id==='principal');

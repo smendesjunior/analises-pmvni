@@ -248,6 +248,6 @@ internal sealed class DisposicaoDaFigura
             invalida.Focus(FocusState.Programmatic);
             invalida.StartBringIntoView();
         };
-        return await dialogo.ShowAsync() == ContentDialogResult.Primary ? new DisporFigura(id, Atual(), Ler(ordem)) : null;
+        return await VisualDialogos.ExibirAsync(dialogo) == ContentDialogResult.Primary ? new DisporFigura(id, Atual(), Ler(ordem)) : null;
     }
 }

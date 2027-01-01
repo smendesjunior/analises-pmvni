@@ -8,7 +8,7 @@ import { AC, AG, AA, KIT, RAIZ_AC, DIFERENCAS_PERMITIDAS, lerJson, lerTexto } fr
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const versoes = {
-  'analise-claude': '1.0.28', 'analise-chatgpt': '1.1.31', 'analise-antigravity': '1.0.10',
+  'analise-claude': '1.0.29', 'analise-chatgpt': '1.1.32', 'analise-antigravity': '1.0.11',
   'comparativo-claude': '1.0.4', 'comparativo-chatgpt': '1.0.4', 'comparativo-antigravity': '1.0.1',
 };
 

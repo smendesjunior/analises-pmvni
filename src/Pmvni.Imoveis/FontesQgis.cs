@@ -119,10 +119,12 @@ public static partial class FontesQgis
 
         var porCaminho = arquivos.ToDictionary(a => a.Caminho, StringComparer.OrdinalIgnoreCase);
         var projetos = Projetos(raiz, porCaminho);
-        var referencias = Referencias(projetos, avisos, ct);
+        var referencias = Referencias(projetos, avisos, ct, out var projetoIlegivel);
+        parcial |= projetoIlegivel;
         var camadas = new Dictionary<Camada, ArquivoFonte?>();
         foreach (var (camada, (rel, padrao)) in Conhecidos)
         {
+            if (projetoIlegivel) { camadas[camada] = null; continue; }
             var candidatos = arquivos.Where(a => Casa(Path.GetFileName(a.Caminho), padrao))
                 .OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToArray();
             var indicadas = referencias.Where(r => Casa(Path.GetFileName(r), padrao)).ToArray();
@@ -148,9 +150,22 @@ public static partial class FontesQgis
                 if (!porCaminho.ContainsKey(Path.ChangeExtension(achado.Caminho, ext)))
                     avisos.Add($"{Rotulo(camada)}: falta o arquivo {ext} ao lado de {achado.Relativo}.");
         }
-        var baseCad = porCaminho.GetValueOrDefault(Path.Combine(raiz, BaseConhecida))
-            ?? arquivos.FirstOrDefault(a => Path.GetExtension(a.Caminho).Equals(".sqlite", StringComparison.OrdinalIgnoreCase));
-        if (baseCad is null) avisos.Insert(0, "Base cadastral (.sqlite) não encontrada: a pesquisa precisa dela. Confira se escolheu a pasta \"2 - QGIS\".");
+        var baseCad = porCaminho.GetValueOrDefault(Path.Combine(raiz, BaseConhecida));
+        if (baseCad is null)
+        {
+            var indicadas = referencias.Where(r => r.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var alternativas = arquivos.Where(a => a.Caminho.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!projetoIlegivel && indicadas.Length == 1) baseCad = porCaminho.GetValueOrDefault(indicadas[0]);
+            else if (!parcial && indicadas.Length == 0 && alternativas.Length == 1) baseCad = alternativas[0];
+            if (baseCad is null && (indicadas.Length > 0 || alternativas.Length > 0))
+            {
+                parcial = true;
+                avisos.Insert(0, "Base cadastral em conflito. Selecione a pasta com a base cadastral oficial ou confira a indicação no projeto QGIS. " +
+                    string.Join(", ", alternativas.Select(a => a.Relativo)));
+            }
+            else if (baseCad is null) avisos.Insert(0, "Base cadastral (.sqlite) não encontrada: a pesquisa precisa dela. Confira se escolheu a pasta \"2 - QGIS\".");
+        }
         if (arquivos.Count == 0) avisos.Insert(0, "Nenhum arquivo QGIS reconhecido nesta pasta.");
         var identidade = identificar ? Identificar(raiz, arquivos, camadas, baseCad, projetos, avisos, ref parcial, ct) : "";
         return new Inventario(raiz, camadas, baseCad, arquivos, avisos) { LeituraParcial = parcial, Identidade = identidade };

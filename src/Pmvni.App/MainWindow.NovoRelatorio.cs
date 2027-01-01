@@ -1367,11 +1367,12 @@ public sealed partial class MainWindow
                     try
                     {
                         // Uma reauditoria que diverge da capa só pode ser conferida na sessão.
-                        var destino = e.Reauditoria is not null ? fim.Documento!
-                            : await Task.Run(() => OrquestradorAnalise.PublicarPacoteChatGpt(e.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true));
+                        var destino = fim.Documento!;
                         destinoSalvo = destino;
                         var paraRevisao = e.Reauditoria is not null || MesmoRegistro(destino, pacote);
-                        var hash = await Task.Run(() => EstadoDisco.Ler(paraRevisao ? destino : pacote).Sha256);
+                        var hash = await Task.Run(() => EstadoDisco.Ler(destino).Sha256);
+                        if (fim.Entrega?.Confere(destino, hash) != true)
+                            throw new OrquestradorAnalise.PublicacaoEditada(destino);
                         var naJanela = await NaFilaAsync<bool?>(async () =>
                         {
                             e.Cancelamento.Token.ThrowIfCancellationRequested();
@@ -1384,16 +1385,24 @@ public sealed partial class MainWindow
                         e.Cancelamento.Token.ThrowIfCancellationRequested();
                         var abriu = naJanela ?? await JanelaEntrega.AbrirAsync(destino, hash, e.Cancelamento.Token);
                         if (!abriu) throw new IOException("O Editor ainda não confirmou a abertura do relatório.");
-                        await Task.Run(() => DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, destino));
-                        using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
                         var situacao = paraRevisao ? "para_revisao" : "concluida";
-                        if (e.Reauditoria is { } revisao) RegistrarSituacaoDaReauditoria(registro, revisao, situacao);
-                        else
-                        {
-                            registro.Atualizar(o => { o["situacao"] = situacao; o["pmvrel"] = destino; o["document"] = destino; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });
-                            EsquecerPendenteChatGpt(e.Registro.Pasta);
-                        }
                         fim = fim with { Situacao = situacao, Documento = destino };
+                        // A abertura foi confirmada pela janela. Uma falha ao anotar
+                        // esse fato não deve abrir nem publicar o pacote novamente.
+                        try
+                        {
+                            if (!await Task.Run(() => DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, fim.Entrega, destino, hash)))
+                                fim = fim with { AvisoDiario = DiarioAnaliseChatGpt.AvisoIndisponivel };
+                            using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
+                            if (e.Reauditoria is { } revisao) RegistrarSituacaoDaReauditoria(registro, revisao, situacao);
+                            else if (registro.ConfirmarEntrega(fim.Entrega!, situacao)) EsquecerPendenteChatGpt(e.Registro.Pasta);
+                            else fim = fim with { AvisoDiario = DiarioAnaliseChatGpt.AvisoIndisponivel };
+                        }
+                        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+                        {
+                            RegistroErros.Gravar("entrega.registro", erro);
+                            fim = fim with { AvisoDiario = DiarioAnaliseChatGpt.AvisoIndisponivel };
+                        }
                         break;
                     }
                     catch (OrquestradorAnalise.PublicacaoEditada ex)
@@ -1434,8 +1443,6 @@ public sealed partial class MainWindow
                 else if (await aplicacao is { } ressalvas)
                 {
                     (incompatibilidades, conferirIndices) = ressalvas;
-                    using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
-                    RegistrarSituacaoDaReauditoria(registro, e.Reauditoria, "aplicada");
                     fim = fim with { Situacao = "concluida", Documento = e.Reauditoria.RelatorioOriginal };
                 }
                 else fim = fim with { Mensagem = "O resultado está pronto na pasta da execução, mas o relatório não pôde ser aberto para recebê-lo. Abra o relatório e peça de novo." };
@@ -1483,8 +1490,10 @@ public sealed partial class MainWindow
                 }
                 else if (!reauditoria && nestaJanela && fim.AvisoCobertura is { } cobertura && !TemAvisoNoModulo)
                     MostrarMensagem(InfoBarSeverity.Warning, AvisoDaEntrega.ConferenciaPendente, cobertura);
+                else if (fim.AvisoDiario is { } avisoDiario && !TemAvisoNoModulo)
+                    MostrarMensagem(InfoBarSeverity.Warning, "Relatório aberto", avisoDiario);
                 NotificacoesWindows.Mostrar(AssuntoAviso.Analise, notificacao.Titulo,
-                    Provedores.Nome(e.Provedor) + " · " + notificacao.Mensagem, e.Processo.Protocolo);
+                    Provedores.Nome(e.Provedor) + " · " + notificacao.Mensagem + (fim.AvisoDiario == null ? "" : " " + fim.AvisoDiario), e.Processo.Protocolo);
             }
             else
             {
@@ -1528,11 +1537,11 @@ public sealed partial class MainWindow
 
     static void RegistrarSituacaoDaReauditoria(RegistroExecucao registro, PedidoReauditoria revisao, string situacao)
     {
-        if (revisao.EntradaNoRegistro is not { } inicio) return;
+        if (revisao.EntradaNoRegistro is not { } tentativa) return;
         registro.Atualizar(o =>
         {
             if (o["reauditorias"] is System.Text.Json.Nodes.JsonArray lista &&
-                lista.OfType<System.Text.Json.Nodes.JsonObject>().LastOrDefault(x => x["inicio"]?.ToString() == inicio) is { } entrada)
+                lista.OfType<System.Text.Json.Nodes.JsonObject>().LastOrDefault(x => x["tentativa"]?.ToString() == tentativa) is { } entrada)
                 entrada["situacao"] = situacao;
         });
     }

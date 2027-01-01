@@ -20,6 +20,8 @@
   let lastShortcutAction = { key: "", at: 0 };
   let activeComposer = null;
   let selectionVersion = 0;
+  // A marca pertence àquela caixa e àquela edição. Nunca sai do documento.
+  const automaticSignatures = new WeakMap();
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -138,7 +140,7 @@
 
   // Numa nova tentativa o rascunho pode trazer a assinatura antiga logo
   // abaixo do texto. Posicione o cursor antes dela, mesmo com spans de negrito.
-  function beforeSignature(composer, sig) {
+  function beforeSignature(composer, sig, replace) {
     let remaining = sig.replace(/\s/g, "").length;
     const walker = document.createTreeWalker(composer, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -147,7 +149,9 @@
       const node = nodes[i];
       for (let j = node.length - 1; j >= 0; --j) {
         if (!/\s/.test(node.data[j]) && --remaining === 0) {
-          window.getSelection().collapse(node, j);
+          const sel = window.getSelection();
+          sel.collapse(node, j);
+          if (replace) sel.extend(nodes.at(-1), nodes.at(-1).length);
           return true;
         }
       }
@@ -157,10 +161,10 @@
 
   // Acrescente somente o trecho necessário. Reescrever todo o compositor
   // perde menções, formatação e trechos legítimos parecidos com a assinatura.
-  async function insertSignatureText(composer, suffix, current, lexical, existing) {
+  function insertSignatureText(composer, suffix, current, lexical, existing, replace) {
     composer.focus();
     if (existing) {
-      if (!beforeSignature(composer, existing)) return false;
+      if (!beforeSignature(composer, existing, replace)) return false;
     } else {
       // Fora do Lexical, inserir depois do parágrafo adiciona a margem
       // do bloco às duas quebras. Fique no fim do último bloco editável.
@@ -181,12 +185,14 @@
       // insertText cria parágrafos extras no Chromium. Insira as quebras
       // como BR e a assinatura como texto puro no cursor já validado.
       const range = window.getSelection()?.rangeCount && window.getSelection().getRangeAt(0);
-      if (!range?.collapsed || !composer.contains(range.startContainer)) return false;
-      range.insertNode(buildShortcutFragment(suffix));
+      if (!range || !composer.contains(range.startContainer) || !composer.contains(range.endContainer)) return false;
+      const fragment = buildShortcutFragment(suffix);
+      if (replace) range.deleteContents();
+      else if (!range.collapsed) return false;
+      range.insertNode(fragment);
       placeCaretAtEnd(composer);
       dispatchComposerInput(composer, suffix);
     }
-    await sleep(140);
     return true;
   }
 
@@ -204,6 +210,8 @@
     const root = dialog || composer.closest("footer") || main;
     const header = headerConversationLabel(main);
     const selection = selectionVersion;
+    const chat = main?.querySelector("header")?.dataset.chatId || main?.dataset.chatId || "";
+    const conversation = JSON.stringify([chat,header,selection]);
     const attendantId = settings.activeAttendantId;
     const signature = formatSignature();
     // O WhatsApp pode trocar a conversa reutilizando o mesmo editor.
@@ -211,8 +219,9 @@
       composer.isConnected && root?.contains(composer) &&
       looksLikeComposer(composer) && (!main || main.contains(composer)) &&
       selectionVersion === selection && headerConversationLabel(main) === header &&
+      (main?.querySelector("header")?.dataset.chatId || main?.dataset.chatId || "") === chat &&
       formatSignature() === signature;
-    return {root, current};
+    return {root, current, conversation};
   }
 
   async function waitForSendButton(root, current, timeout = 1100) {
@@ -326,6 +335,37 @@
     return frag;
   }
 
+  // Uma seleção serve de ponto de inserção, nunca de autorização para apagar texto.
+  async function insertIntoDraft(el, desired, current) {
+    const before = getTextPreserveBreaks(el);
+    const sel = window.getSelection();
+    const range = sel?.rangeCount && sel.getRangeAt(0).cloneRange();
+    el.focus();
+    if (!current() || document.activeElement !== el || getTextPreserveBreaks(el) !== before) return false;
+    if (range && el.contains(range.startContainer) && el.contains(range.endContainer))
+      sel.collapse(range.endContainer,range.endOffset);
+    else placeCaretAtEnd(el);
+    if (el.matches('[data-lexical-editor="true"]') || el.querySelector('[data-lexical-text="true"]')) {
+      document.dispatchEvent(new Event("selectionchange"));
+      if (!current() || !sel.isCollapsed || !el.contains(sel.anchorNode) || getTextPreserveBreaks(el) !== before) return false;
+      const data = new DataTransfer();
+      data.setData("text/plain",desired);
+      el.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:data}));
+    } else {
+      const fragment = buildShortcutFragment(desired);
+      const end = fragment.lastChild;
+      const insertion = sel.getRangeAt(0);
+      if (!insertion.collapsed || !el.contains(insertion.startContainer)) return false;
+      insertion.insertNode(fragment);
+      insertion.setStartAfter(end);
+      insertion.collapse(true);
+      dispatchComposerInput(el,desired,"insertFromPaste");
+    }
+    await sleep(180);
+    return current() && getTextPreserveBreaks(el) !== before &&
+      (composerDomLayoutText(el).includes(desired.trim()) || getTextPreserveBreaks(el).includes(desired.trim()));
+  }
+
   async function replaceComposerTextForShortcut(el, text) {
     if (!el) return false;
     const desired = normalizeShortcutText(text);
@@ -334,6 +374,9 @@
     editingNow = true;
     try {
       const {current} = sendTarget(el);
+      if (getTextPreserveBreaks(el).replace(/\n/g,"") || composerDomLayoutText(el) ||
+          el.querySelector("img,[contenteditable=false]"))
+        return await insertIntoDraft(el,desired,current);
       if (!await clearComposerForShortcut(el, current) || !current()) return false;
 
       el.focus();
@@ -453,12 +496,30 @@
       // O Lexical duplica no innerText a quebra entre parágrafos. A validação
       // deve contar as linhas do editor, inclusive o parágrafo vazio.
       const original = normalizeText(lexical ? rawOriginal : before);
-      const signed = original.endsWith("\n" + sig);
-      const body = signed ? original.slice(0, -sig.length).trimEnd() : original;
+      const mark = automaticSignatures.get(composer);
+      let replace = false;
+      if (mark && mark.conversation === target.conversation) {
+        if (mark.text === before && original.endsWith("\n" + mark.signature))
+          replace = mark.signature !== sig;
+        else if (original.startsWith(mark.body + "\n") ||
+                 original.endsWith("\n" + mark.signature))
+          return toast("A assinatura ou o rascunho mudou. Revise e remova a assinatura automática antes de enviar.", "error");
+        else automaticSignatures.delete(composer);
+      }
+      const previous = replace ? mark.signature : sig;
+      const signed = original.endsWith("\n" + previous);
+      const body = signed ? original.slice(0, -previous.length).trimEnd() : original;
       const expected = original === sig ? sig : body + "\n\n" + sig;
       if (original !== expected) {
-        const suffix = signed ? "\n" : "\n\n" + sig;
-        const inserted = await insertSignatureText(composer, suffix, originalCurrent, lexical, signed ? sig : null);
+        const suffix = replace ? sig : signed ? "\n" : "\n\n" + sig;
+        const inserted = insertSignatureText(composer, suffix, originalCurrent, lexical, signed ? previous : null, replace);
+        if (inserted && (!signed || replace) && getTextPreserveBreaks(composer) !== before) {
+          const after = getTextPreserveBreaks(composer);
+          if (normalizeText(lexical ? composerDomLayoutText(composer) : after) === expected)
+            automaticSignatures.set(composer,{conversation:target.conversation,signature:sig,body,
+              text:after});
+        }
+        await sleep(140);
         if (!target.current()) return changed();
         if (!inserted || getTextPreserveBreaks(composer) === before) {
           toast("Não consegui inserir a assinatura. Confira a mensagem antes de enviar.", "error");
@@ -530,6 +591,8 @@
   function rememberComposer(e) {
     if (!settings.enabled) return;
     const campo = e.target?.closest?.('[contenteditable="true"]');
+    if (campo && e.type === "input" && automaticSignatures.has(campo) && !getText(campo))
+      automaticSignatures.delete(campo);
     if (campo && campo !== activeComposer?.deref() && looksLikeComposer(campo))
       activeComposer = new WeakRef(campo);
   }

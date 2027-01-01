@@ -214,6 +214,7 @@ public sealed class AcervoTestes : IDisposable
             """);
         var antes = JsonNode.Parse(File.ReadAllText(inventario))!;
         antes["arquivos"]!.AsArray().Add(fonte);
+        antes["arquivos"]!.AsArray().Add(new JsonObject { ["tipo"] = "json", ["caminho"] = "00 - INDICE DO KIT/catalogo_legislacao.json", ["sha256"] = Sha(catalogo) });
         File.WriteAllText(inventario, antes.ToJsonString());
         NormaDoKit.Sincronizar(kit, c.Acervo, lei);
         var publicado = JsonNode.Parse(File.ReadAllText(Path.ChangeExtension(pdf, ".json")))!;
@@ -221,7 +222,7 @@ public sealed class AcervoTestes : IDisposable
         Assert.Equal(NormaDoKit.NotaLicenca, publicado["licenca"]?.ToString());
         Assert.Equal(lei.Sha256, Sha(pdf));
         Assert.False(File.Exists(referencia));
-        Assert.Equal(2, JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]!.AsArray().Count);
+        Assert.Equal(3, JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]!.AsArray().Count);
         var linha = Assert.Single(JsonNode.Parse(File.ReadAllText(catalogo))!["normas"]!.AsArray())!;
         Assert.Equal("norma-ficticia", linha["id"]?.ToString());
         Assert.Equal("Nome do catálogo", linha["titulo"]?.ToString());
@@ -231,7 +232,19 @@ public sealed class AcervoTestes : IDisposable
         Assert.Equal(NormaDoKit.NotaLicenca, linha["licenca"]?.ToString());
         Assert.Equal(Path.GetRelativePath(kit, Path.ChangeExtension(pdf, ".json")).Replace('\\', '/'), linha["json"]?.ToString());
         var marca = File.GetLastWriteTimeUtc(catalogo);
+        // Interrupção depois de remover a referência, antes de publicar o inventário.
+        File.WriteAllText(inventario, antes.ToJsonString());
         NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var reparados = JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]!.AsArray();
+        Assert.DoesNotContain(reparados, item => item!["caminho"]?.ToString() == rel);
+        Assert.Equal(Sha(catalogo), reparados.Single(item => item!["caminho"]!.ToString().EndsWith("catalogo_legislacao.json"))!["sha256"]?.ToString());
+        Assert.Equal(3, reparados.Count);
+        var reconciliado = File.ReadAllBytes(inventario);
+        var recibo = Path.Combine(c.Acervo.Pasta, "indices-kit", lei.Id + ".json");
+        var carimbo = File.GetLastWriteTimeUtc(recibo);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(carimbo, File.GetLastWriteTimeUtc(recibo));
+        Assert.Equal(reconciliado, File.ReadAllBytes(inventario));
         Assert.Equal(marca, File.GetLastWriteTimeUtc(catalogo));
     }
 

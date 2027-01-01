@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pmvni.Agentes.Testes" />
+    <InternalsVisibleTo Include="Pmvni.Revisao.Testes" />
     <InternalsVisibleTo Include="Pmvni.App" />
   </ItemGroup>
   <!-- 2026-11-28: o ProtectedData (DPAPI do CofreChaves) chega pelo Pmvni.Revisao, que o referencia na mesma versão. -->

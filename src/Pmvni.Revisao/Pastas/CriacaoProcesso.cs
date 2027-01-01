@@ -63,7 +63,7 @@ public static class CriacaoProcesso
         return Criar(raiz, numero.ToString(CultureInfo.InvariantCulture), ano, requerente);
     }
 
-    internal const string ArquivoIdentificador = ".PMVNI-IDENTIFICADOR.TXT";
+    public const string ArquivoIdentificador = ".PMVNI-IDENTIFICADOR.TXT";
 
     // O leitor de pastas antigas remove estes prefixos. Se fazem parte do protocolo
     // informado, conservar o valor literal no marcador, sem alterar os nomes de despacho.

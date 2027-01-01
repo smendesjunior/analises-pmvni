@@ -151,6 +151,34 @@ public sealed class ProjetosImapTestes
     }
 
     [Fact]
+    public void fronteira_do_pdf_para_gravacao_e_leitura()
+    {
+        MensagemProjetoImap.ConferirTamanho(268435456);
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.ConferirTamanho(268435457));
+        Assert.Throws<InvalidDataException>(() => MensagemProjetoImap.ConferirTamanho(0));
+    }
+
+    [Fact]
+    public async Task recusa_mime_acima_do_limite_antes_de_abrir_a_conexao()
+    {
+        var pdf = new byte[1024 * 1024];
+        Pdf.CopyTo(pdf, 0);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(pdf));
+        var via = Via with { Hash = hash, PrimeiroHash = hash };
+        var usuario = MensagemProjetoImap.Conta;
+        using var mensagem = MensagemProjetoImap.Criar(MensagemProjetoImap.Preparar(via, "Teste.pdf", pdf), pdf);
+        using var mime = new MemoryStream();
+        var formato = FormatOptions.Default.Clone();
+        formato.NewLineFormat = NewLineFormat.Dos;
+        formato.EnsureNewLine = true;
+        mensagem.WriteTo(formato, mime);
+        var conta = new Conta("offline", usuario, new("imap.invalid", 993, usuario), new("smtp.invalid", 465, usuario))
+            { LimiteBytes = mime.Length - 1 };
+        await using var sessao = new CorreioMailKit(conta, (_, _) => throw new Exception("Não deve pedir credenciais."));
+        await Assert.ThrowsAsync<InvalidDataException>(() => sessao.ArquivarProjetoAsync(via, "Teste.pdf", pdf, Destino, default));
+    }
+
+    [Fact]
     public async Task Nenhuma_operacao_aceita_alias_ou_login_de_outra_conta()
     {
         const string outro = "teste@laboratorio.invalid";

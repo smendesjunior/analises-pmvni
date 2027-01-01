@@ -539,31 +539,36 @@ public static class PreenchimentoDocx
     {
         // Preserve campos, marcadores, imagens e seções ao retirar sobras do modelo.
         static bool SoEspaco(XElement p) => p.Name == W + "p" &&
-            p.Element(W + "pPr")?.Element(W + "sectPr") is null &&
+            p.Element(W + "pPr")?.Elements().Any(e => e.Name.LocalName is "sectPr" or "pageBreakBefore" or "numPr" or "pBdr") != true &&
             p.Elements().All(e => e.Name == W + "pPr" ||
                 (e.Name == W + "r" && e.Elements().All(r => r.Name == W + "rPr" ||
                     (r.Name == W + "t" && string.IsNullOrWhiteSpace(r.Value)))));
         while (data.ElementsBeforeSelf().LastOrDefault() is { } anterior && SoEspaco(anterior))
             anterior.Remove();
         var espaco = Espacamento(data);
-        espaco.SetAttributeValue(W + "before", Twips(EspacoAntesDaDataPt));
-        espaco.SetAttributeValue(W + "beforeLines", null);
-        espaco.SetAttributeValue(W + "beforeAutospacing", "0");
+        DefinirMargem(espaco, "before", EspacoAntesDaDataPt);
         var ppr = data.Element(W + "pPr")!;
         ppr.Element(W + "keepNext")?.Remove();
         ppr.Element(W + "pageBreakBefore")?.Remove();
         data.Descendants(W + "br").Where(b => (string?)b.Attribute(W + "type") == "page").Remove();
         var seguintes = data.ElementsAfterSelf(W + "p").ToList();
-        if (seguintes.Count >= 2 && SoEspaco(seguintes[0]) && Texto(seguintes[1]).StartsWith(AncoraAssinatura, StringComparison.Ordinal))
+        var linha = seguintes.FirstOrDefault(p => Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+        if (linha is not null)
         {
             // A reserva acima do traço acompanha a assinatura mesmo no alto da próxima página,
             // onde o Word pode suprimir a margem anterior. A linha do traço completa a altura do selo.
-            espaco.SetAttributeValue(W + "after", "0");
-            var reserva = Espacamento(seguintes[0]);
-            reserva.SetAttributeValue(W + "before", "0");
-            reserva.SetAttributeValue(W + "after", "0");
+            DefinirMargem(espaco, "after", 0);
+            var vazios = linha.ElementsBeforeSelf().Reverse().TakeWhile(p => p != data && SoEspaco(p)).ToList();
+            var intervalo = vazios.FirstOrDefault() ?? new XElement(W + "p");
+            if (intervalo.Parent is null) linha.AddBeforeSelf(intervalo);
+            foreach (var sobra in vazios.Skip(1)) sobra.Remove();
+            var reserva = Espacamento(intervalo);
+            DefinirMargem(reserva, "before", 0);
+            DefinirMargem(reserva, "after", 0);
+            DefinirMargem(Espacamento(linha), "before", 0);
             reserva.SetAttributeValue(W + "lineRule", "exact");
             reserva.SetAttributeValue(W + "line", Twips(ReservaAssinaturaPt));
+            seguintes = data.ElementsAfterSelf(W + "p").ToList();
             while (SoEspaco(seguintes[^1]))
             {
                 seguintes[^1].Remove();
@@ -605,7 +610,7 @@ public static class PreenchimentoDocx
 
         if (l.CompensacaoInicialPt <= 0 || doc.Root!.Element(W + "body")!.Elements(W + "p").FirstOrDefault() is not { } primeiro) return;
         var espaco = Espacamento(primeiro);
-        espaco.SetAttributeValue(W + "after", Twips(Math.Max(0, l.Formatos[0].DepoisPt - l.CompensacaoInicialPt)));
+        DefinirMargem(espaco, "after", Math.Max(0, l.Formatos[0].DepoisPt - l.CompensacaoInicialPt));
     }
 
     // Preserve a entrelinha e as margens externas do modelo uma única vez por campo.
@@ -613,15 +618,15 @@ public static class PreenchimentoDocx
     {
         if (total < 2) return;
         var espaco = Espacamento(p);
-        if (indice > 0) Zerar("before");
-        if (indice < total - 1) Zerar("after");
+        if (indice > 0) DefinirMargem(espaco, "before", 0);
+        if (indice < total - 1) DefinirMargem(espaco, "after", 0);
+    }
 
-        void Zerar(string lado)
-        {
-            espaco.SetAttributeValue(W + lado, "0");
-            espaco.SetAttributeValue(W + (lado + "Lines"), null);
-            espaco.SetAttributeValue(W + (lado + "Autospacing"), "0");
-        }
+    static void DefinirMargem(XElement espaco, string lado, double pontos)
+    {
+        espaco.SetAttributeValue(W + lado, Twips(pontos));
+        espaco.SetAttributeValue(W + (lado + "Lines"), null);
+        espaco.SetAttributeValue(W + (lado + "Autospacing"), "0");
     }
 
     static XElement Espacamento(XElement paragrafo)

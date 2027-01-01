@@ -1728,7 +1728,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         "Fechar mesmo assim", "Continuar aguardando"))
                         return;
                 }
-                fechar = true;
+                // Interromper a espera não autoriza descartar a folha nem interromper uma gravação crítica.
+                fechar = await SairDoNovoDespachoAsync(imediata: true);
             }
             if (fechar && !fechada)
             {
@@ -1965,19 +1966,36 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (pastaRelatorio is { Length: > 0 } && Directory.Exists(pastaRelatorio))
         {
             var destino = Path.Combine(pastaRelatorio, Path.GetFileNameWithoutExtension(sessao.Caminho) + ".pdf");
-            if (File.Exists(destino) && !await Perguntas.Atual.ConfirmarAsync("Substituir o PDF?",
-                    $"Já existe {Path.GetFileName(destino)} na pasta do relatório. Gerar de novo substitui esse arquivo.", "Substituir", "Cancelar", destrutiva: true))
-                return;
-            if ((await ExportarParaAsync(destino)).Ok) AberturaExterna.MostrarNoExplorador(destino);
+            await ConfirmarDestinoEExportarAsync(destino);
             return;
         }
         var nome = r.Dados.Processo is { } p ? "Relatório " + string.Concat(p.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)) : "Relatório";
         var arquivo = await Perguntas.Atual.SalvarArquivoAsync(nome, ".pdf");
         if (arquivo is null) return;
-        var ok = (await ExportarParaAsync(arquivo)).Ok;
-        // O seletor cria o arquivo vazio; se a exportação não gravou nada, não deixa o zero byte para trás.
-        if (!ok) try { if (new FileInfo(arquivo).Length == 0) File.Delete(arquivo); } catch { }
-        else AberturaExterna.MostrarNoExplorador(arquivo);
+        await ConfirmarDestinoEExportarAsync(arquivo);
+    }
+
+    async Task ConfirmarDestinoEExportarAsync(string caminho)
+    {
+        var relatorio = sessao;
+        var mudou = false;
+        while (relatorio is not null && ReferenceEquals(relatorio, sessao) && !fechada)
+        {
+            var versao = await Task.Run(() => VersaoExportacao.Ler(caminho));
+            if (!await versao.AutorizarAsync(mudou, () =>
+            {
+                var contexto = mudou ? "O destino mudou durante a exportação. " : "";
+                var acao = versao.Existe ? "Substituir" : "Gerar";
+                var aviso = versao.Existe ? "O PDF e o recibo existentes serão substituídos." : "O destino está vazio.";
+                return Perguntas.Atual.ConfirmarAsync(acao + " o PDF?",
+                    $"{contexto}{aviso}\n{caminho}", acao, "Cancelar", destrutiva: true);
+            })) return;
+            if (!ReferenceEquals(relatorio, sessao) || fechada) return;
+            var resultado = await PrepararPdfDoRelatorioAsync(caminho, DestinoPdfRelatorio.Arquivo, versao);
+            if (resultado.Ok) AberturaExterna.MostrarNoExplorador(caminho);
+            if (resultado.Excecao is not DestinoExportacaoAlteradoException) return;
+            mudou = true;
+        }
     }
 
     /// <summary>Exporta o relatório aberto para <paramref name="caminhoPdf"/>. Avisos pedem confirmação inclusive no rascunho.
@@ -1987,7 +2005,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> ExportarParaAsync(string caminhoPdf, bool paraImprimir = false) =>
         PrepararPdfDoRelatorioAsync(caminhoPdf, paraImprimir ? DestinoPdfRelatorio.Impressao : DestinoPdfRelatorio.Arquivo);
 
-    async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> PrepararPdfDoRelatorioAsync(string caminhoPdf, DestinoPdfRelatorio destino)
+    async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> PrepararPdfDoRelatorioAsync(
+        string caminhoPdf, DestinoPdfRelatorio destino, VersaoExportacao? versao = null)
     {
         var recusada = destino.Recusa;
 
@@ -2037,7 +2056,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             // O recibo leva o sha256 do pacote gravado: o que ainda não foi gravado vai antes para o arquivo.
             // Com um salvamento automático em curso, espera ele (a gravação vai na fila do gravador): o disco e o "esperado" batem.
             if (sessao.Estado is EstadoGravacao.NaoSalvo or EstadoGravacao.Salvando) await sessao.GravarAsync();
-            var x = await sessao.ExportarAsync(caminhoPdf);
+            var x = await sessao.ExportarAsync(caminhoPdf, versao);
             if (destino == DestinoPdfRelatorio.Arquivo)
             {
                 RegistrarVereditoDoRelatorio(sessao);   // aprendizado do analista: só grava se o relatório foi editado

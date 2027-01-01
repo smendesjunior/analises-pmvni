@@ -362,5 +362,14 @@ public sealed class MonitorPluginTestes
         var leitura = new PrevisaoDoPlugin().Ler(OrquestradorAnalise.LerMonitorChatGpt(atual), TimeSpan.Zero,
             "analisar_grupos", true, false, false, historico);
         Assert.Equal("≈ 24 min", leitura.Texto);
+        // Duas devoluções após o grupo 15 fazem parte da mesma entrega íntegra.
+        foreach (var minutos in new[] { 10, 20 })
+        {
+            var dir = Path.Combine(raiz, minutos + "-" + Provedores.Sufixo(provedor));
+            var fim = File.GetLastWriteTimeUtc(Path.Combine(dir, "grupo-15.json"));
+            File.SetLastWriteTimeUtc(Path.Combine(dir, "grupo-03.json"), fim.AddMinutes(2));
+        }
+        Assert.Equal(new HistoricoDoPlugin(TimeSpan.FromMinutes(22), TimeSpan.FromMinutes(2), 3),
+            HistoricoDoPlugin.Ler(atual, provedor));
     }
 }

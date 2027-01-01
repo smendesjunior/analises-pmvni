@@ -294,29 +294,12 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         return await Mostrar(d, glifo: destrutiva ? Glifos.Avisos : Glifos.Conferir) == ContentDialogResult.Primary;
     }
 
-    /// <summary>Um diálogo de cada vez (o WinUI recusa dois ContentDialog abertos): quem chega com outro aberto espera a vez em vez de falhar.</summary>
-    readonly SemaphoreSlim umDialogo = new(1, 1);
-
     /// <summary>Um diálogo montado pela janela (atalhos, ampliar, escolher perfil) na mesma fila destas perguntas: com outro aberto, espera
     /// a vez em vez de falhar.</summary>
     public Task<ContentDialogResult> MostrarAsync(ContentDialog d, string glifo = Glifos.Sobre) => Mostrar(d, glifo: glifo);
 
-    async Task<ContentDialogResult> Mostrar(ContentDialog d, CancellationToken ct = default, string glifo = Glifos.Sobre)
-    {
-        await umDialogo.WaitAsync(ct);
-        try
-        {
-            if (raiz() is not { } atual) return ContentDialogResult.None;
-            d.XamlRoot = atual;
-            if (d.RequestedTheme == ElementTheme.Default && atual.Content is FrameworkElement fe)
-                d.RequestedTheme = fe.ActualTheme;
-            VisualDialogos.Preparar(d, glifo);
-            var fila = d.DispatcherQueue;
-            using var cancelar = ct.Register(() => fila.TryEnqueue(() => d.Hide()));
-            return await d.ShowAsync();
-        }
-        finally { umDialogo.Release(); }
-    }
+    Task<ContentDialogResult> Mostrar(ContentDialog d, CancellationToken ct = default, string glifo = Glifos.Sobre) =>
+        VisualDialogos.ExibirAsync(d, ct, raiz, glifo);
 
     public async Task InformarAsync(string titulo, string texto)
     {

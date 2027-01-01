@@ -13,6 +13,7 @@ public sealed record Preparacao(string PastaTrabalho, byte[] Docx, byte[]? Pdf, 
     /// <summary>A assinatura digital aplicada ao <see cref="Pdf"/> (2026-11-16); null = o PDF não foi assinado (sem certificado
     /// configurado, ou sem PDF).</summary>
     public AssinaturaAplicada? Assinatura { get; init; }
+    public string? UrlQr { get; init; }
 
     /// <summary>Registra a pendência local e completa o recibo antes de tornar o PDF visível na pasta de destino.</summary>
     public Action<Entrega, JsonObject>? AntesDeGravarPdf { get; init; }
@@ -387,7 +388,8 @@ public static class EmissaoDespacho
         PrepararPdf(docxGravado, pastaTrabalho, conv, null, ct, urlQr);
 
     /// <summary>Com <paramref name="assinador"/>, o PDF sai assinado digitalmente, como em <see cref="Preparar(DespachoFinal, ModeloDespacho, string, IConversorPdf, IAssinadorPdf?, CancellationToken, string?)"/>.</summary>
-    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct, string? urlQr = null)
+    public static Preparacao PrepararPdf(string docxGravado, string pastaTrabalho, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct,
+        string? urlQr = null, bool gerarQrSeAusente = false)
     {
         ArgumentNullException.ThrowIfNull(docxGravado);
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
@@ -405,7 +407,19 @@ public static class EmissaoDespacho
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Erro(Trabalho(e)); }
         if (!ConfereComRecibo(recibo, docxGravado, bytes)) return Erro(DocxNaoConfere);
-        return Converter(pastaTrabalho, copia, bytes, conv, assinador, ct, urlQr);
+        // A identidade vem da própria cópia já conferida. Falha de leitura nunca gera outro código.
+        try
+        {
+            var existente = QrDoDespacho.LerUrlDoDocx(bytes);
+            if (existente is not null && urlQr is not null && existente != urlQr)
+                return Erro("O QR informado não corresponde ao DOCX gravado.");
+            urlQr ??= existente ?? (gerarQrSeAusente ? RegistroProjeto.NovaUrlDespacho() : null);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Erro("Não foi possível verificar o QR do DOCX. " + MensagensDeErro.ParaUsuario(e));
+        }
+        return Converter(pastaTrabalho, copia, bytes, conv, assinador, ct, urlQr) with { UrlQr = urlQr };
     }
 
     /// <summary>Grava o PDF de <see cref="PrepararPdf"/> ao lado do DOCX (<c>&lt;base&gt;.pdf</c>, sem sobrescrever) e regrava o recibo por

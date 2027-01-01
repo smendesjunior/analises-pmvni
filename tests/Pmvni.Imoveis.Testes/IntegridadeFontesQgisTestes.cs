@@ -13,6 +13,32 @@ public sealed class IntegridadeFontesQgisTestes : IDisposable
     public void Dispose() => Directory.Delete(pasta, true);
 
     [Fact]
+    public void cadastro_explicito_prevalece_e_duas_alternativas_sem_indicacao_nao_autorizam_consulta()
+    {
+        var padrao = Path.Combine(pasta, "BASE_CADASTRAL_AUXILIAR", "Base_Cadastral_Auxiliar.sqlite");
+        File.Copy(padrao, Path.Combine(pasta, "outra.sqlite"));
+        Assert.Equal(padrao, FontesQgis.Verificar(pasta).BaseCadastral?.Caminho);
+        File.Move(padrao, Path.Combine(pasta, "antiga.sqlite"));
+        var inv = FontesQgis.Verificar(pasta);
+        Assert.Null(inv.BaseCadastral);
+        Assert.True(inv.LeituraParcial);
+        Assert.Contains("conflito", FontesQgis.Resumo(inv));
+        Assert.False(FontesQgis.TemFonteParaAnalise(pasta));
+        File.WriteAllText(Path.Combine(pasta, "Mapa PDM.qgs"), "<qgis><datasource>./outra.sqlite|layername=imoveis</datasource></qgis>");
+        Assert.Equal("outra.sqlite", FontesQgis.Verificar(pasta).BaseCadastral?.Relativo);
+    }
+
+    [Fact]
+    public void projeto_ilegivel_nao_confirma_a_unica_camada_restante()
+    {
+        File.WriteAllText(Path.Combine(pasta, "Mapa PDM.qgz"), "cópia interrompida");
+        var inv = FontesQgis.Verificar(pasta);
+        Assert.True(inv.LeituraParcial);
+        Assert.Null(inv.Camadas[Camada.Lotes]);
+        Assert.False(FontesQgis.TemFonteParaAnalise(pasta));
+    }
+
+    [Fact]
     public void cadastro_baixado_nao_substitui_endereco_vigente_e_fica_como_pista()
     {
         var cadastro = BaseQgis.Carregar(pasta).Cadastro;

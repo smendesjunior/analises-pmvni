@@ -87,9 +87,18 @@ public sealed class CartoesDoKitTestes
         Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.LerModelos(pasta, fonte, true).Situacao);
         Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.LerPoppler(pasta).Situacao);
         var bin = Directory.CreateDirectory(Path.Combine(pasta, "PMVNI", "ferramentas", "poppler", "Library", "bin"));
-        File.Copy(Environment.ProcessPath!, Path.Combine(bin.FullName, "pdftoppm.exe"));
+        File.WriteAllText(Path.Combine(bin.FullName, "pdftoppm.exe"), "arquivo incompleto");
         var instalado = ComponentesDoKit.LerPoppler(pasta);
-        Assert.Equal(SituacaoComponente.EmDia, instalado.Situacao);
-        Assert.False(string.IsNullOrWhiteSpace(instalado.Instalada));
+        Assert.Equal(SituacaoComponente.ComErro, instalado.Situacao);
+        Assert.Null(instalado.Disponivel);
+        var fontePoppler = Directory.CreateDirectory(Path.Combine(pasta, "00 - INDICE DO KIT")).FullName;
+        var script = Path.Combine(fontePoppler, "instalador.ps1");
+        File.WriteAllText(script, """
+            $URL_POPPLER = 'https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip'
+            $PASTA_POPPLER = 'poppler-26.09.0'
+            """);
+        Assert.Equal("26.09.0", ComponentesDoKit.VersaoPopplerDaFonte(pasta));
+        File.AppendAllText(script, "\n$PASTA_POPPLER = 'poppler-26.11.0'");
+        Assert.Null(ComponentesDoKit.VersaoPopplerDaFonte(pasta));
     }
 }

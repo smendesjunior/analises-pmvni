@@ -61,6 +61,8 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         return null;
     }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, FundoDePopup<Brush>> fundos = new();
+
     // Um popup pode estar em outra árvore de composição. O backdrop nativo
     // então devolve alfa zero em toda a área. Use o conteúdo da janela (que
     // exclui os popups) como fonte do mesmo efeito, sem copiar pixels para a CPU.
@@ -80,37 +82,7 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
         // em Border (ComboBox, AutoSuggestBox, busca geral), o Background vem do próprio template/recurso.
         bool localAnterior = menu.ReadLocalValue(prop) != DependencyProperty.UnsetValue;
         if (menu is Control && localAnterior) return;
-        var vidro = new DesfoqueDoFundo
-        {
-            TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
-            FallbackColor = modelo.FallbackColor, painel = menu, fabrica = modelo.fabrica
-        };
-        menu.ActualThemeChanged += TrocarTema;
-        menu.Unloaded += AoFechar;
-        menu.SetValue(prop, vidro);
-        void TrocarTema(FrameworkElement origem, object args)
-        {
-            if (AparenciaDoMotor.Pincel(origem, "PmvniAcrilicoMenu") is not DesfoqueDoFundo novo ||
-                novo.TemaMenu == vidro.TemaMenu) return;
-            vidro.Liberar();
-            vidro.TemaMenu = novo.TemaMenu;
-            vidro.BaseAmostra = novo.BaseAmostra;
-            vidro.FallbackColor = novo.FallbackColor;
-            vidro.fabrica = novo.fabrica;
-            vidro.Atualizar();
-        }
-        void AoFechar(object sender, RoutedEventArgs args)
-        {
-            menu.ActualThemeChanged -= TrocarTema;
-            menu.Unloaded -= AoFechar;
-            if (vidro.painel != null) vidro.painel.LayoutUpdated -= vidro.Posicionar;
-            vidro.painel = null;
-            if (ReferenceEquals(menu.GetValue(prop), vidro))
-            {
-                if (localAnterior) menu.SetValue(prop, modelo);
-                else menu.ClearValue(prop);
-            }
-        }
+        Vincular(menu, prop, localAnterior);
     }
 
     // A placa conserva o AcrylicBrush do Windows. O filtro ajustável usa só a
@@ -118,38 +90,69 @@ public sealed class DesfoqueDoFundo : XamlCompositionBrushBase
     // Se o compositor recusar a amostra, o acrílico da placa permanece visível.
     internal static void AplicarNoDialogo(ContentDialog dialogo, Border placa)
     {
-        if (placa.Background is not AcrylicBrush ||
+        if (placa.Background is not AcrylicBrush && AparenciaDoMotor.Pincel(dialogo, "PmvniAcrilicoMenu") is DesfoqueDoFundo ||
             placa.Child is not Grid { Name: "DialogSpace", Background: null } area ||
-            dialogo.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
-            AparenciaDoMotor.Pincel(dialogo, "PmvniAcrilicoMenu") is not DesfoqueDoFundo modelo) return;
-        var vidro = new DesfoqueDoFundo
+            dialogo.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue) return;
+        Vincular(area, Panel.BackgroundProperty, false, dialogo);
+    }
+
+    static void Vincular(FrameworkElement area, DependencyProperty prop, bool local, ContentDialog? dialogo = null)
+    {
+        if (fundos.TryGetValue(area, out _)) return;
+        var origem = (FrameworkElement?)dialogo ?? area;
+        var fundo = new FundoDePopup<Brush>(local);
+        fundos.Add(area, fundo);
+        void AtualizarFundo(bool aberto)
         {
-            TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
-            FallbackColor = Microsoft.UI.Colors.Transparent, painel = area, fabrica = modelo.fabrica
-        };
-        // O WinUI descarrega brevemente DialogSpace na transferência para
-        // o popup. Só o fechamento da caixa encerra o vínculo com a placa.
-        void TrocarTema(FrameworkElement origem, object args)
-        {
-            if (AparenciaDoMotor.Pincel(origem, "PmvniAcrilicoMenu") is not DesfoqueDoFundo novo ||
-                novo.TemaMenu == vidro.TemaMenu) return;
-            vidro.Liberar();
-            vidro.TemaMenu = novo.TemaMenu;
-            vidro.BaseAmostra = novo.BaseAmostra;
-            vidro.fabrica = novo.fabrica;
-            vidro.Atualizar();
+            if (fundo.Aplicado is { } anterior && !ReferenceEquals(area.GetValue(prop), anterior)) return;
+            var recurso = AparenciaDoMotor.Pincel(origem, "PmvniAcrilicoMenu");
+            var vidro = fundo.Aplicado as DesfoqueDoFundo;
+            if (aberto && recurso is DesfoqueDoFundo modelo)
+            {
+                if (vidro?.TemaMenu == modelo.TemaMenu) return;
+                vidro = new DesfoqueDoFundo
+                {
+                    TemaMenu = modelo.TemaMenu, BaseAmostra = modelo.BaseAmostra,
+                    FallbackColor = dialogo is null ? modelo.FallbackColor : Microsoft.UI.Colors.Transparent,
+                    painel = area, fabrica = modelo.fabrica
+                };
+            }
+            else vidro = null;
+            if (fundo.Aplicado is DesfoqueDoFundo antigo)
+            {
+                area.LayoutUpdated -= antigo.Posicionar;
+                antigo.painel = null;
+            }
+            if (fundo.Resolver(recurso, vidro) is { } pincel) area.SetValue(prop, pincel);
+            else area.ClearValue(prop);
         }
-        dialogo.ActualThemeChanged += TrocarTema;
-        dialogo.Closed += AoFechar;
-        area.Background = vidro;
-        void AoFechar(ContentDialog sender, ContentDialogClosedEventArgs args)
+        void Preferencia() => AtualizarFundo(true);
+        void Tema(FrameworkElement _, object args) => Preferencia();
+        void FecharDialogo(ContentDialog _, ContentDialogClosedEventArgs args) => Fechar();
+        void Descarregar(object _, RoutedEventArgs args) => Fechar();
+        void Fechar()
         {
-            dialogo.ActualThemeChanged -= TrocarTema;
-            dialogo.Closed -= AoFechar;
-            area.LayoutUpdated -= vidro.Posicionar;
-            vidro.painel = null;
-            if (ReferenceEquals(area.Background, vidro)) area.ClearValue(Panel.BackgroundProperty);
+            origem.ActualThemeChanged -= Tema;
+            AparenciaDoMotor.Mudou -= Preferencia;
+            if (dialogo is not null) dialogo.Closed -= FecharDialogo;
+            else area.Unloaded -= Descarregar;
+            fundos.Remove(area);
+            AtualizarFundo(false);
+            // No template, SetValue substituiu a expressão ThemeResource. Na
+            // reabertura o tema pode ter mudado, inclusive de alto contraste.
+            if (local) area.Loaded += Reabrir;
         }
+        void Reabrir(object _, RoutedEventArgs args)
+        {
+            area.Loaded -= Reabrir;
+            if (ReferenceEquals(area.GetValue(prop), fundo.Aplicado)) Vincular(area, prop, true);
+        }
+        // DialogSpace descarrega durante a transferência para o popup.
+        if (dialogo is not null) dialogo.Closed += FecharDialogo;
+        else area.Unloaded += Descarregar;
+        origem.ActualThemeChanged += Tema;
+        AparenciaDoMotor.Mudou += Preferencia;
+        Preferencia();
     }
 
     void Posicionar(object? sender, object args)

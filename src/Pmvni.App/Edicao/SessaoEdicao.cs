@@ -476,7 +476,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// <summary>Exporta o PDF das folhas que a tela mostra, a partir dos bytes efetivos. Recusa pacote em conflito ou mudado no disco desde a abertura/última gravação
     /// (<see cref="ExportacaoDivergenteException.ArquivoMudou"/>); estouro e folhas diferentes, pelo <see cref="Exportador"/>. O recibo leva
     /// o sha256 do pacote. Os avisos de exportação (citações a excluídos) já foram confirmados por quem chamou.</summary>
-    public async Task<ResultadoExportacao> ExportarAsync(string pdf)
+    public async Task<ResultadoExportacao> ExportarAsync(string pdf, VersaoExportacao? versao = null)
     {
         var r = Atual ?? throw new InvalidOperationException("O relatório ainda não foi composto.");
         var p = r.Preparado;
@@ -492,7 +492,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
-        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256, planoTela: r.Composicao.Plano);
+        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256, planoTela: r.Composicao.Plano, versao: versao);
     }
 
     /// <summary>Em Salvar como, mantém a trava do arquivo anterior até fechar o diário dele.

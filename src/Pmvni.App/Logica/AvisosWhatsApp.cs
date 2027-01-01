@@ -7,11 +7,12 @@ internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, str
 {
     internal bool Silenciada { get; private init; }
     internal bool ApenasFoto { get; private init; }
+    internal bool SemPrevia { get; private init; }
     internal bool Pronta => Id.Length == 0 && !Silenciada;
 
     internal static ChegadaWhatsApp Criar(string id, string? nome, string? mensagem, string? foto, bool previa)
     {
-        if (!previa) return new(id, "", "", null);
+        if (!previa) return new(id, "", "", null) { SemPrevia = true };
         var titulo = AvisoDoSistema.Limpar(nome, 60);
         var texto = AvisoDoSistema.Limpar(mensagem, 150);
         if (AvisoDoSistema.Generico(texto) || texto == titulo) texto = "";
@@ -41,7 +42,7 @@ internal sealed record ChegadaWhatsApp(string Id, string Nome, string Texto, str
                 return new(id, "", "", Ler("foto")) { ApenasFoto = true };
             }
             if (tipo != "pmvni-whatsapp-aviso") return null;
-            return previa ? Criar(id, Ler("nome"), Ler("mensagem"), Ler("foto"), true) : new(id, "", "", null);
+            return previa ? Criar(id, Ler("nome"), Ler("mensagem"), Ler("foto"), true) : Criar(id, null, null, null, false);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
     }
@@ -53,13 +54,15 @@ internal enum AcaoAvisoWhatsApp { Novo, Repetido, Vincular, Completar }
 // Relacione as duas origens uma única vez, em ordem de chegada, mesmo com duas mensagens iguais.
 internal sealed class AvisosWhatsApp
 {
-    sealed record Marca(long Quando, bool Nativo, int Id, int? Nome, int? Texto)
+    sealed record Marca(long Quando, bool Nativo, string Id, int? Nome, int? Texto, bool SemPrevia)
     {
-        internal int? Par { get; set; }
+        internal string? Par { get; set; }
         internal bool Foto { get; set; }
         internal string? IdPagina { get; set; }
         internal string? IdConsulta { get; set; }
         internal bool Combina(Marca outra) =>
+            !SemPrevia && !outra.SemPrevia &&
+            (Nome != null || Texto != null || outra.Nome != null || outra.Texto != null) &&
             (Nome is null || outra.Nome is null || Nome == outra.Nome) &&
             (Texto is null || outra.Texto is null || Texto == outra.Texto);
     }
@@ -70,13 +73,13 @@ internal sealed class AvisosWhatsApp
     // Não exponha à página a tag do aviso nativo nem a chave que ativa a janela.
     internal string? PedirFoto()
     {
-        if (ultimas.LastOrDefault() is not { Foto: false } aviso) return null;
+        if (ultimas.LastOrDefault() is not { Foto: false, SemPrevia: false } aviso) return null;
         return aviso.IdConsulta = Guid.NewGuid().ToString("N");
     }
 
     internal bool AceitarFoto(string id, long agora)
     {
-        if (ultimas.LastOrDefault() is not { Foto: false } aviso || agora - aviso.Quando >= 5000 ||
+        if (ultimas.LastOrDefault() is not { Foto: false, SemPrevia: false } aviso || agora - aviso.Quando >= 5000 ||
             (id != aviso.IdPagina && id != aviso.IdConsulta)) return false;
         aviso.Foto = true;
         return true;
@@ -85,10 +88,10 @@ internal sealed class AvisosWhatsApp
     internal AcaoAvisoWhatsApp Receber(ChegadaWhatsApp aviso, bool nativo, long agora)
     {
         static int? Chave(string s) => s.Length > 0 ? StringComparer.OrdinalIgnoreCase.GetHashCode(s) : null;
-        var atual = new Marca(agora, nativo, aviso.Id.GetHashCode(), Chave(aviso.Nome), Chave(aviso.Texto))
+        var atual = new Marca(agora, nativo, aviso.Id, Chave(aviso.Nome), Chave(aviso.Texto), aviso.SemPrevia)
             { Foto = aviso.Foto != null, IdPagina = nativo ? null : aviso.Id };
         ultimas.RemoveAll(m => agora - m.Quando >= 5000);
-        if (ultimas.Any(m => (m.Nativo == nativo ? m.Id : m.Par) == atual.Id)) return AcaoAvisoWhatsApp.Repetido;
+        if (ultimas.Any(m => m.Id == atual.Id || m.Par == atual.Id)) return AcaoAvisoWhatsApp.Repetido;
 
         var anterior = ultimas.Find(m => m.Nativo != nativo && m.Par is null && agora - m.Quando < 2500 && m.Combina(atual));
         if (anterior == null)

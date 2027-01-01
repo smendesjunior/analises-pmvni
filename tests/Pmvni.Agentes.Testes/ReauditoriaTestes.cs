@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Pmvni.Composicao;
+using Pmvni.Revisao;
 using Xunit;
 
 namespace Pmvni.Agentes.Testes;
@@ -20,8 +22,58 @@ public sealed class ReauditoriaTestes
     {
         var etapa = Directory.CreateDirectory(Path.Combine(processo.Pasta, "DESPACHO 01 - 2099-01-01")).FullName;
         var arquivo = Path.Combine(etapa, nome);
-        File.WriteAllText(arquivo, "x");
+        GravarPublicado(arquivo);
         return arquivo;
+    }
+
+    internal static void GravarPublicado(string arquivo)
+    {
+        var exemplo = Ambiente.Corpus("curto.json");
+        Pacote.Gravar(arquivo, Importador.Importar(File.ReadAllBytes(exemplo), exemplo, ModeloOficial.Carregar(), ContextoUsuario.Atual()), null);
+    }
+
+    internal static void Recibo(string pasta, string arquivo)
+    {
+        var a = Pacote.Ler(arquivo);
+        File.WriteAllText(Path.Combine(pasta, "relatorio.rpmvni.publicacao.json"), new JsonObject
+        {
+            ["destino"] = arquivo, ["sha256"] = a.Disco.Sha256, ["concluida"] = true,
+            ["original_sha256"] = a.Conteudo.Manifesto.Partes["original/recebido.json"]
+        }.ToJsonString());
+    }
+
+    [Fact]
+    public void original_recem_importado_tem_a_mesma_identidade_depois_de_salvar()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-importado");
+        var exemplo = Ambiente.Corpus("curto.json");
+        var novo = Importador.Importar(File.ReadAllBytes(exemplo), exemplo, ModeloOficial.Carregar(), ContextoUsuario.Atual());
+        var id = ExecucaoDoRelatorio.Identidade(novo);
+        var arquivo = Path.Combine(t, "primeiro.rpmvni");
+        Pacote.Gravar(arquivo, novo, null);
+        Assert.Equal(id, ExecucaoDoRelatorio.Identidade(Pacote.Ler(arquivo).Conteudo));
+    }
+
+    [Fact]
+    public void recibo_legado_apos_edicao_exige_copia_publicada_intacta()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-legado");
+        var processo = Ambiente.NovoProcesso(t);
+        var pasta = NovaPastaDeExecucao(t);
+        var arquivo = Relatorio(processo, "legado.rpmvni");
+        using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.ChatGpt, DateTime.Now);
+        registro.Atualizar(o => { o["plugin"] = "analise-chatgpt"; o["provedor"] = "chatgpt"; o["pasta_de_trabalho"] = pasta; });
+        var aberto = Pacote.Ler(arquivo);
+        File.WriteAllText(Path.Combine(pasta, "relatorio.rpmvni.publicacao.json"),
+            new JsonObject { ["destino"] = arquivo, ["sha256"] = aberto.Disco.Sha256, ["concluida"] = true }.ToJsonString());
+        Assert.NotNull(ExecucaoDoRelatorio.Localizar(arquivo));
+        var copia = Path.Combine(pasta, "relatorio.rpmvni");
+        File.Copy(arquivo, copia);
+        aberto.Conteudo.Projeto.Documento["nota"] = "edição";
+        Pacote.Gravar(arquivo, aberto.Conteudo, aberto.Disco);
+        Assert.NotNull(ExecucaoDoRelatorio.Localizar(arquivo));
+        File.Delete(copia);
+        Assert.Null(ExecucaoDoRelatorio.Localizar(arquivo));
     }
 
     [Fact]
@@ -43,12 +95,21 @@ public sealed class ReauditoriaTestes
             o["reauditorias"] = new JsonArray(new JsonObject { ["relatorio_original"] = original, ["relatorio"] = novo });
         });
 
+        Assert.Null(ExecucaoDoRelatorio.Localizar(novo)); // caminho sozinho não comprova a origem
+        Recibo(pasta, original);
         var achada = Assert.IsType<ExecucaoDoRelatorio>(ExecucaoDoRelatorio.Localizar(novo));
         Assert.Equal(Path.GetFullPath(pasta), achada.Pasta);
         Assert.Equal(Provedor.ChatGpt, achada.Provedor);
         Assert.Equal(processo.Pasta, achada.Processo.Pasta, StringComparer.OrdinalIgnoreCase);
         Assert.NotNull(ExecucaoDoRelatorio.Localizar(original));
         Assert.Null(ExecucaoDoRelatorio.Localizar(outro));
+        var aberto = Pacote.Ler(novo);
+        aberto.Conteudo.Projeto.Documento["nota"] = "alteração do analista";
+        var edicao = Pacote.Gravar(novo, aberto.Conteudo, aberto.Disco);
+        Assert.NotNull(ExecucaoDoRelatorio.Localizar(novo));
+        Pacote.Gravar(novo, aberto.Conteudo with { Recebido = [.. aberto.Conteudo.Recebido, 32] }, edicao);
+        Assert.Null(ExecucaoDoRelatorio.Localizar(novo));
+        Assert.NotNull(ExecucaoDoRelatorio.Localizar(original));
     }
 
     [Fact]
@@ -63,6 +124,8 @@ public sealed class ReauditoriaTestes
         using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.Claude, DateTime.Now);
         registro.Atualizar(o => { o["plugin"] = "analise-claude"; o["provedor"] = "claude"; o["pasta_de_trabalho"] = pasta; });
 
+        Assert.Null(ExecucaoDoRelatorio.Localizar(relatorio));
+        Recibo(pasta, relatorio);
         Assert.Equal(Provedor.Claude, ExecucaoDoRelatorio.Localizar(relatorio)?.Provedor);
         File.Delete(Path.Combine(pasta, "dados.json"));
         Assert.NotNull(OrquestradorAnalise.MotivoSemReauditoria(pasta));

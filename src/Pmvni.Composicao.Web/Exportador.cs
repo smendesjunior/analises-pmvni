@@ -30,9 +30,9 @@ public static class Exportador
 
     /// <summary>Exporta o relatório revisado. Diferenças de diagramação em relação à tela geram avisos no Editor e no recibo.</summary>
     public static Task<ResultadoExportacao> ExportarPreparadoAsync(Preparado preparado, string destino,
-        ModeloCarregado modelo, string sha256Pacote, PlanoQuebras? planoTela = null) =>
+        ModeloCarregado modelo, string sha256Pacote, PlanoQuebras? planoTela = null, VersaoExportacao? versao = null) =>
         ExportarRenderAsync(preparado.Render, preparado.Config, destino, preparado.Dados, modelo,
-            preparado.ErrosFinais.Count > 0, planoTela, sha256Pacote, conferenciaConsultiva: true);
+            preparado.ErrosFinais.Count > 0, planoTela, sha256Pacote, conferenciaConsultiva: true, versao: versao);
 
     public static async Task ConferirPdfAnaliseAsync(string caminhoDados, string caminhoPdf)
     {
@@ -76,7 +76,8 @@ public static class Exportador
     /// <paramref name="conferenciaConsultiva"/> é verdadeira. <paramref name="dados"/>: os bytes exatos que geraram <paramref name="r"/> (sha256 do recibo);
     /// <paramref name="sha256Pacote"/>, quando vem, entra no recibo (o pacote .rpmvni de onde os dados efetivos saíram).</summary>
     static async Task<ResultadoExportacao> ExportarRenderAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, byte[] dados,
-        ModeloCarregado modelo, bool rascunho, PlanoQuebras? planoTela, string? sha256Pacote, bool impressaoNativa = false, bool conferenciaConsultiva = false)
+        ModeloCarregado modelo, bool rascunho, PlanoQuebras? planoTela, string? sha256Pacote, bool impressaoNativa = false,
+        bool conferenciaConsultiva = false, VersaoExportacao? versao = null)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(cfg);
@@ -88,6 +89,8 @@ public static class Exportador
             throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
         var pdfFinal = Path.GetFullPath(caminhoPdf);
         var reciboFinal = CaminhoReciboDe(pdfFinal);
+        versao ??= await Task.Run(() => VersaoExportacao.Ler(pdfFinal));
+        if (versao.Destino != ArquivoGerado.Caminho(pdfFinal)) throw new DestinoExportacaoAlteradoException();
 
         var avisos = new List<string>();
         byte[] pdf;
@@ -168,7 +171,8 @@ public static class Exportador
         // Tamanho medido no MediaBox do PDF (não faz parte da lista do brief; registrado para a calibração da página).
         recibo["pagina_mm"] = new { largura = Math.Round(info.LarguraMm, 3), altura = Math.Round(info.AlturaMm, 3) };
         Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
-        await GravarAsync(pdfFinal, pdf, reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }));
+        var bytesRecibo = JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true });
+        if (await Task.Run(() => PublicacaoPdf.Gravar(versao, pdf, bytesRecibo)) is { } aviso) avisos.Add(aviso);
         return new ResultadoExportacao(pdfFinal, reciboFinal, info.Paginas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano) { Avisos = avisos };
     }
 
@@ -222,50 +226,6 @@ public static class Exportador
 
     static string Hex(byte[] b) => Convert.ToHexStringLower(b);
 
-    /// <summary>Publica PDF e recibo juntos. Se a troca do recibo falhar, restaura o PDF anterior.</summary>
-    static async Task GravarAsync(string pdfFinal, byte[] pdf, string reciboFinal, byte[] recibo)
-    {
-        pdfFinal = ArquivoGerado.Caminho(pdfFinal);
-        reciboFinal = ArquivoGerado.Caminho(reciboFinal);
-        var sufixo = "." + Guid.NewGuid().ToString("N");
-        var pdfTemporario = pdfFinal + sufixo + ".TMP";
-        var reciboTemporario = reciboFinal + sufixo + ".TMP";
-        var anterior = pdfFinal + sufixo + ".BAK";
-        // Exportações simultâneas para este recibo não podem intercalar as trocas ou desfazer a outra.
-        using var trava = new FileStream(reciboFinal + ".LOCK", FileMode.CreateNew, FileAccess.Write,
-            FileShare.None, 1, FileOptions.DeleteOnClose);
-        try
-        {
-            await PrepararArquivoAsync(pdfTemporario, pdf);
-            await PrepararArquivoAsync(reciboTemporario, recibo);
-            var haviaPdf = File.Exists(pdfFinal);
-            if (haviaPdf) File.Replace(pdfTemporario, pdfFinal, anterior, ignoreMetadataErrors: true);
-            else File.Move(pdfTemporario, pdfFinal);
-            try
-            {
-                File.Move(reciboTemporario, reciboFinal, overwrite: true);
-            }
-            catch
-            {
-                if (haviaPdf) File.Move(anterior, pdfFinal, overwrite: true);
-                else File.Delete(pdfFinal);
-                throw;
-            }
-            if (haviaPdf) File.Delete(anterior);
-        }
-        finally
-        {
-            File.Delete(pdfTemporario);
-            File.Delete(reciboTemporario);
-        }
-    }
-
-    static async Task PrepararArquivoAsync(string temporario, byte[] conteudo)
-    {
-        await using var fs = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await fs.WriteAsync(conteudo);
-        fs.Flush(flushToDisk: true);
-    }
 }
 
 /// <summary>PDF exportado: caminhos, folhas (= páginas), tamanho da página medido no PDF (mm), sha256 do PDF e o plano usado.</summary>

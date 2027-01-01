@@ -2706,13 +2706,19 @@ SOFTWARE.
         const assinatura = blocos.splice(data + 1), linhaData = blocos.pop();
         linhaData.classList.remove('manter');
         const soEspaco = el => el && !el.textContent.trim() &&
-          !el.querySelector('[data-chave], [contenteditable], button, img, table');
+          !el.querySelector('[data-chave], [contenteditable], button, img, table, br, svg, [data-campo]');
         while (soEspaco(blocos.at(-1))) blocos.pop();
         blocos.push(linhaData);
         // A reserva faz parte do bloco, inclusive quando a assinatura começa outra folha.
-        if (modelo.reservaAssinaturaPt && soEspaco(assinatura[0]) && assinatura[1]?.textContent.startsWith('__________')) {
+        const traco = assinatura.findIndex(el => /^_{10,}$/.test(el.textContent.trim()));
+        if (modelo.reservaAssinaturaPt && traco >= 0) {
           linhaData.style.marginBottom = '0';
-          faixa(assinatura[0], { margin: '0', lineHeight: pt(modelo.reservaAssinaturaPt) });
+          assinatura[traco].style.marginTop = '0';
+          let inicio = traco;
+          while (inicio > 0 && soEspaco(assinatura[inicio - 1])) inicio--;
+          const reserva = node('div', 'par manter');
+          faixa(reserva, { margin: '0', height: pt(modelo.reservaAssinaturaPt), lineHeight: pt(modelo.reservaAssinaturaPt) });
+          assinatura.splice(inicio, traco - inicio, reserva);
           while (soEspaco(assinatura.at(-1))) assinatura.pop();
         }
         if (assinatura.length) {

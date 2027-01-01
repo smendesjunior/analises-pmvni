@@ -38,6 +38,9 @@ public sealed record ProgressoAnalise(string? Linha, SituacaoKit? Situacao);
 public sealed record FimAnalise(string Situacao, string? Documento, string? Pdf, string? Mensagem, int? Codigo)
 {
     internal string? AvisoCobertura { get; init; }
+    internal string? ShaEntrega { get; init; }
+    internal EntregaDoDiario? Entrega { get; init; }
+    internal string? AvisoDiario { get; init; }
 }
 
 /// <summary>O intermediário (desenho §12.1): roda o plugin de análise do kit instalado neste computador (analise-chatgpt no Codex, analise-claude no
@@ -88,8 +91,11 @@ public sealed partial class OrquestradorAnalise
             return Falha("Escolha o plugin ChatGPT, Claude ou Antigravity para iniciar uma análise.");
         }
         pe = pe with { Modo = ModoAcesso.Conta };
-        // 2026-12-03: a entrada desta execução em reauditorias[] ainda não existe (um pedido reaproveitado não aponta a entrada de outra).
-        if (pe.Reauditoria is { } nova) nova.EntradaNoRegistro = null;
+        if (pe.Reauditoria is { } nova && !nova.Iniciar())
+        {
+            travaPega?.Dispose();
+            return Falha("Esta tentativa de reauditoria já foi iniciada.");
+        }
         if (MotivoDoPlugin(pe.Provedor, pe.Pecas) is { } motivo)
         {
             travaPega?.Dispose();
@@ -202,6 +208,7 @@ public sealed partial class OrquestradorAnalise
             pe.Registro.Atualizar(o =>
             {
                 if (aviso is not null) o["aviso_registro"] = aviso;
+                if (fim.AvisoDiario != null) o["aviso_diario"] = fim.AvisoDiario;
                 if (pe.Reauditoria is { } r)
                 {
                     // 2026-12-03: só a entrada desta execução é encerrada. Se ela parou antes de se registrar (plugin ausente, trava, pasta
@@ -238,6 +245,11 @@ public sealed partial class OrquestradorAnalise
                 if (pe.Reauditoria is null)
                 {
                     o["document"] = fim.Documento;
+                    if (fim.Entrega is { } entrega)
+                    {
+                        o["diario_entrega"] = entrega.Tentativa;
+                        o["sha256_entrega"] = entrega.Sha256;
+                    }
                     o["pdf"] = fim.Pdf;
                 }
             });
@@ -246,11 +258,11 @@ public sealed partial class OrquestradorAnalise
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* o registro não pode derrubar o resultado */ }
     }
 
-    /// <summary>A entrada que esta execução criou em <c>reauditorias[]</c> (achada pelo início gravado em
+    /// <summary>A entrada que esta execução criou em <c>reauditorias[]</c> (achada pelo identificador gravado em
     /// <see cref="PedidoReauditoria.EntradaNoRegistro"/>); null enquanto ela não foi criada.</summary>
     static JsonObject? EntradaDaReauditoria(JsonObject registro, PedidoReauditoria r) =>
         r.EntradaNoRegistro is { } marca && registro["reauditorias"] is JsonArray lista
-            ? lista.OfType<JsonObject>().LastOrDefault(x => x["inicio"]?.ToString() == marca) : null;
+            ? lista.OfType<JsonObject>().LastOrDefault(x => x["tentativa"]?.ToString() == marca) : null;
 
     static void Registrar(Exception e)
     {

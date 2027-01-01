@@ -2375,7 +2375,7 @@ public sealed partial class PaginaNovoRelatorio
         dialogoAberto.XamlRoot = XamlRoot;
         dialogoAberto.RequestedTheme = ActualTheme;
         VisualDialogos.Preparar(dialogoAberto, Glifos.Grafico);
-        try { await dialogoAberto.ShowAsync(); }
+        try { await VisualDialogos.ExibirAsync(dialogoAberto); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         finally { dialogoAberto = null; TituloDoDialogo = TextoDoDialogo = null; }
     }

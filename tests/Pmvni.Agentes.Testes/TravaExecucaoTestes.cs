@@ -17,6 +17,67 @@ public class TravaExecucaoTestes
     }
 
     [Fact]
+    public void Espera_e_retorno_no_mesmo_lote_usam_o_relogio_da_origem()
+    {
+        var tempo = new TempoSimulado();
+        var relogio = new RelogioAnalise(TimeSpan.Zero, tempo);
+        var lotes = new List<LoteProgresso>();
+        var progresso = new ProgressoAgrupado(lotes.Add, TimeSpan.FromHours(1), relogio: relogio);
+        void Informar(string codigo) => progresso.Report(new(null, new(codigo, null, null, null, null, null, null, [])));
+        tempo.Ticks += TimeSpan.FromMinutes(2).Ticks;
+        Informar("AGUARDANDO_CONTA");
+        tempo.Ticks += TimeSpan.FromHours(2).Ticks;
+        Informar("EM_ANDAMENTO");
+        tempo.Ticks += TimeSpan.FromMinutes(1).Ticks;
+        Assert.Empty(lotes);
+        progresso.Dispose();
+        tempo.Ticks += TimeSpan.FromMinutes(10).Ticks;
+        Assert.Equal("EM_ANDAMENTO", Assert.Single(lotes).Situacao!.Codigo);
+        Assert.Equal(TimeSpan.FromMinutes(3), relogio.TempoAtivo);
+        Assert.Equal(TimeSpan.FromMinutes(123), relogio.TempoDecorrido);
+    }
+
+    [Fact]
+    public void Gravacao_tardia_do_tempo_preserva_o_estado_da_tentativa_mais_nova()
+    {
+        using var teste = Ambiente.PastaDeTeste("tempo-tardio");
+        var pasta = Ambiente.NovoProcesso(teste).Pasta;
+        using var antiga = RegistroExecucao.Criar(pasta, Provedor.ChatGpt, DateTime.Now);
+        antiga.Atualizar(o => o["situacao"] = "interrompida");
+        antiga.GravarTempoAtivo(TimeSpan.FromMinutes(2));
+        using var nova = RegistroExecucao.Abrir(antiga.Pasta, pasta);
+        nova.Atualizar(o => o["situacao"] = "em_andamento");
+        nova.GravarTempoAtivo(TimeSpan.FromMinutes(3));
+        var arquivo = Path.Combine(nova.Pasta, "execucao.json");
+        var esperado = File.ReadAllBytes(arquivo);
+        antiga.GravarTempoAtivo(TimeSpan.FromHours(1));
+        Assert.Equal(esperado, File.ReadAllBytes(arquivo));
+        Assert.Equal(TimeSpan.FromMinutes(3), nova.TempoAtivoGravado);
+    }
+
+    [Fact]
+    public void Confirmacao_de_um_relatorio_antigo_nao_conclui_a_tentativa_mais_nova()
+    {
+        using var teste = Ambiente.PastaDeTeste("entrega-tardia");
+        var pasta = Ambiente.NovoProcesso(teste).Pasta;
+        using var antiga = RegistroExecucao.Criar(pasta, Provedor.ChatGpt, DateTime.Now);
+        var entrega = new EntregaDoDiario("a", "arquivo.rpmvni", new string('a', 64));
+        antiga.Atualizar(o =>
+        {
+            o["situacao"] = "aguardando_abertura";
+            o["diario_entrega"] = entrega.Tentativa;
+            o["document"] = entrega.Documento;
+            o["sha256_entrega"] = entrega.Sha256;
+        });
+        using var nova = RegistroExecucao.Abrir(antiga.Pasta, pasta);
+        nova.Atualizar(o => o["diario_entrega"] = "b");
+        Assert.False(antiga.ConfirmarEntrega(entrega, "concluida"));
+        Assert.False(nova.ConfirmarEntrega(entrega, "concluida"));
+        Assert.True(nova.ConfirmarEntrega(entrega with { Tentativa = "b" }, "concluida"));
+        Assert.Equal("concluida", JsonNode.Parse(RegistroExecucao.LerTextoDaExecucao(nova.Pasta))!["situacao"]!.ToString());
+    }
+
+    [Fact]
     public void Retomada_exclui_pausa_mesmo_apos_reabrir_o_registro()
     {
         using var teste = Ambiente.PastaDeTeste("tempo-retomada");

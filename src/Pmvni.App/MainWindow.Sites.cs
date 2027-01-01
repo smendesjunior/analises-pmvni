@@ -82,12 +82,16 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(guardar, "Guarda usuário e senha protegidos pelo Windows, só para este usuário. Se o site pedir login de novo, o app entra sozinho.");
             var abrir = new Button { Content = "Abrir para entrar" };
             IconeDeAcao.SetGlifo(abrir, Glifos.Abrir);
-            var sair = new Button { Content = "Sair" };
+            var lembrar = new Button { Content = "Lembrar sessão" };
+            IconeDeAcao.SetGlifo(lembrar, Glifos.Salvar);
+            ToolTipService.SetToolTip(lembrar, "Depois de entrar no portal, guarde a sessão neste computador sem salvar a senha.");
+            var sair = new Button { Content = "Sair localmente" };
             IconeDeAcao.SetGlifo(sair, Glifos.Fechar);
-            ToolTipService.SetToolTip(sair, "Apaga o login lembrado e o guardado deste site neste computador. Só volta a lembrar quando você entrar de novo.");
+            ToolTipService.SetToolTip(sair, "Apaga o login e os cookies exclusivos deste portal no Editor. A sessão externa pode continuar ativa.");
             void Atualizar()
             {
                 situacao.Text = PaginaSites.Situacao(m);
+                lembrar.Visibility = CofreSites.Saiu(PastaDados.Raiz, m) ? Visibility.Visible : Visibility.Collapsed;
                 var lembrado = CofreSites.LerLogin(PastaDados.Raiz, m);
                 usuario.Text = lembrado?.Usuario ?? "";
                 senha.PlaceholderText = lembrado is not null ? "••••••••" : "Senha";
@@ -114,18 +118,33 @@ public sealed partial class MainWindow
             {
                 try
                 {
-                    CofreSites.Voltou(PastaDados.Raiz, m);
-                    situacao.Text = PaginaSites.Situacao(m);
                     await MudarModuloAsync(m);
                 }
                 catch (Exception e) { RegistroErros.Gravar("sites.abrir", e); situacao.Text = e.Message; }
             };
+            lembrar.Click += async (_, _) =>
+            {
+                var confirmado = await Perguntas.Atual.ConfirmarAsync("Lembrar a sessão do " + Modulos.Rotulo(m) + "?",
+                    "Confirme que concluiu a entrada no portal e quer manter a sessão neste computador. A senha não será salva.",
+                    "Lembrar sessão", "Cancelar");
+                if (!confirmado || fechada) return;
+                guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = lembrar.IsEnabled = false;
+                try
+                {
+                    if (await PaginaDeSites.LembrarSessaoAsync(m, confirmado)) Atualizar();
+                    else situacao.Text = "A sessão não foi guardada. Abra o portal, entre e tente novamente. Só é possível guardar cookies exclusivos do portal.";
+                }
+                catch (Exception e) { RegistroErros.Gravar("sites.lembrar", e); situacao.Text = "Não foi possível guardar a sessão. Tente novamente."; }
+                finally { guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = lembrar.IsEnabled = true; }
+            };
             sair.Click += async (_, _) =>
             {
-                if (!await Perguntas.Atual.ConfirmarAsync("Sair do " + Modulos.Rotulo(m) + "?", "O login lembrado e o guardado deste site serão apagados deste computador.", "Sair", "Cancelar"))
+                if (!await Perguntas.Atual.ConfirmarAsync("Sair localmente do " + Modulos.Rotulo(m) + "?",
+                    "O Editor apagará o login e os cookies exclusivos de " + new Uri(Modulos.Endereco(m)).Host +
+                    ". A sessão externa ou compartilhada pode continuar ativa. Para encerrá-la, saia também pelo portal.", "Sair localmente", "Cancelar"))
                     return;
                 senha.Password = "";
-                guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = false;
+                guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = lembrar.IsEnabled = false;
                 try
                 {
                     if (m == Modulo.Essencial) LimparConsultaGed();
@@ -133,10 +152,10 @@ public sealed partial class MainWindow
                     await PaginaDeSites.SairAsync(m);
                 }
                 catch (Exception e) { RegistroErros.Gravar("sites.sair", e); Atualizar(); situacao.Text = e.Message; return; }
-                finally { guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = true; }
+                finally { guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = lembrar.IsEnabled = true; }
                 Atualizar();
             };
-            var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { abrir, sair } };
+            var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { abrir, lembrar, sair } };
             linha.Children.Add(new LinhaComAcoes { Children = { descricao, acoes } });
 
             var credenciais = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { usuario, senha, guardar } };

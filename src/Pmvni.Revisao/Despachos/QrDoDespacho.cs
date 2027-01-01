@@ -70,24 +70,38 @@ public static class QrDoDespacho
     }
 
     /// <summary>Lê a URL de despacho já embutida no QR de um DOCX gravado (nulo se ausente ou neutra).</summary>
-    public static string? LerUrlDoDocx(string caminhoDocx)
-    {
-        if (string.IsNullOrWhiteSpace(caminhoDocx) || !File.Exists(caminhoDocx)) return null;
-        try { return LerUrlDoDocx(File.ReadAllBytes(caminhoDocx)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
-    }
+    public static string? LerUrlDoDocx(string caminhoDocx) => LerUrlDoDocx(File.ReadAllBytes(caminhoDocx));
 
     internal static string? LerUrlDoDocx(byte[] docx)
     {
-        try
+        using var zip = new ZipArchive(new MemoryStream(docx, writable: false), ZipArchiveMode.Read);
+        if (zip.GetEntry("word/document.xml") is null) throw new InvalidDataException("O DOCX do despacho está incompleto.");
+        if (zip.GetEntry(Imagem) is not { } entrada)
         {
-            using var zip = new ZipArchive(new MemoryStream(docx, writable: false), ZipArchiveMode.Read);
-            if (zip.GetEntry(Imagem) is not { } entrada) return null;
-            using var ms = new MemoryStream();
-            using (var s = entrada.Open()) s.CopyTo(ms);
-            return DecodificarQrPng(ms.ToArray()) is { } url && UrlValida(url) ? url : null;
+            foreach (var vinculo in zip.Entries.Where(e => e.FullName.StartsWith("word/_rels/", StringComparison.OrdinalIgnoreCase)
+                && e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))
+            {
+                using var fluxo = vinculo.Open();
+                try
+                {
+                    if (XDocument.Load(fluxo).Descendants().Any(e =>
+                        ((string?)e.Attribute("Target"))?.EndsWith("/pmvni-qr.png", StringComparison.OrdinalIgnoreCase) == true))
+                        throw new InvalidDataException("A imagem do QR referenciada no DOCX está ausente.");
+                }
+                catch (System.Xml.XmlException erro) { throw new InvalidDataException("Não foi possível conferir os vínculos do DOCX.", erro); }
+            }
+            return null;
         }
-        catch (Exception e) when (e is IOException or InvalidDataException) { return null; }
+        if (entrada.Length > 16 * 1024 * 1024 || zip.Entries.Count(e => e.FullName == Imagem) != 1)
+            throw new InvalidDataException("A imagem do QR do despacho é inválida ou está duplicada.");
+        using var ms = new MemoryStream();
+        using (var s = entrada.Open()) s.CopyTo(ms);
+        var url = DecodificarQrPng(ms.ToArray());
+        if (string.Equals(url?.TrimEnd('/'), AutenticidadeProjeto.Base.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            return null; // código neutro do modelo
+        if (url is null || !UrlValida(url))
+            throw new InvalidDataException("O QR do DOCX não pôde ser confirmado. Confira o documento original e tente novamente.");
+        return url;
     }
 
     /// <summary>Indica se o PDF contém o metadado <see cref="Campo"/> de um despacho com QR.</summary>
@@ -113,7 +127,7 @@ public static class QrDoDespacho
         while (pos + 12 <= png.Length)
         {
             int len = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(pos, 4));
-            if (len < 0 || pos + 12 + len > png.Length) return null;
+            if (len < 0 || len > png.Length - pos - 12) return null;
             var tipo = System.Text.Encoding.ASCII.GetString(png, pos + 4, 4);
             var dados = png.AsSpan(pos + 8, len);
             if (tipo == "IHDR" && len >= 13)
@@ -257,11 +271,25 @@ public static class QrDoDespacho
         using var qr = XImage.FromStream(png);
         qr.Interpolate = false;
         var (recuo, topo) = Posicao(modelo);
-        foreach (PdfPage folha in doc.Pages)
+        for (var i = 0; i < doc.PageCount; i++)
         {
             ct.ThrowIfCancellationRequested();
+            var folha = doc.Pages[i];
+            var media = folha.MediaBox;
+            var crop = folha.Elements.ContainsKey("/CropBox") ? folha.CropBox : media;
+            var esquerda = media.X2 - recuo;
+            var baseY = media.Y2 - topo - Lado;
+            // Só a faixa lateral do modelo foi reservada. Não mova o selo para o corpo em
+            // páginas cortadas, giradas ou redimensionadas pelo conversor.
+            if (folha.Rotate % 360 != 0 || media.X1 != 0 || media.Y1 != 0 ||
+                folha.Elements.ContainsKey("/UserUnit") && folha.Elements.GetReal("/UserUnit") != 1 ||
+                !double.IsFinite(esquerda + baseY) ||
+                esquerda < Math.Max(media.X1, crop.X1) || esquerda + Lado > Math.Min(media.X2, crop.X2) ||
+                baseY < Math.Max(media.Y1, crop.Y1) || baseY + Lado > Math.Min(media.Y2, crop.Y2) ||
+                modelo != null && (Math.Abs(media.Width - modelo.LarguraPt) > 2 || Math.Abs(media.Height - modelo.AlturaPt) > 2))
+                throw new InvalidDataException($"Não foi possível confirmar a área visível do QR na folha {i + 1}. Confira o tamanho, a rotação e o recorte da página.");
             using var desenho = XGraphics.FromPdfPage(folha, XGraphicsPdfPageOptions.Append);
-            desenho.DrawImage(qr, folha.Width.Point - recuo, topo, Lado, Lado);
+            desenho.DrawImage(qr, esquerda, topo, Lado, Lado);
         }
         using var saida = new MemoryStream();
         doc.Save(saida);

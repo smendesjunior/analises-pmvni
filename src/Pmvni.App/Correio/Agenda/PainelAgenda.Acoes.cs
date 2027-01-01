@@ -28,7 +28,6 @@ public sealed partial class PainelAgenda
     static async Task<ContentDialogResult> MostrarAsync(ContentDialog dialogo, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var fila = dialogo.DispatcherQueue;
         VisualDialogos.Preparar(dialogo, dialogo.Title switch
         {
             string titulo when titulo.StartsWith("Excluir", StringComparison.Ordinal) => Glifos.Avisos,
@@ -38,8 +37,7 @@ public sealed partial class PainelAgenda
             "Provedores" or "Adicionar provedor" or "Configurar provedor" => Glifos.Engrenagem,
             _ => Glifos.Sobre
         });
-        using var fechar = ct.Register(() => fila.TryEnqueue(() => dialogo.Hide()));
-        var resultado = await dialogo.ShowAsync();
+        var resultado = await VisualDialogos.ExibirAsync(dialogo, ct);
         ct.ThrowIfCancellationRequested();
         return resultado;
     }

@@ -30,12 +30,11 @@ public sealed partial class PaginaSites : Grid
     static Task<CoreWebView2Environment>? ambiente;
     readonly DispatcherTimer renovar = new() { Interval = TimeSpan.FromMinutes(5) };
     // 2026-11-17 (correção): os sites de página única (Essencial, GPI) entram sem nova navegação; os cookies são guardados também a cada
-    // minuto e logo depois de cada mudança de endereço, e de todos os domínios por onde o site passou (o login pode estar em outro).
+    // minuto e logo depois de cada mudança de endereço, apenas para o host do portal.
     readonly DispatcherTimer guardar = new() { Interval = TimeSpan.FromMinutes(1) };
-    readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
     Modulo? atual;
     bool janelaVisivel = true, periodicosAtivos;
-    Task? restauracaoCookies;
+    readonly RestauracaoSites restauracaoCookies = new();
     readonly Dictionary<Modulo, NavegacaoSite> navegacoes = [];
 
     /// <summary>O quadro "Carregando a página…" só aparece se o site À VISTA está carregando.</summary>
@@ -128,23 +127,11 @@ public sealed partial class PaginaSites : Grid
         }
     }
 
-    HashSet<string> Hosts(Modulo m)
-    {
-        if (!hostsVistos.TryGetValue(m, out var s)) hostsVistos[m] = s = new(StringComparer.OrdinalIgnoreCase) { Host(m) };
-        return s;
-    }
-
-    void Visto(Modulo m, CoreWebView2 core)
-    {
-        if (Uri.TryCreate(core.Source, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http", StringComparison.Ordinal)) Hosts(m).Add(u.Host);
-    }
-
     /// <summary>Depois de cada página ou mudança de endereço: tenta entrar (o formulário dos sites de página única aparece depois do
     /// carregamento) e guarda os cookies.</summary>
     Task AposMudancaAsync(Modulo m, NavegadorSite navegador, CoreWebView2 core, bool esperarRota = false) =>
         navegador.VerificarMudancaAsync(async ct =>
         {
-            Visto(m, core);
             if (esperarRota) await Task.Delay(2500, ct);
             foreach (var espera in new[] { 0, 1500, 4000 })
             {
@@ -167,6 +154,7 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Extensões do Edge/Chrome que valem nos sistemas (escolha do usuário, 2026-11-16): o iCloud Senhas (id do Edge e do Chrome).</summary>
     static readonly string[] Extensoes = ["mfbcdcnpokpoajjciilocoachedjkima", "pejdijmoenmkgeppbflobdenhhabjlaj"];
     static Task? extensoesCarregadas;
+    static string? avisoExtensao;
 
     static Task CarregarExtensoesAsync(CoreWebView2Profile perfil) => extensoesCarregadas ??= CarregarAsync(perfil);
 
@@ -174,25 +162,43 @@ public sealed partial class PaginaSites : Grid
     {
         try
         {
-            var ja = (await perfil.GetBrowserExtensionsAsync()).Select(e => e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var instaladas = await perfil.GetBrowserExtensionsAsync();
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            foreach (var navegador in new[] { Path.Combine(local, "Microsoft", "Edge", "User Data", "Default", "Extensions"),
-                                              Path.Combine(local, "Google", "Chrome", "User Data", "Default", "Extensions") })
-                foreach (var id in Extensoes)
-                {
-                    var pasta = Path.Combine(navegador, id);
-                    if (!Directory.Exists(pasta)) continue;
-                    var versao = Directory.GetDirectories(pasta).OrderByDescending(d => Version.TryParse(Path.GetFileName(d).Split('_')[0], out var v) ? v : new Version()).FirstOrDefault();
-                    if (versao is null || !File.Exists(Path.Combine(versao, "manifest.json"))) continue;
-                    try
+            foreach (var id in Extensoes)
+            {
+                var pasta = new[] { Path.Combine(local, "Microsoft", "Edge"), Path.Combine(local, "Google", "Chrome") }
+                    .Select(navegador => Path.Combine(navegador, "User Data", "Default", "Extensions", id))
+                    .Where(Directory.Exists).SelectMany(Directory.GetDirectories)
+                    .OrderByDescending(d => Version.TryParse(Path.GetFileName(d).Split('_')[0], out var v) ? v : new Version())
+                    .FirstOrDefault();
+                if (pasta is null) continue;
+                var destino = Path.Combine(Raiz, "ExtensoesSites", id);
+                var atual = instaladas.FirstOrDefault(e => e.Id == id);
+                var habilitada = atual?.IsEnabled ?? true;
+                var estado = await ExtensaoSite.AtualizarAsync(pasta, destino, atual is not null,
+                    async () => await atual!.RemoveAsync(), async () =>
                     {
-                        if (ja.Contains(id)) foreach (var e in await perfil.GetBrowserExtensionsAsync()) if (e.Id == id) await e.RemoveAsync();
-                        await perfil.AddBrowserExtensionAsync(versao);
-                    }
-                    catch (Exception e) { RegistroErros.Gravar("sites.extensao." + id, e); }
+                        var nova = await perfil.AddBrowserExtensionAsync(destino);
+                        if (nova.Id != id)
+                        {
+                            if (!instaladas.Any(e => e.Id == nova.Id)) await nova.RemoveAsync();
+                            throw new InvalidDataException("A identidade da extensão não corresponde à do navegador.");
+                        }
+                        if (nova.IsEnabled != habilitada) await nova.EnableAsync(habilitada);
+                    }, erro => RegistroErros.Gravar("sites.extensao." + id, erro));
+                if (estado != EstadoExtensaoSite.Atualizada)
+                {
+                    avisoExtensao = estado == EstadoExtensaoSite.AnteriorMantida
+                        ? "O iCloud Senhas continua com a versão anterior."
+                        : "O iCloud Senhas não está disponível. Confira a extensão no navegador.";
                 }
+            }
         }
-        catch (Exception e) { RegistroErros.Gravar("sites.extensoes", e); }
+        catch (Exception e)
+        {
+            avisoExtensao = "Não foi possível conferir o iCloud Senhas.";
+            RegistroErros.Gravar("sites.extensoes", e);
+        }
     }
 
     public CoreWebView2? Atual => atual is { } m && navegadores.TryGetValue(m, out var w) ? w.CoreWebView2 : null;
@@ -205,7 +211,12 @@ public sealed partial class PaginaSites : Grid
         foreach (var (mod, w) in navegadores) w.Exibir(mod == m, janelaVisivel);
         MostrarProgresso();
         MostrarErroDeNavegacao(m);
-        try { await ObterAsync(m); }
+        try
+        {
+            var reutilizar = criando.GetValueOrDefault(m)?.IsCompletedSuccessfully == true;
+            var core = await ObterAsync(m);
+            if (reutilizar && !restauracaoCookies.Completa) await PrepararPerfilAsync(core);
+        }
         catch (OperationCanceledException) when (!navegadores.ContainsKey(m)) { return; }
         catch (Exception e)
         {
@@ -376,10 +387,22 @@ public sealed partial class PaginaSites : Grid
         }
     }
 
-    /// <summary>Uma vez por abertura do app: devolve ao perfil dos sites os cookies guardados (o GPI invisível do boletim também chama).</summary>
+    /// <summary>Partilha a restauração em curso. Uma falha admite nova tentativa na entrada seguinte.</summary>
     public Task PrepararPerfilAsync(CoreWebView2 core)
     {
-        return restauracaoCookies ??= RestaurarCookiesAsync(core.CookieManager);
+        var gestor = core.CookieManager;
+        return restauracaoCookies.TentarAsync(
+            async () => (await gestor.GetCookiesAsync(null)).Select(c => new ChaveCookieSite(c.Domain, c.Path, c.Name)),
+            () => Sites.SelectMany(m => CofreSites.ParaRestaurar(Raiz, m)),
+            c =>
+            {
+                var k = gestor.CreateCookie(c.Nome, c.Valor, c.Dominio, c.Caminho);
+                k.IsSecure = c.Seguro;
+                k.IsHttpOnly = c.SoHttp;
+                k.SameSite = (CoreWebView2CookieSameSiteKind)c.MesmoSite;
+                k.Expires = DateTimeOffset.UtcNow.AddYears(10).ToUnixTimeSeconds();
+                gestor.AddOrUpdateCookie(k);
+            }, e => RegistroErros.Gravar("sites.restaurar", e));
     }
 
     static Task? preenchimentoLimpo;
@@ -396,32 +419,25 @@ public sealed partial class PaginaSites : Grid
 
     static string Host(Modulo m) => new Uri(Modulos.Endereco(m)).Host;
 
-    /// <summary>Devolve ao perfil os cookies guardados de cada site (salvo os de quem saiu), como duradouros (10 anos).</summary>
-    async Task RestaurarCookiesAsync(CoreWebView2CookieManager gestor)
+    static async Task<List<CookieSite>> CookiesDoPortalAsync(Modulo m, CoreWebView2 core) =>
+        (await core.CookieManager.GetCookiesAsync(null)).Where(c => CofreSites.Exclusivo(m, c.Domain))
+            .Select(c => new CookieSite(c.Name, c.Value, c.Domain, c.Path, c.IsSecure, c.IsHttpOnly, (int)c.SameSite)).ToList();
+
+    bool DocumentoValido(Modulo m, CoreWebView2 core, ulong id) =>
+        navegadores.GetValueOrDefault(m)?.CoreWebView2 == core &&
+        navegacoes.GetValueOrDefault(m)?.DocumentoPronto == id &&
+        Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) &&
+        string.Equals(uri.GetLeftPart(UriPartial.Authority), new Uri(Modulos.Endereco(m)).GetLeftPart(UriPartial.Authority),
+            StringComparison.OrdinalIgnoreCase);
+
+    internal async Task<bool> LembrarSessaoAsync(Modulo m, bool confirmado)
     {
-        var presentes = new HashSet<(string Dominio, string Caminho, string Nome)>();
-        try
-        {
-            foreach (var cookie in await gestor.GetCookiesAsync(null))
-                presentes.Add((cookie.Domain.ToLowerInvariant(), cookie.Path, cookie.Name));
-        }
-        catch (Exception e) { RegistroErros.Gravar("sites.lerPerfil", e); return; }
-        foreach (var m in Sites)
-        {
-            if (CofreSites.Saiu(Raiz, m)) continue;
-            foreach (var c in CofreSites.LerCookies(Raiz, m))
-                try
-                {
-                    if (CofreSites.Saiu(Raiz, m) || !presentes.Add((c.Dominio.ToLowerInvariant(), c.Caminho, c.Nome))) continue;
-                    var k = gestor.CreateCookie(c.Nome, c.Valor, c.Dominio, c.Caminho);
-                    k.IsSecure = c.Seguro;
-                    k.IsHttpOnly = c.SoHttp;
-                    k.SameSite = (CoreWebView2CookieSameSiteKind)c.MesmoSite;
-                    k.Expires = DateTimeOffset.UtcNow.AddYears(10).ToUnixTimeSeconds();
-                    gestor.AddOrUpdateCookie(k);
-                }
-                catch (Exception e) { RegistroErros.Gravar("sites.cookie", e); }
-        }
+        if (!confirmado || !navegadores.TryGetValue(m, out var web) || web.CoreWebView2 is not { } core ||
+            navegacoes.GetValueOrDefault(m)?.DocumentoPronto is not { } id || !DocumentoValido(m, core, id)) return false;
+        web.Retomar();
+        var lista = await CookiesDoPortalAsync(m, core);
+        if (!DocumentoValido(m, core, id) || await TemSenhaAVistaAsync(core)) return false;
+        return CofreSites.LembrarSessao(Raiz, m, lista, DocumentoValido(m, core, id), confirmado);
     }
 
     /// <summary>Guarda todos os cookies do site (só depois que o usuário entrou: com campo de senha à vista, nada muda).</summary>
@@ -429,13 +445,11 @@ public sealed partial class PaginaSites : Grid
     {
         try
         {
-            if (await TemSenhaAVistaAsync(core)) return;
-            Visto(m, core);
-            var hosts = Hosts(m).ToList();
-            var lista = (await core.CookieManager.GetCookiesAsync(null))
-                .Where(c => hosts.Any(h => CofreSites.DoSite(c.Domain, h)))
-                .Select(c => new CookieSite(c.Name, c.Value, c.Domain, c.Path, c.IsSecure, c.IsHttpOnly, (int)c.SameSite)).ToList();
-            if (lista.Count == 0 || CofreSites.Saiu(Raiz, m)) return;
+            if (!restauracaoCookies.Completa || CofreSites.Saiu(Raiz, m) ||
+                navegacoes.GetValueOrDefault(m)?.DocumentoPronto is not { } id || !DocumentoValido(m, core, id) ||
+                await TemSenhaAVistaAsync(core)) return;
+            var lista = await CookiesDoPortalAsync(m, core);
+            if (lista.Count == 0 || CofreSites.Saiu(Raiz, m) || !DocumentoValido(m, core, id)) return;
             CofreSites.GuardarCookies(Raiz, m, lista);
         }
         catch (Exception e) { RegistroErros.Gravar("sites.guardar", e); }
@@ -447,9 +461,9 @@ public sealed partial class PaginaSites : Grid
         {
             var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, null));
             using var d = JsonDocument.Parse(r);
-            return d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.GetProperty("senha").GetBoolean();
+            return d.RootElement.ValueKind != JsonValueKind.Object || d.RootElement.GetProperty("senha").GetBoolean();
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return true; }
     }
 
     /// <summary>Com campo de senha à vista e login guardado: entra sozinho (no máximo uma vez por minuto, para não insistir num login recusado).</summary>
@@ -575,14 +589,13 @@ public sealed partial class PaginaSites : Grid
                 await temporario.EnsureCoreWebView2Async(await Ambiente());
                 core = temporario.CoreWebView2;
             }
-            var hosts = Hosts(m).ToList();
             var gestor = core.CookieManager;
             // DeleteCookie só enfileira a exclusão. Confirme no mesmo navegador
             // antes de fechar o controle temporário ou recarregar o portal.
             for (var tentativa = 0; ; tentativa++)
             {
                 var cookies = (await gestor.GetCookiesAsync(null))
-                    .Where(c => hosts.Any(h => CofreSites.DoSite(c.Domain, h))).ToList();
+                    .Where(c => CofreSites.Exclusivo(m, c.Domain)).ToList();
                 if (cookies.Count == 0) break;
                 if (tentativa == 3) throw new InvalidOperationException("O navegador ainda mantém a sessão do site.");
                 foreach (var cookie in cookies) gestor.DeleteCookie(cookie);
@@ -607,9 +620,10 @@ public sealed partial class PaginaSites : Grid
         }
     }
 
-    /// <summary>Situação para Ajustes: "Conectado (lembrado)", "Saiu" ou "Ainda não entrou".</summary>
+    /// <summary>O Editor só pode atestar o estado local, nunca o fim da sessão externa.</summary>
     public static string Situacao(Modulo m) =>
-        CofreSites.Saiu(Raiz, m) ? "Saiu: entre de novo pelo site" :
-        CofreSites.LerCookies(Raiz, m).Count > 0 ? "Login lembrado neste computador" + (CofreSites.TemLogin(Raiz, m) ? " · entra sozinho se o site pedir" : "") :
-        CofreSites.TemLogin(Raiz, m) ? "Entra sozinho com o login guardado" : "Ainda não entrou por aqui";
+        (CofreSites.Saiu(Raiz, m) ? "Saída local. A sessão compartilhada pode continuar ativa. Para voltar a lembrar, entre no portal e selecione Lembrar sessão." :
+        CofreSites.LerCookies(Raiz, m).Count > 0 ? "Sessão lembrada neste computador" + (CofreSites.TemLogin(Raiz, m) ? " · entra sozinho se o site pedir" : "") :
+        CofreSites.TemLogin(Raiz, m) ? "Entra sozinho com o login guardado" : "Ainda não entrou por aqui") +
+        (avisoExtensao is null ? "" : " " + avisoExtensao);
 }

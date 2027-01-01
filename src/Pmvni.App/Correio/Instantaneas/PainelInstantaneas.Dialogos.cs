@@ -29,8 +29,7 @@ public sealed partial class PainelInstantaneas
             "Nova conexão de conversa" or "Editar conexão" => Glifos.Engrenagem,
             _ => Glifos.Comentario
         });
-        using var encerrar = Vida.Register(() => DispatcherQueue.TryEnqueue(dialogo.Hide));
-        var resultado = await dialogo.ShowAsync();
+        var resultado = await VisualDialogos.ExibirAsync(dialogo, Vida);
         Vida.ThrowIfCancellationRequested();
         return resultado == ContentDialogResult.Primary;
     }

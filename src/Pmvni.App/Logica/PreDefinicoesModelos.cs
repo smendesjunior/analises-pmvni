@@ -25,12 +25,12 @@ public static class PreDefinicoesModelos
         if (!Completa(salva.Keys)) return "A configuração salva não contém os 15 grupos e a auditoria final.";
         foreach (var (etapa, perfil) in salva)
         {
-            // Os padrões do kit são sempre uma opção do próprio cartão, inclusive sem catálogo local.
-            if (padroes.TryGetValue(etapa, out var padrao) && padrao == perfil) continue;
             var modelo = catalogo.FirstOrDefault(m => m.Id == perfil.Modelo);
+            // Sem catálogo, o padrão do kit continua utilizável. Um catálogo confirmado
+            // prevalece mesmo quando o perfil salvo coincide com o padrão antigo.
+            if ((catalogo.Count == 0 || modelo?.Niveis.Count == 0) && padroes.TryGetValue(etapa, out var padrao) && padrao == perfil) continue;
             if (modelo is null) return $"O modelo {perfil.Modelo} da etapa {etapa} está indisponível.";
-            var niveis = modelo.Niveis.Count == 0 ? CatalogoIa.NiveisPadrao : modelo.Niveis;
-            if (!niveis.Contains(perfil.Esforco)) return $"O modelo {perfil.Modelo} não oferece o nível salvo na etapa {etapa}.";
+            if (!modelo.Niveis.Contains(perfil.Esforco)) return $"O catálogo não confirmou o nível salvo de {perfil.Modelo} na etapa {etapa}.";
         }
         return null;
     }

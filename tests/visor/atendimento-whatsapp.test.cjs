@@ -433,6 +433,54 @@ test("Atendimento integrado no Edge com conversas simuladas, sem rede", async t 
             await p.close();
         }
     });
+    for (const editar of [false,true]) await t.test("troca de atendente após falha, assinatura editada="+editar, async()=>{
+        const corpo = "Citação: " + assinatura + "\nResposta";
+        const p = await prepararConversa(corpo);
+        const campo = p.locator("[contenteditable]");
+        await p.locator("footer button").evaluate(el => el.disabled=true);
+        await campo.press("Enter");
+        await p.waitForSelector("#pmvni-atendimento-aviso[data-kind=error]");
+        assert.equal(await campo.innerText(),assinar(corpo));
+        await montar(p,{activeAttendantId:"b"});
+        await p.evaluate(()=>{
+            document.querySelector("footer button").disabled=false;
+            document.getElementById("pmvni-atendimento-aviso").remove();
+        });
+        if (editar) await campo.evaluate(el=>el.lastChild.appendData(" editada"));
+        await campo.press("Enter");
+        await p.waitForFunction(()=>cliques.length || document.querySelector("#pmvni-atendimento-aviso[data-kind=error]"));
+        if (editar) {
+            assert.equal(await campo.innerText(),assinar(corpo)+" editada");
+            assert.deepEqual(await p.evaluate(()=>cliques),[]);
+        } else assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",assinar(corpo,"Teste B")]]);
+        await campo.fill("Novo rascunho");
+        await campo.press("Enter");
+        await p.waitForFunction(()=>cliques.at(-1)?.[1].startsWith("Novo rascunho"));
+        assert.deepEqual(await p.evaluate(()=>cliques.at(-1)),["Alfa",assinar("Novo rascunho","Teste B")]);
+        await p.close();
+    });
+    await t.test("atalho insere junto à seleção sem apagar a seleção, a formatação ou o rascunho",async()=>{
+        const p = await prepararConversa("Início");
+        const campo = p.locator("[contenteditable]");
+        await campo.evaluate(el=>{
+            el.innerHTML="<strong>Início</strong> e fim";
+            el.focus();
+            getSelection().setBaseAndExtent(el.lastChild,0,el.lastChild,2);
+        });
+        await executar(p,"atalho"," aqui");
+        await p.waitForSelector("#pmvni-atendimento-aviso");
+        assert.equal(await campo.innerText(),"Início e aqui fim");
+        assert.equal(await campo.locator("strong").innerText(),"Início");
+        assert.deepEqual(await p.evaluate(()=>cliques),[]);
+        await p.close();
+    });
+    await t.test("recusa do atalho pelo editor controlado mantém integralmente o rascunho",async()=>{
+        const p = await conversaControlada("recusar");
+        await executar(p,"atalho","Atalho");
+        await p.waitForSelector("#pmvni-atendimento-aviso[data-kind=error]");
+        assert.equal(await p.locator("[contenteditable]").innerText(),"boa tarde");
+        await p.close();
+    });
     await t.test("não aciona Enviar de outro painel ou Enviar áudio ao faltar o botão da mensagem",async()=>{
         const p=await prepararConversa("Mensagem");
         await p.evaluate(()=>{
@@ -646,6 +694,38 @@ test("Avisos de mensagens no WhatsApp do Editor, sem rede", async t => {
         assert.deepEqual(await p.evaluate(async src=>{
             const img=new Image();img.src=src;await img.decode();return [img.width,img.height];
         },a.foto),[64,64]);
+        await p.close();
+    });
+    for (const comId of [true,false]) await t.test("homônimos, reordenação e rolagem, identidade="+comId,async()=>{
+        const p=await pagina(undefined,false);
+        await p.evaluate(comId=>{
+            const primeira=document.getElementById("equipe");
+            const outra=primeira.cloneNode(true);
+            outra.id="outra";
+            outra.querySelector("[aria-label]").setAttribute("aria-label","5 mensagens não lidas");
+            if (comId) { primeira.dataset.chatId="contato1"; outra.dataset.chatId="contato2"; }
+            primeira.after(outra);
+            configurar();
+        },comId);
+        await p.evaluate(()=>document.getElementById("equipe").before(document.getElementById("outra")));
+        await quadro(p);
+        await p.evaluate(()=>document.getElementById("equipe").after(document.getElementById("outra")));
+        await quadro(p);
+        assert.equal(await p.evaluate(()=>eventos.length),1);
+        await p.evaluate(()=>receber("Texto de uma",3));
+        await quadro(p);
+        await p.evaluate(()=>document.querySelector("#outra [aria-label]").setAttribute("aria-label","6 mensagens não lidas"));
+        await quadro(p);
+        const eventos=await p.evaluate(()=>window.eventos.slice(1));
+        assert.equal(eventos.length,2);
+        assert.notEqual(eventos[0].id,eventos[1].id);
+        assert.equal(eventos[0].mensagem,comId ? "Texto de uma" : "");
+        if(!comId) assert.ok(eventos.every(e=>!e.foto && !e.nome));
+        await p.evaluate(()=>{window.outraLinha=document.getElementById("outra"); outraLinha.remove();});
+        await quadro(p);
+        await p.evaluate(()=>document.getElementById("equipe").after(outraLinha));
+        await quadro(p);
+        assert.equal(await p.evaluate(()=>window.eventos.length),3);
         await p.close();
     });
     await t.test("a própria linha traz o contador depois do nome e da hora, sem selo separado",async()=>{

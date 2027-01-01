@@ -274,13 +274,19 @@ public sealed class OrquestradorComparativo
             if (conexao.Rota is not { } r) return (null, conexao.Recusa?.TrimEnd('.') ?? "a rota do Codex não pôde ser resolvida");
             rota = r;
             // Modelo que o Codex instalado não conhece: o mais novo da mesma família no catálogo dele.
-            var instalados = ModelosInstalados.DaRota(pc.Pecas.Codex, pc.Pecas.CodexHome, rota);
-            if (instalados.Count > 0 && !instalados.Contains(perfil.Modelo) && ModelosInstalados.FamiliaDe(perfil.Modelo) is { } familia
-                && ModelosInstalados.MaisNovo(instalados, familia) is { } novo)
+            var instalados = ModelosInstalados.CatalogoDaRota(pc.Pecas.Codex, pc.Pecas.CodexHome, rota);
+            var solicitado = new PerfilDoPlugin(perfil.Modelo, perfil.Esforco);
+            PerfilDoPlugin efetivo;
+            try { efetivo = ModelosInstalados.Ajustar(solicitado, instalados); }
+            catch (InvalidDataException erro) { return (null, erro.Message); }
+            if (efetivo != solicitado)
             {
                 registro["modelo_pedido"] = perfil.Modelo;
-                perfil = perfil with { Modelo = novo };
-                registro["modelo"] = novo;
+                registro["esforco_pedido"] = perfil.Esforco;
+                perfil = new(efetivo.Modelo, efetivo.Esforco);
+                registro["modelo"] = perfil.Modelo;
+                registro["esforco"] = perfil.Esforco;
+                Anunciar(progresso, $"O catálogo da rota ajustou o perfil para {perfil.Modelo} ({perfil.Esforco}).");
             }
         }
 

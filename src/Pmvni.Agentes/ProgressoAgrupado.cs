@@ -14,13 +14,15 @@ public sealed class ProgressoAgrupado : IProgress<ProgressoAnalise>, IDisposable
     readonly object entrega = new();
     readonly Queue<string> linhas = new();
     readonly Timer temporizador;
+    readonly RelogioAnalise? relogio;
     SituacaoKit? situacao;
     int descartadas;
     bool descartado;
 
-    public ProgressoAgrupado(Action<LoteProgresso> aoAtualizar, TimeSpan? intervalo = null, int maximoDeLinhas = 2000)
+    public ProgressoAgrupado(Action<LoteProgresso> aoAtualizar, TimeSpan? intervalo = null, int maximoDeLinhas = 2000, RelogioAnalise? relogio = null)
     {
         this.aoAtualizar = aoAtualizar;
+        this.relogio = relogio;
         this.maximoDeLinhas = Math.Max(1, maximoDeLinhas);
         var i = intervalo ?? TimeSpan.FromMilliseconds(100);
         temporizador = new Timer(_ => Entregar(), null, i, i);
@@ -36,7 +38,14 @@ public sealed class ProgressoAgrupado : IProgress<ProgressoAnalise>, IDisposable
                 linhas.Enqueue(value.Linha);
                 if (linhas.Count > maximoDeLinhas) { linhas.Dequeue(); descartadas++; }
             }
-            if (value.Situacao is not null) situacao = value.Situacao;
+            if (value.Situacao is { } atual)
+            {
+                // O relógio monotônico recebe cada transição na origem. Só a tela
+                // pode descartar situações intermediárias ao consolidar o lote.
+                if (PrevisaoDoPlugin.EmEspera(atual.Codigo)) relogio?.EmEspera(true);
+                else if (atual.Codigo is "EM_ANDAMENTO" or "RODANDO") relogio?.EmEspera(false);
+                situacao = atual;
+            }
         }
     }
 
@@ -64,6 +73,7 @@ public sealed class ProgressoAgrupado : IProgress<ProgressoAnalise>, IDisposable
         {
             if (descartado) return;
             descartado = true;
+            relogio?.Parar();
         }
         temporizador.Dispose();
         Entregar();

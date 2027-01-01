@@ -112,6 +112,15 @@
     let listaAnterior, anteriores = new Map(), painelAnterior, ultimoTotal = 0;
     let possivelNova, aumento = -Infinity;
     const vistos = new Set(), recentes = [];
+    // A identidade da linha nunca sai desta página. Se a lista não fornece
+    // uma chave estável, compare apenas enquanto o mesmo nó continua montado.
+    function chaveDaLinha(el) {
+        return el.dataset.chatId || el.dataset.jid ||
+            (!/^(true|false)_/.test(el.dataset.id) && el.dataset.id) || el;
+    }
+    function peloNome(atuais,nome) {
+        for (const item of atuais.values()) if (item.nome === nome) return item;
+    }
     // O Editor exibe um único aviso de cada vez. Uma foto tardia completa esse
     // aviso pelo ID, nunca por posição na lista nem pela última imagem carregada.
     let pendente;
@@ -121,16 +130,16 @@
         document.removeEventListener("load", imagemCarregada, true);
         pendente = null;
     }
-    function aguardarFoto(id, nome) {
-        pendente = {id,nome,limite:performance.now()+3800,timer:setTimeout(cancelarFoto,3800)};
+    function aguardarFoto(id, nome, chave) {
+        pendente = {id,nome,chave,limite:performance.now()+3800,timer:setTimeout(cancelarFoto,3800)};
         document.addEventListener("load", imagemCarregada, true);
     }
     function completarFoto(atuais) {
         if (!pendente) return;
-        const {id,nome,limite} = pendente;
+        const {id,nome,chave,limite} = pendente;
         if (foco || !previa || performance.now() >= limite) return cancelarFoto();
-        const item = atuais.get(nome);
-        if (item?.ambiguo) return cancelarFoto();
+        const item = peloNome(atuais,nome);
+        if (item?.ambiguo || (chave && item?.chave !== chave)) return cancelarFoto();
         const cabecalho = document.querySelector("#main header");
         const png = (item && nomeDe(item.el) === nome && foto(item.el)) ||
             (nomeDe(cabecalho) === nome && foto(cabecalho));
@@ -142,17 +151,18 @@
         if (e.target.tagName === "IMG" && e.target.closest("#pane-side,#side,#main header"))
             agendar();
     }
-    function avisar(fonte, nome, mensagem, origem, alternativa) {
+    function avisar(fonte, nome, mensagem, origem, alternativa, item) {
         if (foco) return;
         // Um aviso da lista pode vir antes ou depois da bolha no painel.
         // Consuma apenas o par, sem descartar repetições vindas da mesma fonte.
         const agora = performance.now();
         while (recentes.length && agora - recentes[0].quando > 2500) recentes.shift();
-        const par = recentes.findIndex(r => r.fonte !== fonte && r.nome === nome &&
+        const par = item?.ambiguo ? -1 : recentes.findIndex(r => r.fonte !== fonte && r.nome === nome &&
+            (!item || !r.chave || r.chave === item.chave) &&
             (!r.mensagem || !mensagem || r.mensagem === mensagem ||
                 r.mensagem.endsWith(": " + mensagem) || mensagem.endsWith(": " + r.mensagem)));
         if (par >= 0) { recentes.splice(par,1); return; }
-        if (painelAnterior?.nome === nome) recentes.push({fonte,nome,mensagem,quando:agora});
+        if (!item?.ambiguo && painelAnterior?.nome === nome) recentes.push({fonte,nome,mensagem,quando:agora,chave:item?.chave});
         cancelarFoto();
         const id = crypto.randomUUID();
         const png = previa ? foto(origem) || foto(alternativa) : "";
@@ -162,7 +172,7 @@
             mensagem:previa ? mensagem.slice(0,600) : "",
             foto:png
         });
-        if (previa && !png) aguardarFoto(id,nome);
+        if (previa && nome && !png && !item?.ambiguo) aguardarFoto(id,nome,item?.chave);
     }
 
     // A conversa aberta em segundo plano nem sempre ganha selo de não lidas.
@@ -185,7 +195,7 @@
         if (!ids.length) return;
         painelAnterior = {painel,nome,ultimo:ids.at(-1)};
         const pos = anterior?.painel === painel && anterior.nome === nome ? ids.indexOf(anterior.ultimo) : -1;
-        const item = atuais.get(nome);
+        const item = peloNome(atuais,nome);
         const contato = item?.ambiguo ? null : item?.el;
         if (comparar && pos >= 0 && !cabecalho.querySelector(silenciada) && !contato?.querySelector(silenciada)) {
             for (const id of ids.slice(pos+1)) {
@@ -194,7 +204,7 @@
                 if (antiga(el)) continue;
                 const texto = previa && [...el.querySelectorAll('[data-testid="msg-text"],.selectable-text,.copyable-text [dir]')]
                     .find(n => !n.closest(citacao));
-                avisar("painel",nome,previa ? textoDe(texto) : "",cabecalho,contato);
+                avisar("painel",nome,previa ? textoDe(texto) : "",cabecalho,contato,item);
             }
         }
         for (const id of ids.slice(-150)) if (typeof id === "string") vistos.add(id);
@@ -206,10 +216,17 @@
         if (foco && pronto) return;
         const lista = document.querySelector("#pane-side") || document.querySelector('#side [role="grid"],#side [role="list"]');
         const atuais = new Map();
+        const porNome = new Map();
         for (const el of lista?.querySelectorAll(linha) || []) {
             if (el.parentElement.closest(linha)) continue;
             const nome = nomeDe(el);
-            if (nome) atuais.set(nome,{el,n:naoLidas(el),ambiguo:atuais.has(nome)});
+            if (!nome) continue;
+            const chave = chaveDaLinha(el);
+            const outra = porNome.get(nome);
+            if (outra) outra.ambiguo = true;
+            const item = {chave,nome,el,n:naoLidas(el),ambiguo:!!outra};
+            atuais.set(chave,item);
+            porNome.set(nome,item);
             if (foco && nome) break;
         }
         if (!pronto && atuais.size) {
@@ -227,12 +244,17 @@
             if (total > ultimoTotal) aumento = agora;
             // Linha recém-montada pode ser apenas rolagem. Exija também
             // aumento no título, que pode chegar em outra atualização do site.
-            const novas = [...atuais].filter(([nome,{n}]) => n && !anteriores.has(nome));
-            if (novas.length) possivelNova = novas.length === 1 ? {nome:novas[0][0],quando:agora} : null;
-            if ([...atuais].some(([nome,{n}]) => n > anteriores.get(nome)?.n)) possivelNova = null;
-            for (const [nome,{el,n}] of atuais) {
-                const antes = anteriores.get(nome);
-                const nova = possivelNova?.nome === nome && agora - possivelNova.quando < 1500 && agora - aumento < 1500;
+            const anterior = item => {
+                const antes = anteriores.get(item.chave);
+                return item.chave === item.el && antes?.nome !== item.nome ? null : antes;
+            };
+            const novas = [...atuais.values()].filter(item => item.n && !anterior(item));
+            if (novas.length) possivelNova = novas.length === 1 ? {chave:novas[0].chave,quando:agora} : null;
+            if ([...atuais.values()].some(item => item.n > anterior(item)?.n)) possivelNova = null;
+            for (const item of atuais.values()) {
+                const {chave,nome,el,n} = item;
+                const antes = anterior(item);
+                const nova = possivelNova?.chave === chave && agora - possivelNova.quando < 1500 && agora - aumento < 1500;
                 if (!n || (!nova && (!antes || n <= antes.n))) continue;
                 possivelNova = null;
                 aumento = -Infinity;
@@ -244,7 +266,8 @@
                     web.postMessage({tipo:"pmvni-whatsapp-silenciado"});
                     continue;
                 }
-                avisar("lista",nome,previa ? texto : "",el);
+                if (item.ambiguo && chave === el) avisar("lista","","",null,null,item);
+                else avisar("lista",nome,previa ? texto : "",el,null,item);
             }
         } else {
             possivelNova = null;
@@ -299,7 +322,7 @@
             if (pronto) { observador.disconnect(); return; }
         }
         observador.observe(document,{subtree:true,childList:true,characterData:true,
-            attributes:true,attributeFilter:["aria-label","title","data-id"]});
+            attributes:true,attributeFilter:["aria-label","title","data-id","data-chat-id","data-jid"]});
         // Ao sair da conversa, tome o conteúdo atual como base sem anunciar o histórico.
         ler(false);
     });

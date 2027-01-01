@@ -92,6 +92,7 @@ internal static class AutotesteJanelas
                 var gestor = core.CookieManager;
                 var host = new Uri(Modulos.Endereco(Modulo.Gpi)).Host;
                 gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_saida", "1", host, "/"));
+                gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_compartilhado", "3", ".cloud.el.com.br", "/"));
                 gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_outro", "2", "outro.pmvni.invalid", "/"));
                 var preparados = await gestor.GetCookiesAsync(null);
                 if (!preparados.Any(c => c.Name == "teste_saida") || !preparados.Any(c => c.Name == "teste_outro"))
@@ -104,6 +105,8 @@ internal static class AutotesteJanelas
                     throw new InvalidOperationException("A saída sem site aberto deixou o cookie do site no perfil.");
                 if (!restantes.Any(c => c.Name == "teste_outro"))
                     throw new InvalidOperationException("A saída sem site aberto removeu o cookie de outro domínio.");
+                if (!restantes.Any(c => c.Name == "teste_compartilhado") || !CofreSites.Saiu(dados, Modulo.Gpi))
+                    throw new InvalidOperationException("A saída local não preservou o domínio compartilhado ou a escolha de sair.");
             }
             var pedidos = 0;
             core.NewWindowRequested += (s, e) => { pedidos++; JanelaPopupSite.Atender(s, e, "Autoteste", ElementTheme.Default, null); };

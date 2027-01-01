@@ -16,6 +16,7 @@
     <Compile Include="..\..\src\Pmvni.Kit\Pedido.cs" Link="Kit\Pedido.cs" />
     <!-- Lógica do app sem tipos WinUI (Modulos, Faixas, Ajustes…): compilada também aqui para os testes. -->
     <Compile Include="..\..\src\Pmvni.App\Logica\*.cs" LinkBase="Logica" />
+    <Compile Include="..\..\src\Pmvni.App\Agentes\CatalogoModelosIa.cs" Link="Agentes\CatalogoModelosIa.cs" />
     <!-- A IA da revisão e do despacho (pedidos, leitura e conferência das respostas, linha de comando): também sem tipos WinUI. -->
     <Compile Include="..\..\src\Pmvni.App\Despachos\Ia*.cs" LinkBase="Ia" />
     <Compile Include="..\..\src\Pmvni.App\Cad\ConferenciaAutomaticaCad*.cs;..\..\src\Pmvni.App\Cad\IaCad.cs;..\..\src\Pmvni.App\Cad\ParametrosZonaCad.cs" LinkBase="Cad" />

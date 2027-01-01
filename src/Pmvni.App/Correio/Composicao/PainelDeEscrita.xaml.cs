@@ -599,7 +599,7 @@ public sealed partial class PainelDeEscrita : UserControl
                 _ => Glifos.Despacho
             });
             configurar?.Invoke(pergunta);
-            return await pergunta.ShowAsync();
+            return await VisualDialogos.ExibirAsync(pergunta);
         }
         finally { dialogos--; }
     }

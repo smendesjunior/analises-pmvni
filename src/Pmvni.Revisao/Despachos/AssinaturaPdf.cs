@@ -96,7 +96,7 @@ public static class AssinaturaPdf
         return ["Assinado de forma digital por " + titular, "Dados: " + quando.ToString("yyyy.MM.dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + fuso];
     }
 
-    /// <summary>Acha a linha de assinatura (a última sequência de traços "_" do documento) e devolve o retângulo da aparência: logo acima
+    /// <summary>Acha a linha contínua após a data do fecho e devolve o retângulo da aparência: logo acima
     /// dela, com a mesma largura. Sem linha: <see cref="AssinaturaDigitalException"/>.</summary>
     public static LocalAssinatura Localizar(byte[] pdf)
     {
@@ -105,25 +105,38 @@ public static class AssinaturaPdf
         try
         {
             using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+            var dataAnterior = false;
             foreach (var pagina in doc.GetPages())
             {
+                var datas = pagina.Letters.GroupBy(l => Math.Round(l.StartBaseLine.Y))
+                    .Where(g => string.Concat(g.OrderBy(l => l.StartBaseLine.X).Select(l => l.Value)).Replace(" ", "")
+                        .Contains("VendaNovadoImigrante/ES,", StringComparison.OrdinalIgnoreCase))
+                    .Select(g => g.Key).ToArray();
                 // Os traços de uma mesma linha de texto (mesma base, com meio ponto de tolerância), da esquerda para a direita.
                 var linhas = pagina.Letters.Where(l => l.Value == "_")
                     .GroupBy(l => Math.Round(l.StartBaseLine.Y * 2, MidpointRounding.AwayFromZero))
                     .Where(g => g.Count() >= TracosDaLinha)
                     .OrderByDescending(g => g.Key); // do alto da página para baixo
-                foreach (var g in linhas)
+                foreach (var linha in linhas)
                 {
+                    if (!dataAnterior && !datas.Any(y => y > linha.Key / 2)) continue;
+                    var g = linha.OrderBy(l => l.StartBaseLine.X).ToArray();
+                    // A mesma ordenada não liga traços de campos diferentes. Recuse inclusive
+                    // duas sequências da mesma linha, sem escolher arbitrariamente uma delas.
+                    if (g.Zip(g.Skip(1)).Any(par =>
+                        Math.Abs(par.Second.StartBaseLine.X - par.First.EndBaseLine.X) > Math.Max(1, par.First.Width * 0.25)))
+                        continue;
                     var esquerda = g.Min(l => l.BoundingBox.Left);
                     var direita = g.Max(l => l.BoundingBox.Right);
                     var topo = g.Max(l => l.BoundingBox.Top);
                     var largura = direita - esquerda;
                     if (largura < 72) continue;
-                    // A última linha de traços do documento é a da assinatura (a de mais baixo na última página que tiver uma).
+                    if (local is not null) throw new AssinaturaDigitalException("Há mais de uma linha possível para a assinatura. Confira o fecho do despacho.");
                     var baseDoSelo = topo + FolgaDaLinhaPt;
                     var altura = AlturaDisponivel(pagina, baseDoSelo, largura * AlturaPorLargura);
                     local = new LocalAssinatura(pagina.Number - 1, esquerda, baseDoSelo, largura, altura);
                 }
+                dataAnterior = datas.Length != 0;
             }
         }
         catch (Exception e) when (e is not AssinaturaDigitalException and not OutOfMemoryException)

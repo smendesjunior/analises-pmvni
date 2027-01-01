@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 10.2.5
+
+- A reauditoria confere o original do relatório e mantém um resultado separado por tentativa. A exportação verifica o PDF e o recibo antes de concluir e pede nova confirmação se o destino mudou.
+- O fechamento protege rascunhos de despacho. A emissão confere a posição do QR e da assinatura, a identidade do certificado e o conteúdo das pranchas antes do arquivamento.
+- O monitor distingue medições parciais, pausas e resultados de ferramentas. O catálogo acompanha a rota e os níveis de esforço disponíveis.
+- A pesquisa inclui protocolos alfanuméricos. Os diálogos compartilham a fila da interface e os avisos do WhatsApp distinguem conversas homônimas.
+- A consulta territorial sinaliza conflitos entre cadastros. Ao refazer o mapa, o relatório usa a identificação e as fontes da imagem escolhida.
+- O arquivo IMAP confere o tamanho da mensagem codificada. O módulo de e-mail usa MailKit e MimeKit 5.2.1.
+
 ## 10.2.4
 
 - A faixa de opções dos despachos e o visor 3D acompanham imediatamente os controles de transparência e desfoque. É possível desligar o vidro sem fechar o documento.

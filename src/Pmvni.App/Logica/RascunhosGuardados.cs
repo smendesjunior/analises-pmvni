@@ -34,7 +34,8 @@ internal sealed class SalvamentoRascunho(string pasta, TipoDespacho tipo, Rascun
     public bool Salvar(string raiz, RascunhoDespacho r, string? pacote, DateTimeOffset agora)
     {
         var estado = r.Salvar();
-        if (anterior is not null && estado.Igual(anterior) && string.Equals(pacote, relatorio, StringComparison.OrdinalIgnoreCase)) return true;
+        if (anterior is not null && estado.Igual(anterior) && string.Equals(pacote, relatorio, StringComparison.OrdinalIgnoreCase))
+            return Sha256 is null ? !r.TemAlteracoes : RascunhosGuardados.Conferir(raiz, pasta, tipo, Sha256);
         if (!r.TemAlteracoes)
         {
             if (!Apagar(raiz)) return false;
@@ -44,6 +45,18 @@ internal sealed class SalvamentoRascunho(string pasta, TipoDespacho tipo, Rascun
             if (!RascunhosGuardados.Atualizar(raiz, pasta, tipo, estado, pacote, agora, Sha256, out var sha)) return false;
             Sha256 = sha;
         }
+        anterior = estado;
+        relatorio = pacote;
+        return true;
+    }
+
+    // Só após decisão explícita. A criação falha se outra janela tiver gravado uma nova revisão.
+    public bool RecuperarAusente(string raiz, RascunhoDespacho r, string? pacote, DateTimeOffset agora)
+    {
+        var estado = r.Salvar();
+        if (Sha256 is null || !RascunhosGuardados.Atualizar(raiz, pasta, tipo, estado, pacote, agora, null, out var sha))
+            return false;
+        Sha256 = sha;
         anterior = estado;
         relatorio = pacote;
         return true;
@@ -93,6 +106,17 @@ public static class RascunhosGuardados
         return Convert.ToHexString(SHA256.HashData(leitura)) == esperado;
     }
 
+    internal static bool Conferir(string raiz, string pasta, TipoDespacho tipo, string esperado)
+    {
+        var arquivo = Caminho(raiz, pasta, tipo);
+        try
+        {
+            using var trava = Travar(arquivo);
+            return Confere(arquivo, esperado);
+        }
+        catch (Exception e) when (Falha(e)) { return false; }
+    }
+
     public static bool Gravar(string raiz, string pastaProcesso, TipoDespacho tipo, RascunhoDespacho r, string? relatorio, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(r);
@@ -117,10 +141,14 @@ public static class RascunhosGuardados
             Directory.CreateDirectory(raiz);
             using var trava = Travar(arquivo);
             if (!Confere(arquivo, esperado)) return false;
-            using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) saida.Write(bytes);
+            using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                saida.Write(bytes);
+                saida.Flush(true);
+            }
             File.Move(tmp, arquivo, overwrite: esperado is not null);
             sha = Convert.ToHexString(SHA256.HashData(bytes));
-            return true;
+            return Confere(arquivo, sha);
         }
         catch (Exception e) when (Falha(e))
         {

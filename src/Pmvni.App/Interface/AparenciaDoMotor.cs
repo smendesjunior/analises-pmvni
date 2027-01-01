@@ -148,6 +148,7 @@ internal static class AparenciaDoMotor
     {
         var fila = raiz.DispatcherQueue;
         void Preferencia(UISettings _, object args) => fila.TryEnqueue(Solicitar);
+        void Contraste(AccessibilitySettings _, object args) => fila.TryEnqueue(Solicitar);
         void Tema(FrameworkElement _, object args)
         {
             if (!principal && origem != null) raiz.RequestedTheme = origem.ActualTheme;
@@ -156,6 +157,18 @@ internal static class AparenciaDoMotor
         {
             origem = raiz;
             sistema.ColorValuesChanged += Preferencia;
+            // Sem CoreWindow o Windows pode recusar HighContrastChanged.
+            // ColorValuesChanged e ActualThemeChanged continuam atendendo a janela.
+            try
+            {
+                acessibilidade.HighContrastChanged += Contraste;
+                janela.Closed += (_, _) =>
+                {
+                    try { acessibilidade.HighContrastChanged -= Contraste; }
+                    catch (System.Runtime.InteropServices.COMException) { }
+                };
+            }
+            catch (System.Runtime.InteropServices.COMException e) { System.Diagnostics.Debug.WriteLine(e.Message); }
             sistema.AdvancedEffectsEnabledChanged += Preferencia;
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)) sistema.AnimationsEnabledChanged += Preferencia;
         }

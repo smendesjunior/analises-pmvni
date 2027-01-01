@@ -108,8 +108,47 @@ public sealed class RascunhosDespachoTestes : IDisposable
         var ficha = Assert.Single(RascunhosGuardados.Listar(raiz).Itens);
         Assert.Equal(Hoje, ficha.GravadoEm);
         Assert.True(RascunhosGuardados.Descartar(raiz, ficha));
-        Assert.True(reaberto.Salvar(raiz, r, null, Hoje.AddDays(2)));
+        Assert.False(reaberto.Salvar(raiz, r, null, Hoje.AddDays(2)));
         Assert.Empty(RascunhosGuardados.Listar(raiz).Itens);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sem_nova_edicao_confere_revisao_e_preserva_alteracao_externa(bool excluir)
+    {
+        var r = Novo();
+        r.DefinirCabecalho("assunto", "Antes");
+        var editor = new SalvamentoRascunho(Pasta, Tipo, null);
+        Assert.True(editor.Salvar(raiz, r, null, Hoje));
+        var destino = RascunhosGuardados.Caminho(raiz, Pasta, Tipo);
+        if (excluir) File.Delete(destino);
+        else File.WriteAllText(destino, "externo");
+        Assert.False(editor.Salvar(raiz, r, null, Hoje));
+        Assert.Equal(excluir ? null : "externo", File.Exists(destino) ? File.ReadAllText(destino) : null);
+        Assert.Equal(excluir, editor.RecuperarAusente(raiz, r, null, Hoje));
+        if (excluir) Assert.True(RascunhosGuardados.Ler(raiz, Pasta, Tipo)!.Estado.Igual(r.Salvar()));
+        else Assert.Equal("externo", File.ReadAllText(destino));
+    }
+
+    [Theory]
+    [InlineData(true, false, true, false, true, false)]
+    [InlineData(false, true, true, false, true, true)]
+    [InlineData(false, false, true, false, false, false)]
+    [InlineData(false, false, false, false, true, false)]
+    [InlineData(false, false, false, true, false, true)]
+    public async Task Saida_pela_fila_ou_imediata_exige_salvar_ou_descarte_confirmado(
+        bool gravando, bool preparando, bool salvar, bool descartar, bool disco, bool podeSair)
+    {
+        var salvou = false;
+        var confirmou = false;
+        var saiu = await SaidaDespacho.ResolverAsync(gravando, preparando, avulso: true,
+            () => Task.FromResult(salvar ? DecisaoDespacho.Salvar : descartar ? DecisaoDespacho.Descartar : DecisaoDespacho.Continuar),
+            () => Task.FromResult(salvou = disco),
+            () => Task.FromResult(confirmou = descartar));
+        Assert.Equal(podeSair, saiu);
+        Assert.Equal(!gravando && salvar && disco, salvou);
+        Assert.Equal(descartar, confirmou);
     }
 
     [Fact]

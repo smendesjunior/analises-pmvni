@@ -204,10 +204,10 @@ public sealed partial class Ajustes
         _ => false,
     };
 
-    /// <summary>O que identifica o certificado escolhido (o caminho do arquivo ou a impressão digital): a senha lembrada vale só para ele.</summary>
+    /// <summary>A identidade exige a leitura do arquivo. A indisponibilidade não confirma uma identidade anterior.</summary>
     public string AssinaturaIdentidade => AssinaturaOrigem switch
     {
-        "arquivo" => AssinaturaArquivo ?? "",
+        "arquivo" => CofreSenhaCertificado.Identificar(AssinaturaArquivo!),
         "windows" => AssinaturaImpressaoDigital ?? "",
         _ => "",
     };
@@ -220,7 +220,7 @@ public sealed partial class Ajustes
         AssinaturaOrigem = limpo is null ? "nenhuma" : origem;
         AssinaturaArquivo = AssinaturaOrigem == "arquivo" ? limpo : null;
         AssinaturaImpressaoDigital = AssinaturaOrigem == "windows" ? CertificadoDigital.Limpar(limpo!) : null;
-        if (AssinaturaOrigem != "arquivo") AssinaturaLembrarSenha = false;
+        AssinaturaLembrarSenha = false;
     }
     /// <summary>Alvo da pesquisa ao abrir uma lei: <c>lei</c> (Nesta lei) ou <c>todas</c>.</summary>
     public string LegislacaoEscopo { get; set; } = "lei";

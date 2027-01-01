@@ -102,7 +102,7 @@ public sealed partial class MainWindow
                 NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite e System.Drawing.Common (MIT), SVG.NET (MS-PL) e Three.js com OrbitControls r188 (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
 
                 E-mail · componentes sob a licença MIT
-                MailKit 5.2.0, MimeKit.Core 5.2.0 e MimeKit.Cryptography 5.2.0 · Jeffrey Stedfast · © .NET Foundation and Contributors
+                MailKit 5.2.1, MimeKit.Core 5.2.1 e MimeKit.Cryptography 5.2.1 · Jeffrey Stedfast · © .NET Foundation and Contributors
                 BouncyCastle.Cryptography 2.7.0 · © 2000–2026 The Legion of the Bouncy Castle Inc.
                 AngleSharp 1.11.4 · © 2013–2027 AngleSharp
                 Ical.Net 5.2.4 · © 2007–2026 ical-org

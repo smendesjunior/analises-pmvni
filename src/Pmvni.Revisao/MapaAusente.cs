@@ -104,6 +104,7 @@ public static class MapaAusente
                 {
                     // O gerador já tem prazo e try/catch; este é o último anteparo: nada que ele lance impede a abertura.
                     var copia = (JsonObject)loc.DeepClone();
+                    MapaDoRelatorio.RetirarFonteDoMapa(copia);
                     try { png = gerar(p.Documento, copia, out motivo); }
                     catch (Exception e) { motivo = "falha ao gerar o desenho"; System.Diagnostics.Trace.WriteLine("Mapa ao abrir: " + e); }
                     if (EhPng(png))
@@ -126,6 +127,7 @@ public static class MapaAusente
                         // O novo desenho não pode deslocar células já revisadas para outra inscrição.
                         if (EdificacoesDoRelatorio.TemEdicaoDaTabela(p))
                             copia["edificacoes"] = loc["edificacoes"]?.DeepClone();
+                        MapaDoRelatorio.RetirarFonteDoMapa(loc);
                         foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
                         // O gerador remove o quadro antigo quando a base já não traz edificações e não há BCI.
                         if (!copia.ContainsKey("edificacoes")) loc.Remove("edificacoes");
@@ -144,6 +146,7 @@ public static class MapaAusente
                     // A referência pode ter sobrevivido sem o PNG. Reponha o asset antes da
                     // conferência do pacote, sem acrescentar outra vez a pendência do item.
                     if (!imagens.ContainsKey(ChaveDoAviso)) imagens[ChaveDoAviso] = AvisoPng;
+                    MapaDoRelatorio.RetirarFonteDoMapa(loc);
                     return null;
                 }
                 if (!gerado) falta = InicioDoAviso + motivo.Trim().TrimEnd('.') + FimDoAviso;
@@ -158,6 +161,7 @@ public static class MapaAusente
             {
                 imagens[ChaveDoAviso] = AvisoPng;
                 loc["imagem"] = ChaveDoAviso;
+                MapaDoRelatorio.RetirarFonteDoMapa(loc);
                 loc["legenda"] = new JsonArray();
                 loc.Remove("legenda_na_imagem");
                 loc.Remove("grafica_brilliant");

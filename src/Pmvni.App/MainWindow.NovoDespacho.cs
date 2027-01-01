@@ -1456,7 +1456,7 @@ public sealed partial class MainWindow
 
     /// <summary>Trocar de módulo, abrir outro Novo despacho ou fechar o app: com a página no passo 2 ou 3, pergunta antes de descartar.
     /// true = pode seguir (a página foi fechada); false = "Continuar editando".</summary>
-    async Task<bool> SairDoNovoDespachoAsync()
+    async Task<bool> SairDoNovoDespachoAsync(bool imediata = false)
     {
         if (novo is not { } s) return true;
         if (s.Gravando)
@@ -1465,21 +1465,52 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Aguarde", FluxoNovoDespacho.GravandoAguarde);
             return false;
         }
-        // 2026-12-07: as edições ficam guardadas (RascunhosGuardados) e voltam ao abrir o despacho do mesmo processo; só pergunta quando
-        // algo se perderia: a geração do PDF em curso ou um despacho sem processo (não há onde guardar).
-        if (s.Preparando || s is { Processo: null, Rascunho: not null })
+        bool Atual() => !fechada && ReferenceEquals(novo, s) && !s.Gravando;
+        var avulso = s.Rascunho is not null && (s.Processo is null || imediata && EhDespachoSemProcesso(s.Processo));
+        async Task<DecisaoDespacho> Escolher()
         {
-            if (!await Perguntas.Atual.ConfirmarAsync("Descartar o despacho em edição?", "Nada foi gravado na pasta do processo.", "Descartar", "Continuar editando"))
-                return false;
+            if (s.Rascunho is null)
+                return await Perguntas.Atual.ConfirmarAsync("Interromper a preparação do PDF?",
+                    "O documento de origem será mantido.", "Interromper", "Continuar aguardando")
+                    ? DecisaoDespacho.Salvar : DecisaoDespacho.Continuar;
+            var resposta = await filaDialogos.MostrarAsync(new ContentDialog
+            {
+                Title = avulso ? "Fechar o despacho avulso?" : "Interromper a preparação do despacho?",
+                Content = "O rascunho local pode ser retomado em Despachos. Nada será emitido na pasta do processo.",
+                PrimaryButtonText = "Salvar rascunho e fechar",
+                SecondaryButtonText = "Descartar",
+                CloseButtonText = imediata || s.Preparando ? "Continuar aguardando" : "Continuar editando",
+                DefaultButton = ContentDialogButton.Close
+            }, Glifos.Documento);
+            return resposta switch
+            {
+                ContentDialogResult.Primary => DecisaoDespacho.Salvar,
+                ContentDialogResult.Secondary => DecisaoDespacho.Descartar,
+                _ => DecisaoDespacho.Continuar
+            };
         }
-        else
+        async Task<bool> Salvar()
         {
-            if (!await N.ConcluirDigitacaoAsync() || !ReferenceEquals(novo, s)) return false;
-            if (!GuardarRascunho(s) && !await Perguntas.Atual.ConfirmarAsync("Sair sem salvar as últimas edições?",
-                "O Editor não conseguiu atualizar o rascunho. Se sair agora, as alterações que só estão na tela serão perdidas.",
-                "Sair sem salvar", "Continuar editando", destrutiva: true)) return false;
+            if (!Atual() || s.Rascunho is null) return Atual();
+            if (!await N.ConcluirDigitacaoAsync() || !Atual() || s.Rascunho is not { } r) return false;
+            if (s.Processo is null) s.SalvamentoAvulso(PastaSemProcesso);
+            if (s.Salvamento is not { } disco) return false;
+            if (GuardarRascunho(s)) return true;
+            if (disco.Sha256 is not null && !File.Exists(RascunhosGuardados.Caminho(RaizRascunhos, s.Processo?.Pasta ?? PastaSemProcesso, s.Tipo))
+                && await Perguntas.Atual.ConfirmarAsync("Recriar o rascunho ausente?",
+                    "A cópia local foi removida. Deseja salvar novamente o texto atual?", "Recriar", "Continuar editando")
+                && Atual() && ReferenceEquals(s.Rascunho, r) && disco.RecuperarAusente(RaizRascunhos, r, s.CaminhoPacote, DateTimeOffset.Now))
+                return true;
+            MostrarMensagem(InfoBarSeverity.Warning, "Rascunho não salvo",
+                "A cópia local mudou ou está indisponível. A edição continua aberta. Confira o arquivo antes de tentar novamente.");
+            return false;
         }
-        if (ReferenceEquals(novo, s)) FecharNovoDespacho();
+
+        if (!await SaidaDespacho.ResolverAsync(s.Gravando, s.Preparando, avulso, Escolher, Salvar,
+            () => Perguntas.Atual.ConfirmarAsync(avulso ? "Descartar as edições do despacho avulso?" : "Descartar as edições deste despacho?",
+                "As alterações ainda não salvas serão perdidas. O rascunho já gravado será mantido.",
+                "Descartar", "Continuar editando", destrutiva: true)) || !Atual()) return false;
+        FecharNovoDespacho();
         return true;
     }
 }

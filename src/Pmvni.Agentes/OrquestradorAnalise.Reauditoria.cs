@@ -18,9 +18,37 @@ public enum EtapaRefeita { Auditoria }
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
     EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Instrucao = null, string? ContextoDaJanela = null)
 {
-    /// <summary>2026-12-03: o <c>inicio</c> da entrada que esta execução criou em <c>reauditorias[]</c> do <c>execucao.json</c>; null enquanto
-    /// não criou. O fim da execução só altera essa entrada (nunca a de uma reauditoria anterior).</summary>
+    public required string OriginalSha256 { get; init; }
+    internal string Tentativa { get; } = Guid.NewGuid().ToString("N");
+    internal string CaminhoResultado => Path.Combine(Pasta, $"reauditoria-{Tentativa}.rpmvni");
+    internal string? ShaResultado { get; set; }
     internal string? EntradaNoRegistro { get; set; }
+    int iniciada, aplicacao;
+    internal bool Iniciar() => Interlocked.Exchange(ref iniciada, 1) == 0;
+
+    internal bool OrigemConfere(string registro) =>
+        OriginalSha256 is not null && RelatorioOriginal is not null &&
+        ExecucaoDoRelatorio.Localizar(RelatorioOriginal, OriginalSha256) is { } x &&
+        string.Equals(x.Registro, registro, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(x.Pasta, Pasta, StringComparison.OrdinalIgnoreCase);
+
+    // O chamador mantém a trava do processo enquanto confere e aplica. Um retorno tardio
+    // nunca ocupa a vez de outro pedido. Abrir o pacote e calcular o hash usam a mesma leitura.
+    internal ConteudoPacote ConferirResultado(string registro, string caminho)
+    {
+        if (ShaResultado is null || !string.Equals(caminho, CaminhoResultado, StringComparison.OrdinalIgnoreCase) ||
+            !OrigemConfere(registro) ||
+            JsonNode.Parse(RegistroExecucao.LerTextoDaExecucao(registro))?["reauditorias"] is not JsonArray entradas ||
+            entradas.LastOrDefault() is not JsonObject ultima || ultima["tentativa"]?.ToString() != Tentativa ||
+            ultima["situacao"]?.ToString() != OrquestradorAnalise.AguardandoAplicacao ||
+            ultima["original_sha256"]?.ToString() != OriginalSha256 || ultima["pacote"]?.ToString() != CaminhoResultado ||
+            ultima["pacote_sha256"]?.ToString() != ShaResultado)
+            throw new InvalidDataException("A origem ou a tentativa de reauditoria mudou. Confira o relatório antes de pedir outra revisão.");
+        var aberto = Pacote.Ler(caminho, completarMapa: false);
+        if (aberto.Disco.Sha256 != ShaResultado || Interlocked.Exchange(ref aplicacao, 1) != 0)
+            throw new InvalidDataException("O resultado da reauditoria mudou ou já foi utilizado.");
+        return aberto.Conteudo;
+    }
 }
 
 public sealed partial class OrquestradorAnalise
@@ -127,7 +155,7 @@ public sealed partial class OrquestradorAnalise
         if (nome != PerfisDoPlugin.PastaDaCopia && Directory.Exists(propria) && !CopiaAtual(SkillDaCopia(propria, pe.Provedor), instalado))
             Directory.Delete(propria, recursive: true);
         var skill = PerfisDoPlugin.PrepararExecucao(instalado, pasta, pe.RaizDados, retomadaAntiga: false, pe.Provedor, aviso,
-            pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome).Rota) : null, nome);
+            pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.CatalogoDaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome).Rota) : null, nome);
         var perfil = new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco);
         PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
         return skill;
@@ -158,6 +186,7 @@ public sealed partial class OrquestradorAnalise
     {
         var r = pe.Reauditoria!;
         if (MotivoSemReauditoria(pasta) is { } motivo) return Falha(motivo);
+        if (!r.OrigemConfere(pe.Registro.Pasta)) return Falha("Não foi possível confirmar a origem do relatório para reauditoria.");
         var claude = pe.Provedor == Provedor.Claude;
         var agy = pe.Provedor == Provedor.Antigravity;
         var codex = pe.Provedor == Provedor.ChatGpt;
@@ -188,7 +217,7 @@ public sealed partial class OrquestradorAnalise
         var skillMd = Path.Combine(plugin, "SKILL.md");
         var gruposDosItens = GruposDosItens(pasta, r.Itens);
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
-        var pacote = Path.Combine(pasta, NomePacoteChatGpt);
+        var pacote = r.CaminhoResultado;
         var resposta = Path.Combine(pasta, "ultima-mensagem.md");
         // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor).
         var registroDaEtapa = ArquivoAuditoriaFinal;
@@ -211,6 +240,8 @@ public sealed partial class OrquestradorAnalise
             lista.Add(new JsonObject
             {
                 ["inicio"] = marca,
+                ["tentativa"] = r.Tentativa,
+                ["original_sha256"] = r.OriginalSha256,
                 ["etapa"] = "auditoria",
                 ["provedor"] = Provedores.Sufixo(pe.Provedor),
                 ["modelo"] = r.Perfil.Modelo,
@@ -222,7 +253,7 @@ public sealed partial class OrquestradorAnalise
                 ["linha_de_comando"] = new JsonArray(new[] { executavel }.Concat(args).Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             });
         });
-        r.EntradaNoRegistro = marca;
+        r.EntradaNoRegistro = r.Tentativa;
 
         await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
         var revalidarEditor = r.Itens.Count == 0 && LerConferenciaEditor(pasta, idExecucao, null).Exigida;
@@ -251,6 +282,7 @@ public sealed partial class OrquestradorAnalise
                 string? sessaoDaIa = null;
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
+                diario.RegistrarPoliticaCodex(rota, args);
                 int codigo;
                 var gravacaoAnterior = File.GetLastWriteTimeUtc(auditoria);
                 var inicio = DateTime.UtcNow;
@@ -340,9 +372,12 @@ public sealed partial class OrquestradorAnalise
             {
                 ultima["fim"] = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
                 ultima["pacote"] = pacote;
+                ultima["pacote_sha256"] = r.ShaResultado;
             }
         });
-        var (_, capa, avisoCapa) = ValidarPacoteChatGpt(pe.Processo, pacote, paraRevisao: true);
+        var (validado, capa, avisoCapa) = ValidarPacoteChatGpt(pe.Processo, pacote, paraRevisao: true);
+        if (validado.Disco.Sha256 != r.ShaResultado || !r.OrigemConfere(pe.Registro.Pasta))
+            return Falha("O relatório ou o resultado mudou durante a reauditoria.");
         if (CapaDeOutroProcesso(pe.Processo, capa)) return new("aguardando_abertura", pacote, null, avisoCapa, 0);
         return new(AguardandoAplicacao, pacote, null, null, 0);
     }

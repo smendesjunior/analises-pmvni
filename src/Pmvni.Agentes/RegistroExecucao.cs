@@ -10,6 +10,7 @@ namespace Pmvni.Agentes;
 public sealed class RegistroExecucao : IDisposable
 {
     string? ultimoJsonGravado;
+    readonly string geracao = Guid.NewGuid().ToString("N");
     static readonly UTF8Encoding Utf8 = new(false);
     static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -212,12 +213,16 @@ public sealed class RegistroExecucao : IDisposable
         var r = new RegistroExecucao(Path.GetFullPath(pasta), reaberto: true);
         try
         {
-            if (JsonNode.Parse(LerTextoDaExecucao(pasta)) is JsonObject antes)
+            var texto = LerTextoDaExecucao(pasta);
+            if (JsonNode.Parse(texto) is JsonObject antes)
+            {
+                r.ultimoJsonGravado = texto;
                 foreach (var (chave, valor) in antes.ToList())
                 {
                     antes.Remove(chave);
                     r.execucao[chave] = valor;
                 }
+            }
         }
         catch (Exception e) when (e is FileNotFoundException or JsonException) { /* registro ausente ou formato legado ilegível */ }
         return r;
@@ -341,33 +346,72 @@ public sealed class RegistroExecucao : IDisposable
     }
 
     public void GravarTempoAtivo(TimeSpan tempo) =>
-        Atualizar(dados => dados["tempo_ativo_ticks"] = Math.Max(TempoAtivoGravado.Ticks, tempo.Ticks));
+        Atualizar(dados => dados["tempo_ativo_ticks"] = Math.Max(TempoAtivoGravado.Ticks, tempo.Ticks), somenteTempo: true);
 
     /// <summary>Muda o <c>execucao.json</c> e o grava de forma atômica (arquivo novo ao lado, depois troca): quem lê nunca vê JSON pela metade.</summary>
-    public void Atualizar(Action<JsonObject> mudar)
+    public void Atualizar(Action<JsonObject> mudar) => Atualizar(mudar, somenteTempo: false);
+
+    internal bool ConfirmarEntrega(EntregaDoDiario entrega, string situacao) =>
+        Atualizar(o =>
+        {
+            o["situacao"] = situacao;
+            o["pmvrel"] = entrega.Documento;
+            o["document"] = entrega.Documento;
+            o["fim"] = DateTimeOffset.UtcNow.ToString("o");
+        }, somenteTempo: false, entrega);
+
+    bool Atualizar(Action<JsonObject> mudar, bool somenteTempo, EntregaDoDiario? entrega = null)
     {
         lock (trava)
         {
-            mudar(execucao);
             var destino = Caminho(Pasta, "execucao.json");
-            var json = execucao.ToJsonString(Opcoes);
-            if (json == ultimoJsonGravado && File.Exists(destino)) return;
-            var tmp = destino + ".tmp";
-            File.WriteAllText(ArquivoGerado.Caminho(tmp), json, Utf8);
-            // Quem está lendo o execucao.json naquele instante (a tela, o OneDrive, um antivírus) pode segurar o destino por milissegundos.
-            for (var tentativa = 1; ; tentativa++)
+            // A gravação final pode chegar depois de outra janela retomar a
+            // análise. Compare a versão inteira sob a mesma guarda da troca.
+            var chave = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(destino.ToUpperInvariant())));
+            using var guarda = new Mutex(false, @"Local\PMVNI.Registro." + chave);
+            try { if (!guarda.WaitOne(TimeSpan.FromSeconds(5))) throw new IOException("O registro da execução está em uso."); }
+            catch (AbandonedMutexException) { }
+            try
             {
-                try
+                if (somenteTempo || entrega != null)
                 {
-                    File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true);
-                    ultimoJsonGravado = json;
-                    return;
+                    string? atual;
+                    try { atual = LerTextoDaExecucao(Pasta); }
+                    catch (FileNotFoundException) { atual = null; }
+                    if (atual != ultimoJsonGravado) return false;
+                    if (entrega != null && (execucao["diario_entrega"]?.ToString() != entrega.Tentativa ||
+                        execucao["situacao"]?.ToString() != "aguardando_abertura" ||
+                        !entrega.Confere(execucao["document"]?.ToString() ?? "", execucao["sha256_entrega"]?.ToString() ?? "")))
+                        return false;
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    if (tentativa >= 200) { try { File.Delete(tmp); } catch (IOException) { } throw; }
-                    Thread.Sleep(5);
-                }
+                mudar(execucao);
+                execucao["geracao_registro"] = geracao;
+                GravarRegistro(destino);
+                return true;
+            }
+            finally { guarda.ReleaseMutex(); }
+        }
+    }
+
+    void GravarRegistro(string destino)
+    {
+        var json = execucao.ToJsonString(Opcoes);
+        if (json == ultimoJsonGravado && File.Exists(destino)) return;
+        var tmp = destino + ".tmp";
+        File.WriteAllText(ArquivoGerado.Caminho(tmp), json, Utf8);
+        // Quem está lendo o execucao.json naquele instante (a tela, o OneDrive, um antivírus) pode segurar o destino por milissegundos.
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try
+            {
+                File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true);
+                ultimoJsonGravado = json;
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (tentativa >= 200) { try { File.Delete(tmp); } catch (IOException) { } throw; }
+                Thread.Sleep(5);
             }
         }
     }

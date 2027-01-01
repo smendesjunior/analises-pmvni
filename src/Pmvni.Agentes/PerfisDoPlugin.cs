@@ -123,24 +123,32 @@ internal static class PerfisDoPlugin
 
     /// <summary>2026-11-29: modelo dos perfis (grupos, auditoria, gráfica) que o Codex instalado não conhece vira o mais novo da mesma família
     /// no catálogo dele ("gpt-6.1-terra" → "gpt-5.6-terra" quando é esse que o Codex do PC lista). Modelo conhecido ou família ausente: fica.</summary>
-    internal static void AjustarAoCodexInstalado(string refs, IReadOnlyList<string> instalados)
+    internal static void AjustarAoCodexInstalado(string refs, IReadOnlyList<ModeloCodex> instalados, Action<string>? informar = null)
     {
-        string? Trocar(string? modelo) => modelo is null || instalados.Contains(modelo) ? null
-            : ModelosInstalados.FamiliaDe(modelo) is { } f ? ModelosInstalados.MaisNovo(instalados, f) : null;
+        bool Ajustar(JsonObject registro, string etapa)
+        {
+            if (registro["modelo"] == null || registro["esforco"] == null) return false;
+            var solicitado = PerfilDoPlugin.Ler(registro);
+            var efetivo = ModelosInstalados.Ajustar(solicitado, instalados);
+            if (solicitado == efetivo) return false;
+            efetivo.Aplicar(registro);
+            informar?.Invoke($"{etapa} · {solicitado.Modelo} ({solicitado.Esforco}) substituído por {efetivo.Modelo} ({efetivo.Esforco}) conforme o catálogo da rota.");
+            return true;
+        }
         var plano = Path.Combine(refs, "grupos.json");
         if (File.Exists(plano))
         {
             var grupos = JsonNode.Parse(File.ReadAllBytes(plano))!.AsArray();
             var mudou = false;
             foreach (var g in grupos.OfType<JsonObject>())
-                if (Trocar(g["modelo"]?.GetValue<string>()) is { } novo) { g["modelo"] = novo; mudou = true; }
+                mudou |= Ajustar(g, $"Grupo {g["id"]}");
             if (mudou) File.WriteAllText(plano, grupos.ToJsonString(Opcoes));
         }
         foreach (var nome in new[] { "perfil-auditoria.json", "perfil-grafica.json" })
         {
             var arquivo = Path.Combine(refs, nome);
             if (!File.Exists(arquivo) || JsonNode.Parse(File.ReadAllBytes(arquivo)) is not JsonObject perfil) continue;
-            if (Trocar(perfil["modelo"]?.GetValue<string>()) is { } novo) { perfil["modelo"] = novo; File.WriteAllText(arquivo, perfil.ToJsonString(Opcoes)); }
+            if (Ajustar(perfil, nome)) File.WriteAllText(arquivo, perfil.ToJsonString(Opcoes));
         }
     }
 
@@ -157,7 +165,7 @@ internal static class PerfisDoPlugin
     /// <param name="nomeDaCopia">2026-11-29: a pasta da cópia dentro da execução; a reauditoria com outro provedor usa uma cópia própria
     /// (<see cref="PastaDaCopiaDaReauditoria"/>) e não mexe na da análise.</param>
     internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
-        Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null, string nomeDaCopia = PastaDaCopia)
+        Action<string>? aoRecriar = null, IReadOnlyList<ModeloCodex>? instalados = null, string nomeDaCopia = PastaDaCopia, Action<string>? aoAjustar = null)
     {
         var raiz = Path.Combine(pasta, nomeDaCopia);
         var destino = PastaDoPacote(raiz, provedor);
@@ -225,7 +233,7 @@ internal static class PerfisDoPlugin
                 }
             }
             else if (provedor == Provedor.ChatGpt && instalados is { Count: > 0 })
-                AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
+                AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados, aoAjustar ?? aoRecriar);
             if (claude)
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");

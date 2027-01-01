@@ -14,6 +14,22 @@ public sealed class PublicarPranchasTestes
     }
 
     [Fact]
+    public async Task Arquivo_modificado_nao_se_passa_por_via_emitida()
+    {
+        using var pasta = new PastaTeste(Directory.CreateTempSubdirectory("pmvni-prancha-").FullName);
+        var lote = Preparar(pasta);
+        using var reserva = new ReservaDePranchas();
+        var recibos = lote.Gravar(i => i.Desenhada, reserva: reserva);
+        var recibo = recibos[0];
+        Assert.Equal(lote.Itens[0].Destino, recibo.Destino);
+        var via = await recibo.LerConferidaAsync();
+        File.WriteAllBytes(recibo.Destino, [99]);
+        await Assert.ThrowsAnyAsync<IOException>(() => recibo.LerConferidaAsync());
+        Assert.Equal(new byte[] { 99 }, File.ReadAllBytes(recibo.Destino));
+        Assert.Equal(via, File.ReadAllBytes(recibo.CaminhoRecuperacao));
+    }
+
+    [Fact]
     public void Mudanca_de_mesmo_tamanho_apos_confirmar_nao_e_sobrescrita()
     {
         using var pasta = Ambiente.PastaDeTeste("pranchas-mudanca");

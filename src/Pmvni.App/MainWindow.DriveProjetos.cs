@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Projetos aprovados e QR Code", Content = painel,
             PrimaryButtonText = "Salvar", SecondaryButtonText = "Drive anterior…", CloseButtonText = "Cancelar" };
         VisualDialogos.Preparar(d, Glifos.Chave);
-        var escolha = await d.ShowAsync();
+        var escolha = await VisualDialogos.ExibirAsync(d);
         if (escolha == ContentDialogResult.Secondary)
         {
             await ConfigurarDriveProjetosAsync();
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
             PrimaryButtonText = configuracao == null ? "Conectar" : "Reconectar",
             SecondaryButtonText = configuracao == null ? "" : "Desconectar", CloseButtonText = "Cancelar" };
         VisualDialogos.Preparar(d, Glifos.Chave);
-        var escolha = await d.ShowAsync();
+        var escolha = await VisualDialogos.ExibirAsync(d);
         if (escolha == ContentDialogResult.None) return;
         if (escolha == ContentDialogResult.Secondary)
         {
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
         painel.Children.Add(new HyperlinkButton { NavigateUri = new Uri("https://validar.iti.gov.br/"), Content = "Abrir o VALIDAR do ITI" });
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Registro atualizado", Content = painel, CloseButtonText = "Fechar" };
         VisualDialogos.Preparar(d, Glifos.Conferir);
-        await d.ShowAsync();
+        await VisualDialogos.ExibirAsync(d);
     }
 
     async Task AcaoDriveAsync(Func<Task> acao)

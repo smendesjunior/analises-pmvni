@@ -65,6 +65,36 @@ public sealed partial class FecharDialogo : Button
 /// <summary>O modelo nativo conserva os comandos, foco, teclado, leitura do título e limites do XamlRoot.</summary>
 internal static class VisualDialogos
 {
+    internal static Task<ContentDialogResult> ExibirAsync(ContentDialog dialogo, CancellationToken ct = default,
+        Func<XamlRoot?>? raiz = null, string? glifo = null) =>
+        FilaModal.ExecutarAsync(async () =>
+        {
+            var atual = raiz is null ? dialogo.XamlRoot : raiz();
+            if (atual?.Content is not FrameworkElement { IsLoaded: true } conteudo) return ContentDialogResult.None;
+            if (raiz is not null) dialogo.XamlRoot = atual;
+            if (dialogo.RequestedTheme == ElementTheme.Default) dialogo.RequestedTheme = conteudo.ActualTheme;
+            if (glifo is not null) Preparar(dialogo, glifo);
+            var fila = dialogo.DispatcherQueue;
+            // O callback precisa ser um delegado gerenciado, não o próprio método WinRT.
+            using var cancelar = ct.Register(() => fila.TryEnqueue(() => dialogo.Hide()));
+            void Cores()
+            {
+                if (VisualTreeHelper.GetChildrenCount(dialogo) > 0 &&
+                    VisualTreeHelper.GetChild(dialogo, 0) is FrameworkElement modelo &&
+                    modelo.FindName("CommandSpace") is Grid rodape)
+                    AplicarCores(dialogo, modelo, rodape);
+            }
+            void Tema(FrameworkElement _, object args) => Cores();
+            dialogo.ActualThemeChanged += Tema;
+            AparenciaDoMotor.Mudou += Cores;
+            try { return await dialogo.ShowAsync(); }
+            finally
+            {
+                dialogo.ActualThemeChanged -= Tema;
+                AparenciaDoMotor.Mudou -= Cores;
+            }
+        }, ct);
+
     internal static Style Estilo(string nome) => (Style)Application.Current.Resources[nome];
 
     static CornerRadius RaioAcao => (CornerRadius)Application.Current.Resources["PmvniRaioBotaoDialogo"];
@@ -86,21 +116,17 @@ internal static class VisualDialogos
             titulo.HorizontalAlignment = HorizontalAlignment.Stretch;
             titulo.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
-        if(raiz.FindName(dialogo.DefaultButton switch {
-            ContentDialogButton.Primary=>"PrimaryButton",ContentDialogButton.Secondary=>"SecondaryButton",_=>"CloseButton"
-        }) is Button acao && (dialogo.DefaultButton!=ContentDialogButton.None || string.IsNullOrEmpty(dialogo.PrimaryButtonText)&&string.IsNullOrEmpty(dialogo.SecondaryButtonText))){
+        AplicarCores(dialogo, raiz, rodape);
+        if (AcaoDoDialogo(dialogo, raiz) is { } acao)
+        {
             acao.Style=(Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
             acao.Template=(ControlTemplate)Application.Current.Resources["PmvniModeloDestaque"];
-            acao.Background=AparenciaDoMotor.Pincel(dialogo,"PmvniAcaoUI");
-            acao.BorderBrush=AparenciaDoMotor.Pincel(dialogo,"PmvniBordaAcaoUI");
             acao.BorderThickness=new(1);
             acao.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
-            if(Vidro.Pronto&&!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)acao.Foreground=Vidro.C("TintaAtiva");
             acao.CornerRadius = RaioAcao;
             acao.MinHeight = MotorInterface.Altura;
         }
         DesfoqueDoFundo.AplicarNoDialogo(dialogo, fundo);
-        rodape.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniVidroPainel");
         // Um único comando termina na borda direita. Para formulários com várias
         // ações, manter as colunas adaptáveis definidas pelo WinUI.
         if (!string.IsNullOrEmpty(dialogo.CloseButtonText) &&
@@ -119,6 +145,24 @@ internal static class VisualDialogos
         var direita = GeometriaDoMotor.Recuo(externo.BottomRight, interno.BottomRight, borda.Right + grade.Right + margem.Right);
         var inferior = GeometriaDoMotor.Recuo(externo.BottomRight, interno.BottomRight, borda.Bottom + grade.Bottom + margem.Bottom);
         rodape.Padding = new Thickness(esquerda, inferior, direita, inferior);
+    }
+
+    static Button? AcaoDoDialogo(ContentDialog dialogo, FrameworkElement raiz) =>
+        dialogo.DefaultButton == ContentDialogButton.None &&
+            (!string.IsNullOrEmpty(dialogo.PrimaryButtonText) || !string.IsNullOrEmpty(dialogo.SecondaryButtonText))
+            ? null : raiz.FindName(dialogo.DefaultButton switch
+            {
+                ContentDialogButton.Primary => "PrimaryButton", ContentDialogButton.Secondary => "SecondaryButton", _ => "CloseButton"
+            }) as Button;
+
+    static void AplicarCores(ContentDialog dialogo, FrameworkElement raiz, Grid rodape)
+    {
+        rodape.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniVidroPainel");
+        if (AcaoDoDialogo(dialogo, raiz) is not { } acao) return;
+        acao.Background = AparenciaDoMotor.Pincel(dialogo, "PmvniAcaoUI");
+        acao.BorderBrush = AparenciaDoMotor.Pincel(dialogo, "PmvniBordaAcaoUI");
+        if (Vidro.Pronto && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) acao.Foreground = Vidro.C("TintaAtiva");
+        else acao.ClearValue(Control.ForegroundProperty);
     }
 
     internal static void Preparar(ContentDialog dialogo, string glifo = Glifos.Sobre)

@@ -349,6 +349,57 @@ public sealed partial class MainWindow
         await Task.Delay(350);
         if (Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is { Length: > 0 } pasta)
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "cartoes-atualizacao.png"));
+        await ConferirModaisAsync();
+    }
+
+    // A janela auxiliar e a principal usam a mesma thread de UI e XamlRoots distintos.
+    async Task ConferirModaisAsync()
+    {
+        var area = new Grid();
+        var janela = new Window { Content = area };
+        var carregou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        area.Loaded += (_, _) => carregou.TrySetResult();
+        var primeiro = new ContentDialog { Title = "Diálogo de teste", Content = new TextBox { Text = "Exemplo" }, CloseButtonText = "Fechar" };
+        var aviso = VisualDialogos.Atualizacao(new(EtapaAtualizacao.Pronta, "Versão de teste"));
+        using var cancelar = new CancellationTokenSource();
+        var abriu = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var atualizacao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        primeiro.Opened += (_, _) => abriu.TrySetResult();
+        aviso.Opened += (_, _) => atualizacao.TrySetResult();
+        var limite = TimeSpan.FromSeconds(10);
+        try
+        {
+            App.MostrarJanela(janela);
+            await carregou.Task.WaitAsync(limite);
+            primeiro.XamlRoot = area.XamlRoot;
+            var inicial = VisualDialogos.ExibirAsync(primeiro, cancelar.Token, glifo: Glifos.Ano);
+            await abriu.Task.WaitAsync(limite);
+            var proximo = filaDialogos.MostrarAsync(aviso, Glifos.Atualizar);
+            foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark, ElementTheme.Light })
+            {
+                primeiro.RequestedTheme = tema;
+                await Task.Delay(100);
+                if (atualizacao.Task.IsCompleted || proximo.IsCompleted || primeiro.XamlRoot != area.XamlRoot)
+                    throw new InvalidOperationException("O aviso da atualização não aguardou o diálogo da outra janela.");
+                var fundo = NosDe(primeiro).OfType<Border>().FirstOrDefault(b => b.Name == "BackgroundElement");
+                if (fundo?.Child is Grid { Background: DesfoqueDoFundo vidro } && vidro.TemaMenu != tema)
+                    throw new InvalidOperationException("O diálogo aberto conservou a cor do tema anterior.");
+            }
+            cancelar.Cancel();
+            await inicial.WaitAsync(limite);
+            await atualizacao.Task.WaitAsync(limite);
+            if (aviso.XamlRoot != Raiz.XamlRoot || aviso.XamlRoot == area.XamlRoot)
+                throw new InvalidOperationException("O aviso da atualização abriu na janela incorreta.");
+            aviso.Hide();
+            await proximo.WaitAsync(limite);
+        }
+        finally
+        {
+            cancelar.Cancel();
+            if (primeiro.IsLoaded) primeiro.Hide();
+            if (aviso.IsLoaded) aviso.Hide();
+            janela.Close();
+        }
     }
 
     void ConferirMolduraDoDespacho()

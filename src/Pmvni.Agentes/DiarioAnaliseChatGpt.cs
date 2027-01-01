@@ -7,6 +7,13 @@ using System.Text.RegularExpressions;
 
 namespace Pmvni.Agentes;
 
+internal sealed record EntregaDoDiario(string Tentativa, string Documento, string Sha256)
+{
+    internal bool Confere(string destino, string hash) =>
+        string.Equals(Documento, destino, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(Sha256, hash, StringComparison.OrdinalIgnoreCase);
+}
+
 internal sealed record LeituraDaSessao(DateTimeOffset Hora, double Usada, long? Reinicia);
 
 internal sealed class MedicaoDaFilaDireta
@@ -39,6 +46,8 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     internal string NomeExecutor => TemCotaCodex ? "Codex" : Provedores.Nome(ProvedorEfetivo);
     public DateTimeOffset? Fim { get; set; }
     public string Estado { get; set; } = "Iniciada · aguardando registro de encerramento";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EntregaDoDiario? Entrega { get; set; }
     public long? Entrada { get; set; }
     public long? Cache { get; set; }
     public long? CacheGravado { get; set; }
@@ -48,6 +57,8 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public LeituraDaSessao? Ultima5hSessao { get; set; }
     public LeituraDaSessao? Pico5hSessao { get; set; }
     public JsonArray? SessoesTecnicas { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HashSet<string>? CoordenadoresClaude { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TelemetriaParcial { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -59,7 +70,8 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     // continuam a depender da medição técnica original, sem preenchê-la com eventos.
     internal SaldoDeConsumo? SaldoAcumulado { get; set; }
     internal long? AcrescimoMedido { get; set; }
-    internal bool ContagemParcial => TemCotaCodex && (TelemetriaParcial || FilaDireta is not null && !ContagemDaFilaConfirmada() ||
+    internal bool ContagemParcial => ProvedorEfetivo == Provedor.Claude ? !CoberturaClaude() :
+        TemCotaCodex && (TelemetriaParcial || FilaDireta is not null && !ContagemDaFilaConfirmada() ||
         SaldoAcumulado is { } saldo && saldo.Medidas < saldo.Sessoes);
 
     internal bool ContagemDaFilaConfirmada()
@@ -89,13 +101,43 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
 
     static long? Contador(long? n) => n is >= 0 and <= TokensDaSessao.Maximo ? n : null;
 
+    // O leitor do Claude inclui a própria coordenação. Não some as duas fontes
+    // nem troque um resultado por um conjunto de agentes sem essa identidade.
+    bool CoberturaClaude()
+    {
+        if (TelemetriaParcial || CoordenadoresClaude is not { Count: > 0 } esperados ||
+            SessoesTecnicas is not { Count: > 0 } sessoes) return false;
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var coordenadores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var campos = new[] { "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens" };
+        long[] totais = new long[campos.Length], coord = new long[campos.Length];
+        foreach (var s in sessoes)
+        {
+            if (s is not JsonObject item || item["id"] is not JsonValue v || !v.TryGetValue<string>(out var id) ||
+                string.IsNullOrWhiteSpace(id) || !ids.Add(id) || item["tokens"] is not JsonObject uso) return false;
+            var principal = item["agente"]?.ToString() == "coordenação";
+            if (principal) coordenadores.Add(id);
+            for (var i = 0; i < campos.Length; i++)
+            {
+                if (uso[campos[i]] is not JsonValue valor || !valor.TryGetValue<long>(out var n) ||
+                    n < 0 || n > TokensDaSessao.Maximo - totais[i]) return false;
+                totais[i] += n;
+                if (principal) coord[i] += n;
+            }
+        }
+        return coordenadores.SetEquals(esperados) && coord[0] >= (Entrada ?? 0) && coord[1] >= (Saida ?? 0) &&
+            coord[2] >= (Cache ?? 0) && coord[3] >= (CacheGravado ?? 0);
+    }
+
     long? TotalSessoes(string campo, long? coordenador)
     {
         // A lista pode estar incompleta. Um campo negativo ou excessivo invalida apenas a medição desse campo.
         long? soma = null;
+        HashSet<string>? vistos = ProvedorEfetivo == Provedor.Claude ? new(StringComparer.OrdinalIgnoreCase) : null;
         if (SessoesTecnicas is { } sessoes)
             foreach (var s in sessoes)
             {
+                if (vistos != null && (s as JsonObject)?["id"]?.ToString() is { Length: > 0 } id && !vistos.Add(id)) continue;
                 if (((s as JsonObject)?["tokens"] as JsonObject)?[campo] is not JsonValue v || !v.TryGetValue<long>(out var n)) continue;
                 var atual = soma ?? 0;
                 if (n < 0 || n > TokensDaSessao.Maximo - atual) return null;
@@ -138,8 +180,9 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     }
 
     // No agy, sessoes.mjs só lista os agentes delegados. Nos outros plugins já inclui o coordenador.
-    long? Medido(string campo, long? coordenador)
+    long? Medido(string campo, long? coordenador, bool soCoordenador)
     {
+        if (soCoordenador) return Contador(coordenador);
         if (TemCotaCodex && SaldoAcumulado is { } saldo)
             return campo switch
             {
@@ -151,15 +194,21 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
         return TotalSessoes(campo, coordenador);
     }
 
-    internal UsoEtapa UsoDaSessao() => new("Sessão " + NomeExecutor, NomeExecutor, ModeloCoordenador,
-        Medido("input_tokens", Entrada), Medido("output_tokens", Saida), Medido(TemCotaCodex ? "cached_input_tokens" : "cache_read_input_tokens", Cache),
-        Fim - Inicio, Variacao(300), Variacao(10080))
+    internal UsoEtapa UsoDaSessao()
     {
-        EntradaIncluiCache = TemCotaCodex, CacheGravado = ProvedorEfetivo == Provedor.Claude ? Medido("cache_creation_input_tokens", CacheGravado) : null,
-        Plano = TemCotaCodex ? Ultima?.Plano : null,
-        Usada5h = CotaMedida(300).Usada,
-        UsadaSemana = CotaMedida(10080).Usada
-    };
+        var soCoordenador = ProvedorEfetivo == Provedor.Claude && (Entrada.HasValue || Saida.HasValue) && !CoberturaClaude();
+        return new("Sessão " + NomeExecutor, NomeExecutor, ModeloCoordenador,
+            Medido("input_tokens", Entrada, soCoordenador), Medido("output_tokens", Saida, soCoordenador),
+            Medido(TemCotaCodex ? "cached_input_tokens" : "cache_read_input_tokens", Cache, soCoordenador),
+            Fim - Inicio, Variacao(300), Variacao(10080))
+        {
+            EntradaIncluiCache = TemCotaCodex,
+            CacheGravado = ProvedorEfetivo == Provedor.Claude ? Medido("cache_creation_input_tokens", CacheGravado, soCoordenador) : null,
+            Plano = TemCotaCodex ? Ultima?.Plano : null,
+            Usada5h = CotaMedida(300).Usada,
+            UsadaSemana = CotaMedida(10080).Usada
+        };
+    }
 
     internal string Texto()
     {
@@ -177,7 +226,9 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
             : "Tokens sem medição registrada pelo Codex.");
         static string Numero(long? n) => n?.ToString("N0") ?? "—";
         if (ContagemParcial)
-            linhas.Add("Contagem parcial de tokens. Esta medição fica fora da média de consumo.");
+            linhas.Add("Contagem parcial de tokens. Esta medição fica fora da média de consumo." +
+                (ProvedorEfetivo == Provedor.Claude && (Entrada.HasValue || Saida.HasValue)
+                    ? " Só o subtotal da coordenação está confirmado." : ""));
         if (SaldoAcumulado is { Sessoes: > 0 } saldo)
         {
             var unidade = saldo.Sessoes == 1 ? "sessão medida" : "sessões medidas";
@@ -240,9 +291,19 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     static readonly JsonSerializerOptions opcoesLeitura = new() { AllowDuplicateProperties = false };
     readonly object trava = new();
     readonly string arquivoConsumo;
-    readonly StreamWriter eventos;
+    readonly StreamWriter? eventos;
+    internal const string AvisoIndisponivel = "O diário desta tentativa está incompleto. Confira a pasta de registros do Editor.";
+    internal bool FalhaDeGravacao { get; private set; }
+
+    void AvisarFalha()
+    {
+        if (FalhaDeGravacao) return;
+        FalhaDeGravacao = true;
+        avisar(AvisoIndisponivel);
+    }
     readonly ConsumoDoPlugin consumo;
     readonly HashSet<Guid> sessoesObservadas = [];
+    readonly HashSet<string> politicas = [];
     readonly Action<string> avisar;
     readonly Dictionary<string,(DateTime Data,long Bytes)> versoes = new(StringComparer.OrdinalIgnoreCase);
 
@@ -250,10 +311,15 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     {
         this.avisar = avisar;
         consumo = new(processo, DateTimeOffset.UtcNow) { ProvedorPlugin = provedor, UsaClaude = provedor == Provedor.Claude };
-        var pasta = Directory.CreateDirectory(Path.Combine(trabalho, Pasta)).FullName;
-        var nome = consumo.Inicio.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N");
+        var pasta = Path.Combine(trabalho, Pasta);
+        var nome = consumo.Inicio.ToString("yyyyMMddTHHmmssfffffff", System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N");
         arquivoConsumo = Path.Combine(pasta, nome + Sufixo);
-        eventos = new(new FileStream(LogDe(arquivoConsumo), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false)) { AutoFlush = true };
+        try
+        {
+            Directory.CreateDirectory(pasta);
+            eventos = new(new FileStream(LogDe(arquivoConsumo), FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false)) { AutoFlush = true };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AvisarFalha(); }
         Salvar();
     }
 
@@ -291,8 +357,23 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     void Salvar()
     {
         var tmp = arquivoConsumo + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(consumo, Json));
-        Trocar(tmp, arquivoConsumo);
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(consumo, Json));
+            Trocar(tmp, arquivoConsumo);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AvisarFalha();
+            try { File.Delete(tmp); }
+            catch (Exception falha) when (falha is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    void GravarEvento(string linha)
+    {
+        try { eventos?.WriteLine(linha); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AvisarFalha(); }
     }
 
     /// <summary>2026-12-03: quem está lendo o resumo naquele instante (a tela, o OneDrive, um antivírus) pode segurar o destino por
@@ -330,11 +411,14 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
                 if (!logCheio && bytesDoLog + bytes > LimiteLogBytes)
                 {
                     logCheio = true;
-                    if (tipo is not ("etapa" or "entrega" or "fim")) linha = JsonSerializer.Serialize(new EventoDoPlugin(hora, "aviso", "Log truncado",
-                        $"O log passou de {LimiteLogBytes / (1024 * 1024)} MB. Daqui em diante só as etapas e o fim são registrados."), Json);
+                    GravarEvento(JsonSerializer.Serialize(new EventoDoPlugin(hora, "aviso", "Log truncado",
+                        $"O log atingiu o limite de {LimiteLogBytes:N0} bytes. Só as etapas, a entrega e o fim continuam registrados."), Json));
                 }
-                eventos.WriteLine(linha);
-                bytesDoLog += bytes;
+                if (!logCheio || tipo is "etapa" or "entrega" or "fim")
+                {
+                    GravarEvento(linha);
+                    bytesDoLog += bytes;
+                }
             }
             if (tipo is "etapa" or "arquivo" or "entrega" or "turn.completed") avisar($"[{hora.LocalDateTime:HH:mm:ss}] {titulo}");
         }
@@ -413,6 +497,20 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         resultadoMedido = false;
         raciocinio = 0;
         anteriores = (consumo.Entrada, consumo.Saida, consumo.Cache, consumo.TurnosMedidos);
+    }
+
+    internal void RegistrarPoliticaCodex(string rota, IReadOnlyList<string> argumentos)
+    {
+        if (!consumo.TemCotaCodex) return;
+        // Somente as opções efetivamente passadas à CLI. Não inferir uso,
+        // presença de ferramentas ou configuração de outras rotas.
+        var apoios = argumentos.Where(a => a.EndsWith(".enabled=false", StringComparison.Ordinal) &&
+                (a.StartsWith("plugins.", StringComparison.Ordinal) || a.StartsWith("mcp_servers.", StringComparison.Ordinal)))
+            .Select(a => a[..^".enabled=false".Length]).Distinct().Order().ToList();
+        var politica = $"Rota {rota} · desativados nos argumentos desta sessão · " +
+            (apoios.Count > 0 ? string.Join(", ", apoios) : "nenhum apoio identificado");
+        lock (trava)
+            if (politicas.Add(politica)) Registrar("politica", "Política de ferramentas do Codex", politica);
     }
 
     void MedirCoordenador(string tipo, JsonObject evento)
@@ -601,6 +699,8 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         if (obj?["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return;
         if (RecusaCota(obj)) CotaConfirmada = true;
         if (SessaoDoEvento(obj) is { Length: > 0 } sessao) SessaoDaTentativa = sessao;
+        if (consumo.ProvedorEfetivo == Provedor.Claude && tipo is ("system" or "result") && SessaoDaTentativa is { } coordenador)
+            lock (trava) (consumo.CoordenadoresClaude ??= []).Add(coordenador);
         if (ContextoDoEvento(obj) is var contexto && contexto > ContextoDaTentativa) ContextoDaTentativa = contexto;
         if (!consumo.TemCotaCodex && obj is not null) MedirCoordenador(tipo, obj);
         if (consumo.TemCotaCodex && tipo == "turn.completed" && obj?["usage"] is JsonObject uso &&
@@ -628,6 +728,12 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
             return;
         }
         var item = obj?["item"] as JsonObject;
+        if (item?["type"]?.ToString() is "mcp_tool_call" or "file_change")
+        {
+            using var evento = JsonDocument.Parse(linha);
+            if (EventosCodex.Recibo(evento.RootElement) is { } recibo) Registrar(tipo, recibo.Titulo, recibo.Detalhe);
+            return;
+        }
         var passoAgy = obj?["step_update"] as JsonObject;
         var descricao = EventosCodex.Linha(linha) ?? item?["command"]?.ToString() ?? item?["tool"]?.ToString() ?? item?["type"]?.ToString()
             ?? ((passoAgy?["tool_info"] as JsonObject)?["parameters"] as JsonObject)?["CommandLine"]?.ToString() ?? passoAgy?["tool_name"]?.ToString() ?? passoAgy?["step_type"]?.ToString();
@@ -702,7 +808,8 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
     {
         lock (trava)
         {
-            if (consumo.TemCotaCodex && sessoesObservadas.Count > 0) consumo.TelemetriaParcial = true;
+            if (consumo.TemCotaCodex && sessoesObservadas.Count > 0 || consumo.ProvedorEfetivo == Provedor.Claude)
+                consumo.TelemetriaParcial = true;
             if (consumo.FilaDireta is not { } fila) return -1;
             // Em caso de falha, o último retrato continua visível, fora da média.
             fila.LeituraAtual = false;
@@ -721,8 +828,8 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         {
             var lidas = (sessoes ?? []).OfType<JsonObject>().Select(s => Identidade(s["id"]?.ToString()))
                 .OfType<Guid>().ToHashSet();
-            consumo.TelemetriaParcial = consumo.TemCotaCodex &&
-                (resumo?["parcial"]?.GetValue<bool>() == true || !sessoesObservadas.IsSubsetOf(lidas));
+            consumo.TelemetriaParcial = resumo?["parcial"]?.GetValue<bool>() == true ||
+                consumo.TemCotaCodex && !sessoesObservadas.IsSubsetOf(lidas);
             if (consumo.FilaDireta is { } fila)
             {
                 fila.LeituraAtual = geracao == fila.Geracao && sessoes is { Count: > 0 };
@@ -793,34 +900,52 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    internal static void ConfirmarAbertura(string trabalho, string documento)
+    internal static bool ConfirmarAbertura(string trabalho, EntregaDoDiario? entrega, string documento, string shaAberto)
     {
-        var pasta = Path.Combine(trabalho, Pasta);
-        if (!Directory.Exists(pasta)) return;
-        var lote = Listar(pasta).FirstOrDefault();
-        if (lote.Consumo?.Estado != "aguardando_abertura") return;
-        var agora = DateTimeOffset.UtcNow;
-        lote.Consumo.Estado = "concluida";
-        lote.Consumo.Fim = agora;
-        var tmp = lote.Arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        if (entrega?.Tentativa is null || !entrega.Confere(documento, shaAberto) ||
+            !Regex.IsMatch(entrega.Tentativa, @"\A[0-9]{8}T[0-9]{13}-[0-9a-f]{32}\z")) return false;
+        var arquivo = Path.Combine(trabalho, Pasta, entrega.Tentativa + Sufixo);
+        using var guarda = new Mutex(false, @"Local\PMVNI.Abertura." + entrega.Tentativa);
+        try { if (!guarda.WaitOne(TimeSpan.FromSeconds(2))) return false; }
+        catch (AbandonedMutexException) { }
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(lote.Consumo, Json));
-            Trocar(tmp, lote.Arquivo);
+            if (LerConsumo(arquivo) is not { } registro || registro.Entrega != entrega) return false;
+            if (registro.Estado == "concluida") return true;
+            if (registro.Estado != "aguardando_abertura") return false;
+            var agora = DateTimeOffset.UtcNow;
+            registro.Estado = "concluida";
+            registro.Fim = agora;
+            var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, JsonSerializer.Serialize(registro, Json));
+                Trocar(tmp, arquivo);
+            }
+            finally { File.Delete(tmp); }
+            File.AppendAllText(LogDe(arquivo), JsonSerializer.Serialize(new EventoDoPlugin(agora, "fim", "Relatório aberto no Editor", documento), Json) + Environment.NewLine);
+            return true;
         }
-        finally { File.Delete(tmp); }
-        File.AppendAllText(LogDe(lote.Arquivo), JsonSerializer.Serialize(new EventoDoPlugin(agora, "fim", "Relatório aberto no Editor", documento), Json) + Environment.NewLine);
+        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { return false; }
+        finally { guarda.ReleaseMutex(); }
     }
 
-    public void Encerrar(string situacao, string? detalhe)
+    public EntregaDoDiario? Encerrar(string situacao, string? detalhe, string? documento = null, string? sha = null)
     {
         lock (trava)
         {
             consumo.Estado = situacao;
             consumo.Fim = situacao == "aguardando_abertura" ? null : DateTimeOffset.UtcNow;
+            if (situacao == "aguardando_abertura" && documento != null && sha is { Length: 64 } && sha.All(char.IsAsciiHexDigit))
+                consumo.Entrega = new(Path.GetFileName(arquivoConsumo)[..^Sufixo.Length], documento, sha);
             Registrar(situacao == "aguardando_abertura" ? "entrega" : "fim", situacao, detalhe ?? "");
             Salvar();
+            return consumo.Entrega;
         }
     }
-    public void Dispose() => eventos.Dispose();
+    public void Dispose()
+    {
+        try { eventos?.Dispose(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AvisarFalha(); }
+    }
 }

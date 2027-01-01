@@ -27,6 +27,8 @@ internal sealed class CatalogoModelosIa
     readonly Func<string?> rotaCodex;
     readonly System.Collections.Concurrent.ConcurrentDictionary<FonteIa, ListaModelos> listas = new();
     readonly SemaphoreSlim atualizando = new(1, 1);
+    long geracaoCodex;
+    internal void RotaAlterada() => Interlocked.Increment(ref geracaoCodex);
     bool carregado;
 
     /// <param name="rotaCodex">2026-11-30: o provedor da rota da análise ("openai" ou "codex-lb"). A lista do Codex é lida por ela, não pelo
@@ -39,14 +41,6 @@ internal sealed class CatalogoModelosIa
     }
 
     string ArquivoCache => Path.Combine(raizDados, "cache", "modelos-ia.json");
-    /// <summary>2026-11-30: a rota pela qual a lista do Codex guardada foi lida; lista de outra rota (ex.: Codex-LB) não vale.</summary>
-    string ArquivoRota => Path.Combine(raizDados, "cache", "modelos-ia-rota-codex.txt");
-
-    string? RotaGuardada()
-    {
-        try { return File.Exists(ArquivoRota) ? File.ReadAllText(ArquivoRota).Trim() : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-    }
 
     internal bool Atualizando => atualizando.CurrentCount == 0;
 
@@ -57,7 +51,7 @@ internal sealed class CatalogoModelosIa
         Carregar();
         listas.TryGetValue(f, out var guardada);
         var rota = f == FonteIa.Codex ? rotaCodex() : null;
-        if (rota is not null && guardada is not null && RotaGuardada() != rota) guardada = null;
+        if (f == FonteIa.Codex && guardada?.Rota != (rota ?? "")) guardada = null;
         // 2026-11-30: a lista guardada (lida pela rota da análise) vale antes do models_cache.json, que é do provedor do config.toml.
         // O models_cache.json é do provedor do config.toml: só serve quando não há rota definida para a análise.
         var local = f == FonteIa.Codex && guardada is null && rota is null ? LerCatalogoDoCodex() : null;
@@ -70,14 +64,17 @@ internal sealed class CatalogoModelosIa
 
     void Carregar()
     {
-        if (carregado) return;
-        carregado = true;
-        try
+        lock (listas)
         {
-            if (File.Exists(ArquivoCache))
-                foreach (var (f, l) in CatalogoIa.LerCache(File.ReadAllText(ArquivoCache, Encoding.UTF8))) listas[f] = l;
+            if (carregado) return;
+            carregado = true;
+            try
+            {
+                if (File.Exists(ArquivoCache))
+                    foreach (var (f, l) in CatalogoIa.LerCache(File.ReadAllText(ArquivoCache, Encoding.UTF8))) listas[f] = l;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     (string? Modelo, string? Nivel, string? Catalogo) LerConfigCodex()
@@ -109,7 +106,8 @@ internal sealed class CatalogoModelosIa
 
     /// <summary>"Atualizar lista": lê de novo cada fonte disponível (programa ou API) e guarda o que veio. Devolve, por fonte, o problema de quem
     /// não respondeu (a lista anterior continua valendo).</summary>
-    internal async Task<Dictionary<FonteIa, string>> AtualizarAsync(Pecas pecas, IReadOnlyCollection<FonteIa> fontes, CancellationToken ct)
+    internal async Task<Dictionary<FonteIa, string>> AtualizarAsync(Pecas pecas, IReadOnlyCollection<FonteIa> fontes, CancellationToken ct,
+        Func<string?, Task<ListaModelos?>>? consultarCodex = null)
     {
         Carregar();
         var falhas = new Dictionary<FonteIa, string>();
@@ -120,15 +118,19 @@ internal sealed class CatalogoModelosIa
             {
                 try
                 {
-                    var lida = await LerAgoraAsync(f, pecas, ct);
-                    if (lida is { Modelos.Count: > 0 })
+                    var geracao = Volatile.Read(ref geracaoCodex);
+                    var rota = f == FonteIa.Codex ? rotaCodex() : null;
+                    var lida = f == FonteIa.Codex && consultarCodex != null
+                        ? await consultarCodex(rota) : await LerAgoraAsync(f, pecas, ct, rota);
+                    ct.ThrowIfCancellationRequested();
+                    if (f == FonteIa.Codex && (rota != rotaCodex() || geracao != Volatile.Read(ref geracaoCodex)))
                     {
-                        listas[f] = lida;
-                        if (f == FonteIa.Codex)
-                            try { Directory.CreateDirectory(Path.GetDirectoryName(ArquivoRota)!); File.WriteAllText(ArquivoRota, rotaCodex() ?? ""); }
-                            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                        lock (falhas) falhas[f] = "a rota mudou durante a consulta. Atualize a lista novamente";
+                        return;
                     }
-                    else lock (falhas) falhas[f] = "a lista veio vazia";
+                    if (lida is { Modelos.Count: > 0 })
+                        listas[f] = f == FonteIa.Codex ? lida with { Rota = rota ?? "" } : lida;
+                    else lock (falhas) falhas[f] = "a lista veio vazia ou não pôde ser confirmada";
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { lock (falhas) falhas[f] = "não respondeu a tempo"; }
                 // 2026-11-28: as mesmas falhas que a consulta da decisão já tratava (chave ilegível, resposta inválida, tempo esgotado).
@@ -150,14 +152,18 @@ internal sealed class CatalogoModelosIa
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ArquivoCache)!);
-            var tmp = ArquivoCache + ".tmp";
-            File.WriteAllText(ArquivoGerado.Caminho(tmp), CatalogoIa.SerializarCache(listas), new UTF8Encoding(false));
-            File.Move(tmp, ArquivoGerado.Caminho(ArquivoCache), overwrite: true);
+            var tmp = ArquivoGerado.Caminho(ArquivoCache + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllText(tmp, CatalogoIa.SerializarCache(listas), new UTF8Encoding(false));
+                File.Move(tmp, ArquivoGerado.Caminho(ArquivoCache), overwrite: true);
+            }
+            finally { File.Delete(tmp); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    async Task<ListaModelos?> LerAgoraAsync(FonteIa f, Pecas pecas, CancellationToken ct)
+    async Task<ListaModelos?> LerAgoraAsync(FonteIa f, Pecas pecas, CancellationToken ct, string? rota)
     {
         var agora = DateTimeOffset.UtcNow;
         switch (f)
@@ -165,7 +171,6 @@ internal sealed class CatalogoModelosIa
             case FonteIa.Codex:
             {
                 if (pecas.Codex is null) throw new InvalidOperationException("Codex não encontrado");
-                var rota = rotaCodex();
                 string[] args = rota is null ? ["debug", "models"] : [.. RotaCodex.ArgumentosConta(rota), "debug", "models"];
                 // 2026-11-30: a resposta da conta já veio incompleta (às 07:28, sem os 6.2). Duas leituras ao mesmo tempo, unidas: uma resposta
                 // falha isolada não derruba modelos, e nada antigo é mantido (modelo retirado da conta sai da lista na leitura seguinte).

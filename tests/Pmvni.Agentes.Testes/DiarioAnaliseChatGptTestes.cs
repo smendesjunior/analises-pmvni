@@ -8,9 +8,106 @@ namespace Pmvni.Agentes.Testes;
 [Collection("Ambiente")]
 public sealed class DiarioAnaliseChatGptTestes
 {
+    [Theory]
+    [InlineData("openai", false)]
+    [InlineData("codex-lb", true)]
+    public void Politica_registra_somente_apoios_realmente_desabilitados_na_rota(string rota, bool data)
+    {
+        using var t = Ambiente.PastaDeTeste("politica-codex");
+        File.WriteAllText(Path.Combine(t, "config.toml"), "[mcp_servers.data]\n[mcp_servers.privado]\n");
+        var argumentos = OrquestradorAnalise.DesativarApoio(rota, t).ToArray();
+        using (var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { }))
+        {
+            diario.RegistrarPoliticaCodex(rota, argumentos);
+            diario.RegistrarPoliticaCodex(rota, argumentos);
+        }
+        var politica = Assert.Single(Ler(t));
+        Assert.Contains("spreadsheets", politica.Detalhe);
+        Assert.Contains("brilliant", politica.Detalhe);
+        Assert.Equal(data, politica.Detalhe.Contains("mcp_servers.data"));
+        Assert.DoesNotContain("privado", politica.Detalhe);
+    }
+
+    [Fact]
+    public void Falha_do_resumo_apos_publicacao_preserva_a_entrega()
+    {
+        using var t = Ambiente.PastaDeTeste("resumo-indisponivel");
+        var avisos = new List<string>();
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", avisos.Add);
+        var arquivo = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(t, DiarioAnaliseChatGpt.Pasta))).Arquivo;
+        var destino = Path.Combine(t, "publicado.rpmvni");
+        File.WriteAllText(destino, "conteúdo original");
+        using var bloqueio = File.Open(arquivo, FileMode.Open, FileAccess.Read, FileShare.None);
+        var recibo = diario.Encerrar("aguardando_abertura", destino, destino, Pmvni.Revisao.EstadoDisco.Ler(destino).Sha256);
+        Assert.Equal(destino, recibo!.Documento);
+        diario.Dispose();
+        Assert.Equal("conteúdo original", File.ReadAllText(destino));
+        Assert.Contains(avisos, aviso => aviso.Contains("diário", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(Ler(t), e => e.Tipo == "entrega");
+    }
+
+    [Fact]
+    public void Abertura_tardia_confirma_so_o_diario_da_entrega_correta_e_uma_vez()
+    {
+        using var t = Ambiente.PastaDeTeste("abertura-tardia");
+        string Criar(string nome)
+        {
+            var arquivo = Path.Combine(t, nome + ".rpmvni");
+            File.WriteAllText(arquivo, nome);
+            using var diario = new DiarioAnaliseChatGpt(t, nome, _ => { });
+            diario.Encerrar("aguardando_abertura", arquivo, arquivo, Pmvni.Revisao.EstadoDisco.Ler(arquivo).Sha256);
+            return arquivo;
+        }
+        var a = Criar("a");
+        var b = Criar("b");
+        var pasta = Path.Combine(t, DiarioAnaliseChatGpt.Pasta);
+        var x = DiarioAnaliseChatGpt.Listar(pasta).Single(l => l.Consumo.Processo == "a");
+        var y = DiarioAnaliseChatGpt.Listar(pasta).Single(l => l.Consumo.Processo == "b");
+        var sha = Pmvni.Revisao.EstadoDisco.Ler(a).Sha256;
+        bool Confirmar() => DiarioAnaliseChatGpt.ConfirmarAbertura(t, x.Consumo.Entrega, a, sha);
+        Assert.False(DiarioAnaliseChatGpt.ConfirmarAbertura(t, x.Consumo.Entrega, b, sha));
+        Assert.False(DiarioAnaliseChatGpt.ConfirmarAbertura(t, x.Consumo.Entrega, a, new string('0', 64)));
+        Assert.True(Confirmar());
+        Assert.Equal("concluida", DiarioAnaliseChatGpt.LerConsumo(x.Arquivo)!.Estado);
+        Assert.True(Confirmar());
+        Assert.Equal("aguardando_abertura", DiarioAnaliseChatGpt.LerConsumo(y.Arquivo)!.Estado);
+        Assert.Single(File.ReadLines(DiarioAnaliseChatGpt.LogDe(x.Arquivo)), l => l.Contains("Relatório aberto"));
+    }
+
+    [Fact]
+    public void Recibo_de_ferramenta_nao_copia_argumentos_nem_conteudo_de_saida()
+    {
+        using var t = Ambiente.PastaDeTeste("recibo-mcp");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { });
+        diario.Linha("""{"type":"item.completed","item":{"type":"mcp_tool_call","status":"completed","tool":"buscar","server":"local","arguments":{"q":"SIGILO"},"result":{"content":[{"text":"SIGILO"}]}}}""", false);
+        diario.Linha("""{"type":"item.completed","item":{"type":"file_change","status":"failed","error":"SIGILO","changes":[{"path":"SIGILO","kind":"add"}]}}""", false);
+        diario.Dispose();
+        var registros = Ler(t);
+        Assert.Equal(2, registros.Count);
+        Assert.All(registros, e => Assert.DoesNotContain("SIGILO", e.Titulo + e.Detalhe));
+        Assert.Contains("concluída", registros[0].Titulo);
+        Assert.Contains("Falha", registros[1].Titulo);
+    }
+
     static List<EventoDoPlugin> Ler(string pasta) =>
         File.ReadAllLines(Directory.GetFiles(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta), "*.eventos.jsonl").Single())
             .Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!).ToList();
+
+    [Theory]
+    [InlineData("etapa")]
+    [InlineData("entrega")]
+    [InlineData("fim")]
+    public void Evento_essencial_que_ultrapassa_o_limite_preserva_o_aviso_unico(string tipo)
+    {
+        using var t = Ambiente.PastaDeTeste("limite-diario");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { }) { LimiteLogBytes = 1 };
+        diario.Registrar(tipo, "essencial");
+        diario.Registrar("arquivo", "descartável");
+        diario.Registrar("fim", "fim");
+        diario.Dispose();
+        var linhas = Ler(t);
+        Assert.Equal(new[] { "Log truncado", "essencial", "fim" }, linhas.Select(l => l.Titulo));
+    }
 
     [Theory]
     [InlineData("atual")]

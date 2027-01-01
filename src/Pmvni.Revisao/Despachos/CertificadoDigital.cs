@@ -75,7 +75,7 @@ public static class CertificadoDigital
 
     /// <summary>Abre o <c>.pfx</c>/<c>.p12</c> com a senha. Senha errada, arquivo ausente, ilegível ou sem a chave privada:
     /// <see cref="AssinaturaDigitalException"/> com a mensagem certa (e nada fica aberto nem gravado).</summary>
-    public static CertificadoAberto AbrirArquivo(string caminho, string? senha)
+    public static CertificadoAberto AbrirArquivo(string caminho, string? senha, string? identidadeEsperada = null)
     {
         ArgumentNullException.ThrowIfNull(caminho);
         byte[] bytes;
@@ -84,6 +84,8 @@ public static class CertificadoDigital
         {
             throw new AssinaturaDigitalException(ArquivoAusente);
         }
+        if (identidadeEsperada is not null && Convert.ToHexStringLower(SHA256.HashData(bytes)) != identidadeEsperada)
+            throw new AssinaturaDigitalException("O arquivo do certificado mudou. Confira o certificado e informe a senha novamente.");
         X509Certificate2Collection todos;
         try { todos = X509CertificateLoader.LoadPkcs12Collection(bytes, senha ?? "", X509KeyStorageFlags.EphemeralKeySet); }
         catch (CryptographicException e)

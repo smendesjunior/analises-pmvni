@@ -77,6 +77,22 @@ public class ConsumoAoVivoTestes
         ConsumoAoVivo.Ler(controle, default, p, "registro", OrdemDasEtapas.Padrao, null, null);
 
     [Fact]
+    public void Saldo_agregado_nao_herda_modelo_estado_ou_custo_da_unica_tentativa()
+    {
+        using var pasta = Ambiente.PastaDeTeste("saldo-sem-modelo");
+        var controle = Gravar(pasta, Amostra());
+        File.WriteAllText(Path.Combine(controle, UsoDasIas.Arquivo),
+            """{"execucoes":[{"etapa":"analyze","ia":"codex","modelo_pedido":"A","tokens":100,"situacao":"FAILED","valor_equivalente_usd":0.5}]}""");
+        var (linhas, _) = Ler(controle);
+        Assert.Equal(new long?[] { 100, 50 }, linhas.Select(l => l.Total));
+        Assert.Equal(("A", "FAILED", 0.5), (linhas[0].Modelo, linhas[0].Situacao, linhas[0].ValorEquivalenteUsd));
+        Assert.Null(linhas[1].Modelo);
+        Assert.Null(linhas[1].ValorEquivalenteUsd);
+        Assert.Contains("sem discriminação", linhas[1].Situacao);
+        Assert.Contains(TextoConsumo.Metricas(linhas[1]), m => m.Rotulo.Contains("sem discriminação"));
+    }
+
+    [Fact]
     public void Pro_semanal_preserva_tokens_e_identifica_janela_de_5h_inaplicavel()
     {
         using var pasta = Ambiente.PastaDeTeste("telemetria-pro");

@@ -3,19 +3,47 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
+internal sealed record ReciboPrancha(string Destino, string Sha256, PdfReservado? Via)
+{
+    internal string CaminhoRecuperacao { get; } = Path.Combine(Path.GetDirectoryName(Destino)!,
+        $"VIA EMITIDA - {Guid.NewGuid():N}.PDF");
+
+    internal async Task<byte[]> LerConferidaAsync()
+    {
+        try
+        {
+            var pdf = await File.ReadAllBytesAsync(Destino);
+            if (Convert.ToHexStringLower(SHA256.HashData(pdf)) == Sha256) return pdf;
+            throw new IOException("O PDF mudou após a emissão.");
+        }
+        catch (Exception e) when (Via is not null && e is IOException or UnauthorizedAccessException)
+        {
+            var bytes = Via.Ler();
+            if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != Sha256)
+                throw new IOException("A via reservada não corresponde à emissão. Arquivamento interrompido.", e);
+            await using var saida = new FileStream(CaminhoRecuperacao, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await saida.WriteAsync(bytes);
+            saida.Flush(true);
+            throw new IOException($"Não foi possível confirmar o PDF publicado. Use a via emitida em {CaminhoRecuperacao} para registrar o QR.", e);
+        }
+    }
+}
+
 /// <summary>Prepara todas as assinaturas antes de publicar. Em caso de falha, desfaz em ordem inversa
 /// só as saídas que ainda têm o conteúdo publicado por esta emissão.</summary>
 internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovacao> Itens)
 {
     sealed record Saida(CopiaAprovacao Item, string Temporario, string Anterior, string Hash, string Id);
 
-    internal void Gravar(Func<CopiaAprovacao, byte[]> assinar, Action<Exception>? falhaDeLimpeza = null)
+    internal IReadOnlyList<ReciboPrancha> Gravar(Func<CopiaAprovacao, byte[]> assinar, Action<Exception>? falhaDeLimpeza = null,
+        ReservaDePranchas? reserva = null)
     {
         using var trava = DiarioPranchas.Travar(Pasta);
         if (DiarioPranchas.HaPendencias(Pasta))
             throw new IOException("Existe uma emissão interrompida. Escolha a pasta novamente para conferir os arquivos.");
         var diario = new DiarioPranchas(Pasta);
         var preparadas = new List<Saida>(Itens.Count);
+        var recibos = new List<ReciboPrancha>(Itens.Count);
         var publicadas = new Stack<Saida>(Itens.Count);
         void Limpar(string caminho)
         {
@@ -31,6 +59,7 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
                 var id = Guid.NewGuid().ToString("N");
                 var nome = Path.Combine(Pasta, $".PMVNI-{id}");
                 var saida = new Saida(item, nome + ".TMP", nome + ".BAK", Convert.ToHexStringLower(SHA256.HashData(pdf)), id);
+                recibos.Add(new(item.Destino, saida.Hash, reserva?.Guardar(item.Destino, false, pdf)));
                 using var arquivo = new FileStream(saida.Temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 preparadas.Add(saida);
                 arquivo.Write(pdf);
@@ -92,5 +121,6 @@ internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovac
         if (preparadas.All(s => !File.Exists(s.Anterior)))
             try { diario.Remover(confirmado: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { falhaDeLimpeza?.Invoke(e); }
+        return recibos;
     }
 }

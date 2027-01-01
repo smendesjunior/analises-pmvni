@@ -132,15 +132,24 @@ public sealed partial class MainWindow
 
     bool montandoComparativo;
 
+    static PerfilDoPlugin PerfilNoCatalogo(PerfilDoPlugin perfil, IReadOnlyList<ModeloIa> modelos)
+    {
+        try
+        {
+            return ModelosInstalados.Ajustar(perfil, modelos.Select(m => new ModeloCodex(m.Id, m.Nome, m.Niveis, m.NivelPadrao)).ToArray());
+        }
+        // Mantenha o cartão editável quando o usuário precisar escolher um nível.
+        catch (InvalidDataException) { return perfil; }
+    }
+
     /// <summary>2026-12-06: o perfil do comparativo como roda neste computador: no Codex, modelo que ele não conhece vira o mais novo
     /// da mesma família (como nos grupos da análise). No Claude Code e no Antigravity vale o perfil escolhido.</summary>
     PerfilComparativo PerfilDoComparativo(Provedor provedor, IReadOnlyList<ModeloIa>? catalogo = null)
     {
         var perfil = AjustesDoComparativo.Perfil(PastaDados.Raiz, provedor);
         if (provedor != Provedor.ChatGpt) return perfil;
-        var ids = (catalogo ?? ModelosDoProvedor(provedor)).Select(m => m.Id).ToList();
-        return ids.Count == 0 || ids.Contains(perfil.Modelo) ? perfil
-            : ModelosInstalados.FamiliaDe(perfil.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? perfil with { Modelo = novo } : perfil;
+        var efetivo = PerfilNoCatalogo(new(perfil.Modelo, perfil.Esforco), catalogo ?? ModelosDoProvedor(provedor));
+        return new(efetivo.Modelo, efetivo.Esforco);
     }
 
     /// <summary>2026-12-06: Ajustes › Modelos da análise › Comparativo de projetos: o plugin (comparativo-chatgpt, comparativo-claude ou,
@@ -218,9 +227,7 @@ public sealed partial class MainWindow
             var catalogo = ModelosDoProvedor(provedor);
             // 2026-11-29: no Codex, os modelos são os do Codex instalado; perfil com modelo que ele não conhece aparece (e roda,
             // PerfisDoPlugin.AjustarAoCodexInstalado) como o mais novo da mesma família.
-            var ids = catalogo.Select(m => m.Id).ToList();
-            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor != Provedor.ChatGpt || ids.Count == 0 || ids.Contains(p.Modelo) ? p
-                : ModelosInstalados.FamiliaDe(p.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? p with { Modelo = novo } : p;
+            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor == Provedor.ChatGpt ? PerfilNoCatalogo(p, catalogo) : p;
             // O perfil de cada etapa agora e o padrão do plugin: a pré-definição se reconhece por eles e grava cada etapa contra o padrão.
             var atuais = new Dictionary<string, PerfilDoPlugin>();
             var padroes = new Dictionary<string, PerfilDoPlugin>();

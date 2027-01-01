@@ -238,11 +238,20 @@ public static class MapaDoRelatorio
         return r;
     }
 
-    /// <summary>A fonte do mapa novo: a do relatório com as camadas da base no fim (como a importação), sem repetir.</summary>
+    /// <summary>Substitui só as referências geradas pelo Editor. Preserve o texto das demais fontes.</summary>
     public static string FonteCom(string? anterior, string daBase)
     {
-        var a = anterior ?? "";
-        return a.Contains(daBase, StringComparison.Ordinal) ? a : (a + " " + daBase).Trim();
+        var manual = Regex.Replace(anterior ?? "",
+            @"(?:^| )Base municipal: [^\r\n]*?\. EPSG:31984 — SIRGAS 2000 / UTM 24S\.",
+            "", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        return (manual.Trim() + " " + daBase).Trim();
+    }
+
+    public static void RetirarFonteDoMapa(JsonObject local)
+    {
+        local.Remove("identidade_base_mapa");
+        if (local["fonte"] is JsonValue v && v.TryGetValue<string>(out var texto))
+            local["fonte"] = FonteCom(texto, "");
     }
 
     static string Rotulo(JsonNode? d) => d is JsonObject o && o["rotulo"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
@@ -365,6 +374,9 @@ public static class MapaDoRelatorio
         }
         if (p.Mapa is { } m)
         {
+            RetirarFonteDoMapa(loc);
+            if (m["identidade_base_mapa"] is JsonValue identidade)
+                loc["identidade_base_mapa"] = identidade.DeepClone();
             foreach (var chave in new[] { "imagem", "legenda", "dados", "fonte" })
                 if (m[chave] is { } valor) loc[chave] = valor.DeepClone();
             // A ausência da chave identifica versões antigas. Null explícito significa que a base não trouxe blocos.

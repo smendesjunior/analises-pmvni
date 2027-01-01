@@ -20,6 +20,7 @@ public static class EventosCodex
             var raiz = doc.RootElement;
             if (raiz.ValueKind != JsonValueKind.Object) return Cortar(jsonl);
             var tipo = Texto(raiz, "type");
+            if (Recibo(raiz) is { } recibo) return recibo.Titulo;
             switch (tipo)
             {
                 case "item.completed":
@@ -47,20 +48,51 @@ public static class EventosCodex
                 return Texto(item, "text") is { } texto ? Cortar("Mensagem: " + texto) : null;
             case "command_execution":
                 return Texto(item, "command") is { } comando ? Cortar("Ação: " + DescreverComando(comando)) : null;
-            case "file_change":
-                return item.TryGetProperty("changes", out var mudancas) && mudancas.ValueKind == JsonValueKind.Array
-                    ? (mudancas.GetArrayLength() == 1 ? "Ação: gravou 1 arquivo de trabalho" : $"Ação: gravou {mudancas.GetArrayLength()} arquivos de trabalho")
-                    : null;
-            case "mcp_tool_call":
-            {
-                var ferramenta = Texto(item, "tool");
-                if (ferramenta is null) return null;
-                return Cortar("Ação: consultou " + (ferramenta.Contains("credit", StringComparison.OrdinalIgnoreCase)
-                    ? "os créditos disponíveis" : ferramenta.Replace('_', ' ')));
-            }
             default:
                 return null;
         }
+    }
+
+    internal sealed record ReciboFerramenta(string Titulo, string Detalhe);
+
+    // O fim de um item indica que a CLI deixou de acompanhá-lo. Exija tanto
+    // o status de sucesso como a evidência específica da operação.
+    internal static ReciboFerramenta? Recibo(JsonElement evento)
+    {
+        if (evento.ValueKind != JsonValueKind.Object || !evento.TryGetProperty("item", out var item) ||
+            item.ValueKind != JsonValueKind.Object || Texto(item, "type") is not ("mcp_tool_call" or "file_change")) return null;
+        var arquivo = Texto(item, "type") == "file_change";
+        var tipo = Texto(evento, "type");
+        var status = Texto(item, "status")?.ToLowerInvariant();
+        static bool Erro(JsonElement alvo) => alvo.ValueKind == JsonValueKind.Object &&
+            (alvo.TryGetProperty("error", out var erro) && erro.ValueKind is not (JsonValueKind.Null or JsonValueKind.False) ||
+             alvo.TryGetProperty("isError", out var marcado) && marcado.ValueKind == JsonValueKind.True ||
+             alvo.TryGetProperty("is_error", out var falhou) && falhou.ValueKind == JsonValueKind.True ||
+             alvo.TryGetProperty("success", out var sucesso) && sucesso.ValueKind == JsonValueKind.False);
+        static string? Identificador(string? valor) => valor is { Length: > 0 and <= 96 } &&
+            valor.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') ? valor : null;
+        item.TryGetProperty("result", out var resultado);
+        var quantidade = 0;
+        if (arquivo && item.TryGetProperty("changes", out var mudancas) && mudancas.ValueKind == JsonValueKind.Array &&
+            mudancas.EnumerateArray().All(m => m.ValueKind == JsonValueKind.Object && !Erro(m) &&
+                !string.IsNullOrWhiteSpace(Texto(m, "path")) && Texto(m, "kind") is "add" or "delete" or "update"))
+            quantidade = mudancas.GetArrayLength();
+        var comprovado = arquivo ? quantidade > 0 : resultado.ValueKind == JsonValueKind.Object &&
+            (resultado.TryGetProperty("content", out var conteudo) && conteudo.ValueKind == JsonValueKind.Array &&
+                conteudo.GetArrayLength() > 0 && conteudo.EnumerateArray().All(c => c.ValueKind == JsonValueKind.Object &&
+                    !Erro(c) && (Texto(c, "text") is { Length: > 0 } || Texto(c, "data") is { Length: > 0 } ||
+                        c.TryGetProperty("resource", out var recurso) && recurso.ValueKind == JsonValueKind.Object)) ||
+             resultado.TryGetProperty("structuredContent", out var estruturado) && estruturado.ValueKind == JsonValueKind.Object &&
+                estruturado.EnumerateObject().Any() && !Erro(estruturado));
+        var estado = tipo == "item.started" ? "Tentativa" :
+            status is "declined" or "denied" or "rejected" or "refused" ? "Recusa" :
+            tipo == "item.failed" || status is "failed" or "error" || Erro(evento) || Erro(item) || Erro(resultado) ? "Falha" :
+            tipo == "item.completed" && status == "completed" && comprovado ? "Ação concluída" : "Sem confirmação";
+        var ferramenta = Identificador(Texto(item, "tool"));
+        var acao = arquivo ? "alteração de arquivos" : "MCP" + (ferramenta == null ? "" : " · " + ferramenta);
+        var detalhe = arquivo ? quantidade == 0 ? "" : $"Arquivos informados · {quantidade}" :
+            Identificador(Texto(item, "server")) is { } servidor ? "Servidor · " + servidor : "";
+        return new(estado + " · " + acao, detalhe);
     }
 
     static readonly (string Chave, string Descricao)[] Scripts =

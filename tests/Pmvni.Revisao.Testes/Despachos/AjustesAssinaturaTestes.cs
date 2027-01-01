@@ -41,23 +41,30 @@ public sealed class AjustesAssinaturaTestes
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-assinatura");
         var a = new Ajustes();
-        a.DefinirAssinatura("arquivo", @"C:\certificados\ficticio.pfx");
+        var ficticio = Path.Combine(pasta, "ficticio.pfx");
+        File.WriteAllBytes(ficticio, [1, 2, 3]);
+        a.DefinirAssinatura("arquivo", ficticio);
         a.AssinaturaLembrarSenha = true;
         a.Salvar(pasta);
 
         var texto = File.ReadAllText(Path.Combine(pasta, Ajustes.NomeArquivo));
         var j = JsonNode.Parse(texto)!.AsObject();
         Assert.Equal("arquivo", (string?)j["assinatura_origem"]);
-        Assert.Equal(@"C:\certificados\ficticio.pfx", (string?)j["assinatura_arquivo"]);
+        Assert.Equal(ficticio, (string?)j["assinatura_arquivo"]);
         Assert.True((bool)j["assinatura_lembrar_senha"]!);
         Assert.DoesNotContain("senha\":\"", texto.Replace(" ", "", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
 
         var b = Ajustes.Carregar(pasta);
         Assert.True(b.AssinaturaConfigurada);
         Assert.Equal("arquivo", b.AssinaturaOrigem);
-        Assert.Equal(@"C:\certificados\ficticio.pfx", b.AssinaturaArquivo);
+        Assert.Equal(ficticio, b.AssinaturaArquivo);
         Assert.True(b.AssinaturaLembrarSenha);
-        Assert.Equal(@"C:\certificados\ficticio.pfx", b.AssinaturaIdentidade);
+        Assert.Equal(CofreSenhaCertificado.Identificar(ficticio), b.AssinaturaIdentidade);
+        var identidade = b.AssinaturaIdentidade;
+        File.WriteAllBytes(ficticio, [3, 2, 1]);
+        Assert.NotEqual(identidade, b.AssinaturaIdentidade);
+        File.Delete(ficticio);
+        Assert.ThrowsAny<IOException>(() => _ = b.AssinaturaIdentidade);
 
         // Certificado do Windows: a impressão digital (limpa), e "lembrar senha" não vale (o token pede a dele).
         b.DefinirAssinatura("windows", "ab cd 12");
@@ -85,28 +92,71 @@ public sealed class AjustesAssinaturaTestes
     public void senha_lembrada_e_cifrada_e_so_vale_para_o_mesmo_certificado()
     {
         using var pasta = Ambiente.PastaDeTeste("cofre-assinatura");
+        var certificado = Path.Combine(pasta, "a.pfx");
+        File.WriteAllBytes(certificado, [1, 2, 3]);
         const string senha = "senha-ficticia-cofre";
         Assert.False(CofreSenhaCertificado.Existe(pasta));
-        Assert.Null(CofreSenhaCertificado.Ler(pasta, @"C:\a.pfx"));
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
 
-        CofreSenhaCertificado.Guardar(pasta, @"C:\a.pfx", senha);
+        CofreSenhaCertificado.Guardar(pasta, certificado, senha);
 
         var arquivo = Path.Combine(pasta, "segredos", "assinatura.dpapi");
         Assert.True(File.Exists(arquivo));
         var bytes = File.ReadAllBytes(arquivo);
         Assert.DoesNotContain(senha, Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
         Assert.DoesNotContain(senha, Encoding.Unicode.GetString(bytes), StringComparison.Ordinal);
-        Assert.Equal(senha, CofreSenhaCertificado.Ler(pasta, @"C:\a.pfx"));
-        Assert.Equal(senha, CofreSenhaCertificado.Ler(pasta, @"c:\A.PFX")); // o mesmo caminho, outra caixa
-        Assert.Null(CofreSenhaCertificado.Ler(pasta, @"C:\outro.pfx"));      // outro certificado: não serve
+        Assert.Equal(senha, CofreSenhaCertificado.Ler(pasta, certificado));
+        Assert.Equal(senha, CofreSenhaCertificado.Ler(pasta, certificado.ToUpperInvariant()));
+        File.WriteAllBytes(certificado, [3, 2, 1]);
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
+        File.WriteAllBytes(certificado, [1, 2, 3]);
         Assert.Empty(Directory.GetFiles(Path.Combine(pasta, "segredos"), "*.tmp"));
 
         File.WriteAllBytes(arquivo, [1, 2, 3]);                               // corrompido: como se não houvesse
-        Assert.Null(CofreSenhaCertificado.Ler(pasta, @"C:\a.pfx"));
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
         CofreSenhaCertificado.Remover(pasta);
         Assert.False(CofreSenhaCertificado.Existe(pasta));
         CofreSenhaCertificado.Remover(pasta);                                 // sem arquivo, sem erro
-        Assert.Throws<ArgumentException>(() => CofreSenhaCertificado.Guardar(pasta, @"C:\a.pfx", ""));
+        Assert.Throws<ArgumentException>(() => CofreSenhaCertificado.Guardar(pasta, certificado, ""));
+    }
+
+    [Fact]
+    public void Revogacao_resiste_a_limpeza_bloqueada_e_ao_consentimento_antigo_de_outra_janela()
+    {
+        using var pasta = new PastaTeste(Directory.CreateTempSubdirectory().FullName);
+        var certificado = Path.Combine(pasta, "teste.pfx");
+        File.WriteAllBytes(certificado, [1]);
+        var arquivo = Path.Combine(pasta, "segredos", "assinatura.dpapi");
+        Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+        File.WriteAllBytes(arquivo, [1, 2, 3]); // legado sem consentimento vinculado
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
+        CofreSenhaCertificado.Guardar(pasta, certificado, "dado fictício");
+        var anterior = CofreSenhaCertificado.Observar(pasta, certificado);
+        using (File.OpenRead(arquivo))
+            Assert.Equal(ResultadoRevogacao.LimpezaPendente, CofreSenhaCertificado.Remover(pasta));
+        Assert.True(File.Exists(arquivo));
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
+        Assert.ThrowsAny<IOException>(() => CofreSenhaCertificado.Guardar(pasta, certificado, "antigo", anterior));
+        Assert.Null(CofreSenhaCertificado.Ler(pasta, certificado));
+        var atual = CofreSenhaCertificado.Observar(pasta, certificado);
+        CofreSenhaCertificado.Guardar(pasta, certificado, "novos dados", atual);
+        Assert.Equal("novos dados", CofreSenhaCertificado.Ler(pasta, certificado));
+        Assert.Equal(ResultadoRevogacao.Concluida, CofreSenhaCertificado.Remover(pasta));
+        Assert.False(File.Exists(arquivo));
+        File.Delete(certificado);
+        Assert.ThrowsAny<IOException>(() => CofreSenhaCertificado.Observar(pasta, certificado));
+    }
+
+    [Fact]
+    public void Troca_no_mesmo_caminho_exige_nova_decisao()
+    {
+        using var pasta = new PastaTeste(Directory.CreateTempSubdirectory().FullName);
+        var certificado = Path.Combine(pasta, "teste.p12");
+        File.WriteAllBytes(certificado, [1, 2]);
+        var anterior = CofreSenhaCertificado.Observar(pasta, certificado);
+        File.WriteAllBytes(certificado, [2, 1]);
+        Assert.ThrowsAny<IOException>(() => CofreSenhaCertificado.Guardar(pasta, certificado, "dados", anterior));
+        Assert.False(CofreSenhaCertificado.Existe(pasta));
     }
 
     [Fact]

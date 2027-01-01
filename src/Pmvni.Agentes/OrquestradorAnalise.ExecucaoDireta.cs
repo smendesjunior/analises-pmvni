@@ -187,8 +187,7 @@ public sealed partial class OrquestradorAnalise
             ? LerRegistroParcial(Path.Combine(pasta,"entrada-anterior.json")) ??
                 throw new InvalidDataException("A entrada anterior não está legível para conferir as mudanças.") : null;
         var outroPedido = versaoPedido is not null;
-        var coordenador = perfilUnico ? new PerfilDoPlugin(perfilAuditor.Modelo,"medium")
-            : new PerfilDoPlugin(ModeloDoCoordenador(pe.Pecas, rota), EsforcoCoordenador);
+        var coordenador = PerfilDoCoordenador(pe.Pecas, rota, perfilUnico ? perfilAuditor.Modelo : null);
         var perfilGrafico = semDiagrama ? coordenador :
             LerPerfilGrafico(plugin) ?? throw new InvalidDataException("Perfil da gráfica ausente.");
         var trava = new object();
@@ -264,6 +263,7 @@ public sealed partial class OrquestradorAnalise
             }
             var tentativa = new TentativaDaFila();
             var args = ArgumentosDoCoordenador(Provedor.ChatGpt, plugin, rota, pe.Pecas, saida, retomar, perfil);
+            diario.RegistrarPoliticaCodex(rota, args);
             var recurso = Array.IndexOf(args, "multi_agent_v2");
             if (recurso > 0 && args[recurso-1] == "--enable") args[recurso-1] = "--disable";
             if (formato is not null)

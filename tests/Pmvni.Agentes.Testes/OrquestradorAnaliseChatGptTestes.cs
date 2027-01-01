@@ -739,12 +739,21 @@ public partial class OrquestradorTestes
         Assert.Equal(Path.GetFullPath(pasta), achada.Pasta);
 
         var perfil = new PerfilReauditoria(Provedor.Claude, "claude-sonnet-5-5", "high");
-        var reauditoria = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, perfil, ["it_07"], fim.Documento) };
+        var tentativa = new PedidoReauditoria(achada.Pasta, perfil, ["it_07"], fim.Documento) { OriginalSha256 = achada.OriginalSha256 };
+        var reauditoria = pedido with { Retomar = true, Reauditoria = tentativa };
         var refeita = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
         // 2026-11-30: o resultado não vira um arquivo novo na etapa: o pacote fica na pasta da execução para o Editor aplicar.
         Assert.True(refeita.Situacao == OrquestradorAnalise.AguardandoAplicacao, refeita.Mensagem);
-        Assert.Equal(Path.Combine(pasta, "relatorio.rpmvni"), refeita.Documento);
+        Assert.NotEqual(Path.Combine(pasta, "relatorio.rpmvni"), refeita.Documento);
+        Assert.Equal(EstadoDisco.Ler(fim.Documento!).Sha256, EstadoDisco.Ler(Path.Combine(pasta, "relatorio.rpmvni")).Sha256);
         Assert.True(File.Exists(refeita.Documento));
+        Assert.Throws<InvalidDataException>(() => tentativa.ConferirResultado(achada.Registro, fim.Documento!));
+        var bytesValidados = File.ReadAllBytes(refeita.Documento!);
+        File.WriteAllBytes(refeita.Documento!, [.. bytesValidados, 0]);
+        Assert.Throws<InvalidDataException>(() => tentativa.ConferirResultado(achada.Registro, refeita.Documento!));
+        File.WriteAllBytes(refeita.Documento!, bytesValidados);
+        Assert.NotNull(tentativa.ConferirResultado(achada.Registro, refeita.Documento!));
+        Assert.Throws<InvalidDataException>(() => tentativa.ConferirResultado(achada.Registro, refeita.Documento!));
 
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
         var ultimo = chamadas[^1]["pedido"]!.GetValue<string>();
@@ -772,7 +781,11 @@ public partial class OrquestradorTestes
         var antes = Entradas().Select(x => x!.ToJsonString()).ToArray();
         Assert.Single(antes);
         File.Delete(Path.Combine(pasta, "dados.json"));
-        var semDados = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
+        var repetida = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
+        Assert.Equal("falhou", repetida.Situacao);
+        Assert.Single(Entradas());
+        var outra = new PedidoReauditoria(achada.Pasta, perfil, ["it_07"], fim.Documento) { OriginalSha256 = achada.OriginalSha256 };
+        var semDados = await orq.ExecutarAsync(reauditoria with { Reauditoria = outra }, c.Progresso, ct.Token);
         Assert.Equal("falhou", semDados.Situacao);
         var depois = Entradas();
         Assert.Equal(2, depois.Count);
@@ -1105,7 +1118,11 @@ public partial class OrquestradorTestes
             Texto = "Confira as peças da reapresentação.",
             Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
         };
-        var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = arquivoCenario } };
+        var orq = new OrquestradorAnalise
+        {
+            AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = arquivoCenario },
+            CaminhoTravaDoKit = c.TravaDoKit
+        };
         using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var analise = orq.ExecutarAsync(pedido, c.Progresso, ct.Token);
         try
@@ -1186,7 +1203,7 @@ public partial class OrquestradorTestes
         Assert.Contains(log, l => l.Tipo == "arquivo" && l.Titulo.Contains("entrada-editor"));
         Assert.Equal("entrega", log.Last().Tipo);
         Assert.Null(atual.Consumo.Fim);
-        DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, entrega.Documento!);
+        Assert.True(DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, entrega.Entrega, entrega.Documento!, EstadoDisco.Ler(entrega.Documento!).Sha256));
         var aberto = DiarioAnaliseChatGpt.LerConsumo(atual.Arquivo)!;
         Assert.Equal("concluida", aberto.Estado);
         Assert.NotNull(aberto.Fim);

@@ -158,6 +158,7 @@ internal sealed class SessaoNovoDespacho
     /// <summary>O último <see cref="Montar"/> trouxe as edições guardadas em disco (null = não).</summary>
     public RascunhoGuardado? Recuperado { get; private set; }
     internal SalvamentoRascunho? Salvamento { get; private set; }
+    internal SalvamentoRascunho SalvamentoAvulso(string pasta) => Salvamento ??= new(pasta, Tipo, null);
 
     bool ignorarGuardado;
 
@@ -302,11 +303,14 @@ internal sealed class SessaoNovoDespacho
 
     /// <summary>Gerar PDF: converte uma cópia do DOCX gravado (que tem de conferir com o recibo), assinada como no Novo despacho.
     /// Reutiliza a URL do QR já gravada no DOCX quando presente, para que DOCX e PDF apontem para o mesmo código verificável.</summary>
-    public Task<Preparacao> PrepararPdfAsync(IConversorPdf conv, IAssinadorPdf? assinador = null)
+    public async Task<Preparacao> PrepararPdfAsync(IConversorPdf conv, IAssinadorPdf? assinador = null)
     {
         var docx = DocxGravado ?? throw new InvalidOperationException("Não é um Gerar PDF.");
-        var url = UrlQr = QrDoDespacho.LerUrlDoDocx(docx) ?? RegistroProjeto.NovaUrlDespacho();
-        return PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.PrepararPdf(docx, pasta, conv, assinador, ct, url), null);
+        UrlQr = null;
+        var p = await PrepararNaPastaAsync((pasta, ct) => EmissaoDespacho.PrepararPdf(docx, pasta, conv, assinador, ct,
+            gerarQrSeAusente: true), null);
+        UrlQr = p.UrlQr;
+        return p;
     }
 
     async Task<Preparacao> PrepararNaPastaAsync(Func<string, CancellationToken, Preparacao> preparar, DespachoFinal? f)

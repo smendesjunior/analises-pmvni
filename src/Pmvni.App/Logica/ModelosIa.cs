@@ -61,6 +61,7 @@ public sealed record ModeloIa(string Id, string Nome, IReadOnlyList<string> Nive
 /// <see cref="ModeloDoApp"/>/<see cref="NivelDoApp"/>: o que vale quando o usuário deixa "Padrão do app".</summary>
 public sealed record ListaModelos(IReadOnlyList<ModeloIa> Modelos, string Origem, DateTimeOffset? LidaEm = null, string? ModeloDoApp = null, string? NivelDoApp = null)
 {
+    public string? Rota { get; init; }
     public ModeloIa? Modelo(string? id) => string.IsNullOrEmpty(id) ? null : Modelos.FirstOrDefault(m => m.Id == id);
 }
 
@@ -75,7 +76,7 @@ public sealed record ModeloEscolhido(string Modelo, string Nivel)
 public static class CatalogoIa
 {
     /// <summary>Todos os níveis que algum programa aceita, do menor ao maior.</summary>
-    public static IReadOnlyList<string> NiveisConhecidos { get; } = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+    public static IReadOnlyList<string> NiveisConhecidos => ModelosInstalados.Niveis;
 
     public static string NomeNivel(string nivel) => nivel switch
     {
@@ -112,20 +113,9 @@ public static class CatalogoIa
     /// (WinStatusBar, Ollama, atalhos de API) saem.</summary>
     public static IReadOnlyList<ModeloIa> LerCodex(string json)
     {
-        var lista = new List<ModeloIa>();
-        if (LerObjeto(json)?["models"] is not JsonArray modelos) return lista;
-        foreach (var m in modelos.OfType<JsonObject>())
-        {
-            if (Texto(m["slug"]) is not { } slug || !ModeloValido(slug)) continue;
-            if (Texto(m["visibility"]) == "hide") continue;
-            if (!Regex.IsMatch(slug, @"^(gpt-\d|o\d)", RegexOptions.CultureInvariant)) continue;
-            if (lista.Any(x => x.Id == slug)) continue;
-            var niveis = (m["supported_reasoning_levels"] as JsonArray)?.OfType<JsonObject>().Select(x => Texto(x["effort"]))
-                .OfType<string>().Where(NivelValido).Distinct().ToList() ?? [];
-            var padrao = Texto(m["default_reasoning_level"]);
-            lista.Add(new ModeloIa(slug, Texto(m["display_name"]) is { Length: > 0 } nome ? nome : slug, Ordenar(niveis), padrao is not null && niveis.Contains(padrao) ? padrao : null));
-        }
-        return lista;
+        return ModelosInstalados.LerCatalogo(json)
+            .Where(m => ModeloValido(m.Id) && Regex.IsMatch(m.Id, @"^(gpt-\d|o\d)", RegexOptions.CultureInvariant))
+            .Select(m => new ModeloIa(m.Id, m.Nome, m.Niveis, m.NivelPadrao)).ToList();
     }
 
     /// <summary>O <c>config.toml</c> do Codex: o modelo e o nível que o app usa (chaves do nível de cima) e o catálogo próprio, se houver.</summary>
@@ -365,6 +355,7 @@ public static class CatalogoIa
             {
                 ["lida_em"] = l.LidaEm?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 ["modelo_do_app"] = l.ModeloDoApp,
+                ["rota"] = l.Rota,
                 ["nivel_do_app"] = l.NivelDoApp,
                 ["modelos"] = new JsonArray(l.Modelos.Select(m => (JsonNode)new JsonObject
                 {
@@ -398,7 +389,8 @@ public static class CatalogoIa
             DateTimeOffset? quando = DateTimeOffset.TryParse(Texto(l["lida_em"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var q) ? q : null;
             var doApp = Texto(l["modelo_do_app"]);
             var nivelApp = Texto(l["nivel_do_app"]);
-            r[f] = new ListaModelos(modelos, "guardada", quando, ModeloValido(doApp) ? doApp : null, NivelValido(nivelApp) ? nivelApp : null);
+            r[f] = new ListaModelos(modelos, "guardada", quando, ModeloValido(doApp) ? doApp : null, NivelValido(nivelApp) ? nivelApp : null)
+                { Rota = Texto(l["rota"]) };
         }
         return r;
     }

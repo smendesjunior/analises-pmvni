@@ -523,7 +523,9 @@ public sealed partial class MainWindow
             var exibir = MostrarPreviaWhatsApp;
             if (!exibir) e.Handled = true;
             var aviso = e.Notification;
-            var chegada = ChegadaWhatsApp.Criar(aviso.Tag + "|" + aviso.Timestamp.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            var evento = string.IsNullOrWhiteSpace(aviso.Tag) ? Guid.NewGuid().ToString("N") :
+                aviso.Tag + "|" + aviso.Timestamp.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            var chegada = ChegadaWhatsApp.Criar(evento,
                 exibir ? aviso.Title : null, exibir ? aviso.Body : null, exibir ? aviso.IconUri : null, exibir);
             var entregue = EntregarAvisoWhatsApp(chegada, aviso);
             if (entregue is null && !e.Handled && !AvisoInternoWhatsApp.IsOpen) return; // Sem suporte no Windows, preserve o aviso autorizado do navegador.
@@ -544,6 +546,9 @@ public sealed partial class MainWindow
         if (chegada.Foto != null && FotoAvisoWhatsApp.Decodificar(chegada.Foto) == null) chegada = chegada with { Foto = null };
         var acao = avisosWhatsApp.Receber(chegada, nativo != null, agora);
         if (acao == AcaoAvisoWhatsApp.Repetido) return false;
+        // Eventos genéricos não comprovam quantas mensagens chegaram. Releia o
+        // indicador do próprio site, mesmo se o título ainda não tiver mudado.
+        if (chegada.SemPrevia) _ = AtualizarSeloWhatsAppAsync();
         if (acao == AcaoAvisoWhatsApp.Vincular) return idAvisoWhatsApp != null && ultimoAvisoWhatsApp == null;
         var completar = acao == AcaoAvisoWhatsApp.Completar;
         if (completar && (chaveDoAvisoWhatsApp == null || (idAvisoWhatsApp == null && !AvisoInternoWhatsApp.IsOpen))) return false;

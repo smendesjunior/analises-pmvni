@@ -11,6 +11,8 @@ namespace Pmvni.Agentes;
 public sealed record UsoEtapa(string Etapa, string Executor, string? Modelo, long? Entrada, long? Saida, long? CacheLido, TimeSpan? Duracao,
     double? Cota5h, double? CotaSemana)
 {
+    internal const string SaldoSemTentativa = "Saldo sem discriminação por tentativa";
+    public bool SemTentativa => Situacao == SaldoSemTentativa;
     public double? ValorEquivalenteUsd { get; init; }
     internal string? PastaExecucao { get; init; }
     public long? Total { get; init; }
@@ -45,9 +47,10 @@ public static class TextoConsumo
 
     public static IEnumerable<(string Rotulo, string Valor)> Metricas(UsoEtapa u)
     {
+        if (u.SemTentativa) yield return (UsoEtapa.SaldoSemTentativa, Numero(u.Total) + " tokens");
         if (u.Entrada.HasValue) yield return ("Tokens de entrada", Numero(u.Entrada));
         if (u.Saida.HasValue) yield return ("Tokens de saída", Numero(u.Saida));
-        if (u.Total.HasValue && (!u.Entrada.HasValue || !u.Saida.HasValue)) yield return ("Tokens totais", Numero(u.Total));
+        if (!u.SemTentativa && u.Total.HasValue && (!u.Entrada.HasValue || !u.Saida.HasValue)) yield return ("Tokens totais", Numero(u.Total));
         if (u.CacheLido.HasValue) yield return ("Cache lido", Numero(u.CacheLido));
         if (u.CacheGravado.HasValue) yield return ("Cache gravado", Numero(u.CacheGravado));
         if (u.ValorEquivalenteUsd is { } usd) yield return ("Custo equivalente (USD)", usd.ToString("0.00####", Br));

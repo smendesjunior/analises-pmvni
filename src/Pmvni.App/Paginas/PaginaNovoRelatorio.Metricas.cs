@@ -74,7 +74,8 @@ public sealed partial class PaginaNovoRelatorio
         return new Border { Style = Estilo("MonitorLadrilho"), Child = painel };
     }
 
-    static string NomeExecutor(UsoEtapa e) => e.Executor == UsoDasIas.Programa ? "Programa local" : e.Modelo ?? e.Executor;
+    static string NomeExecutor(UsoEtapa e) => e.SemTentativa ? $"Saldo · {TextoConsumo.Numero(e.Total)} tokens"
+        : e.Executor == UsoDasIas.Programa ? "Programa local" : e.Modelo ?? e.Executor;
     static string Pontos(double? valor) => valor is { } p ? $"{p:0.#} p.p." : "—";
     static string Ghz(double? mhz) => mhz is { } valor ? $"{valor / 1000:0.##} GHz" : "—";
 

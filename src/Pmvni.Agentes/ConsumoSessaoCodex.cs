@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Pmvni.Agentes;
@@ -17,12 +18,26 @@ public sealed class ConsumoSessaoCodex(string codexHome)
     sealed class Leitura
     {
         public long Posicao;
+        public string? Origem;
+        public DateTime Criacao, Alteracao;
+        public long Tamanho;
+        public byte[]? Marca;
         public Contadores? Uso;
         public string? ContaDireta;
         public string? ContaMedida;
         public bool ContaIndeterminada;
         public Janela CincoHoras = new();
         public Janela Semanal = new();
+    }
+
+    // O nome e o horário de gravação podem sobreviver à troca do arquivo.
+    // Vincule também o cursor aos bytes confirmados, sem guardar o texto do log.
+    static byte[] MarcaDoCursor(FileStream arquivo, long posicao)
+    {
+        Span<byte> trecho = stackalloc byte[(int)Math.Min(posicao, 8192)];
+        arquivo.Position = posicao - trecho.Length;
+        arquivo.ReadExactly(trecho);
+        return SHA256.HashData(trecho);
     }
 
     sealed class Janela
@@ -97,9 +112,17 @@ public sealed class ConsumoSessaoCodex(string codexHome)
             var arquivo = Directory.EnumerateFiles(pasta, $"rollout-*-{id:D}.jsonl").FirstOrDefault();
             if (arquivo is null) return null;
             using var fs = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (!sessoes.TryGetValue(id, out var leitura) || fs.Length < leitura.Posicao)
-                sessoes[id] = leitura = new Leitura();
+            var criado = File.GetCreationTimeUtc(fs.SafeFileHandle);
+            var alterado = File.GetLastWriteTimeUtc(fs.SafeFileHandle);
+            var bytes = fs.Length;
+            if (!sessoes.TryGetValue(id, out var leitura) || leitura.Origem != arquivo || leitura.Criacao != criado ||
+                bytes < leitura.Posicao || bytes <= leitura.Tamanho && alterado != leitura.Alteracao ||
+                leitura.Marca is null || !MarcaDoCursor(fs, leitura.Posicao).AsSpan().SequenceEqual(leitura.Marca))
+                sessoes[id] = leitura = new Leitura { Origem = arquivo, Criacao = criado };
+            leitura.Tamanho = bytes;
+            leitura.Alteracao = alterado;
             if (fs.Length == leitura.Posicao) return leitura.Uso;
+            leitura.Marca = null;
             fs.Position = leitura.Posicao;
             var buffer = new byte[16384];
             using var linha = new MemoryStream();
@@ -122,6 +145,7 @@ public sealed class ConsumoSessaoCodex(string codexHome)
                     pos = fim + 1;
                 }
             }
+            leitura.Marca = MarcaDoCursor(fs, leitura.Posicao);
             return leitura.Uso;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }

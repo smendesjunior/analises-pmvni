@@ -139,6 +139,7 @@ public sealed partial class MainWindow
     void IniciarModelosIa()
     {
         var p = PaginaDeAjustes;
+        p.CaixaRotaCodex.SelectionChanged += (_, _) => catalogoIa?.RotaAlterada();
         p.CaixaIaFonte.SelectionChanged += (_, _) =>
         {
             if (montandoModelosIa || p.CaixaIaFonte.SelectedItem is not ComboBoxItem { Tag: string v } || v == ajustes.IaRevisaoFonte) return;

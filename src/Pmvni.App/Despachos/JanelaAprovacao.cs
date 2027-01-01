@@ -811,7 +811,7 @@ internal sealed class JanelaAprovacao : Window
                 conteudo.Children.Add(repetir);
             }
             VisualDialogos.Preparar(dialogo, Glifos.Editar);
-            var resposta = await dialogo.ShowAsync();
+            var resposta = await VisualDialogos.ExibirAsync(dialogo);
             if (!repetirDaOrigem && resposta != ContentDialogResult.Primary) return;
             Atual.Alterar(() =>
             {
@@ -1092,7 +1092,7 @@ internal sealed class JanelaAprovacao : Window
             DefaultButton = substituir.Length > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
         VisualDialogos.Preparar(dialogo, Glifos.Conferir);
-        if (await dialogo.ShowAsync() == ContentDialogResult.Primary && !fechada)
+        if (await VisualDialogos.ExibirAsync(dialogo) == ContentDialogResult.Primary && !fechada)
             fim.TrySetResult(emissao);
     }
 

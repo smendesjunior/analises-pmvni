@@ -156,7 +156,7 @@ internal sealed record IndicadoresPorVersao(Provedor Provedor, Version Versao, i
 
     static decimal? Tokens(ConsumoDoPlugin d)
     {
-        if (d.TelemetriaParcial) return null;
+        if (d.TelemetriaParcial || d.ContagemParcial) return null;
         // Na fila direta o Editor viu todas as sessões em primeira mão. Uma
         // leitura de antes do último turno continua útil na tela, não na média.
         if (d.FilaDireta is not null)

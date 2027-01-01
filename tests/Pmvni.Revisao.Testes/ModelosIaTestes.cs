@@ -8,6 +8,57 @@ namespace Pmvni.Revisao.Testes;
 /// escolha da fonte (com "Escolha por mim" e a reserva), a linha de comando e a migração do "Terra 6.1, esforço baixo" de antes.</summary>
 public class ModelosIaTestes
 {
+    [Fact]
+    public async Task Voltar_a_rota_anterior_nao_revalida_uma_consulta_obsoleta()
+    {
+        using var pasta = Ambiente.PastaDeTeste("rota-geracao");
+        var catalogo = new CatalogoModelosIa(pasta, () => pasta, () => "openai");
+        var falhas = await catalogo.AtualizarAsync(new Pecas(null, null), [FonteIa.Codex], default, _ =>
+        {
+            catalogo.RotaAlterada();
+            catalogo.RotaAlterada();
+            return Task.FromResult<ListaModelos?>(new([new("gpt-7.5-sol", "Sol", ["low"], "low")], "app"));
+        });
+        Assert.True(falhas.ContainsKey(FonteIa.Codex));
+        Assert.Null(catalogo.Lista(FonteIa.Codex).Modelo("gpt-7.5-sol"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Catalogo_e_rota_sao_publicados_juntos_so_se_a_consulta_continuar_vigente(bool trocar)
+    {
+        using var pasta = Ambiente.PastaDeTeste("rota-modelos");
+        var rota = "openai";
+        CatalogoModelosIa Abrir() => new(pasta, () => pasta, () => rota);
+        var catalogo = Abrir();
+        var falhas = await catalogo.AtualizarAsync(new Pecas(null, null), [FonteIa.Codex], default, consultada =>
+        {
+            Assert.Equal("openai", consultada);
+            if (trocar) rota = "codex-lb";
+            return Task.FromResult<ListaModelos?>(new([new("gpt-7.5-sol", "Sol", ["low"], "low")], "app"));
+        });
+        Assert.Equal(trocar, falhas.ContainsKey(FonteIa.Codex));
+        foreach (var atual in new[] { catalogo, Abrir() })
+            Assert.Equal(!trocar, atual.Lista(FonteIa.Codex).Modelo("gpt-7.5-sol") is not null);
+        rota = "codex-lb";
+        Assert.Null(Abrir().Lista(FonteIa.Codex).Modelo("gpt-7.5-sol"));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("[WARN] aviso\n", false)]
+    [InlineData("aviso\r\n", true)]
+    public void Mesmos_envelopes_codex_na_lista_e_no_motor(string prefixo, bool array)
+    {
+        const string itens = """[{"slug":"gpt-6.2-sol","supported_reasoning_levels":[{"effort":"high"},{"effort":"low"}]},{"slug":"gpt-6.1-terra"}]""";
+        var json = prefixo + (array ? itens : "{\"models\":" + itens + "}");
+        var modelos = CatalogoIa.LerCodex(json);
+        Assert.Equal(new[] { "gpt-6.2-sol", "gpt-6.1-terra" }, modelos.Select(m => m.Id));
+        Assert.Equal(new[] { "low", "high" }, modelos[0].Niveis);
+        Assert.Empty(CatalogoIa.LerCodex(json + "!"));
+    }
+
     // ---------- leitura das listas ----------
 
     const string CatalogoCodex = """

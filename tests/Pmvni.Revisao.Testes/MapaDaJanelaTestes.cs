@@ -25,7 +25,7 @@ public class MapaDaJanelaTestes
     static MapaGerado Gerado(QuadroEdificacoes? quadro = null) => new()
     {
         Svg = "<svg/>", Modo = "VERIFIED_LOT", Extensao = new Envelope(0, 1, 0, 1), Ruas = [], Ficha = [],
-        QuadroEdificacoes = quadro,
+        QuadroEdificacoes = quadro, IdentidadeBase = new string('b',64),
         Legenda = [new ItemLegenda("lote", "Lote do projeto"), new ItemLegenda("zona", "Zonas do PDM")],
         Dados =
         [
@@ -297,6 +297,22 @@ public class MapaDaJanelaTestes
         Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
         p.Documento["localizacao"]!["origem_grafica"] = "relatorio_pdf";
         Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
+    }
+
+    [Fact]
+    public void mapa_selecionado_substitui_proveniencia_sem_apagar_edicao_manual_nem_historico()
+    {
+        var s = Sessao();
+        var loc = s.Projeto.Documento["localizacao"]!;
+        loc["identidade_base_mapa"] = new string('a',64);
+        loc["fonte"] = $"Memorial manual. Base municipal: Antiga, Extinta. {MapaLocalizacao.Crs}.";
+        var valor = MapaDaJanela.Valor(s.Projeto, Gerado(), Imagem, MapaDaJanela.Opcoes(null));
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, valor));
+        var atual = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["localizacao"]!;
+        Assert.Equal(new string('b',64), atual["identidade_base_mapa"]?.ToString());
+        Assert.Equal($"Memorial manual. Base municipal: Lotes, Zoneamento_2025_10. {MapaLocalizacao.Crs}.", atual["fonte"]?.ToString());
+        Assert.Equal(new string('a',64), loc["identidade_base_mapa"]?.ToString());
+        Assert.Contains("Extinta", loc["fonte"]!.ToString());
     }
 
     [Fact]

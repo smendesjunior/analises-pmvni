@@ -225,12 +225,9 @@ public sealed partial class CorreioMailKit
         return parte;
     }
 
-    const long MaximoPdfImap = 256L * 1024 * 1024;
-
     async Task<byte[]> LerPdfProjetoAsync(IMailFolder pasta, ProjetoImap item, CancellationToken ct)
     {
-        if (item.Tamanho <= 0 || item.Tamanho > MaximoPdfImap)
-            throw new InvalidDataException("O tamanho do PDF registrado no servidor está fora do limite aceito.");
+        MensagemProjetoImap.ConferirTamanho(item.Tamanho);
         var parte = await ConferirProjetoAsync(pasta, item, ct).ConfigureAwait(false);
         var chave = new Chave(Conta.Id, pasta.FullName, item.Validade, item.Uid);
         var bytes = new byte[checked((int)item.Tamanho)];
@@ -246,10 +243,19 @@ public sealed partial class CorreioMailKit
     {
         ConferirContaDeProjetos();
         ct.ThrowIfCancellationRequested();
-        var tamanhoEstimado = 4L * ((pdf.LongLength + 2) / 3) + 16_384;
-        if (Conta.LimiteBytes > 0 && tamanhoEstimado > Conta.LimiteBytes)
-            throw new InvalidDataException($"O PDF excede o limite de mensagem da conta ({Conta.LimiteBytes / (1024 * 1024)} MB considerando a codificação de e-mail).");
         var nova = MensagemProjetoImap.Preparar(via, nome, pdf);
+        using var mensagem = MensagemProjetoImap.Criar(nova, pdf);
+        if (!somenteConferir && Conta.LimiteBytes is > 0)
+        {
+            // APPEND usa CRLF. Conte cabeçalhos, limites e quebras de base64 sem duplicar o anexo.
+            var formato = MimeKit.FormatOptions.Default.Clone();
+            formato.NewLineFormat = MimeKit.NewLineFormat.Dos;
+            formato.EnsureNewLine = true;
+            using var medidor = new MimeKit.IO.MeasuringStream();
+            await mensagem.WriteToAsync(formato, medidor, ct).ConfigureAwait(false);
+            if (medidor.Length > Conta.LimiteBytes)
+                throw new InvalidDataException($"A mensagem codificada tem {medidor.Length:N0} bytes e excede o limite da conta de {Conta.LimiteBytes:N0} bytes.");
+        }
         await GravacaoDeProjetos.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -271,7 +277,6 @@ public sealed partial class CorreioMailKit
                     if (MensagemProjetoImap.Existente(await IndiceProjetosAsync(pasta, nova.Id, token).ConfigureAwait(false), nova) == null)
                     {
                         await ConferirPermissoesAsync(pasta, token, AccessRight.AppendMessages).ConfigureAwait(false);
-                        using var mensagem = MensagemProjetoImap.Criar(nova, pdf);
                         uid = await pasta.AppendAsync(mensagem, MessageFlags.Seen, token).ConfigureAwait(false);
                         AtualizarEntrada(pasta.FullName);
                         if (uid is { Validity: > 0 } u && u.Validity != validade) throw MensagemMudou();

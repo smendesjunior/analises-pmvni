@@ -511,17 +511,27 @@ public static class PesquisaGeral
 
     // ---------- catálogo: processos, arquivos, leis, planilha ----------
 
-    /// <summary>"15004/2026" (só o número se faltar o ano; null se a pasta não segue o padrão).</summary>
-    public static string? NumeroDoProcesso(Processo? p) => p?.Numero is not { } n ? null
-        : p.Ano is { } a ? $"{n.ToString(CultureInfo.InvariantCulture)}/{a.ToString(CultureInfo.InvariantCulture)}" : n.ToString(CultureInfo.InvariantCulture);
+    /// <summary>O protocolo confirmado pelo leitor. Sem marcador válido, o código da pasta não identifica o processo.</summary>
+    public static string? NumeroDoProcesso(Processo? p)
+    {
+        if (p is null) return null;
+        var id = p.Numero?.ToString(CultureInfo.InvariantCulture) ?? p.Identificador;
+        if (string.IsNullOrWhiteSpace(id) || id.StartsWith("PMVNI-ID-", StringComparison.OrdinalIgnoreCase)) return null;
+        return p.Ano is { } a ? $"{id}/{a.ToString(CultureInfo.InvariantCulture)}" : id;
+    }
+
+    static string NomePublico(Processo p) => p.NomePasta.Contains("PMVNI-ID-", StringComparison.OrdinalIgnoreCase)
+        ? $"{p.Requerente} {p.Ano}".Trim() : p.NomePasta;
+
+    static bool Marcador(string nome) => nome.Equals(CriacaoProcesso.ArquivoIdentificador, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Uma linha por pasta de processo: o título é o requerente (ou o nome da pasta), o "onde" é "Processo 15004/2026". Dado: o <see cref="Processo"/>.</summary>
     public static IReadOnlyList<ItemPesquisaGeral> DeProcessos(IEnumerable<Processo> processos) =>
         processos.Select(p =>
         {
             var numero = NumeroDoProcesso(p);
-            return new ItemPesquisaGeral(TipoResultadoGeral.Processo, p.Requerente ?? p.NomePasta, numero is null ? "Pasta de processo" : "Processo " + numero,
-                Glifos.Pasta, "processo:" + p.Pasta.ToUpperInvariant(), [p.NomePasta, numero], p);
+            return new ItemPesquisaGeral(TipoResultadoGeral.Processo, p.Requerente ?? NomePublico(p), numero is null ? "Pasta de processo" : "Processo " + numero,
+                Glifos.Pasta, "processo:" + p.Pasta.ToUpperInvariant(), [NomePublico(p), numero], p);
         }).ToList();
 
     /// <summary>Lista apenas os nomes dos arquivos da raiz e de um nível de subpastas. O limite vale
@@ -543,7 +553,7 @@ public static class PesquisaGeral
                 foreach (var f in new DirectoryInfo(pasta).EnumerateFiles())
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (f.Name.StartsWith("~$", StringComparison.Ordinal)) continue;
+                    if (f.Name.StartsWith("~$", StringComparison.Ordinal) || raiz && Marcador(f.Name)) continue;
                     var incluir = f.Extension.ToLowerInvariant() switch
                     {
                         ".rpmvni" or ".pmvrel" => raiz || etapa,
@@ -591,13 +601,16 @@ public static class PesquisaGeral
     /// <c>.doc</c> e <c>.pdf</c> das pastas <c>DESPACHO NN</c> são despachos (abrem no programa deles); os demais (1.0.0: DOCUMENTOS,
     /// PROJETO e a raiz do processo) são documentos, que também abrem no programa deles. Dado: o caminho.</summary>
     public static IReadOnlyList<ItemPesquisaGeral> DeArquivos(IEnumerable<(string Caminho, Processo? Processo)> arquivos) =>
-        arquivos.Select(a =>
+        arquivos.Where(a => !Marcador(Path.GetFileName(a.Caminho)) ||
+            a.Processo is not null && !string.Equals(Path.GetDirectoryName(a.Caminho),
+                Path.TrimEndingDirectorySeparator(a.Processo.Pasta), StringComparison.OrdinalIgnoreCase)).Select(a =>
         {
             var ext = Path.GetExtension(a.Caminho);
             var relatorio = ext.Equals(".rpmvni", StringComparison.OrdinalIgnoreCase) || ext.Equals(".pmvrel", StringComparison.OrdinalIgnoreCase);
             var numero = NumeroDoProcesso(a.Processo);
             var pasta = Path.GetFileName(Path.GetDirectoryName(a.Caminho)) ?? "";
-            var doProcesso = numero is not null ? " · Processo " + numero : a.Processo is not null ? " · " + a.Processo.NomePasta : "";
+            var nomePublico = a.Processo is null ? null : NomePublico(a.Processo);
+            var doProcesso = numero is not null ? " · Processo " + numero : nomePublico is not null ? " · " + nomePublico : "";
             var despacho = !relatorio && (pasta.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase) || a.Processo is null);
             var tipo = relatorio ? TipoResultadoGeral.Relatorio : despacho ? TipoResultadoGeral.Despacho : TipoResultadoGeral.Documento;
             var naRaiz = a.Processo is not null && string.Equals(Path.GetDirectoryName(a.Caminho), a.Processo.Pasta, StringComparison.OrdinalIgnoreCase);
@@ -610,7 +623,7 @@ public static class PesquisaGeral
             var glifo = tipo switch { TipoResultadoGeral.Relatorio => Glifos.Relatorio, TipoResultadoGeral.Despacho => Glifos.Despacho, _ => Glifos.Documento };
             var palavra = tipo switch { TipoResultadoGeral.Relatorio => "relatório", TipoResultadoGeral.Despacho => "despacho", _ => "documento arquivo" };
             return new ItemPesquisaGeral(tipo, Path.GetFileName(a.Caminho), onde, glifo, "arquivo:" + a.Caminho.ToUpperInvariant(),
-                [a.Processo?.Requerente, a.Processo?.NomePasta, pasta, palavra], a.Caminho);
+                [a.Processo?.Requerente, nomePublico, naRaiz ? null : pasta, palavra], a.Caminho);
         }).ToList();
 
     /// <summary>Relatórios abertos há pouco (Arquivo › Recentes). Dado: o caminho.</summary>

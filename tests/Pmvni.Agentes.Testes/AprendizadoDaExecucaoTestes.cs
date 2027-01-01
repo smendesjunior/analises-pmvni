@@ -180,7 +180,8 @@ public sealed class AprendizadoDaExecucaoTestes
         var etapa = Directory.CreateDirectory(Path.Combine(processo.Pasta, "DESPACHO 01 - 2099-01-01")).FullName;
         var relatorio = Path.Combine(etapa, "publicado.rpmvni");
         var outro = Path.Combine(etapa, "de-outro-computador.rpmvni");
-        File.WriteAllText(relatorio, "x");
+        ReauditoriaTestes.GravarPublicado(relatorio);
+        ReauditoriaTestes.Recibo(pasta, relatorio);
         File.WriteAllText(outro, "x");
         using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.Claude, new DateTime(2099, 3, 1, 9, 0, 0));
         registro.Atualizar(o =>

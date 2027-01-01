@@ -43,7 +43,7 @@ public sealed partial class PaginaAlvaras : UserControl
         dialogo.XamlRoot = XamlRoot;
         dialogo.RequestedTheme = ActualTheme;
         VisualDialogos.Preparar(dialogo, Glifos.Documento);
-        var res = MostrarDialogo is { } mostrar ? await mostrar(dialogo) : await dialogo.ShowAsync();
+        var res = MostrarDialogo is { } mostrar ? await mostrar(dialogo) : await VisualDialogos.ExibirAsync(dialogo);
         return res == ContentDialogResult.Primary ? ((ListView)dialogo.Content).SelectedItem as string : null;
     }
 

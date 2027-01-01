@@ -38,7 +38,7 @@ public sealed class LayoutDespachoWebTestes
           const falhas = [];
           try {
             modelo = { alturaPt:842, larguraPt:595, topoDoCorpoPt:90, margemDireitaPt:85, margemBaixoPt:71,
-              margemEsquerdaPt:85, fonte:'Verdana', tamanhoPt:11, linhas:[], imagens:[],
+              margemEsquerdaPt:85, fonte:'Verdana', tamanhoPt:11, linhas:[], imagens:[], reservaAssinaturaPt:52,
               rodape:[{topoPt:794, alturaPt:15, alinhamento:'center', recuoEsquerdoPt:0, recuoDireitoPt:0,
                 trechos:[{texto:'Rodapé de teste', tamanhoPt:10}]}] };
             moldura();
@@ -46,12 +46,12 @@ public sealed class LayoutDespachoWebTestes
             const texto = (estilo, valor) => ({estilo, formato, trechos:[{texto:valor}]});
             const tabela = Array.from({length:50}, (_, i) =>
               Array.from({length:8}, (_, j) => [{texto:i || j ? 'ÁreaTotal' : 'Um\nDois'}]));
-            const render = longa => desenhar({versao:longa ? 1 : 2, grupos:[], paragrafos:[
+            const render = (longa, vazios = 1) => desenhar({versao:longa ? 1 : 2, grupos:[], paragrafos:[
               texto('Titulo','Título'),
               {estilo:'Corpo', formato, trechos:[{texto:'01. ', negrito:true},
                 {chave:'exigencia:a:texto', texto:'Início', valor:'Início', direto:true, formatavel:true,
                   rico:[{trechos:[{texto:'Início'}]}, ...(longa ? [{tabela}] : [])]}]},
-              texto('Data','Data'), texto('Vazio',''), texto('Assinatura','____________________'),
+              texto('Data','Data'), ...Array.from({length:vazios}, () => texto('Vazio','')), texto('Assinatura','____________________'),
               texto('Assinatura','Profissional'), texto('Assinatura','Matrícula')]});
             render(true);
             const campo = fluxo.querySelector('[data-chave]'), trecho = ler(campo).find(p => p.tabela);
@@ -88,6 +88,12 @@ public sealed class LayoutDespachoWebTestes
             }
             render(false);
             if (totalPaginas !== 1 || folhas.childElementCount !== 1 || fluxo.querySelector('table')) falhas.push('folha residual');
+            for (const longa of [false, true]) for (const n of [0,1,2]) {
+              render(longa, n);
+              const fecho = fluxo.querySelector('.fecho');
+              if (fecho.children.length !== 4 || Math.abs(fecho.firstElementChild.getBoundingClientRect().height - 52 * PX) > 1 ||
+                fecho.getClientRects().length !== 1) falhas.push('reserva de assinatura divergente em ' + n + ' vazios');
+            }
           } catch (e) { falhas.push(String(e)); }
           return falhas.slice(0,5);
         })()

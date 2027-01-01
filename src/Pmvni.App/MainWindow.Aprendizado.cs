@@ -81,6 +81,7 @@ public sealed partial class MainWindow
     {
         var raiz = PastaDados.Raiz;
         var editor = VersaoDoApp();
+        var geracao = ArmazemDeVereditos.Geracao(raiz);
         long anterior, instante;
         do
         {
@@ -92,9 +93,9 @@ public sealed partial class MainWindow
             try
             {
                 var v = VereditoDoAnalista.Calcular(conteudo, new DateTimeOffset(instante, TimeSpan.Zero),
-                    AprendizadoDaExecucao.Contexto(caminhoDoRelatorio), despacho, editor);
+                    AprendizadoDaExecucao.Contexto(caminhoDoRelatorio, ExecucaoDoRelatorio.Identidade(conteudo)), despacho, editor);
                 if (soComEdicao && !v.TemEdicao) return;
-                ArmazemDeVereditos.Gravar(raiz, v);
+                if (!ArmazemDeVereditos.GravarSeAtual(raiz, v, geracao)) return;
                 DispatcherQueue.TryEnqueue(() => { if (PaginaAjustesVisivel) _ = MostrarAprendizadoAsync(); });
             }
             catch (Exception e) { RegistroErros.Gravar("aprendizado", e); }

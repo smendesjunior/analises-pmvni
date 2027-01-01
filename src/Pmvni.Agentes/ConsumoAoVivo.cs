@@ -123,21 +123,6 @@ public sealed record ConsumoAoVivo(string Rota, DateTimeOffset? TokensObservados
         var saida = Contador(medida, "saida");
         var cache = Contador(medida, "entrada_cache");
         var anteriores = linhas.Where(u => u.Etapa == etapa && u.Executor != UsoDasIas.Programa).ToList();
-        if (anteriores.Count == 1)
-        {
-            var anterior = anteriores[0];
-            var registrado = TotalRegistrado(anterior);
-            if (registrado > total) return;
-            linhas[linhas.IndexOf(anterior)] = anterior with
-            {
-                Executor = anterior.Executor == TextoConsumo.Desconhecido ? executor : anterior.Executor,
-                Entrada = entrada ?? anterior.Entrada, Saida = saida ?? anterior.Saida,
-                CacheLido = cache ?? anterior.CacheLido, Total = total,
-                EntradaIncluiCache = entrada.HasValue ? true : anterior.EntradaIncluiCache
-            };
-            return;
-        }
-
         // Uma etapa pode ter várias tentativas. Preserve os números individuais e mostre apenas o saldo
         // ainda sem detalhamento. O agregado da etapa nunca é somado integralmente às tentativas.
         var registrados = anteriores.Sum(u => (decimal?)TotalRegistrado(u)) ?? 0m;
@@ -148,7 +133,7 @@ public sealed record ConsumoAoVivo(string Rota, DateTimeOffset? TokensObservados
             Saldo(cache, u => u.CacheLido), null, null, null)
         {
             Total = Contagem(total - registrados), EntradaIncluiCache = true,
-            Situacao = anteriores.Count > 0 ? "Medição da etapa ainda sem discriminação por tentativa" : null
+            Situacao = anteriores.Count > 0 ? UsoEtapa.SaldoSemTentativa : null
         });
     }
 }

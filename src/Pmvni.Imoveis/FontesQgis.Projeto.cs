@@ -14,8 +14,9 @@ public static partial class FontesQgis
             .OfType<ArquivoFonte>().ToArray();
 
     // Lê apenas as referências locais. Uma referência só poderá selecionar um arquivo já inventariado.
-    static HashSet<string> Referencias(ArquivoFonte[] projetos, List<string> avisos, CancellationToken ct)
+    static HashSet<string> Referencias(ArquivoFonte[] projetos, List<string> avisos, CancellationToken ct, out bool ilegivel)
     {
+        ilegivel = false;
         var fontes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var projeto in projetos)
         {
@@ -38,7 +39,8 @@ public static partial class FontesQgis
                 {
                     ct.ThrowIfCancellationRequested();
                     var fonte = leitor.ReadElementContentAsString().Split('|', 2)[0].Trim();
-                    if (!fonte.EndsWith(".shp", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!fonte.EndsWith(".shp", StringComparison.OrdinalIgnoreCase) &&
+                        !fonte.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)) continue;
                     if (Uri.TryCreate(fonte, UriKind.Absolute, out var uri) && uri.IsFile) fonte = uri.LocalPath;
                     caminhos.Add(Path.GetFullPath(fonte, Path.GetDirectoryName(projeto.Caminho)!));
                 }
@@ -46,6 +48,7 @@ public static partial class FontesQgis
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or XmlException or ArgumentException)
             {
+                ilegivel = true;
                 avisos.Add($"Não foi possível conferir o projeto QGIS {projeto.Relativo}. Confira as fontes das camadas.");
             }
         }

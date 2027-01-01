@@ -96,6 +96,12 @@ internal sealed record PastaArquivoImap(string Caminho, int Ano, string Processo
 
 internal static class MensagemProjetoImap
 {
+    internal static void ConferirTamanho(long bytes)
+    {
+        if (bytes <= 0 || bytes > 256L * 1024 * 1024)
+            throw new InvalidDataException("O arquivo institucional aceita PDFs de até 256 MiB.");
+    }
+
     internal const string Conta = "aprovacao.projetos@vendanova.es.gov.br";
     internal const string Projeto = "X-PMVNI-Projeto";
     const string Hash = "X-PMVNI-Hash", Primeiro = "X-PMVNI-Primeiro-Hash", Assinaturas = "X-PMVNI-Assinaturas",
@@ -124,6 +130,7 @@ internal static class MensagemProjetoImap
 
     internal static ProjetoImap Preparar(ViaConferida via, string nome, byte[] pdf)
     {
+        ConferirTamanho(pdf.LongLength);
         ArgumentException.ThrowIfNullOrWhiteSpace(nome);
         if (!nome.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) nome += ".pdf";
         var item = new ProjetoImap(via.Id, nome, via.Assinaturas, via.Hash, via.PrimeiroHash,

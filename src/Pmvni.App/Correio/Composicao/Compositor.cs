@@ -473,7 +473,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             Content = lista, PrimaryButtonText = "Abrir", CloseButtonText = "Voltar"
         };
         VisualDialogos.Preparar(dialogo, Glifos.Pendente);
-        if (await dialogo.ShowAsync() != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
+        if (await VisualDialogos.ExibirAsync(dialogo, ct) != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
         await navegacao.WaitAsync(ct);
         try
         {

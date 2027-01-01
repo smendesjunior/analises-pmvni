@@ -26,12 +26,12 @@ public static class AprendizadoDaExecucao
     /// <summary>O que a execução local sabe do relatório <paramref name="relatorio"/> (o <c>.rpmvni</c> publicado no processo): o grupo e a
     /// seção de cada item pelo fechamento (<c>conferencia.itens[] = {id, grupo, secao}</c>), o provedor, o plugin e a versão. Relatório sem
     /// execução neste computador (veio de outro lugar, ou a pasta já foi limpa): <see cref="ContextoDaAnalise.Vazio"/>.</summary>
-    public static ContextoDaAnalise Contexto(string? relatorio)
+    public static ContextoDaAnalise Contexto(string? relatorio, string? original = null)
     {
         if (string.IsNullOrWhiteSpace(relatorio)) return ContextoDaAnalise.Vazio;
         try
         {
-            if (ExecucaoDoRelatorio.Localizar(relatorio) is not { } execucao) return ContextoDaAnalise.Vazio;
+            if (ExecucaoDoRelatorio.Localizar(relatorio, original) is not { } execucao) return ContextoDaAnalise.Vazio;
             string? plugin = null, versao = null, inicio = null;
             try
             {

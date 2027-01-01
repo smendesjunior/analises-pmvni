@@ -34,16 +34,43 @@ public sealed partial class MainWindow
         p.AlternarLembrarSenha.Toggled += (_, _) =>
         {
             if (atualizandoAssinatura || p.AlternarLembrarSenha.IsOn == ajustes.AssinaturaLembrarSenha) return;
-            ajustes.AssinaturaLembrarSenha = p.AlternarLembrarSenha.IsOn && ajustes.AssinaturaOrigem == "arquivo";
-            // Desligar apaga a senha guardada na hora; ligar só guarda na próxima vez que a senha for digitada e conferir.
-            if (!ajustes.AssinaturaLembrarSenha) CofreSenhaCertificado.Remover(PastaDados.Raiz);
-            SalvarAjustes();
+            if (p.AlternarLembrarSenha.IsOn && ajustes.AssinaturaArquivo is { } caminho)
+            {
+                try
+                {
+                    opcaoPendente = CofreSenhaCertificado.Observar(PastaDados.Raiz, caminho);
+                    ajustes.AssinaturaLembrarSenha = true;
+                    if (!SalvarAjustes()) AvisarRetencao("Não foi possível salvar a preferência no perfil.");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    AvisarRetencao("Não foi possível conferir o arquivo ou o cofre. Verifique o acesso antes de ativar a opção.");
+                }
+            }
+            else DesativarRetencao();
             MostrarAssinaturaNosAjustes();
         };
         MostrarAssinaturaNosAjustes();
     }
 
     bool atualizandoAssinatura;
+    ObservacaoCertificado? opcaoPendente;
+
+    void AvisarRetencao(string mensagem) =>
+        MostrarMensagem(InfoBarSeverity.Warning, "Lembrar a senha do certificado", mensagem);
+
+    void DesativarRetencao()
+    {
+        opcaoPendente = null;
+        ajustes.AssinaturaLembrarSenha = false;
+        var estado = CofreSenhaCertificado.Remover(PastaDados.Raiz);
+        var salvo = SalvarAjustes();
+        if (estado == ResultadoRevogacao.NaoConfirmada)
+            AvisarRetencao("Não foi possível confirmar a revogação no cofre. Verifique o acesso à pasta de dados e tente novamente.");
+        else if (estado == ResultadoRevogacao.LimpezaPendente)
+            AvisarRetencao("A senha foi desativada. Feche o programa que está usando a cópia cifrada e repita a remoção.");
+        else if (!salvo) AvisarRetencao("A senha foi removida. Não foi possível salvar a preferência no perfil.");
+    }
 
     /// <summary>A seção Assinatura digital como os ajustes dizem (também depois de "Restaurar os ajustes").</summary>
     internal void MostrarAssinaturaNosAjustes()
@@ -66,12 +93,9 @@ public sealed partial class MainWindow
     /// <summary>Troca o certificado (ou tira): a senha lembrada do anterior sai, e a conferência antiga some da página.</summary>
     internal void DefinirCertificado(string origem, string? valor, InfoCertificado? info = null)
     {
-        var antes = ajustes.AssinaturaIdentidade;
         ajustes.DefinirAssinatura(origem, valor);
-        if (!string.Equals(antes, ajustes.AssinaturaIdentidade, StringComparison.OrdinalIgnoreCase) || !ajustes.AssinaturaLembrarSenha)
-            CofreSenhaCertificado.Remover(PastaDados.Raiz);
+        DesativarRetencao();
         certificadoConferido = info;
-        SalvarAjustes();
         if (ajustesCriados is { } p) p.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
         MostrarAssinaturaNosAjustes();
     }
@@ -158,37 +182,59 @@ public sealed partial class MainWindow
         }
 
         var arquivo = ajustes.AssinaturaArquivo!;
-        if (!File.Exists(arquivo)) throw new AssinaturaDigitalException(CertificadoDigital.ArquivoAusente);
-        if (ajustes.AssinaturaLembrarSenha && CofreSenhaCertificado.Ler(PastaDados.Raiz, arquivo) is { } lembrada)
+        ObservacaoCertificado observado;
+        try { observado = await Task.Run(() => CofreSenhaCertificado.Observar(PastaDados.Raiz, arquivo)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            try { return await Task.Run(() => CertificadoDigital.AbrirArquivo(arquivo, lembrada)); }
+            throw new AssinaturaDigitalException("Não foi possível verificar a identidade do certificado. Confira o arquivo e o acesso ao cofre.");
+        }
+        if (ajustes.AssinaturaArquivo != arquivo) return null;
+        if (ajustes.AssinaturaLembrarSenha && !observado.Ativo && opcaoPendente != observado)
+        {
+            // Perfil legado, arquivo trocado ou revogação por outra janela. A decisão antiga não marca a caixa.
+            ajustes.AssinaturaLembrarSenha = false;
+            opcaoPendente = null;
+            certificadoConferido = null;
+            SalvarAjustes();
+            MostrarAssinaturaNosAjustes();
+        }
+        if (ajustes.AssinaturaLembrarSenha && opcaoPendente is null &&
+            CofreSenhaCertificado.Ler(PastaDados.Raiz, arquivo, observado) is { } lembrada)
+        {
+            try { return await Task.Run(() => CertificadoDigital.AbrirArquivo(arquivo, lembrada, observado.Identidade)); }
             catch (AssinaturaDigitalException e) when (e.Message == CertificadoDigital.SenhaIncorreta)
             {
                 // A senha guardada não abre mais este arquivo (o certificado foi trocado ou renovado): sai do cofre e a caixa pede a nova.
-                CofreSenhaCertificado.Remover(PastaDados.Raiz);
+                DesativarRetencao();
+                observado = CofreSenhaCertificado.Observar(PastaDados.Raiz, arquivo);
             }
         }
         var resposta = await Perguntas.Atual.PedirSenhaAsync(TextosAssinatura.PedirSenhaTitulo,
             paraConferir ? "Digite a senha do certificado " + Path.GetFileName(arquivo) + " para conferir o titular e a validade. Nada é assinado."
                 : TextosAssinatura.PedirSenhaTexto(arquivo),
             ajustes.AssinaturaLembrarSenha);
-        if (resposta is null) return null;
-        var aberto = await Task.Run(() => CertificadoDigital.AbrirArquivo(arquivo, resposta.Senha));
-        // Só uma senha que abriu o certificado é guardada; desmarcar "lembrar" na caixa apaga a que houver.
-        if (resposta.Lembrar != ajustes.AssinaturaLembrarSenha)
+        if (resposta is null || ajustes.AssinaturaArquivo != arquivo) return null;
+        if (!resposta.Lembrar)
         {
-            ajustes.AssinaturaLembrarSenha = resposta.Lembrar;
-            SalvarAjustes();
+            DesativarRetencao();
+            MostrarAssinaturaNosAjustes();
         }
+        var aberto = await Task.Run(() => CertificadoDigital.AbrirArquivo(arquivo, resposta.Senha, observado.Identidade));
+        if (ajustes.AssinaturaArquivo != arquivo) { aberto.Dispose(); return null; }
+        if (!resposta.Lembrar) return aberto;
+        opcaoPendente = null;
         try
         {
-            if (resposta.Lembrar) CofreSenhaCertificado.Guardar(PastaDados.Raiz, arquivo, resposta.Senha);
-            else CofreSenhaCertificado.Remover(PastaDados.Raiz);
+            CofreSenhaCertificado.Guardar(PastaDados.Raiz, arquivo, resposta.Senha, observado);
+            ajustes.AssinaturaLembrarSenha = true;
+            if (!SalvarAjustes()) DesativarRetencao();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
             // Não guardou: a senha será pedida de novo na próxima vez; a assinatura de agora segue.
+            ajustes.AssinaturaLembrarSenha = false;
             RegistroErros.Gravar("assinatura", e);
+            AvisarRetencao("A senha não foi guardada. Confira o certificado e a preferência antes de tentar novamente.");
         }
         MostrarAssinaturaNosAjustes();
         return aberto;

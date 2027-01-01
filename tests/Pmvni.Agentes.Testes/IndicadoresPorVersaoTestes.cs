@@ -82,7 +82,12 @@ public sealed class IndicadoresPorVersaoTestes
         using var raiz = Ambiente.PastaDeTeste("indicadores");
         for (int i = 0; i < 3; i++)
         {
-            Gravar(raiz, i, Consumo(60, 5) with { ProvedorPlugin = Provedor.Claude, CacheGravado = 13 });
+            Gravar(raiz, i, Consumo(60, 5) with
+            {
+                ProvedorPlugin = Provedor.Claude, CacheGravado = 13, CoordenadoresClaude = ["a"],
+                SessoesTecnicas = JsonNode.Parse("""[{"id":"a","agente":"coordenação","tokens":{"input_tokens":60,"output_tokens":5,"cache_read_input_tokens":2,"cache_creation_input_tokens":13}}]""")!.AsArray()
+            });
+            Gravar(raiz, i + 10, Consumo(600, 50) with { ProvedorPlugin = Provedor.Claude, CacheGravado = 13 });
             Gravar(raiz, i, Consumo(50, 10) with { ProvedorPlugin = Provedor.Antigravity });
             Gravar(raiz, i, Consumo(20, 10) with { Saida = i == 0 ? null : 10 });
             Gravar(raiz, i + 4, Consumo(20, 30), "1.1.9");

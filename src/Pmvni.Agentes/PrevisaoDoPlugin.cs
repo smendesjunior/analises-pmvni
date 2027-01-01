@@ -38,14 +38,15 @@ internal sealed record HistoricoDoPlugin(TimeSpan Plano, TimeSpan Fechamento, in
                 var diario = Path.Combine(outra.FullName, DiarioAnaliseChatGpt.Pasta);
                 if (Directory.Exists(diario) && Directory.EnumerateFiles(diario, "*" + DiarioAnaliseChatGpt.Sufixo).Skip(1).Any()) continue;
                 var inicio = new FileInfo(Path.Combine(outra.FullName, "grupos.json"));
-                var plano = new FileInfo(Path.Combine(outra.FullName, "grupo-15.json"));
                 var entrega = new FileInfo(Path.Combine(outra.FullName, "relatorio.rpmvni.publicacao.json"));
-                if (inicio.Exists && plano.Exists && entrega.Exists && inicio.LastWriteTimeUtc < plano.LastWriteTimeUtc &&
-                    plano.LastWriteTimeUtc < entrega.LastWriteTimeUtc && PublicacaoConfirmada(entrega) &&
-                    Enumerable.Range(1, 15).Select(n => new FileInfo(Path.Combine(outra.FullName, $"grupo-{n:00}.json")))
-                        .All(g => g.Exists && g.LastWriteTimeUtc >= inicio.LastWriteTimeUtc && g.LastWriteTimeUtc <= plano.LastWriteTimeUtc)
-                    && IndicadoresPorVersao.CoberturaComparavel(outra.FullName))
-                    amostras.Add((plano.LastWriteTimeUtc - inicio.LastWriteTimeUtc, entrega.LastWriteTimeUtc - plano.LastWriteTimeUtc));
+                if (!inicio.Exists || !PublicacaoConfirmada(entrega)) continue;
+                var grupos = Enumerable.Range(1, 15).Select(n => new FileInfo(Path.Combine(outra.FullName, $"grupo-{n:00}.json"))).ToArray();
+                if (grupos.Any(g => !g.Exists || (g.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                    g.LastWriteTimeUtc < inicio.LastWriteTimeUtc || g.LastWriteTimeUtc >= entrega.LastWriteTimeUtc)) continue;
+                // A auditoria pode devolver qualquer grupo antes da publicação.
+                var fimPlano = grupos.Max(g => g.LastWriteTimeUtc);
+                if (fimPlano > inicio.LastWriteTimeUtc && IndicadoresPorVersao.CoberturaComparavel(outra.FullName))
+                    amostras.Add((fimPlano - inicio.LastWriteTimeUtc, entrega.LastWriteTimeUtc - fimPlano));
             }
         }
         catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { return null; }

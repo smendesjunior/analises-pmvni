@@ -7,6 +7,21 @@ namespace Pmvni.Agentes.Testes;
 
 public class DiarioConsumoPluginTestes
 {
+    [Fact]
+    public void Claude_sem_resultado_preserva_somente_saldos_unicos_com_cobertura_parcial()
+    {
+        var consumo = new ConsumoDoPlugin("Teste", DateTimeOffset.UtcNow)
+        {
+            ProvedorPlugin = Provedor.Claude,
+            SessoesTecnicas = JsonNode.Parse("""
+                [{"id":"a","tokens":{"input_tokens":120,"output_tokens":5}},
+                 {"id":"a","tokens":{"input_tokens":120,"output_tokens":5}}]
+                """)!.AsArray()
+        };
+        Assert.Equal(120L, consumo.UsoDaSessao().Entrada);
+        Assert.True(consumo.ContagemParcial);
+    }
+
     static ConsumoDoPlugin Ler(string trabalho) =>
         Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(trabalho, DiarioAnaliseChatGpt.Pasta))).Consumo;
 
@@ -129,7 +144,7 @@ public class DiarioConsumoPluginTestes
         using var t = Ambiente.PastaDeTeste("consumo-claude");
         using var diario = new DiarioAnaliseChatGpt(t, "0001-2099", _ => { }, Provedor.Claude);
         diario.IniciarTentativa();
-        diario.Linha("""{"type":"system","subtype":"init","model":"claude-opus-4-8"}""", false);
+        diario.Linha("""{"type":"system","subtype":"init","model":"claude-opus-4-8","session_id":"coordenador"}""", false);
         diario.Linha("""{"type":"result","usage":{"input_tokens":3,"output_tokens":4,"cache_read_input_tokens":7,"cache_creation_input_tokens":5}}""", false);
         var consumo = Ler(t);
         var inicial = consumo.UsoDaSessao();
@@ -137,7 +152,7 @@ public class DiarioConsumoPluginTestes
         Assert.Equal("claude-opus-4-8", inicial.Modelo);
         Assert.Equal((3L, 4L, 7L, 5L), (inicial.Entrada, inicial.Saida, inicial.CacheLido, inicial.CacheGravado));
 
-        consumo.SessoesTecnicas = JsonNode.Parse("""[{"tokens":{"input_tokens":8,"output_tokens":9,"cache_read_input_tokens":17,"cache_creation_input_tokens":6}}]""")!.AsArray();
+        consumo.SessoesTecnicas = JsonNode.Parse("""[{"id":"coordenador","agente":"coordenação","tokens":{"input_tokens":8,"output_tokens":9,"cache_read_input_tokens":17,"cache_creation_input_tokens":6}}]""")!.AsArray();
         consumo.Ultima5hSessao = new(DateTimeOffset.UtcNow, 42, null);
         var uso = consumo.UsoDaSessao();
         Assert.Equal((8L, 9L, 17L, 6L), (uso.Entrada, uso.Saida, uso.CacheLido, uso.CacheGravado));
@@ -145,6 +160,35 @@ public class DiarioConsumoPluginTestes
         Assert.Null(uso.Usada5h);
         Assert.DoesNotContain("5 horas", consumo.Texto());
         Assert.DoesNotContain("Semana", consumo.Texto());
+    }
+
+    [Theory]
+    [InlineData("ausente", 1800)]
+    [InlineData("outro", 1800)]
+    [InlineData("duplicado", 1800)]
+    [InlineData("incompleto", 1800)]
+    [InlineData("confirmado", 1980)]
+    public void Claude_so_substitui_o_subtotal_quando_a_coordenacao_estiver_identificada(string caso, long esperado)
+    {
+        using var t = Ambiente.PastaDeTeste("claude-cobertura");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { }, Provedor.Claude);
+        diario.IniciarTentativa();
+        diario.Linha("""{"type":"result","session_id":"a","usage":{"input_tokens":1000,"output_tokens":500,"cache_read_input_tokens":200,"cache_creation_input_tokens":100}}""", false);
+        var sessoes = JsonNode.Parse("""[{"id":"b","agente":"agent-b","tokens":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":20,"cache_creation_input_tokens":10}}]""")!.AsArray();
+        if (caso != "ausente")
+        {
+            var coord = JsonNode.Parse("""{"id":"a","agente":"coordenação","tokens":{"input_tokens":1000,"output_tokens":500,"cache_read_input_tokens":200,"cache_creation_input_tokens":100}}""")!;
+            if (caso == "outro") coord["id"] = "x";
+            if (caso == "incompleto") coord["tokens"]!["input_tokens"] = null;
+            sessoes.Add(coord);
+            if (caso == "duplicado") sessoes.Add(coord.DeepClone());
+        }
+        diario.RegistrarLeituraDeSessoes(new JsonObject { ["sessoes"] = sessoes }, diario.IniciarLeituraDeSessoes());
+        var consumo = Ler(t);
+        var uso = consumo.UsoDaSessao();
+        Assert.Equal(esperado, uso.Entrada + uso.Saida + uso.CacheLido + uso.CacheGravado);
+        Assert.Equal(caso != "confirmado", consumo.ContagemParcial);
+        Assert.Equal(consumo.ContagemParcial, consumo.Texto().Contains("Contagem parcial"));
     }
 
     [Theory]

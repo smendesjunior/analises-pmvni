@@ -54,11 +54,9 @@ internal static class AutorizacaoOpenPgp
         confirmar.Checked += (_, _) => dialogo.IsPrimaryButtonEnabled = true;
         confirmar.Unchecked += (_, _) => dialogo.IsPrimaryButtonEnabled = false;
         VisualDialogos.Preparar(dialogo, Glifos.Certificado);
-        var fila = dialogo.DispatcherQueue;
-        using var cancelar = ct.Register(() => fila.TryEnqueue(dialogo.Hide));
         try
         {
-            if (await dialogo.ShowAsync() != ContentDialogResult.Primary || !pedido.Abrir && confirmar.IsChecked != true)
+            if (await VisualDialogos.ExibirAsync(dialogo, ct) != ContentDialogResult.Primary || !pedido.Abrir && confirmar.IsChecked != true)
                 return null;
             ct.ThrowIfCancellationRequested();
             return pedido.Assinar || pedido.Abrir ? senha.Password : "";

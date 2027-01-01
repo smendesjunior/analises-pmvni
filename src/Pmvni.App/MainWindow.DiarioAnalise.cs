@@ -214,8 +214,22 @@ public sealed partial class MainWindow
                 try
                 {
                     if (JsonSerializer.Deserialize<EventoDoPlugin>(texto) is { } e)
+                    {
+                        // Reinterprete também recibos antigos, cujo título podia
+                        // afirmar sucesso sem considerar o status da ferramenta.
+                        if (e.Detalhe?.StartsWith('{') == true)
+                        {
+                            try
+                            {
+                                using var antigo = JsonDocument.Parse(e.Detalhe);
+                                if (EventosCodex.Recibo(antigo.RootElement) is { } recibo)
+                                    e = e with { Titulo = recibo.Titulo, Detalhe = recibo.Detalhe };
+                            }
+                            catch (JsonException) { }
+                        }
                         texto = $"[{e.Hora.LocalDateTime:T}]  {e.Titulo}" + (DetalheParaTerminal(e.Detalhe) is { Length: > 0 } d
                             ? Environment.NewLine + string.Join(Environment.NewLine, d.ReplaceLineEndings("\n").Split('\n').Select(l => "      " + l)) : "") + Environment.NewLine;
+                    }
                 }
                 catch (JsonException) { }
                 using var leitor = new StringReader(texto);

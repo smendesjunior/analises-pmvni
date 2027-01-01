@@ -286,6 +286,7 @@ public static class MapaDaJanela
         if (indicacao is not null) ficha = TerrenoNoMapa.ComIndicacao(ficha, indicacao);
         else ficha = new JsonArray(ficha.Where(d => d?["rotulo"]?.ToString() != TerrenoNoMapa.RotuloDaFicha).Select(d => d?.DeepClone()).ToArray());
         var valor = MapaDoRelatorio.Novo(imagem, legenda, ficha, Gravar(escolhas), fonte, indicacao);
+        if (!string.IsNullOrEmpty(mapa.IdentidadeBase)) valor["identidade_base_mapa"] = mapa.IdentidadeBase;
         valor["edificacoes"] = Pmvni.Agentes.OrquestradorAnalise.QuadroDoMapa(mapa.QuadroEdificacoes);
         return valor;
     }

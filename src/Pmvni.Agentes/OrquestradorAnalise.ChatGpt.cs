@@ -67,8 +67,12 @@ public sealed partial class OrquestradorAnalise
     internal const string EsforcoCoordenador = "medium";
     /// <summary>O Terra mais novo que a conta oferece pela rota da análise (<see cref="ModelosInstalados.DaRota"/>); sem lista,
     /// <see cref="ModeloCoordenadorChatGpt"/>.</summary>
-    internal static string ModeloDoCoordenador(Pecas pecas, string rota) =>
-        ModelosInstalados.MaisNovo(ModelosInstalados.DaRota(pecas.Codex, pecas.CodexHome, rota), "terra") ?? ModeloCoordenadorChatGpt;
+    internal static PerfilDoPlugin PerfilDoCoordenador(Pecas pecas, string rota, string? modelo = null)
+    {
+        var catalogo = ModelosInstalados.CatalogoDaRota(pecas.Codex, pecas.CodexHome, rota);
+        modelo ??= ModelosInstalados.MaisNovo(catalogo.Select(m => m.Id), "terra") ?? ModeloCoordenadorChatGpt;
+        return ModelosInstalados.Ajustar(new(modelo, EsforcoCoordenador), catalogo);
+    }
     /// <summary>Contexto (tokens) acima do qual uma nova tentativa não retoma a sessão do coordenador: abre outra com o pedido de retomada.</summary>
     internal const long LimiteContextoParaRetomar = 60_000;
     internal const string LinhaNovaAnalise = "Nova análise: comece do zero, a partir das peças originais.";
@@ -169,8 +173,9 @@ public sealed partial class OrquestradorAnalise
             var fim = pe.Reauditoria is not null
                 ? await ExecutarReauditoriaAsync(pe, progresso, ct, pasta, diario).ConfigureAwait(false)
                 : await ExecutarComDiarioAsync(pe, inicio, progresso, ct, pasta, diario).ConfigureAwait(false);
-            diario.Encerrar(fim.Situacao, fim.Mensagem ?? fim.Documento);
-            return fim;
+            var entrega = diario.Encerrar(fim.Situacao, fim.Mensagem ?? fim.Documento, fim.Documento,
+                fim.ShaEntrega ?? pe.Reauditoria?.ShaResultado);
+            return fim with { Entrega = entrega, AvisoDiario = diario.FalhaDeGravacao ? DiarioAnaliseChatGpt.AvisoIndisponivel : fim.AvisoDiario };
         }
         catch (Exception erro) when (!ct.IsCancellationRequested &&
             erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
@@ -238,7 +243,8 @@ public sealed partial class OrquestradorAnalise
             {
                 avisoDaCopia = aviso;
                 diario.Registrar("recuperacao", "Cópia do plugin desta execução recriada", aviso);
-            }, codex ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, rota) : null);
+            }, codex ? ModelosInstalados.CatalogoDaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, rota) : null,
+                aoAjustar: aviso => diario.Registrar("etapa", aviso));
         }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
@@ -411,8 +417,8 @@ public sealed partial class OrquestradorAnalise
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
             // A entrega é validada mesmo se o coordenador terminar com uma pendência.
 
-            var perfilDaFila = leituraGuiada ? new PerfilDoPlugin(
-                PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(Path.Combine(plugin,"references","perfil-auditoria.json")))! ).Modelo,"medium") : null;
+            var perfilDaFila = leituraGuiada ? PerfilDoCoordenador(pe.Pecas, rota,
+                PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(Path.Combine(plugin,"references","perfil-auditoria.json")))! ).Modelo) : null;
             var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, auditorDireto:perfilDaFila);
             string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, sessao);
 
@@ -505,6 +511,7 @@ public sealed partial class OrquestradorAnalise
                         var pedidoBase = pe.Retomar ? prompt.Replace(LinhaNovaAnalise, LinhaRetomada, StringComparison.Ordinal) : prompt;
                         var pedidoAtual = retomando ? PedidoDeRetomada(pendenciaAtual) : pedidoBase + (pendenciaAtual is null ? "" : "\n" + char.ToUpperInvariant(pendenciaAtual[0]) + pendenciaAtual[1..]);
                         var argsAtuais = retomando ? ArgsDeRetomada(sessaoCoordenador!) : args;
+                        diario.RegistrarPoliticaCodex(rota, argsAtuais);
                         diario.IniciarTentativa();
                         if (filaDireta)
                         {
@@ -642,9 +649,15 @@ public sealed partial class OrquestradorAnalise
         if (versaoPedido is not null) File.Delete(arquivoPedido);
         File.Delete(pendenciaEntrada);
         Informar("salvar_relatorio", "Conferindo o pacote e salvando na etapa de despacho.");
-        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), true, out var avisoDaEntrega);
-        registro.Atualizar(o => o["pmvrel"] = destino);
-        return new("aguardando_abertura", destino, null, null, 0) { AvisoCobertura = avisoDaEntrega };
+        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), true, out var avisoDaEntrega, out var sha);
+        var fim = new FimAnalise("aguardando_abertura", destino, null, null, 0) { AvisoCobertura = avisoDaEntrega, ShaEntrega = sha };
+        try { registro.Atualizar(o => o["pmvrel"] = destino); }
+        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
+        {
+            Registrar(erro);
+            fim = fim with { AvisoDiario = DiarioAnaliseChatGpt.AvisoIndisponivel };
+        }
+        return fim;
     }
 
     // --verificar-retomada pode sair com código 0 mesmo após invalidar uma norma externa à entrada.
@@ -744,9 +757,10 @@ public sealed partial class OrquestradorAnalise
         var claude = provedor == Provedor.Claude;
         // 2026-11-30: na rota Claude nada do Codex é consultado (antes cada montagem rodava "codex debug models" com o provedor "claude").
         // Mesma janela na partida, na retomada e na auditoria. A compactação acompanha a janela efetiva.
-        string[] perfilCodex = claude ? [] : [
-            "-c", $"model=\"{auditorDireto?.Modelo ?? ModeloDoCoordenador(pecas, rota)}\"",
-            "-c", $"model_reasoning_effort=\"{auditorDireto?.Esforco ?? EsforcoCoordenador}\"",
+        var efetivo = claude ? null : auditorDireto ?? PerfilDoCoordenador(pecas, rota);
+        string[] perfilCodex = efetivo == null ? [] : [
+            "-c", $"model=\"{efetivo.Modelo}\"",
+            "-c", $"model_reasoning_effort=\"{efetivo.Esforco}\"",
             "-c", RotaCodex.JanelaEditor];
         var ferramentasClaude = auditorDireto is null ? "Agent,Read,Glob,Grep,Write,Edit,Bash" : "Read,Glob,Grep,Write,Edit,Bash";
         string[] args = claude
@@ -828,7 +842,7 @@ public sealed partial class OrquestradorAnalise
         string? hashReauditoriaConferida = null)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
-        var pacote = Path.Combine(pasta, NomePacoteChatGpt);
+        var pacote = pe.Reauditoria?.CaminhoResultado ?? Path.Combine(pasta, NomePacoteChatGpt);
         var recibo = Path.Combine(pe.Registro.Pasta, "pacote-plugin.sha256");
         if (new FileInfo(entrega).LinkTarget is not null) throw new InvalidDataException("A entrega precisa ser um arquivo da sessão.");
         var (aberto, _, obsCapa) = ValidarPacoteChatGpt(pe.Processo, entrega, paraRevisao: true);
@@ -910,11 +924,16 @@ public sealed partial class OrquestradorAnalise
             Obs(erro);
         if (avisos.Count > 0) conteudo = conteudo with { Manifesto = conteudo.Manifesto with
             { Avisos = conteudo.Manifesto.Avisos.Concat(avisos).DistinctBy(a => (a.Mensagem, string.Join("|", a.Itens))).ToArray() } };
-        if (ReferenceEquals(conteudo, aberto.Conteudo))
+        if (pe.Reauditoria is { } tentativa)
+        {
+            // Só os bytes já lidos e conferidos. A cópia da publicação e o recibo original ficam intactos.
+            tentativa.ShaResultado = Pacote.Gravar(pacote, conteudo, esperado: null).Sha256;
+        }
+        else if (ReferenceEquals(conteudo, aberto.Conteudo))
             File.Move(entrega, pacote, overwrite: true);
         else
             Pacote.Gravar(pacote, conteudo, File.Exists(pacote) ? EstadoDisco.Ler(pacote) : null);
-        GravarJsonChatGpt(recibo, EstadoDisco.Ler(pacote).Sha256);
+        if (pe.Reauditoria is null) GravarJsonChatGpt(recibo, EstadoDisco.Ler(pacote).Sha256);
         if (confirmaReauditoria)
             GravarConferenciaEditor(pasta, idExecucao, true, hashRecebido, "");
     }
@@ -1336,6 +1355,7 @@ public sealed partial class OrquestradorAnalise
             if (!MapaAusente.EhPng(aviso)) aviso = MapaAusente.AvisoPng;
             var chave = MapaAusente.Chave(aviso!);
             assets[chave] = aviso!;
+            MapaDoRelatorio.RetirarFonteDoMapa(loc);
             loc["imagem"] = chave;
             loc["legenda"] = new JsonArray();
             loc.Remove("origem_grafica");
@@ -1514,6 +1534,7 @@ public sealed partial class OrquestradorAnalise
     /// legenda, a ficha da base com as linhas das peças que ela não repete e a fonte com as camadas; tira o <c>sem_mapa</c>.</summary>
     internal static void AplicarMapaNativo(JsonObject loc, MapaGerado mapa, string chave)
     {
+        MapaDoRelatorio.RetirarFonteDoMapa(loc);
         loc["imagem"] = chave;
         if (!string.IsNullOrEmpty(mapa.IdentidadeBase)) loc["identidade_base_mapa"] = mapa.IdentidadeBase;
         loc["origem_grafica"] = "mapa_nativo";
@@ -1528,9 +1549,7 @@ public sealed partial class OrquestradorAnalise
         loc["dados"] = MapaDoRelatorio.Mesclar(dados, loc["dados"] as JsonArray, importacao: true);
         MapaDoRelatorio.AplicarEdificacoes(loc, QuadroDoMapa(mapa.QuadroEdificacoes));
         var fontesMapa = $"Base municipal: {string.Join(", ", mapa.Camadas)}. {MapaLocalizacao.Crs}.";
-        var fonteAnterior = loc["fonte"]?.ToString() ?? "";
-        if (!fonteAnterior.Contains(fontesMapa, StringComparison.Ordinal))
-            loc["fonte"] = (fonteAnterior + " " + fontesMapa).Trim();
+        loc["fonte"] = MapaDoRelatorio.FonteCom(loc["fonte"]?.ToString(), fontesMapa);
     }
 
     /// <summary>Linhas e totais da base no formato usado tanto na importação como na atualização pela janela do mapa.</summary>
@@ -1627,11 +1646,12 @@ public sealed partial class OrquestradorAnalise
         $"O relatório já publicado foi alterado. A versão editada foi preservada. Abra o arquivo para conferir antes de continuar. {caminho}");
 
     internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao = false) =>
-        PublicarPacoteChatGpt(processo, origem, hoje, entregaDaExecucao, out _);
+        PublicarPacoteChatGpt(processo, origem, hoje, entregaDaExecucao, out _, out _);
 
-    static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao, out string? avisoCobertura)
+    static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao, out string? avisoCobertura, out string sha)
     {
         var (aberto, capa, _) = ValidarPacoteChatGpt(processo, origem, paraRevisao: entregaDaExecucao);
+        sha = aberto.Disco.Sha256;
         // Ler do pacote validado também na retomada da entrega. A página de origem pode estar
         // acompanhando outro processo quando o relatório abre em uma segunda janela.
         avisoCobertura = aberto.Conteudo.Manifesto.Avisos.LastOrDefault(a => a.Itens.Count == 0 &&
@@ -1667,7 +1687,7 @@ public sealed partial class OrquestradorAnalise
             {
                 void RegistrarPublicacao(bool concluida) => GravarJsonChatGpt(recibo, JsonSerializer.Serialize(new
                 {
-                    destino, sha256 = aberto.Disco.Sha256, concluida,
+                    destino, sha256 = aberto.Disco.Sha256, original_sha256 = ExecucaoDoRelatorio.Identidade(aberto.Conteudo), concluida,
                 }, JsonChatGpt));
                 RegistrarPublicacao(false);
                 try

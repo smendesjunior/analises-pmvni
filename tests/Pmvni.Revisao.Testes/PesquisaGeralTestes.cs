@@ -341,6 +341,56 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void protocolo_codificado_distingue_homonimos_e_arquivos_sem_exibir_o_codigo_interno()
+    {
+        using var raiz = Ambiente.PastaDeTeste("pesquisa-identificador");
+        var a = CriacaoProcesso.Criar(raiz, "AB/42-X", 2026, "Pessoa Teste").Processo;
+        var b = CriacaoProcesso.Criar(raiz, "CD/32-Z", 2026, "Pessoa Teste").Processo;
+        var processos = Processos.Listar(raiz, default).Itens;
+        var itens = PesquisaGeral.DeProcessos(processos);
+        Assert.Equal(2, Achados("pessoa teste", itens).Select(i => i.NomeAcessivel).Distinct().Count());
+        foreach (var p in new[] { a, b })
+        {
+            var item = Assert.Single(Achados(p.Protocolo!, itens));
+            Assert.Equal(p.Pasta, Assert.IsType<Processo>(item.Dado).Pasta);
+            Assert.Equal("Processo " + p.Protocolo, item.Onde);
+            Assert.Same(item, Assert.Single(Achados(p.Identificador![..5].ToLowerInvariant(), itens)));
+            var caminho = Path.Combine(p.Pasta, "Documento.pdf");
+            var arquivo = Assert.Single(Achados(p.Protocolo!, PesquisaGeral.DeArquivos([(caminho, p)])));
+            Assert.Equal(caminho, arquivo.Dado);
+            Assert.Contains(p.Protocolo!, arquivo.Onde);
+        }
+        File.Delete(Path.Combine(a.Pasta, CriacaoProcesso.ArquivoIdentificador));
+        var semMarcador = Processos.DaPasta(a.Pasta);
+        Assert.Null(PesquisaGeral.NumeroDoProcesso(semMarcador));
+        var semId = PesquisaGeral.DeProcessos([semMarcador]).Concat(
+            PesquisaGeral.DeArquivos([(Path.Combine(a.Pasta, "Documento.pdf"), semMarcador)])).ToList();
+        Assert.Empty(Achados(a.Protocolo!, semId));
+        Assert.Empty(Achados("PMVNI-ID", semId));
+        Assert.All(semId, i => Assert.DoesNotContain("PMVNI-ID", i.NomeAcessivel));
+    }
+
+    [Fact]
+    public void marcador_reservado_na_raiz_nao_consume_limite_nem_vira_documento()
+    {
+        using var raiz = Ambiente.PastaDeTeste("pesquisa-marcador");
+        var p = CriacaoProcesso.Criar(raiz, "PRO/99", 2026, "Teste").Processo;
+        var marcador = Path.Combine(p.Pasta, CriacaoProcesso.ArquivoIdentificador.ToLowerInvariant());
+        var doc = Path.Combine(p.Pasta, "PMVNI-IDENTIFICADOR.txt");
+        var outro = Path.Combine(p.Pasta, "DOCUMENTOS", CriacaoProcesso.ArquivoIdentificador);
+        File.WriteAllText(doc, "artificial");
+        File.WriteAllText(outro, "artificial");
+        var avisos = new List<string>();
+        var arquivos = PesquisaGeral.ArquivosDosProcessos([p], limite: 2, avisar: avisos.Add);
+        Assert.Empty(avisos);
+        Assert.Equal(2, arquivos.Count);
+        Assert.Contains(arquivos, a => a.Caminho == doc);
+        Assert.Contains(arquivos, a => a.Caminho == outro);
+        var json = Path.Combine(p.Pasta, "dados.json");
+        Assert.Equal(json, Assert.Single(PesquisaGeral.DeArquivos([(marcador, p), (json, p)])).Dado);
+    }
+
+    [Fact]
     public void arquivos_relatorio_e_despacho()
     {
         var p = new Processo(@"C:\P\2026\15004 - 2026 - FULANO", "15004 - 2026 - FULANO", 15004, 2026, "FULANO");
