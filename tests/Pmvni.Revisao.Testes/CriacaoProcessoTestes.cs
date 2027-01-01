@@ -56,6 +56,24 @@ public class CriacaoProcessoTestes
     }
 
     [Fact]
+    public async Task reabrir_a_trava_em_sequencia_e_em_paralelo_preserva_uma_unica_pasta()
+    {
+        using var t = Ambiente.PastaDeTeste("proc-trava");
+        var pedidos = Enumerable.Range(0, 12).Select(i => Task.Run(() =>
+            CriacaoProcesso.Criar(t, "AB/35", 2099, $"Exemplo {i}")));
+        var resultados = await Task.WhenAll(pedidos);
+        Assert.Single(resultados, r => r.Criado);
+        var pasta = Assert.Single(resultados.Select(r => r.Processo.Pasta).Distinct());
+        for (int i = 0; i < 12; i++)
+        {
+            var reaberto = CriacaoProcesso.Criar(t, "AB/35", 2099, $"Outro {i}");
+            Assert.False(reaberto.Criado);
+            Assert.Equal(pasta, reaberto.Processo.Pasta);
+        }
+        Assert.Single(Processos.Listar(t, CancellationToken.None).Itens);
+    }
+
+    [Fact]
     public void marcador_do_identificador_em_uso_nao_permite_duplicar_a_pasta()
     {
         using var t = Ambiente.PastaDeTeste("proc-marcador-em-uso");

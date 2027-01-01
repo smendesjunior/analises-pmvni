@@ -144,6 +144,14 @@ public static class CriacaoProcesso
         while (true)
         {
             try { return new FileStream(caminho, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
+            // Ao reabrir logo após DeleteOnClose, o Windows pode manter o nome em
+            // exclusão pendente (ERROR_ACCESS_DENIED). Repetir só a criação exclusiva
+            // por um intervalo curto. Uma recusa persistente mantém o erro original.
+            catch (UnauthorizedAccessException e) when (OperatingSystem.IsWindows() &&
+                (e.HResult & 0xffff) == 5 && inicio.ElapsedMilliseconds < 200)
+            {
+                Thread.Sleep(40);
+            }
             catch (IOException e) when ((e.HResult & 0xffff) is 32 or 80 or 183)
             {
                 if (inicio.Elapsed >= TimeSpan.FromSeconds(10))
