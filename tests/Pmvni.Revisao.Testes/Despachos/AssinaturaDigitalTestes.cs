@@ -892,8 +892,8 @@ public sealed class AssinaturaDigitalTestes
         Assert.False(Directory.Exists(cena.Etapa.Pasta));
     }
 
-    /// <summary>No PDF do LibreOffice real (só com <c>PMVNI_TESTES_LIBREOFFICE=1</c>): a assinatura visível fica na página do fecho, entre a
-    /// data e a linha, com a largura da linha, sem cobrir nenhum texto; e a assinatura confere. Com <c>PMVNI_TESTES_GUARDAR_PDF</c> (uma
+    /// <summary>No PDF do LibreOffice real (só com <c>PMVNI_TESTES_LIBREOFFICE=1</c>): a assinatura visível fica acima da linha,
+    /// abaixo da data ou do cabeçalho da folha seguinte, sem cobrir texto. Com <c>PMVNI_TESTES_GUARDAR_PDF</c> (uma
     /// pasta), o PDF assinado fica lá para ser aberto no leitor.</summary>
     [FatoComLibreOffice]
     public void no_pdf_do_libreoffice_a_assinatura_fica_entre_a_data_e_a_linha()
@@ -926,14 +926,23 @@ public sealed class AssinaturaDigitalTestes
                 var pagina = doc.GetPage(local.Pagina + 1);
                 var palavras = pagina.GetWords().Where(w => w.Text.Trim().Length > 0).ToList();
                 var linha = palavras.Single(w => w.Text.StartsWith("__________", StringComparison.Ordinal)).BoundingBox;
-                var data = palavras.Where(w => w.Text == "Imigrante/ES,").Select(w => w.BoundingBox).OrderBy(b => b.Bottom).First();
-                // Com a largura da linha, logo acima dela e abaixo da data; 245 × 56 pt no modelo do kit.
+                // Com a largura da linha, logo acima dela. O fecho pode passar à folha seguinte.
                 Assert.InRange(local.XPt, linha.Left - 1, linha.Left + 1);
                 Assert.InRange(local.LarguraPt, linha.Width - 2, linha.Width + 1);
                 Assert.InRange(local.LarguraPt, 235, 255);
                 Assert.Equal(local.LarguraPt * AssinaturaPdf.AlturaPorLargura, local.AlturaPt, 3);
                 Assert.InRange(local.YPt - linha.Top, 0.5, 3);
-                Assert.True(local.YPt + local.AlturaPt < data.Bottom - 2, "a assinatura visível encosta na data");
+                var topo = local.YPt + local.AlturaPt;
+                var data = palavras.Where(w => w.Text == "Imigrante/ES,").MinBy(w => w.BoundingBox.Bottom);
+                if (data is not null)
+                    Assert.True(topo < data.BoundingBox.Bottom - 2, "a assinatura visível encosta na data");
+                else
+                {
+                    Assert.True(pagina.Number > 1, "falta a data do fecho na primeira folha");
+                    Assert.Contains(doc.GetPage(pagina.Number - 1).GetWords(), w => w.Text == "Imigrante/ES,");
+                    var folga = pagina.Height - topo - LayoutDespacho.Ler(p.Docx).FimDoCabecalhoPt;
+                    Assert.True(folga >= LayoutDespacho.FolgaCabecalhoPt, $"folga de {folga:F2} pt abaixo do cabeçalho");
+                }
                 // Nenhum texto da página fica debaixo da assinatura visível.
                 var original = EmissaoDespacho.Preparar(PreenchimentoDocxTestes.Final(tipo, exigencias), modelos.Single(m => m.Tipo == tipo),
                     Path.Combine(raiz, "original" + n), conv, CancellationToken.None);
