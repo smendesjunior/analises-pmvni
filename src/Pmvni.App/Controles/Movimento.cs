@@ -155,20 +155,21 @@ public static partial class Movimento
             cartao.StartAnimation(opacidade);
 
             // BackgroundElement do ContentDialog usa RenderTransform nativo (ScaleTransform).
-            // Aplique a mola e o deslocamento no DialogSpace livre, preservando o modelo nativo.
+            // Animar o DialogSpace livre preserva o modelo nativo.
             var superficie = AceitaFachada(cartao) ? cartao : raiz.FindName("DialogSpace") as FrameworkElement;
             if (superficie is not null && AceitaFachada(superficie))
             {
                 if (superficie.ActualSize is { X: > 0, Y: > 0 } tamanho)
                 {
                     superficie.CenterPoint = new Vector3(tamanho / 2f, 0);
-                    var mola = c.CreateSpringVector3Animation();
-                    mola.Target = nameof(UIElement.Scale);
-                    mola.InitialValue = new Vector3(Ritmo.EscalaFlutuanteAbrir, Ritmo.EscalaFlutuanteAbrir, 1f);
-                    mola.FinalValue = Vector3.One;
-                    mola.DampingRatio = Ritmo.AmortecimentoFlutuante;
-                    mola.Period = TimeSpan.FromMilliseconds(Ritmo.PeriodoFlutuante);
-                    superficie.StartAnimation(mola);
+                    // Com a mola, o WinUI pode conservar a escala inicial na transformação
+                    // dos botões. Termine a escala junto com o deslocamento do diálogo.
+                    var escala = c.CreateVector3KeyFrameAnimation();
+                    escala.Target = nameof(UIElement.Scale);
+                    escala.InsertKeyFrame(0, new Vector3(Ritmo.EscalaFlutuanteAbrir, Ritmo.EscalaFlutuanteAbrir, 1f));
+                    escala.InsertKeyFrame(1, Vector3.One, roteiros.Salto);
+                    escala.Duration = TimeSpan.FromMilliseconds(Ritmo.Abrir);
+                    superficie.StartAnimation(escala);
                 }
                 Deslocar(superficie, 0, Ritmo.DeslocamentoFlutuante, Ritmo.Abrir, c, roteiros.Curva);
             }

@@ -340,8 +340,6 @@ internal static class Ritmo
     internal const int PeriodoSelecao = 50;
     internal const float AmortecimentoMenu = .86f;
     internal const int PeriodoMenu = 44;
-    internal const float AmortecimentoFlutuante = .84f;
-    internal const int PeriodoFlutuante = 50;
     internal const float AmortecimentoGlifo = .66f;
     internal const int PeriodoGlifo = 42;
 

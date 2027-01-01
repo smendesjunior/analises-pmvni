@@ -52,15 +52,18 @@ public sealed partial class MainWindow
         LinhaDeCampo Linha(string chave = "titulo") => camposNoPainel[chave].Linha;
 
         // Invoke não detecta quando o clique atravessa a janela e vai para a folha de trás.
-        void ConferirAlvo(FrameworkElement controle, string? nome = null)
+        bool PonteiroAlcanca(FrameworkElement controle, out string posicao)
         {
             var raiz = controle.XamlRoot.Content;
             var ponto = controle.TransformToVisual(raiz).TransformPoint(new Windows.Foundation.Point(
                 controle.ActualWidth / 2, controle.ActualHeight / 2));
             var alvo = VisualTreeHelper.FindElementsInHostCoordinates(ponto, raiz).FirstOrDefault();
-            Conferir(alvo is not null && DentroDe(alvo, controle),
-                $"Ponteiro alcança {nome ?? controle.Name} em {ponto} (alvo {alvo?.GetType().Name})");
+            posicao = $"{ponto} (alvo {alvo?.GetType().Name})";
+            return alvo is not null && DentroDe(alvo, controle);
         }
+
+        void ConferirAlvo(FrameworkElement controle, string? nome = null) =>
+            Conferir(PonteiroAlcanca(controle, out var posicao), $"Ponteiro alcança {nome ?? controle.Name} em {posicao}");
 
         async Task ConferirJanelaAsync()
         {
@@ -220,7 +223,10 @@ public sealed partial class MainWindow
                 $"lista {R.ListaNavegacao.ActualHeight:F0} DIP.{Environment.NewLine}");
             filtros.ChangeView(null, filtros.ScrollableHeight, null, true);
             await Esperar(() => filtros.VerticalOffset >= filtros.ScrollableHeight - 1, "Rolar até o último filtro de situação");
-            ConferirAlvo((FrameworkElement)R.BotoesFiltro.Children.Last(), "último filtro de situação");
+            // O ScrollViewer informa o deslocamento antes de atualizar o recorte usado no teste de clique.
+            var ultimoFiltro = (FrameworkElement)R.BotoesFiltro.Children.Last();
+            await Esperar(() => PonteiroAlcanca(ultimoFiltro, out _), "Último filtro de situação acessível após a rolagem");
+            ConferirAlvo(ultimoFiltro, "último filtro de situação");
         }
         finally
         {
