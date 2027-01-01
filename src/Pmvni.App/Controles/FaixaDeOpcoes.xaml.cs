@@ -349,6 +349,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
             barra.DefaultLabelPosition == CommandBarDefaultLabelPosition.Collapsed);
         Ajustar(botao);
         botao.Loaded += (origem, _) => Ajustar((AppBarToggleButton)origem);
+        // A mudança pode terminar após o aviso da barra e com o menu ainda fechado.
+        // Confira o estado final sem alterar a medida dentro da notificação do WinUI.
+        botao.RegisterPropertyChangedCallback(AppBarToggleButton.IsInOverflowProperty,
+            (_, _) => botao.DispatcherQueue.TryEnqueue(() => Ajustar(botao)));
     }
 
     public void Montar(DefinicaoFaixa f, int aba)

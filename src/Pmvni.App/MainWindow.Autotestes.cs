@@ -859,6 +859,15 @@ public sealed partial class MainWindow
             await Conferir(Expandido, "faixa expandida");
             ConferirRealce(primeiro);
             ConferirRealce(botao);
+            // As inversões no mesmo quadro terminam em repouso. Gestos em quadros
+            // distintos precisam continuar animando a pressão e a soltura reais.
+            if (Movimento.EscalaEnviada(botao) != 1 || !Movimento.AplicarEscalaBotao(botao, true, true))
+                throw new InvalidOperationException("A sequência de realces deixou uma escala intermediária na faixa.");
+            await Conferir(() => Movimento.EscalaEnviada(botao) < 1, "pressão no compositor");
+            Movimento.AplicarEscalaBotao(botao, false, true);
+            await Conferir(() => Movimento.EscalaEnviada(botao) > 1, "soltura no compositor");
+            Movimento.AplicarEscalaBotao(botao, false, false);
+            await Conferir(() => Movimento.EscalaEnviada(botao) == 1, "retorno ao repouso");
             faixa.Compacta = true;
             await Conferir(() => !botao.IsInOverflow && !TextoVisivel("TextLabel") &&
                 Math.Abs(botao.ActualWidth - GeometriaDoMotor.LarguraComando) <= 1, "faixa compacta");

@@ -30,6 +30,8 @@ public static partial class Movimento
             new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
         public readonly CompositionEasingFunction Pressao = c.CreateCubicBezierEasingFunction(
             new Vector2(Ritmo.PressaoX1, Ritmo.PressaoY1), new Vector2(Ritmo.PressaoX2, Ritmo.PressaoY2));
+        public readonly CompositionEasingFunction Salto = c.CreateCubicBezierEasingFunction(
+            new Vector2(Ritmo.SaltoX1, Ritmo.SaltoY1), new Vector2(Ritmo.SaltoX2, Ritmo.SaltoY2));
         public readonly CompositionEasingFunction Saida = c.CreateCubicBezierEasingFunction(
             new Vector2(Ritmo.SaidaX1, Ritmo.SaidaY1), new Vector2(Ritmo.SaidaX2, Ritmo.SaidaY2));
         public ScalarKeyFrameAnimation? OpacidadeMenu;
@@ -195,7 +197,7 @@ public static partial class Movimento
 
     // A elevação do modelo já usa UIElement.Translation. No mesmo elemento,
     // buscar o Visual de composição impede o WinUI de entregar a pressão do botão.
-    sealed class EstadoEscala(FrameworkElement raiz)
+    sealed class EstadoEscala(FrameworkElement raiz, bool naFaixa)
     {
         public readonly FrameworkElement Raiz = raiz;
         public readonly Vector3 Centro = raiz.CenterPoint;
@@ -203,6 +205,46 @@ public static partial class Movimento
         public ICompositionAnimationBase? Animacao;
         public Vector2 Tamanho;
         public float Destino = 1;
+        public float Aplicado { get; private set; } = 1;
+        bool pendente, pressionado, elastica;
+
+        // A faixa pode mudar de tamanho e inverter um gesto várias vezes no mesmo
+        // quadro. Iniciar molas e compressões sobrepostas nesse intervalo pode
+        // derrubar o compositor ao retirar o controle da árvore visual.
+        public void Agendar(float destino, bool pressao, bool mola)
+        {
+            Destino = destino;
+            pressionado = pressao;
+            elastica = mola;
+            if (pendente) return;
+            pendente = true;
+            CompositionTarget.Rendering += AoQuadro;
+        }
+
+        public void Cancelar()
+        {
+            if (!pendente) return;
+            CompositionTarget.Rendering -= AoQuadro;
+            pendente = false;
+        }
+
+        void AoQuadro(object? sender, object args)
+        {
+            Cancelar();
+            if (Aplicado == Destino || !Raiz.IsLoaded) return;
+            try
+            {
+                var animacao = EscalaDoBotao(Escala, Destino, pressionado, elastica, naFaixa);
+                Raiz.StartAnimation(animacao);
+                Animacao = animacao;
+                Aplicado = Destino;
+            }
+            catch (Exception erro) when (ModeloIndisponivel(erro))
+            {
+                Destino = Aplicado;
+                Debug.WriteLine(erro);
+            }
+        }
     }
     [ThreadStatic] static ConditionalWeakTable<FrameworkElement, EstadoEscala>? escalas;
     static ConditionalWeakTable<FrameworkElement, EstadoEscala> Escalas => escalas ??= new();
@@ -304,6 +346,7 @@ public static partial class Movimento
     internal static void RestaurarEscala(FrameworkElement botao)
     {
         if (!Escalas.Remove(botao, out var estado)) return;
+        estado.Cancelar();
         if (botao is Control b)
         {
             b.SizeChanged -= RedimensionarBotao;
@@ -369,6 +412,9 @@ public static partial class Movimento
     internal static float EscalaDestino(FrameworkElement elemento) =>
         Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
 
+    internal static float EscalaEnviada(FrameworkElement elemento) =>
+        Escalas.TryGetValue(elemento, out var estado) ? estado.Aplicado : 1;
+
     static bool AceitaEscala(FrameworkElement botao)
     {
         if (botao is AppBarButton { IsInOverflow: true } or AppBarToggleButton { IsInOverflow: true }) return false;
@@ -407,7 +453,7 @@ public static partial class Movimento
             {
                 if (estado is not null) RestaurarEscala(elemento);
                 if (!pressionado && !ampliar) return true;
-                estado = new EstadoEscala(raiz);
+                estado = new EstadoEscala(raiz, NaFaixa(elemento));
                 Escalas.Add(elemento, estado);
                 // Não tratar o layout e a desmontagem de todos os botões da página
                 // quando só o botão sob o ponteiro tem uma escala a restaurar.
@@ -429,13 +475,9 @@ public static partial class Movimento
                 estado.Tamanho = tamanho;
             }
             if (estado.Destino == escala) return true;
-            // Pressão usa compressão imediata e precisa; soltura e apontamento usam mola real
-            // da GPU que preserva a velocidade atual ao inverter o gesto no meio do caminho.
+            // A soltura parte do valor corrente, mesmo quando o gesto se inverte.
             bool soltandoDaPressao = !pressionado && estado.Destino < 1;
-            var animacao = EscalaDoBotao(estado.Escala, escala, pressionado, soltandoDaPressao || ampliar);
-            raiz.StartAnimation(animacao);
-            estado.Animacao = animacao;
-            estado.Destino = escala;
+            estado.Agendar(escala, pressionado, soltandoDaPressao || ampliar);
             return true;
         }
         catch (Exception erro) when (ModeloIndisponivel(erro))
@@ -446,21 +488,33 @@ public static partial class Movimento
         }
     }
 
-    static ICompositionAnimationBase EscalaDoBotao(Vector3 original, float escala, bool pressionado, bool elastica)
+    static bool NaFaixa(FrameworkElement elemento)
+    {
+        if (elemento is AppBarButton or AppBarToggleButton) return true;
+        for (var p = VisualTreeHelper.GetParent(elemento); p != null; p = VisualTreeHelper.GetParent(p))
+            if (p is CommandBar or FaixaDeOpcoes) return true;
+        return false;
+    }
+
+    static ICompositionAnimationBase EscalaDoBotao(Vector3 original, float escala, bool pressionado, bool elastica, bool naFaixa)
     {
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var roteiros = RoteirosDe(compositor);
         var destino = original * new Vector3(escala, escala, 1);
 
-        if (pressionado)
+        // O WinUI move os comandos entre a barra e o menu. Uma mola nativa
+        // ainda em andamento durante essa troca pode encerrar o dwmcorei.
+        // Na faixa, a curva de salto do motor tem duração e fim definidos.
+        if (pressionado || naFaixa)
         {
-            var chave = (escala, Ritmo.Pressionar);
+            var duracao = pressionado ? Ritmo.Pressionar : elastica ? Ritmo.Soltar : Ritmo.Sobre;
+            var chave = (escala, duracao);
             if (original == Vector3.One && roteiros.BotoesPressao.TryGetValue(chave, out var pronta)) return pronta;
             var animacao = compositor.CreateVector3KeyFrameAnimation();
             animacao.Target = nameof(UIElement.Scale);
-            animacao.Duration = TimeSpan.FromMilliseconds(Ritmo.Pressionar);
+            animacao.Duration = TimeSpan.FromMilliseconds(duracao);
             animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
-            animacao.InsertKeyFrame(1, destino, roteiros.Pressao);
+            animacao.InsertKeyFrame(1, destino, pressionado ? roteiros.Pressao : elastica ? roteiros.Salto : roteiros.Curva);
             if (original == Vector3.One)
             {
                 if (roteiros.BotoesPressao.Count >= 64) roteiros.BotoesPressao.Clear();
